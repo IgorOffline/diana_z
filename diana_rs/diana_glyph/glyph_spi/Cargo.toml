@@ -1,0 +1,7 @@
+[package]
+name = "diana_glyph_spi"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

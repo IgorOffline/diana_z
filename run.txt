@@ -1,1 +1,1 @@
-cargo run --features zgui/dynamic_linking
+cargo run --features dynamic_linking

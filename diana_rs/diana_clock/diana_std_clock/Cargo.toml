@@ -1,0 +1,11 @@
+[package]
+name = "diana_std_clock"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_clock_spi.workspace = true
+diana_log_spi.workspace = true
+
+[lints]
+workspace = true

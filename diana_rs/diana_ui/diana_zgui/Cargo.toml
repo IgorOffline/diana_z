@@ -1,0 +1,19 @@
+[package]
+name = "diana_zgui"
+version.workspace = true
+edition.workspace = true
+
+# Development only. Declaring this here also makes 'cargo vendor' include zgui-dylib
+[features]
+dynamic_linking = ["zgui/dynamic_linking"]
+
+[dependencies]
+diana_music.workspace = true
+diana_random_spi.workspace = true
+diana_ui_spi.workspace = true
+zgui = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
+zgui-ui = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
+zgui-ui-tokens = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
+
+[lints]
+workspace = true

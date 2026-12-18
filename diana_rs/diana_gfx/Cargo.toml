@@ -1,0 +1,12 @@
+[package]
+name = "diana_gfx"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_glyph_spi.workspace = true
+diana_music.workspace = true
+diana_rastral_spi.workspace = true
+
+[lints]
+workspace = true

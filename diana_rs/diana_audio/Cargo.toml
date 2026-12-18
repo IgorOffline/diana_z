@@ -1,0 +1,13 @@
+[package]
+name = "diana_audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_clock_spi.workspace = true
+diana_log_spi.workspace = true
+diana_midi_spi.workspace = true
+diana_music.workspace = true
+
+[lints]
+workspace = true
