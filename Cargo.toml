@@ -1,21 +1,52 @@
 [workspace]
 resolver = "3"
-members = ["audio", "gfx", "app"]
-default-members = ["app"]
+members = [
+    "diana_rs/diana_music",
+    "diana_rs/diana_audio",
+    "diana_rs/diana_gfx",
+    "diana_rs/diana_midi/midi_spi",
+    "diana_rs/diana_midi/diana_midir",
+    "diana_rs/diana_log/log_spi",
+    "diana_rs/diana_log/diana_env_logger",
+    "diana_rs/diana_random/random_spi",
+    "diana_rs/diana_random/diana_fastrand",
+    "diana_rs/diana_clock/clock_spi",
+    "diana_rs/diana_clock/diana_std_clock",
+    "diana_rs/diana_glyph/glyph_spi",
+    "diana_rs/diana_glyph/diana_skrifa",
+    "diana_rs/diana_io/rastral_spi",
+    "diana_rs/diana_io/diana_roxmltree",
+    "diana_rs/diana_ui/ui_spi",
+    "diana_rs/diana_ui/diana_zgui",
+    "diana_rs/diana_app",
+]
+default-members = ["diana_rs/diana_app"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-diana-audio = { path = "audio" }
-diana-gfx = { path = "gfx" }
-fastrand = "2.5"
-roxmltree = "0.21"
-skrifa = "0.50"
-zgui = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
-zgui-ui = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
-zgui-ui-tokens = { git = "https://github.com/IgorOffline/zortax-zgui", rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded" }
+diana_audio = { path = "diana_rs/diana_audio" }
+diana_clock_spi = { path = "diana_rs/diana_clock/clock_spi" }
+diana_env_logger = { path = "diana_rs/diana_log/diana_env_logger" }
+diana_fastrand = { path = "diana_rs/diana_random/diana_fastrand" }
+diana_gfx = { path = "diana_rs/diana_gfx" }
+diana_glyph_spi = { path = "diana_rs/diana_glyph/glyph_spi" }
+diana_log_spi = { path = "diana_rs/diana_log/log_spi" }
+diana_midi_spi = { path = "diana_rs/diana_midi/midi_spi" }
+diana_midir = { path = "diana_rs/diana_midi/diana_midir" }
+diana_music = { path = "diana_rs/diana_music" }
+diana_random_spi = { path = "diana_rs/diana_random/random_spi" }
+diana_rastral_spi = { path = "diana_rs/diana_io/rastral_spi" }
+diana_roxmltree = { path = "diana_rs/diana_io/diana_roxmltree" }
+diana_skrifa = { path = "diana_rs/diana_glyph/diana_skrifa" }
+diana_std_clock = { path = "diana_rs/diana_clock/diana_std_clock" }
+diana_ui_spi = { path = "diana_rs/diana_ui/ui_spi" }
+diana_zgui = { path = "diana_rs/diana_ui/diana_zgui" }
+
+[workspace.lints.clippy]
+manual_unwrap_or_default = "allow"
 
 [workspace.lints.cargo]
 unused_dependencies = "allow"
