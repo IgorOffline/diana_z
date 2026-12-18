@@ -1,3 +1,3 @@
-pub trait MidiSink: Send {
-    fn send(&mut self, message: &[u8]) -> Result<(), String>;
-}
+mod midi_sink;
+
+pub use midi_sink::MidiSink;
