@@ -1,0 +1,31 @@
+[package]
+name = "diana_app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "diana"
+path = "src/main.rs"
+
+# Development only: links zgui as a shared library, see ui/diana_zgui
+[features]
+dynamic_linking = ["diana_zgui/dynamic_linking"]
+
+[dependencies]
+diana_audio.workspace = true
+diana_env_logger.workspace = true
+diana_fastrand.workspace = true
+diana_gfx.workspace = true
+diana_log_spi.workspace = true
+diana_midir.workspace = true
+diana_music.workspace = true
+diana_random_spi.workspace = true
+diana_rastral_spi.workspace = true
+diana_roxmltree.workspace = true
+diana_skrifa.workspace = true
+diana_std_clock.workspace = true
+diana_ui_spi.workspace = true
+diana_zgui.workspace = true
+
+[lints]
+workspace = true

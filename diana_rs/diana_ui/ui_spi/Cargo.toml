@@ -1,0 +1,11 @@
+[package]
+name = "diana_ui_spi"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_music.workspace = true
+diana_random_spi.workspace = true
+
+[lints]
+workspace = true

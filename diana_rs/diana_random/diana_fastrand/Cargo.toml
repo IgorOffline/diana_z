@@ -1,0 +1,11 @@
+[package]
+name = "diana_fastrand"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_random_spi.workspace = true
+fastrand = "2.5"
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "diana_roxmltree"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+diana_rastral_spi.workspace = true
+roxmltree = "0.21"
+
+[lints]
+workspace = true
