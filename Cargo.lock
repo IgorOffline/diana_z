@@ -876,6 +876,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "diana-app"
+version = "0.1.0"
+dependencies = [
+ "diana-audio",
+ "diana-gfx",
+ "fastrand",
+ "zgui",
+ "zgui-ui",
+ "zgui-ui-tokens",
+]
+
+[[package]]
+name = "diana-audio"
+version = "0.1.0"
+
+[[package]]
+name = "diana-gfx"
+version = "0.1.0"
+dependencies = [
+ "diana-audio",
+ "roxmltree",
+ "skrifa 0.50.0",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1430,16 +1455,6 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
-
-[[package]]
-name = "hello_zgui"
-version = "0.1.0"
-dependencies = [
- "skrifa 0.50.0",
- "zgui",
- "zgui-ui",
- "zgui-ui-tokens",
-]
 
 [[package]]
 name = "hermit-abi"
