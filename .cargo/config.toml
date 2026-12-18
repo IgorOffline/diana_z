@@ -1,0 +1,13 @@
+[net]
+offline = true
+
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source."git+https://github.com/IgorOffline/zortax-zgui?rev=cf90477a923e216ef79acfc05522fa16a2ba3ded"]
+git = "https://github.com/IgorOffline/zortax-zgui"
+rev = "cf90477a923e216ef79acfc05522fa16a2ba3ded"
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "../diana_vendor"

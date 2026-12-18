@@ -1,0 +1,23 @@
+[package]
+name = "diana-app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "diana"
+path = "src/main.rs"
+
+# Development only. Declaring this here also makes 'cargo vendor' include zgui-dylib
+[features]
+dynamic_linking = ["zgui/dynamic_linking"]
+
+[dependencies]
+diana-audio.workspace = true
+diana-gfx.workspace = true
+fastrand.workspace = true
+zgui.workspace = true
+zgui-ui.workspace = true
+zgui-ui-tokens.workspace = true
+
+[lints]
+workspace = true
