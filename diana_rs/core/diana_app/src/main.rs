@@ -1,12 +1,15 @@
+mod bass_parts;
+
 use std::rc::Rc;
 
 use diana_audio::{Ensemble, MidiPlayer, Musician};
 use diana_env_logger::EnvLogger;
 use diana_fastrand::FastRandom;
+use diana_generated::practice::practice;
 use diana_gfx::{Engraver, LELAND_OTF, RASTRAL_II_XML};
 use diana_log_spi::info;
 use diana_midir::MidirOut;
-use diana_music::{D_MAJOR, D3, D4, Duration, Pitch, Symbol};
+use diana_music::{Duration, Event, Symbol, Time};
 use diana_random_spi::RandomSource;
 use diana_rastral_spi::{Rastral, RastralReader};
 use diana_roxmltree::RoxmlRastralReader;
@@ -15,7 +18,7 @@ use diana_std_clock::ThreadScheduler;
 use diana_ui_spi::{Screen, Sheet, SymbolPicker, Ui};
 use diana_zgui::ZguiUi;
 
-const REPEATS: u32 = 12;
+use crate::bass_parts::{BassParts, bass_parts};
 
 fn main() -> Result<(), String> {
     EnvLogger::install();
@@ -34,13 +37,16 @@ fn main() -> Result<(), String> {
 
     if heads {
         let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
-        let scale: Vec<Pitch> = diana_music::repeat(&D_MAJOR, REPEATS);
-        let octaves: Vec<Pitch> = diana_music::alternate(D3, D4, scale.len());
+        // The score, with its \time 7/4, comes from diana_lang/diana/practice.diana
+        let BassParts { events, key, time } = bass_parts(&practice())?;
+        let [scale, octaves]: [Vec<Event>; 2] = events
+            .try_into()
+            .map_err(|_| "practice.diana must have exactly two staves")?;
         let staff = engraver
-            .bass_score(&rastral, &[&scale, &octaves], D_MAJOR.len())
+            .bass_score(&rastral, &[&scale, &octaves], key, time)
             .ok_or("Rastral II and Leland cannot draw the two parts")?;
         let _ensemble: Ensemble =
-            Ensemble::perform(two_musicians(scale, octaves), &ThreadScheduler);
+            Ensemble::perform(two_musicians(scale, octaves, time), &ThreadScheduler);
         return ZguiUi.show(Screen::Sheet(Sheet {
             svg: staff.svg,
             width_px: staff.width_px,
@@ -60,10 +66,11 @@ fn main() -> Result<(), String> {
     }))
 }
 
-fn two_musicians(scale: Vec<Pitch>, octaves: Vec<Pitch>) -> Vec<Musician> {
+/// One musician per staff: they play its events, dots and ties included
+fn two_musicians(scale: Vec<Event>, octaves: Vec<Event>, time: Time) -> Vec<Musician> {
     let connect = || MidiPlayer::new(MidirOut::connect("diana"));
     vec![
-        Musician::new("Musician 1 (scale)", scale, D_MAJOR.len(), connect()),
-        Musician::new("Musician 2 (octaves)", octaves, D_MAJOR.len(), connect()),
+        Musician::new("Musician 1 (scale)", scale, time, connect()),
+        Musician::new("Musician 2 (octaves)", octaves, time, connect()),
     ]
 }
