@@ -5,7 +5,7 @@ use crate::{Length, Pitch};
 pub enum Event {
     Note(Pitch, Length),
 
-    /// A note held on into the next note, which has the same pitch, as LilyPond's d2~ d4
+    /// A note held on into the next note
     TiedNote(Pitch, Length),
 
     Rest(Length),
