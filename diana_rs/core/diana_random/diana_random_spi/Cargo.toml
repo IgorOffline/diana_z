@@ -2,6 +2,7 @@
 name = "diana_random_spi"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
