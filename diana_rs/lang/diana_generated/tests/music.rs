@@ -15,9 +15,9 @@ const D_MAJOR: [Pitch; 7] = [
     Pitch::natural(Letter::B, 3),
     Pitch::sharp(Letter::C, 4),
 ];
-/// The top staff plays its seven-bar tune this often, over 84 alternating D3 and D4 quarters
-const PASSES: usize = 3;
-const OCTAVES: usize = 84;
+/// The top staff plays its seven-bar tune this often, over 56 alternating D3 and D4 quarters
+const PASSES: usize = 2;
+const OCTAVES: usize = 56;
 
 fn quarters(pitches: impl IntoIterator<Item = Pitch>) -> Vec<Event> {
     pitches
@@ -48,7 +48,7 @@ fn bass_staff_in_d_major_4_4(events: Vec<Event>) -> Staff {
     }
 }
 
-/// The seven bars of the top staff's tune, which practice plays three times
+/// The seven bars of the top staff's tune, which practice plays twice
 fn tune() -> Vec<Event> {
     let [d3, e3, f_sharp3, g3, a3, b3, c_sharp4] = D_MAJOR;
     let d4 = Pitch::natural(Letter::D, 4);
