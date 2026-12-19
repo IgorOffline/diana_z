@@ -8,7 +8,7 @@ publish.workspace = true
 name = "diana"
 path = "src/main.rs"
 
-# Development only: links zgui as a shared library, see gfx/diana_ui/diana_zgui
+# Development only: links zgui as a shared library, see gfx/diana_zgui
 [features]
 dynamic_linking = ["diana_zgui/dynamic_linking"]
 

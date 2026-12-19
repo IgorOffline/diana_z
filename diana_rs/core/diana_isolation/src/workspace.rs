@@ -17,23 +17,25 @@ impl Workspace {
         let text: String = std::fs::read_to_string(&path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
 
-        let mut member_directories: Vec<String> = Vec::new();
+        let mut member_patterns: Vec<String> = Vec::new();
         let mut internal: BTreeMap<String, Option<String>> = BTreeMap::new();
         let mut in_members: bool = false;
         for (section, line) in sections(&text) {
-            if section == "workspace" {
-                if key(line) == "members" {
-                    in_members = true;
-                } else if in_members && line.starts_with(']') {
-                    in_members = false;
-                } else if in_members {
-                    member_directories.extend(quoted(line));
-                }
+            if section == "workspace" && key(line) == "members" {
+                in_members = true;
+            }
+            if section == "workspace" && in_members {
+                member_patterns.extend(all_quoted(line));
+                in_members = !line.contains(']');
             } else if section == "workspace.dependencies" {
                 internal.insert(key(line).to_string(), path_of(line));
             }
         }
 
+        let mut member_directories: Vec<String> = Vec::new();
+        for pattern in &member_patterns {
+            member_directories.extend(expand(root, pattern)?);
+        }
         let members = member_directories
             .iter()
             .map(|directory| Manifest::read(root, directory))
@@ -66,6 +68,50 @@ impl Workspace {
         }
         users
     }
+}
+
+/// Every "quoted" text on the line: `["a", "b"]` gives a and b
+fn all_quoted(line: &str) -> Vec<String> {
+    line.split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+/// Expands a member like `diana_rs/*/*` into the crate folders it matches
+///
+/// A `*` stands for one whole folder name, as in the root Cargo.toml
+fn expand(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
+    let mut matches: Vec<PathBuf> = vec![PathBuf::new()];
+    for part in pattern.split('/') {
+        if part != "*" {
+            matches
+                .iter_mut()
+                .for_each(|directory| directory.push(part));
+            continue;
+        }
+        let mut deeper: Vec<PathBuf> = Vec::new();
+        for directory in &matches {
+            let entries = std::fs::read_dir(root.join(directory))
+                .map_err(|error| format!("{}: {error}", root.join(directory).display()))?;
+            for entry in entries {
+                let entry = entry.map_err(|error| error.to_string())?;
+                if entry.path().is_dir() {
+                    deeper.push(directory.join(entry.file_name()));
+                }
+            }
+        }
+        matches = deeper;
+    }
+    if pattern.contains('*') {
+        matches.retain(|directory| root.join(directory).join("Cargo.toml").is_file());
+    }
+    matches.sort();
+    Ok(matches
+        .iter()
+        .map(|directory| directory.to_string_lossy().replace('\\', "/"))
+        .collect())
 }
 
 fn path_of(line: &str) -> Option<String> {

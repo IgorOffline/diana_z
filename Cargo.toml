@@ -1,29 +1,6 @@
 [workspace]
 resolver = "3"
-members = [
-    "diana_rs/core/diana_music",
-    "diana_rs/audio/diana_audio",
-    "diana_rs/gfx/diana_gfx",
-    "diana_rs/audio/diana_midi/diana_midi_spi",
-    "diana_rs/audio/diana_midi/diana_midir",
-    "diana_rs/core/diana_log/diana_log_spi",
-    "diana_rs/core/diana_log/diana_env_logger",
-    "diana_rs/core/diana_random/diana_random_spi",
-    "diana_rs/core/diana_random/diana_fastrand",
-    "diana_rs/audio/diana_clock/diana_clock_spi",
-    "diana_rs/audio/diana_clock/diana_std_clock",
-    "diana_rs/gfx/diana_glyph/diana_glyph_spi",
-    "diana_rs/gfx/diana_glyph/diana_skrifa",
-    "diana_rs/io/diana_rastral_spi",
-    "diana_rs/io/diana_roxmltree",
-    "diana_rs/io/diana_dependency_spi",
-    "diana_rs/io/diana_json",
-    "diana_rs/gfx/diana_ui/diana_ui_spi",
-    "diana_rs/gfx/diana_ui/diana_zgui",
-    "diana_rs/core/diana_app",
-    "diana_rs/core/diana_isolation",
-    "diana_rs/core/diana_licenses",
-]
+members = ["diana_rs/*/*"]
 default-members = ["diana_rs/core/diana_app"]
 
 [workspace.package]
@@ -33,24 +10,24 @@ publish = false
 
 [workspace.dependencies]
 diana_audio = { path = "diana_rs/audio/diana_audio" }
-diana_clock_spi = { path = "diana_rs/audio/diana_clock/diana_clock_spi" }
+diana_clock_spi = { path = "diana_rs/audio/diana_clock_spi" }
 diana_dependency_spi = { path = "diana_rs/io/diana_dependency_spi" }
-diana_env_logger = { path = "diana_rs/core/diana_log/diana_env_logger" }
-diana_fastrand = { path = "diana_rs/core/diana_random/diana_fastrand" }
+diana_env_logger = { path = "diana_rs/core/diana_env_logger" }
+diana_fastrand = { path = "diana_rs/core/diana_fastrand" }
 diana_gfx = { path = "diana_rs/gfx/diana_gfx" }
-diana_glyph_spi = { path = "diana_rs/gfx/diana_glyph/diana_glyph_spi" }
+diana_glyph_spi = { path = "diana_rs/gfx/diana_glyph_spi" }
 diana_json = { path = "diana_rs/io/diana_json" }
-diana_log_spi = { path = "diana_rs/core/diana_log/diana_log_spi" }
-diana_midi_spi = { path = "diana_rs/audio/diana_midi/diana_midi_spi" }
-diana_midir = { path = "diana_rs/audio/diana_midi/diana_midir" }
+diana_log_spi = { path = "diana_rs/core/diana_log_spi" }
+diana_midi_spi = { path = "diana_rs/audio/diana_midi_spi" }
+diana_midir = { path = "diana_rs/audio/diana_midir" }
 diana_music = { path = "diana_rs/core/diana_music" }
-diana_random_spi = { path = "diana_rs/core/diana_random/diana_random_spi" }
+diana_random_spi = { path = "diana_rs/core/diana_random_spi" }
 diana_rastral_spi = { path = "diana_rs/io/diana_rastral_spi" }
 diana_roxmltree = { path = "diana_rs/io/diana_roxmltree" }
-diana_skrifa = { path = "diana_rs/gfx/diana_glyph/diana_skrifa" }
-diana_std_clock = { path = "diana_rs/audio/diana_clock/diana_std_clock" }
-diana_ui_spi = { path = "diana_rs/gfx/diana_ui/diana_ui_spi" }
-diana_zgui = { path = "diana_rs/gfx/diana_ui/diana_zgui" }
+diana_skrifa = { path = "diana_rs/gfx/diana_skrifa" }
+diana_std_clock = { path = "diana_rs/audio/diana_std_clock" }
+diana_ui_spi = { path = "diana_rs/gfx/diana_ui_spi" }
+diana_zgui = { path = "diana_rs/gfx/diana_zgui" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
