@@ -118,8 +118,9 @@ public class RustVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * call <function> [with name: value, ...]: checks the arguments
-   * against the function's parameters, then emits the built-in
+   * call <function> [with name: value, ...]:
+   * checks the arguments against the function's parameters,
+   * then emits the built-in
    */
   @Override
   public Void visitCall(DianaParser.CallContext ctx) {

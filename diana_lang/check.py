@@ -41,7 +41,10 @@ def generated_is_fresh() -> list[str]:
             return [f"run.py --module failed:\n{result.stdout}{result.stderr}"]
 
         fresh_names = sorted(p.name for p in Path(fresh).iterdir())
-        committed_names = sorted(p.name for p in COMMITTED.iterdir()) if COMMITTED.is_dir() else []
+        # Hidden files such as the folder's .gitignore are not generated, so they are not compared
+        committed_names = sorted(
+            p.name for p in COMMITTED.iterdir() if not p.name.startswith(".")
+        ) if COMMITTED.is_dir() else []
         problems = [f"missing from {COMMITTED}: {name}" for name in fresh_names if name not in committed_names]
         problems += [f"no longer generated, delete it: {COMMITTED / name}" for name in committed_names if name not in fresh_names]
         problems += [

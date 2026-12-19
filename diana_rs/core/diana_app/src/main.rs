@@ -37,16 +37,15 @@ fn main() -> Result<(), String> {
 
     if heads {
         let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
-        // The score, with its \time 7/4, comes from diana_lang/diana/practice.diana
         let BassParts { events, key, time } = bass_parts(&practice())?;
-        let [scale, octaves]: [Vec<Event>; 2] = events
+        let [melody, octaves]: [Vec<Event>; 2] = events
             .try_into()
             .map_err(|_| "practice.diana must have exactly two staves")?;
         let staff = engraver
-            .bass_score(&rastral, &[&scale, &octaves], key, time)
+            .bass_score(&rastral, &[&melody, &octaves], key, time)
             .ok_or("Rastral II and Leland cannot draw the two parts")?;
         let _ensemble: Ensemble =
-            Ensemble::perform(two_musicians(scale, octaves, time), &ThreadScheduler);
+            Ensemble::perform(two_musicians(melody, octaves, time), &ThreadScheduler);
         return ZguiUi.show(Screen::Sheet(Sheet {
             svg: staff.svg,
             width_px: staff.width_px,
@@ -67,10 +66,10 @@ fn main() -> Result<(), String> {
 }
 
 /// One musician per staff: they play its events, dots and ties included
-fn two_musicians(scale: Vec<Event>, octaves: Vec<Event>, time: Time) -> Vec<Musician> {
+fn two_musicians(melody: Vec<Event>, octaves: Vec<Event>, time: Time) -> Vec<Musician> {
     let connect = || MidiPlayer::new(MidirOut::connect("diana"));
     vec![
-        Musician::new("Musician 1 (scale)", scale, time, connect()),
+        Musician::new("Musician 1 (melody)", melody, time, connect()),
         Musician::new("Musician 2 (octaves)", octaves, time, connect()),
     ]
 }

@@ -58,9 +58,12 @@ def build() -> None:
 def modules(out_dir: Path) -> None:
     """Every diana/<name>.diana becomes <name>.rs in out_dir, plus a lib.rs listing them
 
-    Everything in out_dir is generated, so it is emptied first
+    Every .rs file in out_dir is generated, so those are deleted first; anything else there,
+    such as the folder's .gitignore, is kept
     """
-    clean(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.rs"):
+        old.unlink()
     names = []
     for src in files(PROGRAMS, "*.diana"):
         name = Path(src).stem
