@@ -1,0 +1,4 @@
+# We expect the latest nightly Rust: run `rustup update nightly` to get it
+[toolchain]
+channel = "nightly"
+components = ["clippy", "rustfmt"]

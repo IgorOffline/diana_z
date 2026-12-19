@@ -2,12 +2,13 @@
 name = "diana_app"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "diana"
 path = "src/main.rs"
 
-# Development only: links zgui as a shared library, see ui/diana_zgui
+# Development only: links zgui as a shared library, see gfx/diana_ui/diana_zgui
 [features]
 dynamic_linking = ["diana_zgui/dynamic_linking"]
 

@@ -2,6 +2,7 @@
 name = "diana_roxmltree"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 
 [dependencies]
 diana_rastral_spi.workspace = true

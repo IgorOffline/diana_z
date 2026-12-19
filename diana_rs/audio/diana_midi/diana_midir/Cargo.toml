@@ -2,6 +2,7 @@
 name = "diana_midir"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 
 [dependencies]
 diana_log_spi.workspace = true

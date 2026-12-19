@@ -2,6 +2,7 @@
 name = "diana_ui_spi"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 
 [dependencies]
 diana_music.workspace = true
