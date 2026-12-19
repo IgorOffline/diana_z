@@ -4,9 +4,19 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+default-run = "diana"
+
 [[bin]]
 name = "diana"
 path = "src/main.rs"
+
+[[bin]]
+name = "hello"
+path = "src/bin/hello.rs"
+
+[[bin]]
+name = "rhythms"
+path = "src/bin/rhythms.rs"
 
 # Development only: links zgui as a shared library, see gfx/diana_zgui
 [features]
@@ -16,6 +26,7 @@ dynamic_linking = ["diana_zgui/dynamic_linking"]
 diana_audio.workspace = true
 diana_env_logger.workspace = true
 diana_fastrand.workspace = true
+diana_generated.workspace = true
 diana_gfx.workspace = true
 diana_log_spi.workspace = true
 diana_midir.workspace = true

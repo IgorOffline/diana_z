@@ -1010,6 +1010,7 @@ dependencies = [
  "diana_audio",
  "diana_env_logger",
  "diana_fastrand",
+ "diana_generated",
  "diana_gfx",
  "diana_log_spi",
  "diana_midir",
@@ -1056,6 +1057,13 @@ version = "0.1.0"
 dependencies = [
  "diana_random_spi",
  "fastrand",
+]
+
+[[package]]
+name = "diana_generated"
+version = "0.1.0"
+dependencies = [
+ "diana_music",
 ]
 
 [[package]]

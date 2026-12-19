@@ -14,6 +14,7 @@ diana_clock_spi = { path = "diana_rs/audio/diana_clock_spi" }
 diana_dependency_spi = { path = "diana_rs/io/diana_dependency_spi" }
 diana_env_logger = { path = "diana_rs/core/diana_env_logger" }
 diana_fastrand = { path = "diana_rs/core/diana_fastrand" }
+diana_generated = { path = "diana_rs/lang/diana_generated" }
 diana_gfx = { path = "diana_rs/gfx/diana_gfx" }
 diana_glyph_spi = { path = "diana_rs/gfx/diana_glyph_spi" }
 diana_json = { path = "diana_rs/io/diana_json" }
