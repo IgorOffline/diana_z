@@ -1,6 +1,7 @@
 *.diana text eol=lf linguist-language=COBOL linguist-detectable
+*.luna text eol=lf
 *.ini text eol=lf
 
-antlr_output/*.sha256 linguist-vendored linguist-generated
+diana/examples/out/*.sha256 linguist-vendored linguist-generated
 
 LICENSE linguist-documentation

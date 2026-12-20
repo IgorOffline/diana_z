@@ -1,8 +1,8 @@
 .idea
 
-# Generated: rebuilt by cargo, the jantlr build, or run.py, so never committed
+# Generated: rebuilt by cargo, the jantlr build, or dev.py, so never committed
 target
 __pycache__/
 *.pyc
-/diana_lang/antlr_output/*
-!/diana_lang/antlr_output/.gitkeep
+/diana_lang/diana/examples/out/*
+!/diana_lang/diana/examples/out/.gitkeep

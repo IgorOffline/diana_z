@@ -1,8 +1,4 @@
-/// Permissive licenses: MIT, Apache-2.0, the Unlicense and licenses like them
-///
-/// Copyleft licenses (GPL, LGPL, AGPL, EPL, ...) are left out on purpose
-///
-/// MPL-2.0 is the one exception: its copyleft covers only the MPL files themselves,
+/// MPL-2.0: Copyleft covers only the MPL files themselves,
 /// and diana does not alter any of them (zgui needs them, through stylo)
 ///
 /// Changing an MPL file would mean sharing that change under the MPL

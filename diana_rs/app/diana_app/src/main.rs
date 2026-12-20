@@ -5,7 +5,6 @@ use std::rc::Rc;
 use diana_audio::{Ensemble, MidiPlayer, Musician};
 use diana_env_logger::EnvLogger;
 use diana_fastrand::FastRandom;
-use diana_generated::practice::practice;
 use diana_gfx::{Engraver, LELAND_OTF, RASTRAL_II_XML};
 use diana_log_spi::info;
 use diana_midir::MidirOut;
@@ -17,6 +16,7 @@ use diana_skrifa::SkrifaFont;
 use diana_std_clock::ThreadScheduler;
 use diana_ui_spi::{Screen, Sheet, SymbolPicker, Ui};
 use diana_zgui::ZguiUi;
+use luna_generated::practice::practice;
 
 use crate::bass_parts::{BassParts, bass_parts};
 
@@ -40,7 +40,7 @@ fn main() -> Result<(), String> {
         let BassParts { events, key, time } = bass_parts(&practice())?;
         let [melody, octaves]: [Vec<Event>; 2] = events
             .try_into()
-            .map_err(|_| "practice.diana must have exactly two staves")?;
+            .map_err(|_| "practice.luna must have exactly two staves")?;
         let staff = engraver
             .bass_score(&rastral, &[&melody, &octaves], key, time)
             .ok_or("Rastral II and Leland cannot draw the two parts")?;

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["diana_rs/*/*"]
-default-members = ["diana_rs/core/diana_app"]
+default-members = ["diana_rs/app/diana_app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,6 +29,7 @@ diana_skrifa = { path = "diana_rs/gfx/diana_skrifa" }
 diana_std_clock = { path = "diana_rs/audio/diana_std_clock" }
 diana_ui_spi = { path = "diana_rs/gfx/diana_ui_spi" }
 diana_zgui = { path = "diana_rs/gfx/diana_zgui" }
+luna_generated = { path = "diana_rs/lang/luna_generated" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

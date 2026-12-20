@@ -1,3 +1,4 @@
+mod beam_groups;
 mod clef;
 mod duration;
 mod event;
@@ -11,6 +12,7 @@ mod staff;
 mod symbol;
 mod time;
 
+pub use beam_groups::beam_groups;
 pub use clef::Clef;
 pub use duration::Duration;
 pub use event::Event;
