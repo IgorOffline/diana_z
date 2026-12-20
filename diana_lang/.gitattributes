@@ -2,6 +2,6 @@
 *.luna text eol=lf
 *.ini text eol=lf
 
-diana/examples/out/*.sha256 linguist-vendored linguist-generated
+*/modules.sha256 text eol=lf linguist-generated
 
 LICENSE linguist-documentation

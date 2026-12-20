@@ -4,5 +4,5 @@
 target
 __pycache__/
 *.pyc
-/diana_lang/diana/examples/out/*
-!/diana_lang/diana/examples/out/.gitkeep
+
+report_*.txt

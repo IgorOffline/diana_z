@@ -1,0 +1,12 @@
+gfx_key_down
+di
+  if gfx_key eq key_w
+  di
+    call print_line with s: "gfx_key_down"_str
+  do if
+do gfx_key_down
+
+gfx_main as gfx_key_down
+di
+  call gfx_close_after with ms: 8_250_u32
+do main

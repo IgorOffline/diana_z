@@ -18,6 +18,10 @@ path = "src/bin/hello.rs"
 name = "rhythms"
 path = "src/bin/rhythms.rs"
 
+[[bin]]
+name = "gfx"
+path = "src/bin/gfx.rs"
+
 # Development only: links zgui as a shared library, see gfx/diana_zgui
 [features]
 dynamic_linking = ["diana_zgui/dynamic_linking"]

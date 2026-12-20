@@ -15,5 +15,9 @@ pub(crate) const STYLE: &str = css!(
 
     .staff { color: #cdd6f4; }
 
-    .color-rect { position: absolute; }"
+    .color-rect { position: absolute; }
+
+    .program-root { width: 1152px; height: 648px; }
+
+    .program { width: 1152px; height: 648px; }"
 );

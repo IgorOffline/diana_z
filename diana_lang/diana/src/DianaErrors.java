@@ -6,8 +6,9 @@ import static jantlr.CompileError.show;
 import jantlr.CompileError;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
+import org.antlr.v4.runtime.misc.Interval;
 
-/** How Diana words the characters its lexer cannot use: in code, numbers and strings */
+/** How Diana words the characters its lexer cannot use */
 public final class DianaErrors {
 
   private DianaErrors() {}
@@ -38,6 +39,18 @@ public final class DianaErrors {
     if (!charAt(in, start).equals("\"")) {
       return new CompileError(
           line, col, "character " + show(charAt(in, start)) + " is not allowed: " + ALLOWED_CODE);
+    }
+
+    // A color: "..." followed by _hex, with something other than six digits or A-F inside
+    int close = start + 1;
+    while (close < in.size() && !charAt(in, close).matches("[\"\r\n]")) {
+      close++;
+    }
+    if (close + 4 < in.size()
+        && charAt(in, close).equals("\"")
+        && in.getText(Interval.of(close + 1, close + 4)).equals("_hex")) {
+      return new CompileError(
+          line, col, "a color is six digits 0-9 or uppercase A-F, like \"CBA6F7\"_hex");
     }
 
     // A string: find the first character that breaks "[a-z0-9_]*"_str (strings are one line)
