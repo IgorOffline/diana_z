@@ -38,6 +38,7 @@ diana_skrifa.workspace = true
 diana_std_clock.workspace = true
 diana_ui_spi.workspace = true
 diana_zgui.workspace = true
+luna_generated.workspace = true
 
 [lints]
 workspace = true

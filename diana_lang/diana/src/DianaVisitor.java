@@ -1,13 +1,13 @@
-import java.util.ArrayList;
+package diana;
+
+import jantlr.CompileError;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import org.antlr.v4.runtime.ParserRuleContext;
 
 /** Emits Rust source from a Diana parse tree */
-public class RustVisitor extends DianaParserBaseVisitor<Void> {
+public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   private static final String INDENT = "    ";
 
@@ -25,19 +25,16 @@ public class RustVisitor extends DianaParserBaseVisitor<Void> {
 
   private final StringBuilder out = new StringBuilder();
 
-  /** diana_music names used by music blocks, imported at the top of the file */
-  private final Set<String> musicImports = new TreeSet<>();
-
   private int depth = 0;
 
   /** Type of every `val` declared so far in the current function: str, i32, f32, ... */
   private final Map<String, String> vals = new HashMap<>();
 
-  public RustVisitor() {
+  public DianaVisitor() {
     this(false);
   }
 
-  public RustVisitor(boolean module) {
+  public DianaVisitor(boolean module) {
     this.module = module;
   }
 
@@ -51,57 +48,10 @@ public class RustVisitor extends DianaParserBaseVisitor<Void> {
         throw CompileError.at(fn, "function '" + name + "' already defined on line " + first);
       }
     }
-    for (var music : musicInOrder(ctx)) {
-      String name = music.getToken(DianaLexer.ID, 0).getText();
-      Integer first = defined.putIfAbsent(name, music.start.getLine());
-      if (first != null) {
-        throw CompileError.at(music, "'" + name + "' already defined on line " + first);
-      }
-    }
 
     for (var fn : ctx.function()) {
       visit(fn);
     }
-    for (var music : musicInOrder(ctx)) {
-      visit(music);
-    }
-    return null;
-  }
-
-  /** Music blocks and scores, in the order they are written */
-  private static List<ParserRuleContext> musicInOrder(DianaParser.FileContext ctx) {
-    List<ParserRuleContext> music = new ArrayList<>();
-    for (var child : ctx.children) {
-      if (child instanceof DianaParser.MusicContext || child instanceof DianaParser.ScoreContext) {
-        music.add((ParserRuleContext) child);
-      }
-    }
-    return music;
-  }
-
-  /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... }, see MusicVisitor */
-  @Override
-  public Void visitScore(DianaParser.ScoreContext ctx) {
-    if (!module) {
-      throw CompileError.at(ctx, "score needs --module: it builds diana_music values");
-    }
-    if (!out.isEmpty()) {
-      blank();
-    }
-    new MusicVisitor(musicImports).function(ctx).forEach(this::line);
-    return null;
-  }
-
-  /** music name { d4 e fis } -> pub fn name() -> Vec<Event> { vec![...] }, see MusicVisitor */
-  @Override
-  public Void visitMusic(DianaParser.MusicContext ctx) {
-    if (!module) {
-      throw CompileError.at(ctx, "music needs --module: it builds diana_music values");
-    }
-    if (!out.isEmpty()) {
-      blank();
-    }
-    new MusicVisitor(musicImports).function(ctx).forEach(this::line);
     return null;
   }
 
@@ -279,9 +229,6 @@ public class RustVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   public String getOutput() {
-    if (musicImports.isEmpty()) {
-      return out.toString();
-    }
-    return "use diana_music::{" + String.join(", ", musicImports) + "};\n\n" + out;
+    return out.toString();
   }
 }

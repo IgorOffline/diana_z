@@ -1,3 +1,5 @@
+package jantlr;
+
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
@@ -7,7 +9,7 @@ import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 
-/** A Diana error at a source position: reported as `line:col: message` */
+/** A Diana or Luna error at a source position: reported as `line:col: message` */
 public class CompileError extends RuntimeException {
 
   public CompileError(String message) {
@@ -26,76 +28,41 @@ public class CompileError extends RuntimeException {
     return at(ctx.start, message);
   }
 
-  /** Stops the lexer and parser at the first error instead of printing it and carrying on */
-  public static final BaseErrorListener LISTENER =
-      new BaseErrorListener() {
-        @Override
-        public void syntaxError(
-            Recognizer<?, ?> recognizer,
-            Object offendingSymbol,
-            int line,
-            int col,
-            String msg,
-            RecognitionException e) {
-          if (recognizer instanceof Lexer lexer) {
-            throw lexerError(lexer, line, col);
-          }
-          throw new CompileError(line, col, msg);
-        }
-      };
-
-  private static final String ALLOWED = "only lowercase a-z, digits 0-9 and '_' are allowed";
-  private static final String ALLOWED_CODE =
-      "only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in call arguments";
-
-  /** Explains which character the lexer could not use, pointing at that exact character */
-  private static CompileError lexerError(Lexer lexer, int line, int col) {
-    CharStream in = lexer.getInputStream();
-    int start = lexer._tokenStartCharIndex;
-    if (lexer._mode != Lexer.DEFAULT_MODE) {
-      String c = start < in.size() ? show(charAt(in, start)) : "the end of the file";
-      return new CompileError(
-          line,
-          col,
-          c
-              + " is not allowed in music: write notes like d4 fis8. cis'2~, rests like r4, bar"
-              + " checks |, \\repeat unfold 2 { } or \\relative { }, and close with }");
-    }
-    if (charAt(in, start).matches("[0-9]")) {
-      return new CompileError(
-          line,
-          col,
-          "a number needs a type suffix, like 10_i32, 1_250_u32 or 30d0_f32 (d is the decimal"
-              + " point)");
-    }
-    if (!charAt(in, start).equals("\"")) {
-      return new CompileError(
-          line, col, "character " + show(charAt(in, start)) + " is not allowed: " + ALLOWED_CODE);
-    }
-
-    // A string: find the first character that breaks "[a-z0-9_]*"_str (strings are one line)
-    int i = start + 1;
-    while (i < in.size() && charAt(in, i).matches("[a-z0-9_]")) {
-      i++;
-    }
-    int at = col + (i - start);
-    if (i >= in.size() || charAt(in, i).matches("[\r\n]")) {
-      return new CompileError(
-          line, col, "unterminated string: strings are written \"...\"_str on one line");
-    }
-    if (charAt(in, i).equals("\"")) {
-      return new CompileError(line, at, "a string must end with \"_str");
-    }
-    return new CompileError(
-        line, at, "character " + show(charAt(in, i)) + " is not allowed in a string: " + ALLOWED);
+  /** Explains a character the lexer could not use: each language words this its own way */
+  @FunctionalInterface
+  public interface LexerErrors {
+    CompileError explain(Lexer lexer, int line, int col);
   }
 
-  private static String charAt(CharStream in, int i) {
+  /**
+   * Stops the lexer and parser at the first error instead of printing it and carrying on;
+   * lexer errors are worded by the language's own `lexerErrors`
+   */
+  public static BaseErrorListener listener(LexerErrors lexerErrors) {
+    return new BaseErrorListener() {
+      @Override
+      public void syntaxError(
+          Recognizer<?, ?> recognizer,
+          Object offendingSymbol,
+          int line,
+          int col,
+          String msg,
+          RecognitionException e) {
+        if (recognizer instanceof Lexer lexer) {
+          throw lexerErrors.explain(lexer, line, col);
+        }
+        throw new CompileError(line, col, msg);
+      }
+    };
+  }
+
+  /** The character at index i of the input */
+  public static String charAt(CharStream in, int i) {
     return in.getText(Interval.of(i, i));
   }
 
   /** 'x', or U+XXXX for characters you cannot see (spaces, tabs, a BOM, ...) */
-  private static String show(String c) {
+  public static String show(String c) {
     int cp = c.codePointAt(0);
     return Character.isISOControl(cp)
             || Character.isWhitespace(cp)

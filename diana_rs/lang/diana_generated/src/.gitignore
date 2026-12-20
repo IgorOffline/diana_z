@@ -1,5 +1,2 @@
-lib.rs
-d_major.rs
-hello_world.rs
-practice.rs
-rhythms.rs
+# Everything here is written by diana_lang (dev.py module) from diana/modules/*.diana, so it is not committed
+*.rs

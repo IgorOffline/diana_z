@@ -1,8 +1,7 @@
-//! Shows and plays diana_lang/diana/rhythms.diana: dots and ties, by eye and by ear
+//! Shows and plays diana_lang/luna/modules/rhythms.luna: dots and ties, by eye and by ear
 
 use diana_audio::{Ensemble, MidiPlayer, Musician};
 use diana_env_logger::EnvLogger;
-use diana_generated::rhythms::dotted_and_tied;
 use diana_gfx::{Engraver, LELAND_OTF, RASTRAL_II_XML};
 use diana_midir::MidirOut;
 use diana_music::{Duration, Key, Letter, Mode, Time};
@@ -12,6 +11,7 @@ use diana_skrifa::SkrifaFont;
 use diana_std_clock::ThreadScheduler;
 use diana_ui_spi::{Screen, Sheet, Ui};
 use diana_zgui::ZguiUi;
+use luna_generated::rhythms::dotted_and_tied;
 
 /// A music block has no \key or \time of its own, so it defaults to C major in 4/4
 const C_MAJOR: Key = Key {
@@ -32,7 +32,7 @@ fn main() -> Result<(), String> {
     let rhythms = dotted_and_tied();
     let staff = engraver
         .bass_score(&rastral, &[&rhythms], C_MAJOR, COMMON_TIME)
-        .ok_or("Rastral II and Leland cannot draw rhythms.diana")?;
+        .ok_or("Rastral II and Leland cannot draw rhythms.luna")?;
     let musician = Musician::new(
         "Musician (rhythms)",
         rhythms,

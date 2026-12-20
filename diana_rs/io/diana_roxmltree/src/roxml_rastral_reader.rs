@@ -4,7 +4,7 @@ use roxmltree::{Document, Node};
 pub struct RoxmlRastralReader;
 
 impl RoxmlRastralReader {
-    const MILLIMETRES: &'static str = "mm";
+    const MILLIMETERS: &'static str = "mm";
 
     fn child<'a>(root: Node<'a, 'a>, name: &str) -> Result<Node<'a, 'a>, String> {
         root.children()
@@ -19,9 +19,9 @@ impl RoxmlRastralReader {
             .trim())
     }
 
-    fn millimetres(root: Node<'_, '_>, name: &str) -> Result<f32, String> {
+    fn millimeters(root: Node<'_, '_>, name: &str) -> Result<f32, String> {
         let node = RoxmlRastralReader::child(root, name)?;
-        if node.attribute("unit") != Some(RoxmlRastralReader::MILLIMETRES) {
+        if node.attribute("unit") != Some(RoxmlRastralReader::MILLIMETERS) {
             return Err(format!("<{name}> must have unit=\"mm\""));
         }
         let value = node.text().unwrap_or("").trim();
@@ -38,11 +38,11 @@ impl RastralReader for RoxmlRastralReader {
         let line_count = RoxmlRastralReader::text(root, "line_count")?;
 
         Ok(Rastral {
-            staff_height_mm: RoxmlRastralReader::millimetres(root, "staff_height")?,
+            staff_height_mm: RoxmlRastralReader::millimeters(root, "staff_height")?,
             line_count: line_count
                 .parse()
                 .map_err(|_| format!("<line_count> is not a whole number: {line_count}"))?,
-            line_thickness_mm: RoxmlRastralReader::millimetres(root, "line_thickness")?,
+            line_thickness_mm: RoxmlRastralReader::millimeters(root, "line_thickness")?,
         })
     }
 }

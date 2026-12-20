@@ -1,9 +1,9 @@
-//! The generated music must mean exactly what its .diana source says
+//! The generated music must mean exactly what its .luna source says
 
-use diana_generated::d_major::d_major_scale;
-use diana_generated::practice::practice;
-use diana_generated::rhythms::dotted_and_tied;
 use diana_music::{Clef, Duration, Event, Key, Length, Letter, Mode, Pitch, Staff, Time};
+use luna_generated::d_major::d_major_scale;
+use luna_generated::practice::practice;
+use luna_generated::rhythms::dotted_and_tied;
 
 /// One octave of D major from D3: D3 E3 F#3 G3 A3 B3 C#4
 const D_MAJOR: [Pitch; 7] = [
