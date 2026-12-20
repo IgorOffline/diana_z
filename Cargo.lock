@@ -1063,6 +1063,9 @@ dependencies = [
 [[package]]
 name = "diana_generated"
 version = "0.1.0"
+dependencies = [
+ "diana_ui_spi",
+]
 
 [[package]]
 name = "diana_gfx"

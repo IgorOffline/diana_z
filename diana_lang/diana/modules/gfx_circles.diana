@@ -1,0 +1,12 @@
+gfx_render
+di
+  call gfx_draw_circle with x: 50d0_f32, y: 50d0_f32, r: 20d0_f32, color: "F38BA8"_hex
+  call gfx_draw_circle with x: 1102d0_f32, y: 50d0_f32, r: 20d0_f32, color: "A6E3A1"_hex
+  call gfx_draw_circle with x: 50d0_f32, y: 598d0_f32, r: 20d0_f32, color: "89B4FA"_hex
+  call gfx_draw_circle with x: 1102d0_f32, y: 598d0_f32, r: 20d0_f32, color: "CBA6F7"_hex
+do gfx_render
+
+gfx_main as gfx_circles
+di
+  call gfx_close_after with ms: 6_250_u32
+do main
