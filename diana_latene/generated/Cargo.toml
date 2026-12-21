@@ -1,0 +1,12 @@
+[package]
+name = "diana_generated"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Rust generated from diana_latene/modules/*.diana by dev.py module, do not edit src by hand"
+
+[dependencies]
+diana_ui_spi.workspace = true
+
+[lints]
+workspace = true

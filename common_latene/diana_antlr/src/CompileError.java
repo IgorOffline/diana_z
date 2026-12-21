@@ -1,0 +1,74 @@
+package compiler;
+
+import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.CharStream;
+import org.antlr.v4.runtime.Lexer;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.misc.Interval;
+
+/** A Diana or Luna error at a source position: reported as `line:col: message` */
+public class CompileError extends RuntimeException {
+
+  public CompileError(String message) {
+    super(message);
+  }
+
+  public CompileError(int line, int col, String message) {
+    super(line + ":" + (col + 1) + ": " + message);
+  }
+
+  public static CompileError at(Token token, String message) {
+    return new CompileError(token.getLine(), token.getCharPositionInLine(), message);
+  }
+
+  public static CompileError at(ParserRuleContext ctx, String message) {
+    return at(ctx.start, message);
+  }
+
+  /** Explains a character the lexer could not use: each language words this its own way */
+  @FunctionalInterface
+  public interface LexerErrors {
+    CompileError explain(Lexer lexer, int line, int col);
+  }
+
+  /**
+   * Stops the lexer and parser at the first error instead of printing it and carrying on;
+   * lexer errors are worded by the language's own `lexerErrors`
+   */
+  public static BaseErrorListener listener(LexerErrors lexerErrors) {
+    return new BaseErrorListener() {
+      @Override
+      public void syntaxError(
+          Recognizer<?, ?> recognizer,
+          Object offendingSymbol,
+          int line,
+          int col,
+          String msg,
+          RecognitionException e) {
+        if (recognizer instanceof Lexer lexer) {
+          throw lexerErrors.explain(lexer, line, col);
+        }
+        throw new CompileError(line, col, msg);
+      }
+    };
+  }
+
+  /** The character at index i of the input */
+  public static String charAt(CharStream in, int i) {
+    return in.getText(Interval.of(i, i));
+  }
+
+  /** 'x', or U+XXXX for characters you cannot see (spaces, tabs, a BOM, ...) */
+  public static String show(String c) {
+    int cp = c.codePointAt(0);
+    return Character.isISOControl(cp)
+            || Character.isWhitespace(cp)
+            || Character.isSpaceChar(cp)
+            || Character.getType(cp) == Character.FORMAT
+        ? String.format("U+%04X", cp)
+        : "'" + c + "'";
+  }
+}

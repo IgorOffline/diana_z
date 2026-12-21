@@ -1,0 +1,4 @@
+*.groovy text eol=lf
+*.ini text eol=lf
+
+LICENSE linguist-documentation
