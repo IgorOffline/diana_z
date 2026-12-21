@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-JDK = Path(__file__).resolve().parent.parent / "jdk"
+JDK = Path(__file__).resolve().parent / "jdk"
 EXE = ".exe" if sys.platform == "win32" else ""
 
 
