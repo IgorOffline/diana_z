@@ -20,12 +20,18 @@ use luna_generated::practice::practice;
 
 use crate::bass_parts::{BassParts, bass_parts};
 
+/// Flips a coin to pick what to show, unless its argument, heads or tails, has picked already
 fn main() -> Result<(), String> {
     EnvLogger::install();
     let engraver =
         Engraver::new(SkrifaFont::new(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
     let random: Rc<dyn RandomSource> = Rc::new(FastRandom);
-    let heads = random.coin();
+    let heads = match std::env::args().nth(1).as_deref() {
+        None => random.coin(),
+        Some("heads") => true,
+        Some("tails") => false,
+        Some(other) => return Err(format!("expected heads, tails or nothing, not {other}")),
+    };
     info!(
         "Coin flip: {}",
         if heads {
