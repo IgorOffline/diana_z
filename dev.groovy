@@ -17,21 +17,21 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
                                         and match modules.sha256, changing no file;
                                         on Linux, it also warns when XTEST is missing
 
-Run it with python3 dev.py, which uses the JDK and Groovy in jdk/ at the repo root.
+Run it with python3 dev.py, which uses the JDK and Groovy in tools/ at the repo root.
 Each language has its own folder, diana_latene and luna_latene, with its grammar in g4,
 its Java in src, its sources in modules and their fingerprints in modules.sha256;
-what both share (Translator, CompileError) is in common_latene/diana_antlr/src'''
+what both share (Translator, CompileError) is in common_latene/src'''
 
 /** The repo root, where this script is */
 @Field final File ROOT =
     new File(getClass().protectionDomain.codeSource.location.toURI()).parentFile
 @Field final List<String> LANGUAGES = ['diana', 'luna']
-@Field final File ANTLR = new File(ROOT, 'common_latene/diana_antlr/lib/antlr-4.13.2-complete.jar')
+@Field final File ANTLR = new File(ROOT, 'tools/antlr-4.13.2-complete.jar')
 @Field final File FORMATTER =
-    new File(ROOT, 'diana_format/google-java-format-2.0.0-all-deps.jar')
-@Field final File BUILD = new File(ROOT, 'common_latene/diana_antlr/build')
+    new File(ROOT, 'tools/google-java-format-2.0.0-all-deps.jar')
+@Field final File BUILD = new File(ROOT, 'target/java')
 @Field final List<File> JAVA_SOURCES =
-    [new File(ROOT, 'common_latene/diana_antlr/src')] +
+    [new File(ROOT, 'common_latene/src')] +
         LANGUAGES.collect { new File(home(it), 'src') }
 
 def commands = [
