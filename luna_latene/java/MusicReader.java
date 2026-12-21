@@ -39,8 +39,8 @@ public class MusicReader {
   private static final String LETTERS = "cdefgab";
 
   /**
-   * \relative without a start pitch starts from f (F3),
-   * so its first note means what it does in absolute octaves
+   * \relative without a start pitch starts from f (F3), so its first note means what it does in
+   * absolute octaves
    */
   private static final int RELATIVE_DEFAULT_START = OCTAVE_WITHOUT_MARKS * 7 + LETTERS.indexOf('f');
 
@@ -53,8 +53,8 @@ public class MusicReader {
   private static final Time DEFAULT_TIME = new Time(4, "4");
 
   /**
-   * One written-out event, or a bar check (event is null) to verify once the music is known;
-   * pitch (like F#3) is set for notes, tie only when the note is tied to the next one
+   * One written-out event, or a bar check (event is null) to verify once the music is known; pitch
+   * (like F#3) is set for notes, tie only when the note is tied to the next one
    */
   private record Item(Event event, Token barCheck, Token tie) {
     static Item barCheck(Token bar) {
@@ -154,8 +154,8 @@ public class MusicReader {
   }
 
   /**
-   * \repeat unfold 3 { d e } -> d e d e d e: the inner events are read once,
-   * so a duration carried into them is the same in every pass
+   * \repeat unfold 3 { d e } -> d e d e d e: the inner events are read once, so a duration carried
+   * into them is the same in every pass
    */
   private List<Item> repeat(LunaParser.RepeatContext ctx) {
     String text = ctx.times.getText();

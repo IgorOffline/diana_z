@@ -1015,7 +1015,6 @@ dependencies = [
  "diana_log_spi",
  "diana_midir",
  "diana_music",
- "diana_random_spi",
  "diana_rastral_spi",
  "diana_roxmltree",
  "diana_skrifa",

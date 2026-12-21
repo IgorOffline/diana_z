@@ -8,8 +8,8 @@ import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
 
 /**
- * Emits Rust source from a Luna parse tree:
- * one function per music block or score, read and checked by MusicReader, then written by RustMusic
+ * Emits Rust source from a Luna parse tree: one function per music block or score, read and checked
+ * by MusicReader, then written by RustMusic
  */
 public class LunaVisitor extends LunaParserBaseVisitor<Void> {
 
