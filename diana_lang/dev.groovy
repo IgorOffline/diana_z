@@ -8,17 +8,18 @@ The one entry point for diana_lang: build the Diana and Luna toolchain and use i
   dev.py build                          generate both grammars and compile all the Java
   dev.py translate [--module] <in> [out.rs]
                                         one .diana or .luna file, to out.rs or the console
-  dev.py module                         <language>/modules -> diana_rs/lang/<language>_generated/src
+  dev.py module                         every module -> diana_rs/lang/<language>_generated/src
   dev.py hashes [--update]              every module's Rust, checked against
-                                        <language>/modules.sha256; --update writes those files
+                                        its modules.sha256; --update writes those files
                                         from what is generated
   dev.py format [file.java|folder ...]  google-java-format, every Java source when none is given
   dev.py check                          the Java is formatted, the generated crates are current
                                         and match modules.sha256, changing no file
 
 Run it with python3 diana_lang/dev.py, which uses the JDK and Groovy in jdk/ at the repo root.
-Each language keeps its grammar in <language>/g4, its Java in <language>/src and its sources in
-<language>/modules; what both share (Main, CompileError) is in jantlr/src'''
+Each language has its own folder next to diana_lang, diana_language and luna_language, with its
+grammar in g4, its Java in src, its sources in modules and their fingerprints in modules.sha256;
+what both share (Main, CompileError) is in diana_lang/jantlr/src'''
 
 @Field final File ROOT =
     new File(getClass().protectionDomain.codeSource.location.toURI()).parentFile
@@ -27,7 +28,7 @@ Each language keeps its grammar in <language>/g4, its Java in <language>/src and
 @Field final File JFORMAT = new File(ROOT, 'jformat/google-java-format-2.0.0-all-deps.jar')
 @Field final File BUILD = new File(ROOT, 'jantlr/build')
 @Field final List<File> JAVA_SOURCES =
-    [new File(ROOT, 'jantlr/src')] + LANGUAGES.collect { new File(ROOT, "$it/src") }
+    [new File(ROOT, 'jantlr/src')] + LANGUAGES.collect { new File(home(it), 'src') }
 
 def commands = [
   build    : { build() },
@@ -44,6 +45,11 @@ if (!action) {
 }
 action(args.toList().drop(1))
 
+/** A language's own folder, such as diana_language next to diana_lang */
+File home(String language) {
+  new File(ROOT, "../${language}_language").canonicalFile
+}
+
 /** The folder a language's modules are translated into */
 File crate(String language) {
   new File(ROOT, "../diana_rs/lang/${language}_generated/src").canonicalFile
@@ -51,7 +57,7 @@ File crate(String language) {
 
 /** Where a language's modules keep the fingerprint of each file translated from them */
 File hashFile(String language) {
-  new File(ROOT, "$language/modules.sha256")
+  new File(home(language), 'modules.sha256')
 }
 
 @Field boolean built = false
@@ -67,7 +73,7 @@ void build() {
     out.mkdirs()
     // The lexer comes before its parser, which reads its tokens from <Name>Lexer.tokens
     def grammars = ['Lexer', 'Parser'].collect {
-      new File(ROOT, "$language/g4/${language.capitalize()}${it}.g4")
+      new File(home(language), "g4/${language.capitalize()}${it}.g4")
     }
     exec(jdkTool('java'), '-jar', ANTLR, '-visitor', '-no-listener', '-Xexact-output-dir',
         '-package', language, '-o', out, '-lib', out, *grammars)
@@ -109,7 +115,7 @@ Map<String, Map<String, String>> writeModules(Map<String, File> targets) {
   targets.collectEntries { language, target ->
     target.mkdirs()
     rustFiles(target)*.delete()
-    def names = files(new File(ROOT, "$language/modules"), ".$language").collect { src ->
+    def names = files(new File(home(language), 'modules'), ".$language").collect { src ->
       def name = src.name - ".$language"
       translateFile(src, new File(target, "${name}.rs"), true)
       name
@@ -152,10 +158,10 @@ List<String> hashProblems(Map<String, Map<String, String>> generated) {
         .findAll { it.trim() }
         .collectEntries { line -> line.split(/\s+/, 2).reverse() }
     def changed = digests.findAll { name, digest -> expected[name] != digest }.collect { name, _ ->
-      "${expected[name] ? 'changed' : 'no hash yet'}: $language/$name"
+      "${expected[name] ? 'changed' : 'no hash yet'}: ${language}_language: $name"
     }
     changed.sort() + (expected.keySet() - digests.keySet()).sort().collect {
-      "hashed but no longer generated: $language/$it"
+      "hashed but no longer generated: ${language}_language: $it"
     }
   }
 }

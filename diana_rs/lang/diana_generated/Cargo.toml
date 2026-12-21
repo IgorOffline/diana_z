@@ -3,7 +3,7 @@ name = "diana_generated"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Rust generated from diana_lang/diana/modules/*.diana by diana_lang/dev.py module, do not edit src by hand"
+description = "Rust generated from diana_language/modules/*.diana by diana_lang/dev.py module, do not edit src by hand"
 
 [dependencies]
 diana_ui_spi.workspace = true

@@ -1,4 +1,4 @@
-//! Runs one gfx program from diana_lang/diana/modules: cargo run --bin gfx -- gfx_circles
+//! Runs one gfx program from diana_language/modules: cargo run --bin gfx -- gfx_circles
 
 use diana_generated::{
     gfx_basic, gfx_circles, gfx_corners, gfx_key_down, gfx_outlines, gfx_triangles_lines,

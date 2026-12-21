@@ -1,0 +1,3 @@
+*.luna text eol=lf
+
+modules.sha256 text eol=lf linguist-generated

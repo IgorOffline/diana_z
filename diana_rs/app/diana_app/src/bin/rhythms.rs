@@ -1,4 +1,4 @@
-//! Shows and plays diana_lang/luna/modules/rhythms.luna: dots and ties, by eye and by ear
+//! Shows and plays luna_language/modules/rhythms.luna: dots and ties, by eye and by ear
 
 use diana_audio::{Ensemble, MidiPlayer, Musician};
 use diana_env_logger::EnvLogger;

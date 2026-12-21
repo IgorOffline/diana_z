@@ -1,0 +1,3 @@
+*.diana text eol=lf linguist-language=COBOL linguist-detectable
+
+modules.sha256 text eol=lf linguist-generated
