@@ -8,7 +8,7 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
   dev.py build                          generate both grammars and compile all the Java
   dev.py translate [--module] <in> [out.rs]
                                         one .diana or .luna file, to out.rs or the console
-  dev.py module                         every module -> diana_rs/lang/<language>_generated/src
+  dev.py module                         every module -> <language>_language/generated/src
   dev.py hashes [--update]              every module's Rust, checked against
                                         its modules.sha256; --update writes those files
                                         from what is generated
@@ -54,7 +54,7 @@ File home(String language) {
 
 /** The folder a language's modules are translated into */
 File crate(String language) {
-  new File(ROOT, "diana_rs/lang/${language}_generated/src")
+  new File(home(language), 'generated/src')
 }
 
 /** Where a language's modules keep the fingerprint of each file translated from them */

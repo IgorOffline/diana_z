@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["diana_rs/*/*"]
+members = ["diana_rs/*/*", "diana_language/generated", "luna_language/generated"]
 default-members = ["diana_rs/app/diana_app"]
 
 [workspace.package]
@@ -14,7 +14,7 @@ diana_clock_spi = { path = "diana_rs/audio/diana_clock_spi" }
 diana_dependency_spi = { path = "diana_rs/io/diana_dependency_spi" }
 diana_env_logger = { path = "diana_rs/core/diana_env_logger" }
 diana_fastrand = { path = "diana_rs/core/diana_fastrand" }
-diana_generated = { path = "diana_rs/lang/diana_generated" }
+diana_generated = { path = "diana_language/generated" }
 diana_gfx = { path = "diana_rs/gfx/diana_gfx" }
 diana_glyph_spi = { path = "diana_rs/gfx/diana_glyph_spi" }
 diana_json = { path = "diana_rs/io/diana_json" }
@@ -29,7 +29,7 @@ diana_skrifa = { path = "diana_rs/gfx/diana_skrifa" }
 diana_std_clock = { path = "diana_rs/audio/diana_std_clock" }
 diana_ui_spi = { path = "diana_rs/gfx/diana_ui_spi" }
 diana_zgui = { path = "diana_rs/gfx/diana_zgui" }
-luna_generated = { path = "diana_rs/lang/luna_generated" }
+luna_generated = { path = "luna_language/generated" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
