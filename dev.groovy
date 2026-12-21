@@ -8,7 +8,7 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
   dev.py build                          generate both grammars and compile all the Java
   dev.py translate [--module] <in> [out.rs]
                                         one .diana or .luna file, to out.rs or the console
-  dev.py module                         every module -> <language>_lang/generated/src
+  dev.py module                         every module -> <language>_latene/generated/src
   dev.py hashes [--update]              every module's Rust, checked against
                                         its modules.sha256; --update writes those files
                                         from what is generated
@@ -18,20 +18,21 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
                                         on Linux, it also warns when XTEST is missing
 
 Run it with python3 dev.py, which uses the JDK and Groovy in jdk/ at the repo root.
-Each language has its own folder, diana_lang and luna_lang, with its grammar in g4,
+Each language has its own folder, diana_latene and luna_latene, with its grammar in g4,
 its Java in src, its sources in modules and their fingerprints in modules.sha256;
-what both share (Translator, CompileError) is in diana_antlr/src'''
+what both share (Translator, CompileError) is in common_latene/diana_antlr/src'''
 
 /** The repo root, where this script is */
 @Field final File ROOT =
     new File(getClass().protectionDomain.codeSource.location.toURI()).parentFile
 @Field final List<String> LANGUAGES = ['diana', 'luna']
-@Field final File ANTLR = new File(ROOT, 'diana_antlr/lib/antlr-4.13.2-complete.jar')
+@Field final File ANTLR = new File(ROOT, 'common_latene/diana_antlr/lib/antlr-4.13.2-complete.jar')
 @Field final File FORMATTER =
     new File(ROOT, 'diana_format/google-java-format-2.0.0-all-deps.jar')
-@Field final File BUILD = new File(ROOT, 'diana_antlr/build')
+@Field final File BUILD = new File(ROOT, 'common_latene/diana_antlr/build')
 @Field final List<File> JAVA_SOURCES =
-    [new File(ROOT, 'diana_antlr/src')] + LANGUAGES.collect { new File(home(it), 'src') }
+    [new File(ROOT, 'common_latene/diana_antlr/src')] +
+        LANGUAGES.collect { new File(home(it), 'src') }
 
 def commands = [
   build    : { build() },
@@ -48,9 +49,9 @@ if (!action) {
 }
 action(args.toList().drop(1))
 
-/** A language's own folder, such as diana_lang */
+/** A language's own folder, such as diana_latene */
 File home(String language) {
-  new File(ROOT, "${language}_lang")
+  new File(ROOT, "${language}_latene")
 }
 
 /** The folder a language's modules are translated into */
@@ -165,10 +166,10 @@ List<String> hashProblems(Map<String, Map<String, String>> generated) {
         .findAll { it.trim() }
         .collectEntries { line -> line.split(/\s+/, 2).reverse() }
     def changed = digests.findAll { name, digest -> expected[name] != digest }.collect { name, _ ->
-      "${expected[name] ? 'changed' : 'no hash yet'}: ${language}_lang: $name"
+      "${expected[name] ? 'changed' : 'no hash yet'}: ${language}_latene: $name"
     }
     changed.sort() + (expected.keySet() - digests.keySet()).sort().collect {
-      "hashed but no longer generated: ${language}_lang: $it"
+      "hashed but no longer generated: ${language}_latene: $it"
     }
   }
 }
