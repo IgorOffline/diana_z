@@ -79,7 +79,7 @@ fn all_quoted(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Expands a member like `diana_rs/*/*` into the crate folders it matches
+/// Expands a member like `common_latene/diana_rs/*/*` into the crate folders it matches
 ///
 /// A `*` stands for one whole folder name, as in the root Cargo.toml
 fn expand(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
