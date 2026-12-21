@@ -1,6 +1,6 @@
 package diana;
 
-import jantlr.CompileError;
+import compiler.CompileError;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

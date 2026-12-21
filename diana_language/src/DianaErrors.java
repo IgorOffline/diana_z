@@ -1,9 +1,9 @@
 package diana;
 
-import static jantlr.CompileError.charAt;
-import static jantlr.CompileError.show;
+import static compiler.CompileError.charAt;
+import static compiler.CompileError.show;
 
-import jantlr.CompileError;
+import compiler.CompileError;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.misc.Interval;

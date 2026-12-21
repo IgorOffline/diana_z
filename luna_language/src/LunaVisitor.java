@@ -1,6 +1,6 @@
 package luna;
 
-import jantlr.CompileError;
+import compiler.CompileError;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
