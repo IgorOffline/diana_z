@@ -19,8 +19,8 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
 
 Run it with python3 dev.py, which uses the JDK and Groovy in tools/ at the repo root.
 Each language has its own folder, diana_latene and luna_latene, with its grammar in g4,
-its Java in src, its sources in modules and their fingerprints in modules.sha256;
-what both share (Translator, CompileError) is in common_latene/src'''
+its translator in java, its sources in modules and their fingerprints in modules.sha256;
+what both share (Translator, CompileError) is in common_latene/java'''
 
 /** The repo root, where this script is */
 @Field final File ROOT =
@@ -31,8 +31,8 @@ what both share (Translator, CompileError) is in common_latene/src'''
     new File(ROOT, 'tools/google-java-format-2.0.0-all-deps.jar')
 @Field final File BUILD = new File(ROOT, 'target/java')
 @Field final List<File> JAVA_SOURCES =
-    [new File(ROOT, 'common_latene/src')] +
-        LANGUAGES.collect { new File(home(it), 'src') }
+    [new File(ROOT, 'common_latene/java')] +
+        LANGUAGES.collect { new File(home(it), 'java') }
 
 def commands = [
   build    : { build() },
