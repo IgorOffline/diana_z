@@ -8,18 +8,19 @@ The one entry point for the Diana and Luna languages: build their toolchain and 
   dev.py build                          generate both grammars and compile all the Java
   dev.py translate [--module] <in> [out.rs]
                                         one .diana or .luna file, to out.rs or the console
-  dev.py module                         every module -> <language>_language/generated/src
+  dev.py module                         every module -> <language>_lang/generated/src
   dev.py hashes [--update]              every module's Rust, checked against
                                         its modules.sha256; --update writes those files
                                         from what is generated
   dev.py format [file.java|folder ...]  google-java-format, every Java source when none is given
   dev.py check                          the Java is formatted, the generated crates are current
-                                        and match modules.sha256, changing no file
+                                        and match modules.sha256, changing no file;
+                                        on Linux, it also warns when XTEST is missing
 
 Run it with python3 dev.py, which uses the JDK and Groovy in jdk/ at the repo root.
-Each language has its own folder, diana_language and luna_language, with its grammar in g4,
+Each language has its own folder, diana_lang and luna_lang, with its grammar in g4,
 its Java in src, its sources in modules and their fingerprints in modules.sha256;
-what both share (Main, CompileError) is in diana_antlr/src'''
+what both share (Translator, CompileError) is in diana_antlr/src'''
 
 /** The repo root, where this script is */
 @Field final File ROOT =
@@ -47,9 +48,9 @@ if (!action) {
 }
 action(args.toList().drop(1))
 
-/** A language's own folder, such as diana_language */
+/** A language's own folder, such as diana_lang */
 File home(String language) {
-  new File(ROOT, "${language}_language")
+  new File(ROOT, "${language}_lang")
 }
 
 /** The folder a language's modules are translated into */
@@ -95,15 +96,19 @@ void translate(List<String> args) {
       module)
 }
 
-@Field Class compiler
+@Field ClassLoader compiled
 
-/** Runs compiler.Main in this JVM; on a mistake in the source it reports it and exits */
+/** Runs the Main of the source's language, which its extension names, in this JVM;
+ * on a mistake in the source it reports it and exits */
 void translateFile(File src, File out, boolean asModule) {
-  compiler = compiler ?: new URLClassLoader(
+  def language = LANGUAGES.find { src.name.endsWith(".$it") }
+  if (!language) fail("not a .diana or .luna file: $src")
+  compiled = compiled ?: new URLClassLoader(
       [new File(BUILD, 'classes'), ANTLR].collect { it.toURI().toURL() } as URL[],
-      ClassLoader.platformClassLoader).loadClass('compiler.Main')
+      ClassLoader.platformClassLoader)
   String[] args = (asModule ? ['--module'] : []) + [src.path] + (out != null ? [out.path] : [])
-  compiler.getMethod('main', String[]).invoke(null, [args] as Object[])
+  compiled.loadClass("${language}.Main").getMethod('main', String[])
+      .invoke(null, [args] as Object[])
 }
 
 /** Every module of each language becomes <name>.rs in its target folder,
@@ -160,10 +165,10 @@ List<String> hashProblems(Map<String, Map<String, String>> generated) {
         .findAll { it.trim() }
         .collectEntries { line -> line.split(/\s+/, 2).reverse() }
     def changed = digests.findAll { name, digest -> expected[name] != digest }.collect { name, _ ->
-      "${expected[name] ? 'changed' : 'no hash yet'}: ${language}_language: $name"
+      "${expected[name] ? 'changed' : 'no hash yet'}: ${language}_lang: $name"
     }
     changed.sort() + (expected.keySet() - digests.keySet()).sort().collect {
-      "hashed but no longer generated: ${language}_language: $it"
+      "hashed but no longer generated: ${language}_lang: $it"
     }
   }
 }
@@ -175,6 +180,7 @@ void format(List<String> args) {
 }
 
 void check() {
+  warnWithoutXtest()
   build()
   def problems = javaFormatProblems() + inTempFolder { fresh ->
     def targets = LANGUAGES.collectEntries { [it, new File(fresh, it)] }
@@ -185,6 +191,33 @@ void check() {
   problems.each { System.err.println("check: $it") }
   if (problems) System.exit(1)
   println 'check: all good'
+}
+
+/** Prints True when this X11 session can simulate key presses */
+@Field final String XTEST_PROBE = '''
+import ctypes as c
+x = c.CDLL('libX11.so.6')
+t = c.CDLL('libXtst.so.6')
+x.XOpenDisplay.restype = c.c_void_p
+d = x.XOpenDisplay(None)
+i = [c.byref(c.c_int()) for _ in range(4)]
+print(bool(d) and bool(t.XTestQueryExtension(c.c_void_p(d), *i)))
+'''
+
+/** XTEST is only for testing gfx_key_down with simulated key presses, so missing it is a warning
+ * and not a problem; other systems than Linux do not have it at all */
+void warnWithoutXtest() {
+  if (System.getProperty('os.name') != 'Linux') return
+  def out = new StringBuilder(), err = new StringBuilder()
+  try {
+    command('python3', '-c', XTEST_PROBE).start().waitForProcessOutput(out, err)
+  } catch (IOException e) {
+    err << e.message
+  }
+  if (out.toString().trim() == 'True') return
+  def why = err.toString().readLines().findAll { it.trim() }
+  System.err.println('check: WARNING: XTEST is missing, so key presses cannot be simulated: '
+      + (why ? why.last().trim() : 'no X11 display with XTEST'))
 }
 
 List<String> javaFormatProblems() {

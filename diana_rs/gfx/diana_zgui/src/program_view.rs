@@ -11,12 +11,13 @@ use crate::zgui_painter::ZguiPainter;
 /// How often gfx_key_down runs: about once a frame on a 60 Hz display
 const FRAME: Duration = Duration::from_micros(16_667);
 
-/// A Diana gfx_main: its picture on a canvas, its key hook every frame,
+/// A Diana gfx_main: its slides on a canvas, its key hook every frame,
 /// and a timer that runs its on_close and closes the window
 pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
     let Program {
+        slides,
+        next_slide_after_ms,
         close_after_ms,
-        render,
         key_down,
         on_close,
         ..
@@ -24,8 +25,21 @@ pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
     let held = HeldKeys::default();
     let window = use_window();
 
+    let shown = RwSignal::new(0_usize);
+    let turns = u32::try_from(slides.len().saturating_sub(1)).unwrap_or(u32::MAX);
+    let next_slide_after = Duration::from_millis(next_slide_after_ms.into());
+    let turning = (turns > 0).then(|| {
+        set_interval(next_slide_after, move || {
+            if shown.get_untracked() + 1 < slides.len() {
+                shown.update(|slide| *slide += 1);
+            }
+        })
+    });
+
     let on_close = Cell::new(Some(on_close));
-    let closing = set_timeout(Duration::from_millis(close_after_ms.into()), move || {
+    let last_slide_after = next_slide_after * turns;
+    let close_after = last_slide_after + Duration::from_millis(close_after_ms.into());
+    let closing = set_timeout(close_after, move || {
         if let Some(on_close) = on_close.take() {
             on_close();
         }
@@ -43,7 +57,7 @@ pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
             }
         })
     };
-    on_cleanup_local(move || drop((closing, ticking, unfocused)));
+    on_cleanup_local(move || drop((turning, closing, ticking, unfocused)));
 
     // Nothing in the program takes focus, so its root hears the keys of the whole window
     let root = NodeRef::new();
@@ -57,8 +71,8 @@ pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
     let canvas = zgui::elements::canvas()
         .class("program")
         .draw(move |cx| {
-            if let Some(render) = render {
-                render(&mut ZguiPainter { scene: cx.scene });
+            if let Some(slide) = slides.get(shown.get()) {
+                slide(&mut ZguiPainter { scene: cx.scene });
             }
         })
         .into_view();
