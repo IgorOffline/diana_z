@@ -6,23 +6,12 @@ publish.workspace = true
 
 default-run = "diana"
 
+# The other programs are in src/bin, where Cargo finds them by itself
 [[bin]]
 name = "diana"
 path = "src/main.rs"
 
-[[bin]]
-name = "hello"
-path = "src/bin/hello.rs"
-
-[[bin]]
-name = "rhythms"
-path = "src/bin/rhythms.rs"
-
-[[bin]]
-name = "gfx"
-path = "src/bin/gfx.rs"
-
-# Development only: links zgui as a shared library, see gfx/diana_zgui
+# Development only: links zgui as a shared library, see diana_zgui
 [features]
 dynamic_linking = ["diana_zgui/dynamic_linking"]
 
