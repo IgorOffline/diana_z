@@ -5,7 +5,8 @@ options { tokenVocab = DianaLexer; }
 file      : function* EOF ;
 function  : header DI statement* DO end=ID ;
 header    : name=ID                   # plainHeader
-          | GFX_MAIN AS title=ID      # gfxHeader   // gfx_main as gfx_circles ... do main
+          | GFX_MAIN AS title=ID      # gfxHeader   // gfx_main as gfx ... do main
+          | GFX_SLIDE AS title=ID     # slideHeader // gfx_slide as circles ... do circles
           ;
 
 statement : call | valDecl | ifStmt ;

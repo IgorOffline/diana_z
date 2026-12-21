@@ -1,6 +1,7 @@
 package diana;
 
 import compiler.CompileError;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       Map.ofEntries(
           Map.entry("print_line", List.of("s")),
           Map.entry("gfx_close_after", List.of("ms")),
+          Map.entry("gfx_next_slide_after", List.of("ms")),
           Map.entry("gfx_draw_rectangle", List.of("x", "y", "w", "h", "color")),
           Map.entry("gfx_draw_rectangle_lines", List.of("x", "y", "w", "h", "thickness", "color")),
           Map.entry("gfx_draw_circle", List.of("x", "y", "r", "color")),
@@ -42,11 +44,12 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
           "gfx_draw_triangle", "triangle",
           "gfx_draw_line", "line");
 
+  /** What a function that draws gets to draw with */
+  private static final String PAINTER = "gfx_painter: &mut dyn " + SPI + "Painter";
+
   /** The functions a gfx_main runs while its window is open, and the parameter each one gets */
   private static final Map<String, String> HOOKS =
-      Map.of(
-          "gfx_render", "gfx_painter: &mut dyn " + SPI + "Painter",
-          "gfx_key_down", "gfx_keyboard: &dyn " + SPI + "Keyboard");
+      Map.of("gfx_render", PAINTER, "gfx_key_down", "gfx_keyboard: &dyn " + SPI + "Keyboard");
 
   /** key_w -> W, key_0 -> Digit0, key_space -> Space, key_up -> Up, ... */
   private static final Map<String, String> KEYS = keys();
@@ -70,6 +73,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** The gfx hooks this file defines, which its gfx_main runs */
   private final Set<String> hooks = new HashSet<>();
 
+  /** The gfx slides this file defines, in the order its gfx_main shows them */
+  private final List<String> slides = new ArrayList<>();
+
   public DianaVisitor() {
     this(false);
   }
@@ -81,7 +87,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   @Override
   public Void visitFile(DianaParser.FileContext ctx) {
     Map<String, Integer> defined = new HashMap<>();
-    DianaParser.FunctionContext firstHook = null;
+    DianaParser.FunctionContext firstHook = null; // or slide
     boolean hasGfxMain = false;
     for (var fn : ctx.function()) {
       String name = name(fn);
@@ -101,11 +107,22 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
         hooks.add(name);
         firstHook = firstHook == null ? fn : firstHook;
       }
+      if (fn.header() instanceof DianaParser.SlideHeaderContext h) {
+        if (name.startsWith("gfx_")) {
+          throw CompileError.at(h.title, "names starting with gfx_ are kept for gfx");
+        }
+        slides.add(name);
+        firstHook = firstHook == null ? fn : firstHook;
+      }
       hasGfxMain |= fn.header() instanceof DianaParser.GfxHeaderContext;
     }
     if (firstHook != null && !hasGfxMain) {
-      throw CompileError.at(
-          firstHook, name(firstHook) + " needs a gfx_main in the same file to run in");
+      String name = name(firstHook);
+      String what = slides.contains(name) ? "gfx_slide '" + name + "'" : name;
+      throw CompileError.at(firstHook, what + " needs a gfx_main in the same file to run in");
+    }
+    if (hooks.contains("gfx_render") && !slides.isEmpty()) {
+      throw CompileError.at(ctx, "a file draws with either gfx_render or gfx_slide, not both");
     }
 
     boolean first = true;
@@ -120,7 +137,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * `name di ... do name` -> fn name() { ... }; a gfx hook gets what it works with:
+   * `name di ... do name` -> fn name() { ... }; a gfx hook or slide gets what it works with:
    * fn gfx_render(gfx_painter: &mut dyn Painter),
    * fn gfx_key_down(gfx_keyboard: &dyn Keyboard)
    */
@@ -139,6 +156,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
         block(ctx.statement());
         line("}");
       }
+      case DianaParser.SlideHeaderContext h -> {
+        String title = h.title.getText();
+        expectEnd(ctx, "gfx_slide '" + title + "'", title);
+        line("fn " + title + "(" + PAINTER + ") {");
+        block(ctx.statement());
+        line("}");
+      }
       case DianaParser.GfxHeaderContext h -> gfxMain(ctx, h.title.getText());
       default -> throw CompileError.at(ctx, "unknown header: " + ctx.header().getText());
     }
@@ -146,12 +170,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * gfx_main as gfx_basic di ... call gfx_close_after with ms: 1_250_u32 [with di ... do
-   * gfx_close_after] do main -> fn gfx_main() -> Program { ...; Program { title: "gfx_basic",
-   * close_after_ms: 1250u32, render, key_down, on_close } }
+   * gfx_main as gfx di ... call gfx_close_after with ms: 1_250_u32 [with di ... do
+   * gfx_close_after] do main -> fn gfx_main() -> Program { ...; Program { title: "gfx",
+   * slides, next_slide_after_ms, close_after_ms: 1250u32, key_down, on_close } }
    *
-   * <p>The window draws with gfx_render and runs gfx_key_down every frame, when the file has them;
-   * once ms have passed, the gfx_close_after block runs and the window closes
+   * <p>The window draws with gfx_render, or shows each gfx_slide in turn, and runs gfx_key_down
+   * every frame, when the file has them;
+   * once the last slide has been there for ms, the gfx_close_after block runs and the window closes
    */
   private void gfxMain(DianaParser.FunctionContext ctx, String title) {
     expectEnd(ctx, "gfx_main", "main");
@@ -165,16 +190,23 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
     List<DianaParser.ArgContext> args = checkArgs(closeAfter);
     DianaParser.ExprContext ms = args.get(0).value;
+    DianaParser.ExprContext nextSlideMs = slides.size() > 1 ? nextSlideAfter(ctx) : null;
+    int own = statements.size() - (nextSlideMs == null ? 1 : 2);
 
     line((module ? "pub fn " : "fn ") + "gfx_main() -> " + SPI + "Program {");
     depth++;
-    statements.subList(0, statements.size() - 1).forEach(this::visit);
+    statements.subList(0, own).forEach(this::visit);
     requireType(ms, "ms", "u32");
+    if (nextSlideMs != null) {
+      requireType(nextSlideMs, "ms", "u32");
+    }
+    String shown = hooks.contains("gfx_render") ? "gfx_render" : String.join(", ", slides);
     line(SPI + "Program {");
     depth++;
     line("title: \"" + title + "\",");
+    line("slides: &[" + shown + "],");
+    line("next_slide_after_ms: " + (nextSlideMs == null ? "0u32" : rust(nextSlideMs)) + ",");
     line("close_after_ms: " + rust(ms) + ",");
-    line("render: " + (hooks.contains("gfx_render") ? "Some(gfx_render)" : "None") + ",");
     line("key_down: " + (hooks.contains("gfx_key_down") ? "Some(gfx_key_down)" : "None") + ",");
     if (closeAfter.DI() != null) {
       expectCallEnd(closeAfter);
@@ -190,6 +222,21 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     line("}");
   }
 
+  /** The ms of a slideshow's gfx_next_slide_after, the statement before gfx_close_after */
+  private static DianaParser.ExprContext nextSlideAfter(DianaParser.FunctionContext gfxMain) {
+    List<DianaParser.StatementContext> statements = gfxMain.statement();
+    DianaParser.CallContext call =
+        statements.size() < 2 ? null : statements.get(statements.size() - 2).call();
+    if (call == null || !call.name.getText().equals("gfx_next_slide_after")) {
+      throw CompileError.at(
+          statements.get(statements.size() - 1),
+          "with more than one gfx_slide, gfx_main needs"
+              + " call gfx_next_slide_after with ms: ..._u32 right before gfx_close_after");
+    }
+    requireNoBlock(call);
+    return checkArgs(call).get(0).value;
+  }
+
   /**
    * call <function> [with name: value, ...]: checks the arguments against the function's
    * parameters, then emits the built-in
@@ -201,11 +248,15 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     if (name.equals("gfx_close_after")) {
       throw CompileError.at(ctx, "gfx_close_after must be the last statement of gfx_main");
     }
-    List<DianaParser.ArgContext> args = checkArgs(ctx);
-    if (ctx.DI() != null) {
+    if (name.equals("gfx_next_slide_after")) {
       throw CompileError.at(
-          ctx.DI().getSymbol(), "only gfx_close_after takes a 'with di ... do' block");
+          ctx,
+          slides.size() > 1
+              ? "gfx_next_slide_after must come right before gfx_close_after in gfx_main"
+              : "gfx_next_slide_after needs more than one gfx_slide in the same file");
     }
+    List<DianaParser.ArgContext> args = checkArgs(ctx);
+    requireNoBlock(ctx);
 
     if (name.equals("print_line")) {
       printLine(args.get(0).value);
@@ -215,6 +266,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       throw CompileError.at(ctx.name, "unknown function '" + name + "'");
     }
     return null;
+  }
+
+  private static void requireNoBlock(DianaParser.CallContext ctx) {
+    if (ctx.DI() != null) {
+      throw CompileError.at(
+          ctx.DI().getSymbol(), "only gfx_close_after takes a 'with di ... do' block");
+    }
   }
 
   /** The call's arguments, once they are checked against the built-in's parameters */
@@ -245,8 +303,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    */
   private void draw(DianaParser.CallContext ctx, List<DianaParser.ArgContext> args) {
     String name = ctx.name.getText();
-    if (!insideHook(ctx, "gfx_render")) {
-      throw CompileError.at(ctx, name + " is only allowed in gfx_render");
+    if (!insideHook(ctx, "gfx_render") && !insideSlide(ctx)) {
+      throw CompileError.at(ctx, name + " is only allowed in gfx_render or a gfx_slide");
     }
     for (int i = 0; i < args.size(); i++) {
       requireType(
@@ -350,19 +408,32 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
   }
 
-  /** gfx_main's own name, which is a keyword, so no plain function can take it */
+  /** gfx_main's own name is a keyword, so no plain function or slide can take it */
   private static String name(DianaParser.FunctionContext fn) {
-    return fn.header() instanceof DianaParser.PlainHeaderContext h ? h.name.getText() : "gfx_main";
+    return switch (fn.header()) {
+      case DianaParser.PlainHeaderContext h -> h.name.getText();
+      case DianaParser.SlideHeaderContext h -> h.title.getText();
+      default -> "gfx_main";
+    };
   }
 
   /** True when ctx sits, at any depth, in the body of the gfx hook with this name */
   private static boolean insideHook(ParserRuleContext ctx, String hook) {
-    for (var p = ctx.getParent(); p != null; p = p.getParent()) {
-      if (p instanceof DianaParser.FunctionContext fn) {
-        return name(fn).equals(hook) && fn.header() instanceof DianaParser.PlainHeaderContext;
-      }
+    var fn = function(ctx);
+    return name(fn).equals(hook) && fn.header() instanceof DianaParser.PlainHeaderContext;
+  }
+
+  private static boolean insideSlide(ParserRuleContext ctx) {
+    return function(ctx).header() instanceof DianaParser.SlideHeaderContext;
+  }
+
+  /** The function ctx sits in, at any depth */
+  private static DianaParser.FunctionContext function(ParserRuleContext ctx) {
+    ParserRuleContext p = ctx;
+    while (!(p instanceof DianaParser.FunctionContext)) {
+      p = p.getParent();
     }
-    return false;
+    return (DianaParser.FunctionContext) p;
   }
 
   private static Map<String, String> keys() {

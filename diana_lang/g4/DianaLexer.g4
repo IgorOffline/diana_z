@@ -13,6 +13,7 @@ TO          : 'to' ;
 AS          : 'as' ;
 WITH        : 'with' ;
 GFX_MAIN    : 'gfx_main' ;
+GFX_SLIDE   : 'gfx_slide' ;
 GFX_KEY     : 'gfx_key' ;
 COLON       : ':' ;
 COMMA       : ',' ;
