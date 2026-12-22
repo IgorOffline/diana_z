@@ -13,7 +13,7 @@ header    : title=ID                  # plainHeader
 def        : DEF title=( FN | ID ) COLON params=typedNames? ( RET rets=typedNames? )?
              DI statement* DO end=DEF ;
 typedNames : typedName ( COMMA typedName )* ;
-typedName  : ID ;  // dividend_i32
+typedName  : ID ;  // dividend_i32, numbers_ara_i32 or found_i32?
 
 statement : call | fnCall | valDecl | setStmt | ifStmt | whileStmt | forStmt | retStmt ;
 
@@ -33,11 +33,16 @@ retValue  : slot=ID ( COLON val=ID )? ;
 cond      : GFX_KEY EQ key=ID  # keyDownCond   // gfx_key eq key_w
           | question           # questionCond
           ;
-question  : value | operation ;  // ready_bool, or less count_i32 5_i32
+question  : SO source TO name  # soQuestion   // so found_i32? to number: only when it is there
+          | value              # valueQuestion      // ready_bool
+          | operation          # operationQuestion  // less count_i32 5_i32, or no found_i32?
+          ;
+source    : value | operation | fnCall ;
 
 // math_add 1_i32 2_i32 then math_mul 3_i32: each then goes on with the answer so far
-calculation : ( value | operation | fnCall ) ( THEN operation )* ;
-operation   : op=( ID | EQ ) value* ;  // the ones there are, are in DianaOperations.java
+calculation : ( value ( ELSE fallback )? | operation | fnCall ) ( THEN operation )* ;
+fallback    : value | fnCall | retStmt ;  // found_i32? else 0_i32: for when it is missing
+operation   : op=( ID | EQ | SO | NO ) value* ;  // the ones there are, are in DianaOperations.java
 
 // divide_fn: 17_i32, 5_i32, or by name: divide_fn: divisor: 5_i32, dividend: 17_i32
 fnCall : FN COLON ( fnArg ( COMMA fnArg )* )? ;
@@ -52,8 +57,9 @@ value : ( STR | EMPTY_STR )  # strValue
       | NUM  # numValue
       | ( TRUE | FALSE )  # boolValue
       | HEX  # hexValue
-      | ID   # readValue   // number_i32: a val is read with its type
+      | ID   # readValue   // number_i32: a val is read with its type; no_i32 is a missing one
       ;
 
 // The words are here to be refused with a clear error, in DianaNames.java
-name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR | SET | TO | THEN | AS | WITH ;
+name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR | SET | TO | THEN | AS | WITH
+     | SO | NO ;

@@ -68,19 +68,26 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   private int depth = 0;
 
   /**
-   * @param type str, bool, i32, f32, hex, ...
+   * @param name with the ? of what may be missing
+   * @param type one of DianaTypes: str, i32, ara_i32, i32?, ...
    * @param rust how the Rust reads it
    * @param isVar so it can be set again
    */
-  private record Val(String type, String rust, boolean isVar) {}
+  private record Val(String name, String type, String rust, boolean isVar) {
 
-  /** Every val and var that can be read here */
+    /** The Rust copies a number by itself; a str or an array stays, and a clone goes on */
+    String given() {
+      return DianaTypes.isCopy(type) ? rust : rust.replaceFirst("^\\*", "") + ".clone()";
+    }
+  }
+
+  /** Every val and var that can be read here, by its name without a ? */
   private final Map<String, Val> vals = new HashMap<>();
 
   /** The vals outside of any function so far, which all that is below them can read */
   private final Map<String, Val> shared = new HashMap<>();
 
-  /** The names of all the shared vals in the file */
+  /** The names of all the shared vals in the file, without a ? */
   private final Set<String> sharedNames = new HashSet<>();
 
   private final DianaFunctions functions = new DianaFunctions();
@@ -105,7 +112,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   @Override
   public Void visitFile(DianaParser.FileContext ctx) {
     checkPrograms(ctx);
-    ctx.valDecl().forEach(v -> v.names().name().forEach(n -> sharedNames.add(n.getText())));
+    ctx.valDecl()
+        .forEach(v -> v.names().name().forEach(n -> sharedNames.add(DianaTypes.base(n.getText()))));
 
     if (!ctx.valDecl().isEmpty()) {
       line("use std::sync::LazyLock;");
@@ -143,6 +151,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       checkFirst(defined, def, def.title.getText());
     }
     for (var fn : ctx.function()) {
+      checkTitle(fn.header());
       String name = name(fn);
       checkFirst(defined, fn, name);
       if (fn.header() instanceof DianaParser.PlainHeaderContext h && name.startsWith("gfx_")) {
@@ -176,6 +185,16 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
   }
 
+  private static void checkTitle(DianaParser.HeaderContext header) {
+    DianaNames.checkTitle(
+        switch (header) {
+          case DianaParser.PlainHeaderContext h -> h.title;
+          case DianaParser.SlideHeaderContext h -> h.title;
+          case DianaParser.GfxHeaderContext h -> h.title;
+          default -> throw CompileError.at(header, "unknown header: " + header.getText());
+        });
+  }
+
   private static void checkFirst(Map<String, Integer> defined, ParserRuleContext fn, String name) {
     Integer first = defined.putIfAbsent(name, fn.start.getLine());
     if (first != null) {
@@ -196,16 +215,17 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     List<String> names = newNames(ctx.names());
     Answer answer = answer(ctx.calculation(), ctx.names());
     String rust = sharedRust(ctx);
-    String type = rustType(answer.types);
+    String type = DianaTypes.rust(answer.types);
     line("static " + rust + ": LazyLock<" + type + "> = LazyLock::new(|| " + answer.rust + ");");
     for (int i = 0; i < names.size(); i++) {
       String read = names.size() == 1 ? "*" + rust : rust + "." + i;
-      shared.put(names.get(i), new Val(answer.types.get(i), read, false));
+      String name = names.get(i);
+      shared.put(DianaTypes.base(name), new Val(name, answer.types.get(i), read, false));
     }
   }
 
   private static String sharedRust(DianaParser.ValDeclContext ctx) {
-    return ctx.names().name(0).getText().toUpperCase(Locale.ROOT);
+    return DianaTypes.base(ctx.names().name(0).getText()).toUpperCase(Locale.ROOT);
   }
 
   /**
@@ -215,7 +235,11 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   private void calculateShared(boolean above, boolean below) {
     for (var val : ((DianaParser.FileContext) current.getParent()).valDecl()) {
       boolean isAbove = val.start.getTokenIndex() < current.start.getTokenIndex();
-      if (val.calculation().value() == null || !val.calculation().operation().isEmpty()) {
+      boolean isCalculated =
+          val.calculation().value() == null
+              || val.calculation().fallback() != null
+              || !val.calculation().operation().isEmpty();
+      if (isCalculated) {
         if (isAbove ? above : below) {
           line("LazyLock::force(&" + sharedRust(val) + ");");
         }
@@ -233,9 +257,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     List<String> params = new ArrayList<>();
     for (Named param : function.params()) {
       checkFree(param.at(), param.name());
-      String rust = RustNames.of(param.name());
-      vals.put(param.name(), new Val(param.type(), rust, false));
-      params.add(rust + ": " + rustType(List.of(param.type())));
+      params.add(put(param.name(), param.type(), false) + ": " + DianaTypes.rust(param.type()));
     }
     List<String> rets = function.rets().stream().map(Named::type).toList();
     line(
@@ -244,7 +266,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
             + "("
             + String.join(", ", params)
             + ")"
-            + (rets.isEmpty() ? "" : " -> " + rustType(rets))
+            + (rets.isEmpty() ? "" : " -> " + DianaTypes.rust(rets))
             + " {");
     block(ctx.statement());
     if (!rets.isEmpty() && !DianaFunctions.alwaysReturns(ctx.statement())) {
@@ -261,24 +283,25 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** ret quotient, remainder: last -> return (quotient, last); */
   @Override
   public Void visitRetStmt(DianaParser.RetStmtContext ctx) {
+    line(ret(ctx) + ";");
+    return null;
+  }
+
+  private String ret(DianaParser.RetStmtContext ctx) {
     if (!(current instanceof DianaParser.DefContext def)) {
       throw CompileError.at(ctx, "ret is only allowed in a def");
     }
     List<String> values = new ArrayList<>();
     for (Named ret : DianaFunctions.returned(functions.get(def.title.getText()), ctx)) {
-      Val val = vals.get(ret.name());
-      if (val == null) {
-        throw CompileError.at(ret.at(), "unknown val '" + ret.name() + "'");
-      }
-      if (!val.type.equals(ret.type())) {
+      Val val = find(ret.name(), ret.at(), "val");
+      if (!DianaTypes.fits(val.type, ret.type())) {
         throw CompileError.at(
             ret.at(),
             "'" + ret.name() + "' is " + val.type + ", and ret needs " + ret.type() + " here");
       }
-      values.add(val.rust);
+      values.add(DianaTypes.as(ret.type(), val.type, val.given()));
     }
-    line(values.isEmpty() ? "return;" : "return " + tuple(values) + ";");
-    return null;
+    return values.isEmpty() ? "return" : "return " + tuple(values);
   }
 
   /** check_even_fn: 4_u32, on its own -> check_even_fn(4u32); */
@@ -306,23 +329,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     List<String> values = new ArrayList<>();
     for (int i = 0; i < args.size(); i++) {
       Named param = function.params().get(i);
-      requireType(args.get(i), param.name(), param.type());
-      values.add(rust(args.get(i)));
+      Typed arg = typed(args.get(i));
+      if (!DianaTypes.fits(arg.type(), param.type())) {
+        requireType(args.get(i), param.name(), param.type());
+      }
+      values.add(DianaTypes.as(param.type(), arg.type(), arg.rust()));
     }
     return function.name() + "(" + String.join(", ", values) + ")";
-  }
-
-  /** i32 -> i32, str -> &'static str, i32 and hex -> (i32, diana_ui_spi::Color) */
-  private static String rustType(List<String> types) {
-    return tuple(
-        types.stream()
-            .map(type ->
-                switch (type) {
-                  case "str" -> "&'static str";
-                  case "hex" -> SPI + "Color";
-                  default -> type;
-                })
-            .toList());
   }
 
   private static String tuple(List<String> parts) {
@@ -523,6 +536,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** if less a_i32 b_i32 di ... do if else di ... do else -> if ... { ... } else { ... } */
   @Override
   public Void visitIfStmt(DianaParser.IfStmtContext ctx) {
+    Val found =
+        ctx.cond() instanceof DianaParser.QuestionCondContext q ? found(q.question()) : null;
     String condition =
         switch (ctx.cond()) {
           case DianaParser.KeyDownCondContext k -> keyDown(k);
@@ -531,7 +546,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               throw CompileError.at(ctx.cond(), "unknown condition: " + ctx.cond().getText());
         };
     line("if " + condition + " {");
-    block(ctx.statement());
+    block(ctx.statement(), found);
     if (ctx.elseBlock() != null) {
       line("} else {");
       block(ctx.elseBlock().statement());
@@ -560,8 +575,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** while less count_i32 5_i32 di ... do while, asked again before every round */
   @Override
   public Void visitWhileStmt(DianaParser.WhileStmtContext ctx) {
+    Val found = found(ctx.question());
     line("while " + question("while", ctx.question()) + " {");
-    block(ctx.statement());
+    block(ctx.statement(), found);
     line("}");
     return null;
   }
@@ -579,17 +595,40 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       throw CompileError.at(from.at(), "for counts in whole numbers, not in " + from.type());
     }
     requireType(ctx.to, "to", from.type());
+    DianaNames.checkKind(ctx.name().start, name, from.type());
     line("for " + RustNames.of(name) + " in " + from.rust() + ".." + to.rust() + " {");
-    vals.put(name, new Val(from.type(), RustNames.of(name), false));
-    block(ctx.statement());
-    vals.remove(name);
+    block(ctx.statement(), new Val(name, from.type(), RustNames.of(name), false));
     line("}");
     return null;
   }
 
-  /** What an if or a while asks, which has to be true or false */
+  /**
+   * What an if or a while asks, which has to be true or false: less a_i32 b_i32; so found_i32? to
+   * number -> let Some(number) = found; no found_i32? -> found.is_none()
+   */
   private String question(String asks, DianaParser.QuestionContext ctx) {
-    Typed answer = ctx.value() != null ? typed(ctx.value()) : operation(ctx.operation(), null);
+    Typed answer;
+    switch (ctx) {
+      case DianaParser.SoQuestionContext so -> {
+        return "let Some(" + found(so).rust + ") = " + source(so.source()).rust();
+      }
+      case DianaParser.ValueQuestionContext value -> answer = typed(value.value());
+      case DianaParser.OperationQuestionContext operation -> {
+        DianaParser.OperationContext asked = operation.operation();
+        if (asked.SO() != null) {
+          throw CompileError.at(
+              asked, "so needs a name for what is there, like so found_i32? to number");
+        }
+        if (asked.NO() != null) {
+          if (asked.value().size() != 1) {
+            throw CompileError.at(asked, "no needs one value, got " + asked.value().size());
+          }
+          return DianaOperations.checkOptional(typed(asked.value(0))).asked("is_none");
+        }
+        answer = operation(asked, null);
+      }
+      default -> throw CompileError.at(ctx, "unknown question: " + ctx.getText());
+    }
     if (!answer.type().equals("bool")) {
       throw CompileError.at(
           ctx,
@@ -598,19 +637,59 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return answer.rust();
   }
 
+  /** The val that so found_i32? to number has for its block, and null for any other question */
+  private Val found(DianaParser.QuestionContext ctx) {
+    if (!(ctx instanceof DianaParser.SoQuestionContext so)) {
+      return null;
+    }
+    String type = DianaTypes.inner(DianaOperations.checkOptional(source(so.source())).type());
+    String name = newName(so.name());
+    DianaNames.checkKind(so.name().start, name, type);
+    return new Val(name, type, RustNames.of(name), false);
+  }
+
+  private Typed source(DianaParser.SourceContext ctx) {
+    if (ctx.value() != null) {
+      return typed(ctx.value());
+    }
+    return ctx.fnCall() != null ? single(ctx.fnCall()) : operation(ctx.operation(), null);
+  }
+
+  /** A call of a function that gives back one value */
+  private Typed single(DianaParser.FnCallContext ctx) {
+    Signature function = functions.called(ctx, current);
+    if (function.rets().size() != 1) {
+      throw CompileError.at(
+          ctx,
+          function.name()
+              + " gives back "
+              + DianaFunctions.count(function.rets(), "nothing")
+              + ", and one is needed here");
+    }
+    return Typed.answer(function.rets().get(0).type(), callRust(function, ctx), ctx.start);
+  }
+
   /**
    * call print_line with s: "Hello, Ana!"_str -> println!("Hello, Ana!"); with s: number_i32 ->
    * println!("{}", number); anything but a color can be printed
    */
   private void printLine(DianaParser.ValueContext s) {
-    if (type(s).equals("hex")) {
+    Typed value = typed(s);
+    if (value.type().equals("hex")) {
       throw CompileError.at(s, "a color cannot be printed, it is only for gfx_draw_*");
     }
+    if (!DianaOperations.isPrintable(value.type())) {
+      throw CompileError.at(
+          s,
+          "print_line prints a str, a number, or true or false, not "
+              + value.type()
+              + DianaOperations.hint(value.type()));
+    }
     if (s instanceof DianaParser.StrValueContext) {
-      String text = rust(s).replace("{", "{{").replace("}", "}}");
+      String text = value.place().replace("{", "{{").replace("}", "}}");
       line("println!(" + (text.equals("\"\"") ? "" : text) + ");");
     } else {
-      line("println!(\"{}\", " + rust(s) + ");");
+      line("println!(\"{}\", " + value.place() + ");");
     }
   }
 
@@ -625,9 +704,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     boolean isVar = ctx.VAR() != null;
     List<String> lets = new ArrayList<>();
     for (int i = 0; i < names.size(); i++) {
-      String rust = RustNames.of(names.get(i));
-      vals.put(names.get(i), new Val(answer.types.get(i), rust, isVar));
-      lets.add((isVar ? "mut " : "") + rust);
+      lets.add((isVar ? "mut " : "") + put(names.get(i), answer.types.get(i), isVar));
     }
     line("let " + tuple(lets) + " = " + answer.rust + ";");
     return null;
@@ -638,10 +715,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   public Void visitSetStmt(DianaParser.SetStmtContext ctx) {
     Map<String, Val> set = new LinkedHashMap<>();
     for (var name : ctx.names().name()) {
-      Val val = vals.get(name.getText());
-      if (val == null) {
-        throw CompileError.at(name, "unknown var '" + name.getText() + "'");
-      }
+      Val val = find(name.getText(), name.start, "var");
       if (!val.isVar) {
         throw CompileError.at(
             name,
@@ -669,7 +743,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   private List<String> newNames(DianaParser.NamesContext ctx) {
     List<String> names = new ArrayList<>();
     for (var name : ctx.name()) {
-      if (names.contains(newName(name))) {
+      String base = DianaTypes.base(newName(name));
+      if (names.stream().anyMatch(other -> DianaTypes.base(other).equals(base))) {
         throw CompileError.at(name, "'" + name.getText() + "' is there twice");
       }
       names.add(name.getText());
@@ -685,11 +760,34 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   private void checkFree(Token at, String name) {
-    Val val = vals.get(name);
+    Val val = vals.get(DianaTypes.base(name));
     if (val != null) {
       String kind = val.isVar ? "var" : "val";
-      throw CompileError.at(at, "there already is a " + kind + " '" + name + "'");
+      throw CompileError.at(at, "there already is a " + kind + " '" + val.name + "'");
     }
+  }
+
+  /** The val with exactly this name, which is not read with its type here */
+  private Val find(String name, Token at, String kind) {
+    Val val = vals.get(DianaTypes.base(name));
+    if (val == null || !val.name.equals(name)) {
+      throw CompileError.at(
+          at,
+          "unknown "
+              + kind
+              + " '"
+              + name
+              + "'"
+              + (val == null ? "" : ", there only is '" + val.name + "'"));
+    }
+    return val;
+  }
+
+  /** Notes a new val or var, and gives its name in the Rust */
+  private String put(String name, String type, boolean isVar) {
+    String rust = RustNames.of(DianaTypes.base(name));
+    vals.put(DianaTypes.base(name), new Val(name, type, rust, isVar));
+    return rust;
   }
 
   /** What a val or var gets, or more than one of them */
@@ -714,6 +812,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
                 + (wanted == 1 ? "is 1 name" : "are " + wanted + " names")
                 + " for that");
       }
+      for (int i = 0; i < wanted; i++) {
+        DianaNames.checkKind(names.name(i).start, names.name(i).getText(), rets.get(i).type());
+      }
       if (wanted > 1) {
         if (!ctx.operation().isEmpty()) {
           throw CompileError.at(
@@ -725,7 +826,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       }
     }
     Typed value = calculation(ctx);
-    return new Answer(List.of(value.type()), value.rust());
+    // A value that is there can go in a val that may miss it: val found? to 5_i32
+    String name = names.name(0).getText();
+    boolean isSo =
+        name.endsWith("?") && !DianaTypes.isOptional(value.type()) && !value.type().equals("str");
+    String type = isSo ? value.type() + "?" : value.type();
+    DianaNames.checkKind(names.name(0).start, name, type);
+    return new Answer(List.of(type), DianaTypes.as(type, value.type(), value.rust()));
   }
 
   /** math_add 1_i32 2_i32 then math_mul 3_i32 -> mul(add(1i32, &[2i32]), &[3i32]) */
@@ -734,15 +841,45 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     Typed soFar = null;
     if (ctx.value() != null) {
       soFar = typed(ctx.value());
+      if (ctx.fallback() != null) {
+        soFar = orElse(DianaOperations.checkOptional(soFar), ctx.fallback());
+      }
     } else if (ctx.fnCall() != null) {
-      Signature function = functions.called(ctx.fnCall(), current);
-      String type = function.rets().get(0).type();
-      soFar = new Typed(type, callRust(function, ctx.fnCall()), ctx.start, false);
+      soFar = single(ctx.fnCall());
     }
     for (var step : steps) {
+      if (soFar != null && !DianaTypes.isSingle(soFar.type()) && !soFar.type().equals("str")) {
+        throw CompileError.at(
+            step.op, "then goes on with one value, and what comes before it is " + soFar.type());
+      }
       soFar = operation(step, soFar);
     }
     return soFar;
+  }
+
+  /**
+   * found_i32? else 0_i32 -> found.unwrap_or(0i32); a function is only used when the value is
+   * missing, and with a ret that is when this function ends
+   */
+  private Typed orElse(Typed value, DianaParser.FallbackContext ctx) {
+    String type = DianaTypes.inner(value.type());
+    if (ctx.retStmt() != null) {
+      String rust =
+          "match " + value.rust() + " { Some(value) => value, None => " + ret(ctx.retStmt()) + " }";
+      return Typed.answer(type, rust, ctx.start);
+    }
+    Typed other = ctx.value() != null ? typed(ctx.value()) : single(ctx.fnCall());
+    if (!other.type().equals(type)) {
+      throw CompileError.at(
+          ctx, "else needs " + type + " like the value before it, got " + other.type());
+    }
+    return Typed.answer(
+        type,
+        value.receiver()
+            + (ctx.value() != null ? ".unwrap_or(" : ".unwrap_or_else(|| ")
+            + other.rust()
+            + ")",
+        ctx.start);
   }
 
   private Typed operation(DianaParser.OperationContext ctx, Typed soFar) {
@@ -750,12 +887,47 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   private Typed typed(DianaParser.ValueContext value) {
-    return new Typed(type(value), rust(value), value.start, true);
+    String type = type(value);
+    String place =
+        switch (value) {
+          case DianaParser.StrValueContext s -> DianaLiterals.str(s.start);
+          case DianaParser.NumValueContext n -> DianaLiterals.number(n.start);
+          case DianaParser.BoolValueContext b -> String.valueOf(b.TRUE() != null);
+          // "CBA6F7"_hex -> Color::from_hex(0xCBA6F7)
+          case DianaParser.HexValueContext h ->
+              SPI + "Color::from_hex(0x" + h.HEX().getText().substring(1, 7) + ")";
+          // number_i32 -> number, or *NUMBER when the file shares it; no_i32 -> None::<i32>
+          case DianaParser.ReadValueContext r ->
+              DianaTypes.missing(r.getText()) == null
+                  ? read(r).rust
+                  : "None::<" + DianaTypes.rust(DianaTypes.inner(type)) + ">";
+          default -> throw CompileError.at(value, "unknown value: " + value.getText());
+        };
+    String rust =
+        switch (value) {
+          case DianaParser.StrValueContext s ->
+              place.equals("\"\"") ? "String::new()" : "String::from(" + place + ")";
+          case DianaParser.ReadValueContext r ->
+              DianaTypes.missing(r.getText()) == null ? read(r).given() : place;
+          default -> place;
+        };
+    return new Typed(type, rust, place, value.start, true);
   }
 
-  /** The vals of a block are gone when it ends */
   private void block(List<DianaParser.StatementContext> statements) {
+    block(statements, null);
+  }
+
+  /**
+   * The vals of a block are gone when it ends
+   *
+   * @param own a val the block starts with, or null
+   */
+  private void block(List<DianaParser.StatementContext> statements, Val own) {
     Set<String> before = Set.copyOf(vals.keySet());
+    if (own != null) {
+      vals.put(own.name, own);
+    }
     depth++;
     for (var statement : statements) {
       visit(statement);
@@ -847,43 +1019,45 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   private String rust(DianaParser.ValueContext value) {
-    return switch (value) {
-      case DianaParser.StrValueContext s -> DianaLiterals.str(s.start);
-      case DianaParser.NumValueContext n -> DianaLiterals.number(n.start);
-      case DianaParser.BoolValueContext b -> String.valueOf(b.TRUE() != null);
-      // "CBA6F7"_hex -> Color::from_hex(0xCBA6F7)
-      case DianaParser.HexValueContext h ->
-          SPI + "Color::from_hex(0x" + h.HEX().getText().substring(1, 7) + ")";
-      // number_i32 -> number, or *NUMBER when the file shares it
-      case DianaParser.ReadValueContext r -> read(r).rust;
-      default -> throw CompileError.at(value, "unknown value: " + value.getText());
-    };
+    return typed(value).rust();
   }
 
-  /** The type of a value: str, bool, hex (a color), or a number type like i32 or f32 */
+  /** The type of a value, one of DianaTypes; hex is a color */
   private String type(DianaParser.ValueContext value) {
     return switch (value) {
       case DianaParser.StrValueContext s -> "str";
       case DianaParser.NumValueContext n -> DianaLiterals.numberType(n.start);
       case DianaParser.BoolValueContext b -> "bool";
       case DianaParser.HexValueContext h -> "hex";
-      case DianaParser.ReadValueContext r -> read(r).type;
+      case DianaParser.ReadValueContext r -> {
+        String missing = DianaTypes.missing(r.getText());
+        yield missing == null ? read(r).type : missing;
+      }
       default -> throw CompileError.at(value, "unknown value: " + value.getText());
     };
   }
 
-  /** number_i32 reads the val `number`, which has to be an i32 */
+  /**
+   * number_i32 reads the val number, which has to be an i32; primes_ara_i32 reads primes_ara, and
+   * found_i32? reads found?
+   */
   private Val read(DianaParser.ReadValueContext read) {
     String text = read.getText();
-    if (vals.containsKey(text)) {
+    Val whole = vals.get(DianaTypes.base(text));
+    if (whole != null) {
       throw CompileError.at(
-          read, "'" + text + "' is read with its type: " + text + "_" + vals.get(text).type);
+          read,
+          "'" + text + "' is read with its type: " + DianaTypes.write(whole.name, whole.type));
     }
     if (DianaOperations.exists(text)) {
       throw CompileError.at(read, text + " needs a value after it");
     }
-    int split = text.lastIndexOf('_');
-    String name = split < 0 ? text : text.substring(0, split);
+    if (text.startsWith("no_")) {
+      throw CompileError.at(
+          read, "'" + text + "' has no type that can be missing, like no_i32 or no_ara_i32");
+    }
+    String plain = DianaTypes.base(text);
+    String name = plain.substring(0, Math.max(0, plain.lastIndexOf('_')));
     Val val = vals.get(name);
     if (val == null) {
       throw CompileError.at(
@@ -892,9 +1066,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               ? "'" + name + "' is written further down, so it cannot be read yet"
               : "unknown value '" + text + "'");
     }
-    if (!val.type.equals(text.substring(split + 1))) {
+    if (!DianaTypes.write(val.name, val.type).equals(text)) {
       throw CompileError.at(
-          read, "'" + name + "' is " + val.type + ", so it is not read as " + text);
+          read, "'" + val.name + "' is " + val.type + ", so it is not read as " + text);
     }
     return val;
   }
@@ -914,7 +1088,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               + " '"
               + value.getText()
               + "'"
-              + (castable ? " (cast it in a val first, with as_" + expected + ")" : ""));
+              + (castable
+                  ? " (cast it in a val first, with as_" + expected + ")"
+                  : DianaOperations.hint(actual)));
     }
   }
 

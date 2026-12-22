@@ -17,7 +17,7 @@ import org.antlr.v4.runtime.Token;
 /** The functions a file defines with def: what they take and give back, and who calls them */
 final class DianaFunctions {
 
-  /** number_i32 in the first line of a def */
+  /** number_i32 in the first line of a def; the name of found_i32? is found? */
   record Named(String name, String type, Token at) {}
 
   /**
@@ -156,7 +156,8 @@ final class DianaFunctions {
                 + ", not '"
                 + name
                 + "'"
-                + (function.rets.stream().anyMatch(r -> name.equals(r.name + "_" + r.type))
+                + (function.rets.stream()
+                        .anyMatch(r -> name.equals(DianaTypes.write(r.name, r.type)))
                     ? " (ret leaves the type out)"
                     : ""));
       }
@@ -211,17 +212,23 @@ final class DianaFunctions {
     List<Named> all = new ArrayList<>();
     for (var typedName : ctx == null ? List.<DianaParser.TypedNameContext>of() : ctx.typedName()) {
       String text = typedName.getText();
-      int split = text.lastIndexOf('_');
-      String type = text.substring(split + 1);
-      if (split < 1 || !DianaLiterals.isType(type)) {
-        throw CompileError.at(typedName, "'" + text + "' needs its type, like number_i32");
+      DianaTypes.Read read = DianaTypes.read(text);
+      if (read == null) {
+        throw CompileError.at(
+            typedName,
+            "'"
+                + text
+                + "' needs its type, like number_i32"
+                + (text.matches(".*(_str\\?|_ara_str\\??)")
+                    ? "; a str is never missing, or in an array"
+                    : ""));
       }
-      String name = text.substring(0, split);
+      String name = read.name();
       DianaNames.checkVal(typedName.start, name);
-      if (indexOf(all, name) >= 0) {
+      if (all.stream().anyMatch(n -> DianaTypes.base(n.name).equals(DianaTypes.base(name)))) {
         throw CompileError.at(typedName, "'" + name + "' is there twice");
       }
-      all.add(new Named(name, type, typedName.start));
+      all.add(new Named(name, read.type(), typedName.start));
     }
     return all;
   }
