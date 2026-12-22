@@ -137,9 +137,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * `name di ... do name` -> fn name() { ... }; a gfx hook or slide gets what it works with:
-   * fn gfx_render(gfx_painter: &mut dyn Painter),
-   * fn gfx_key_down(gfx_keyboard: &dyn Keyboard)
+   * `name di ... do name` -> fn name() { ... }; a gfx hook or slide gets what it works with: fn
+   * gfx_render(gfx_painter: &mut dyn Painter), fn gfx_key_down(gfx_keyboard: &dyn Keyboard)
    */
   @Override
   public Void visitFunction(DianaParser.FunctionContext ctx) {
@@ -170,13 +169,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * gfx_main as gfx di ... call gfx_close_after with ms: 1_250_u32 [with di ... do
-   * gfx_close_after] do main -> fn gfx_main() -> Program { ...; Program { title: "gfx",
-   * slides, next_slide_after_ms, close_after_ms: 1250u32, key_down, on_close } }
+   * gfx_main as gfx di ... call gfx_close_after with ms: 1_250_u32 [with di ... do gfx_close_after]
+   * do main -> fn gfx_main() -> Program { ...; Program { title: "gfx", slides, next_slide_after_ms,
+   * close_after_ms: 1250u32, key_down, on_close } }
    *
    * <p>The window draws with gfx_render, or shows each gfx_slide in turn, and runs gfx_key_down
-   * every frame, when the file has them;
-   * once the last slide has been there for ms, the gfx_close_after block runs and the window closes
+   * every frame, when the file has them; once the last slide has been there for ms, the
+   * gfx_close_after block runs and the window closes
    */
   private void gfxMain(DianaParser.FunctionContext ctx, String title) {
     expectEnd(ctx, "gfx_main", "main");
@@ -298,8 +297,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   /**
    * call gfx_draw_circle with x: 50d0_f32, y: 50d0_f32, r: 20d0_f32, color: "F38BA8"_hex ->
-   * gfx_painter.circle(50.0f32, 50.0f32, 20.0f32, Color::from_hex(0xF38BA8));
-   * every argument is an f32 but the last, a color
+   * gfx_painter.circle(50.0f32, 50.0f32, 20.0f32, Color::from_hex(0xF38BA8)); every argument is an
+   * f32 but the last, a color
    */
   private void draw(DianaParser.CallContext ctx, List<DianaParser.ArgContext> args) {
     String name = ctx.name.getText();

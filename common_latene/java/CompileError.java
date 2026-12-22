@@ -35,8 +35,8 @@ public class CompileError extends RuntimeException {
   }
 
   /**
-   * Stops the lexer and parser at the first error instead of printing it and carrying on;
-   * lexer errors are worded by the language's own `lexerErrors`
+   * Stops the lexer and parser at the first error instead of printing it and carrying on; lexer
+   * errors are worded by the language's own `lexerErrors`
    */
   public static BaseErrorListener listener(LexerErrors lexerErrors) {
     return new BaseErrorListener() {

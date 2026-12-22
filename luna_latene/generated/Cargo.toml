@@ -3,7 +3,7 @@ name = "luna_generated"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Rust generated from luna_latene/modules/*.luna by dev.py module, do not edit src by hand"
+description = "Rust generated from luna_latene/modules/*.luna by demo.py, do not edit src by hand"
 
 [dependencies]
 diana_music.workspace = true

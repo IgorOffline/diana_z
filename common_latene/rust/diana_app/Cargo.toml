@@ -24,7 +24,6 @@ diana_gfx.workspace = true
 diana_log_spi.workspace = true
 diana_midir.workspace = true
 diana_music.workspace = true
-diana_random_spi.workspace = true
 diana_rastral_spi.workspace = true
 diana_roxmltree.workspace = true
 diana_skrifa.workspace = true
