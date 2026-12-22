@@ -1,6 +1,6 @@
 lexer grammar DianaLexer;
 
-// A .diana file holds programs: functions of val, call and if statements,
+// A .diana file holds programs: functions that calculate, decide, repeat and call,
 // and gfx windows that draw and listen to the keyboard; music is written in .luna
 
 @members {
@@ -23,9 +23,16 @@ CALL        : 'call' ;
 DI          : 'di' ;
 DO          : 'do' ;
 IF          : 'if' ;
+ELSE        : 'else' ;
+WHILE       : 'while' ;
+FOR         : 'for' ;
+FROM        : 'from' ;
 EQ          : 'eq' ;
 VAL         : 'val' ;
+VAR         : 'var' ;
+SET         : 'set' ;
 TO          : 'to' ;
+THEN        : 'then' ;
 AS          : 'as' ;
 WITH        : 'with' ;
 GFX_MAIN    : 'gfx_main' ;
@@ -34,8 +41,6 @@ GFX_KEY     : 'gfx_key' ;
 COLON       : ':' ;
 COMMA       : ',' ;
 
-// as_f32 count_u32
-CAST        : 'as_' ( [iu] ( '8' | '16' | '32' | '64' | '128' | 'size' ) | 'f32' | 'f64' ) ;
 TRUE        : 'true_bool' ;
 FALSE       : 'false_bool' ;
 EMPTY_STR   : 'empty_str' ;

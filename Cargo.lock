@@ -1034,13 +1034,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "diana_cast"
-version = "0.1.0"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "diana_clock_spi"
 version = "0.1.0"
 
@@ -1067,7 +1060,7 @@ dependencies = [
 name = "diana_generated"
 version = "0.1.0"
 dependencies = [
- "diana_cast",
+ "diana_math",
  "diana_ui_spi",
 ]
 
@@ -1107,6 +1100,13 @@ dependencies = [
  "diana_dependency_spi",
  "diana_json",
  "spdx",
+]
+
+[[package]]
+name = "diana_math"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
 ]
 
 [[package]]

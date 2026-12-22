@@ -18,8 +18,12 @@ final class DianaLiterals {
     return type.equals("f32") || type.equals("f64");
   }
 
+  static boolean isWhole(String type) {
+    return WHOLE_TYPES.contains(type);
+  }
+
   static boolean isNumber(String type) {
-    return WHOLE_TYPES.contains(type) || isDecimal(type);
+    return isWhole(type) || isDecimal(type);
   }
 
   /** 10_i32 -> i32, 0d5_f32 -> f32 */

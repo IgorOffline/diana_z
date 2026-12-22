@@ -179,9 +179,9 @@ class DianaTest {
     return each(
         DianaTest::inMain,
         "val a to 3_u32\nval b to as_f32 a_u32",
-        "let a = 3u32;\nlet b = diana_cast::cast::<f32>(a);",
+        "let a = 3u32;\nlet b = diana_math::cast::<f32>(a);",
         "val b to as_i32 -2d9_f64\nval c to b_i32",
-        "let b = diana_cast::cast::<i32>(-2.9f64);\nlet c = b;",
+        "let b = diana_math::cast::<i32>(-2.9f64);\nlet c = b;",
         "val b to as_i32 3_i32",
         "3:10: '3_i32' already is i32",
         "val b to as_i32 true_bool",
@@ -193,8 +193,132 @@ class DianaTest {
   }
 
   @TestFactory
+  List<DynamicTest> operations() {
+    return each(
+        DianaTest::inMain,
+        "val a to math_add 1_i32 2_i32 3_i32",
+        "let a = diana_math::add(1i32, &[2i32, 3i32]);",
+        "val a to math_mod 7d5_f64 2_f64",
+        "let a = diana_math::modulo(7.5f64, &[2.0f64]);",
+        "val a to math_abs -5_i32",
+        "let a = diana_math::abs(-5i32);",
+        "val a to math_wrap 370_f32 0_f32 360_f32",
+        "let a = diana_math::wrap(370.0f32, 0.0f32, 360.0f32);",
+        "val a to 2_u8\nval b to less a_u8 3_u8\nval c to b_bool",
+        "let a = 2u8;\nlet b = diana_math::less(a, &[3u8]);\nlet c = b;",
+        "val a to eq true_bool false_bool",
+        "let a = diana_math::eq(true, &[false]);",
+        "val a to or true_bool false_bool",
+        "let a = diana_math::or(true, &[false]);",
+        // Each then goes on with the answer so far
+        "val a to 7_i32\n  then as_f64\n  then math_div 2_f64\n  then math_floor\n  then less"
+            + " 4_f64\n  then and true_bool\nval b to a_bool",
+        "let a = diana_math::and(diana_math::less(diana_math::floor(diana_math::div("
+            + "diana_math::cast::<f64>(7i32), &[2.0f64])), &[4.0f64]), &[true]);\nlet b = a;");
+  }
+
+  @TestFactory
+  List<DynamicTest> operationMistakes() {
+    return each(
+        DianaTest::inMain,
+        "val a to math_pow 1_i32",
+        "3:10: unknown operation 'math_pow'",
+        "val a to math_add",
+        "3:10: math_add needs a value after it",
+        "val a to 1_i32 then math_add",
+        "3:21: math_add needs a value after it, got 0",
+        "val a to math_abs 1_i32 2_i32",
+        "3:10: math_abs needs one value, got 2",
+        "val a to 1_i32 then math_abs 2_i32",
+        "3:21: math_abs needs nothing after it, got 1",
+        "val a to math_clamp 3_i32 5_i32",
+        "3:10: math_clamp needs a value, and then a low and a high end, got 2",
+        "val a to 3_i32 then math_clamp 5_i32",
+        "3:21: math_clamp needs a low and a high end, got 1",
+        "val a to eq 3_i32",
+        "3:10: eq needs at least two values, got 1",
+        "val a to as_f32 3_u32 4_u32",
+        "3:23: as_f32 casts one value at a time",
+        "val a to 1_i32 then as_i32",
+        "3:21: '1_i32' already is i32",
+        "val a to math_abs 1_i32 then as_i32",
+        "3:30: what comes before then already is i32",
+        "val a to math_add 1_i32 2_i64",
+        "3:25: math_add needs values of one type, got i32 and then i64 '2_i64' (cast it in a val"
+            + " first, with as_i32)",
+        "val a to less 1_i32 true_bool",
+        "3:21: less needs values of one type, got i32 and then bool 'true_bool'",
+        "val a to math_add \"a\"_str \"b\"_str",
+        "3:19: math_add takes numbers, not str",
+        "val a to math_round 3_i32",
+        "3:21: math_round takes decimal numbers (f32 or f64), not i32",
+        "val a to eq 1_f64 1_f64",
+        "3:13: eq takes whole numbers, or true and false, not f64",
+        "val a to and 1_i32 1_i32",
+        "3:14: and takes true or false, not i32");
+  }
+
+  @TestFactory
+  List<DynamicTest> vars() {
+    return each(
+        DianaTest::inMain,
+        "var loop to 1_i32\nset loop to math_add loop_i32 1_i32",
+        "let mut _loop = 1i32;\n_loop = diana_math::add(_loop, &[1i32]);",
+        "val a to 1_i32\nset a to 2_i32",
+        "4:5: 'a' always stays the same: only what starts as a var can be set",
+        "set a to 2_i32",
+        "3:5: unknown var 'a'",
+        "var a to 1_i32\nset a to 2_i64",
+        "4:10: 'a' is i32, so it cannot be set to i64",
+        "var a to 1_i32\nval a to 2_i32",
+        "4:5: there already is a var 'a'",
+        // A var that is gone leaves nothing behind for the val that takes its name
+        "if true_bool di var a to 1_i32 do if\nval a to 1_i32\nset a to 2_i32",
+        "5:5: 'a' always stays the same: only what starts as a var can be set");
+  }
+
+  @TestFactory
+  List<DynamicTest> flow() {
+    return each(
+        DianaTest::inMain,
+        "if true_bool di val a to 1_i32 do if else di val a to 2_i32 do else",
+        "if true {\n    let a = 1i32;\n} else {\n    let a = 2i32;\n}",
+        "if less 1_i32 2_i32 di do if",
+        "if diana_math::less(1i32, &[2i32]) {\n}",
+        "var a to 0_i32\nwhile less a_i32 5_i32 di set a to math_add a_i32 1_i32 do while",
+        "let mut a = 0i32;\nwhile diana_math::less(a, &[5i32]) {\n"
+            + "    a = diana_math::add(a, &[1i32]);\n}",
+        "for x from 0_u32 to 3_u32 di call print_line with s: x_u32 do for",
+        "for x in 0u32..3u32 {\n    println!(\"{}\", x);\n}",
+        // The index is free again after its for
+        "for x from 0_u8 to 3_u8 di do for\nval x to 1_i32",
+        "for x in 0u8..3u8 {\n}\nlet x = 1i32;",
+        "if 1_i32 di do if",
+        "3:4: if needs true or false, and '1_i32' is i32",
+        "while math_add 1_i32 2_i32 di do while",
+        "3:7: while needs true or false, and 'math_add' is i32",
+        "for x from 0_f32 to 3_f32 di do for",
+        "3:12: for counts in whole numbers, not in f32",
+        "for x from 0_u32 to 3_i32 di do for",
+        "3:21: to must be u32, got i32 '3_i32' (cast it in a val first, with as_u32)",
+        "for x from 0_u32 to 3_u32 di set x to 1_u32 do for",
+        "3:34: 'x' always stays the same: only what starts as a var can be set",
+        "for x from 0_u32 to 3_u32 di for x from 0_u32 to 3_u32 di do for do for",
+        "3:34: there already is a val 'x'",
+        "for x from 0_u32 to 3_u32 di do for\nval a to x_u32",
+        "4:10: unknown value 'x_u32'",
+        "if true_bool di do if else di val a to 1_i32 do else\nval b to a_i32",
+        "4:10: unknown value 'a_i32'",
+        "if true_bool di do while",
+        "3:20: missing 'if' at 'while'",
+        "while gfx_key eq key_w di do while",
+        "3:7: extraneous input 'gfx_key' expecting {'eq', 'true_bool', 'false_bool', 'empty_str',"
+            + " STR, NUM, HEX, ID}");
+  }
+
+  @TestFactory
   List<DynamicTest> names() {
-    String word = "is a word of Diana, so no val can have that name";
+    String word = "is a word of Diana, so nothing else can have that name";
     return each(
         DianaTest::inMain,
         // Rust has a meaning for these, Diana does not
@@ -210,6 +334,14 @@ class DianaTest {
         "3:5: 'math_add' " + word,
         "val i32 to 1_i32",
         "3:5: 'i32' " + word,
+        "val while to 1_i32",
+        "3:5: 'while' " + word,
+        "var then to 1_i32",
+        "3:5: 'then' " + word,
+        "val as_f32 to 1_i32",
+        "3:5: 'as_f32' " + word,
+        "for less from 1_i32 to 2_i32 di do for",
+        "3:5: 'less' " + word,
         "val true to 1_i32",
         "3:5: 'true' " + word,
         "val no_left to 1_i32",

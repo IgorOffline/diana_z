@@ -10,7 +10,6 @@ publish = false
 
 [workspace.dependencies]
 diana_audio = { path = "common_latene/rust/diana_audio" }
-diana_cast = { path = "common_latene/rust/diana_cast" }
 diana_clock_spi = { path = "common_latene/rust/diana_clock_spi" }
 diana_dependency_spi = { path = "common_latene/rust/diana_dependency_spi" }
 diana_env_logger = { path = "common_latene/rust/diana_env_logger" }
@@ -19,6 +18,7 @@ diana_generated = { path = "diana_latene/generated" }
 diana_gfx = { path = "common_latene/rust/diana_gfx" }
 diana_glyph_spi = { path = "common_latene/rust/diana_glyph_spi" }
 diana_json = { path = "common_latene/rust/diana_json" }
+diana_math = { path = "common_latene/rust/diana_math" }
 diana_midi_spi = { path = "common_latene/rust/diana_midi_spi" }
 diana_midir = { path = "common_latene/rust/diana_midir" }
 diana_music = { path = "common_latene/rust/diana_music" }
