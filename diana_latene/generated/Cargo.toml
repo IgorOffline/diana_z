@@ -6,8 +6,14 @@ publish.workspace = true
 description = "Rust generated from diana_latene/modules/*.diana by demo.py, do not edit src by hand"
 
 [dependencies]
-diana_cast.workspace = true
+diana_math.workspace = true
 diana_ui_spi.workspace = true
 
-[lints]
-workspace = true
+# A val nobody reads, or a while true_bool, is up to whoever writes the Diana
+[lints.rust]
+unsafe_code = "forbid"
+unused = { level = "allow", priority = -1 }
+while_true = "allow"
+
+[lints.clippy]
+all = { level = "allow", priority = -1 }

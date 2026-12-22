@@ -1,5 +1,5 @@
 [package]
-name = "diana_cast"
+name = "diana_math"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
