@@ -14,7 +14,7 @@ public class Main {
   }
 
   /** A .luna file: music blocks and scores, which become diana_music values, so only --module */
-  private static String translate(CharStream input, boolean module) {
+  static String translate(CharStream input, boolean module) {
     var errors = CompileError.listener(LunaErrors::lexerError);
     var lexer = reporting(new LunaLexer(input), errors);
     var parser = reporting(new LunaParser(new CommonTokenStream(lexer)), errors);

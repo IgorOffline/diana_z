@@ -1,5 +1,5 @@
-use diana_log_spi::error;
 use diana_midi_spi::MidiSink;
+use log::error;
 
 pub struct MidiPlayer {
     sink: Option<Box<dyn MidiSink>>,

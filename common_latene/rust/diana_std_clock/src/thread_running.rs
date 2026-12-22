@@ -2,7 +2,7 @@ use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
 use diana_clock_spi::Running;
-use diana_log_spi::error;
+use log::error;
 
 pub(crate) struct ThreadRunning {
     pub(crate) stop: Option<Sender<()>>,

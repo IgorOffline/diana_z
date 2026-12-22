@@ -1,5 +1,6 @@
 package luna;
 
+import compiler.RustNames;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -31,7 +32,7 @@ public class RustMusic {
   /** The whole function of a music block, one line per entry */
   public List<String> function(Block block) {
     List<String> lines = new ArrayList<>();
-    lines.add("pub fn " + block.name() + "() -> Vec<Event> {");
+    lines.add("pub fn " + RustNames.of(block.name()) + "() -> Vec<Event> {");
     lines.addAll(eventVec("    ", "", block.events()));
     lines.add("}");
     return lines;
@@ -41,7 +42,7 @@ public class RustMusic {
   public List<String> function(Score score) {
     imports.add("Score");
     List<String> lines = new ArrayList<>();
-    lines.add("pub fn " + score.name() + "() -> Score {");
+    lines.add("pub fn " + RustNames.of(score.name()) + "() -> Score {");
     lines.add("    Score {");
     lines.add("        staves: vec![");
     for (Staff staff : score.staves()) {

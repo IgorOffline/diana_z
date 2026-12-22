@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use diana_clock_spi::Waiter;
-use diana_log_spi::{debug, info};
 use diana_music::{Event, Time};
+use log::{debug, info};
 
 use crate::MidiPlayer;
 

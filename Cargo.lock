@@ -1012,7 +1012,6 @@ dependencies = [
  "diana_fastrand",
  "diana_generated",
  "diana_gfx",
- "diana_log_spi",
  "diana_midir",
  "diana_music",
  "diana_rastral_spi",
@@ -1029,9 +1028,16 @@ name = "diana_audio"
 version = "0.1.0"
 dependencies = [
  "diana_clock_spi",
- "diana_log_spi",
  "diana_midi_spi",
  "diana_music",
+ "log",
+]
+
+[[package]]
+name = "diana_cast"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
 ]
 
 [[package]]
@@ -1046,9 +1052,7 @@ version = "0.1.0"
 name = "diana_env_logger"
 version = "0.1.0"
 dependencies = [
- "diana_log_spi",
  "env_logger",
- "log",
 ]
 
 [[package]]
@@ -1063,6 +1067,7 @@ dependencies = [
 name = "diana_generated"
 version = "0.1.0"
 dependencies = [
+ "diana_cast",
  "diana_ui_spi",
 ]
 
@@ -1082,6 +1087,10 @@ version = "0.1.0"
 [[package]]
 name = "diana_isolation"
 version = "0.1.0"
+dependencies = [
+ "diana_dependency_spi",
+ "diana_json",
+]
 
 [[package]]
 name = "diana_json"
@@ -1097,11 +1106,8 @@ version = "0.1.0"
 dependencies = [
  "diana_dependency_spi",
  "diana_json",
+ "spdx",
 ]
-
-[[package]]
-name = "diana_log_spi"
-version = "0.1.0"
 
 [[package]]
 name = "diana_midi_spi"
@@ -1111,8 +1117,8 @@ version = "0.1.0"
 name = "diana_midir"
 version = "0.1.0"
 dependencies = [
- "diana_log_spi",
  "diana_midi_spi",
+ "log",
  "midir",
 ]
 
@@ -1149,7 +1155,7 @@ name = "diana_std_clock"
 version = "0.1.0"
 dependencies = [
  "diana_clock_spi",
- "diana_log_spi",
+ "log",
 ]
 
 [[package]]
@@ -3786,6 +3792,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "spdx"
+version = "0.13.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25ee68a0bcb4ca2153e4ddaafe134777134e46913edbb2707e139ab5225959f6"
+dependencies = [
+ "smallvec",
 ]
 
 [[package]]

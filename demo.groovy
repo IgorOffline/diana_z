@@ -14,7 +14,7 @@ import java.security.MessageDigest
 /* Builds Diana from scratch and shows it, run with python3 demo.py:
  * 1. cleans up everything generated from the .g4, .diana and .luna files
  * 2. formats the Java and the Rust
- * 3. builds the translators, translates every module to Rust and compiles the programs
+ * 3. builds and tests the translators, translates every module to Rust and compiles the programs
  * 4. runs the demo: the gfx slideshow, four presses on the note's rectangles, the rhythms music
  *
  * It presses with the real mouse pointer, so leave the mouse alone while the four rectangles show
@@ -51,8 +51,11 @@ import java.security.MessageDigest
 @Field final File FORMATTER = new File(ROOT, 'tools/google-java-format-2.0.0-all-deps.jar')
 /** The generated lexers and parsers, and all the compiled Java */
 @Field final File JAVA_BUILD = new File(ROOT, 'target/java')
-@Field final List<File> JAVA_SOURCES =
-    [new File(ROOT, 'common_latene/java')] + LANGUAGES.collect { new File(home(it), 'java') }
+@Field final List<File> JAVA_SOURCES = javaFolders('java')
+/** The tests of the translators, run by common_latene/tests/RunTests.java with Groovy's own JUnit */
+@Field final List<File> JAVA_TESTS = javaFolders('tests')
+@Field final File GROOVY_JARS =
+    new File(GroovySystem.protectionDomain.codeSource.location.toURI()).parentFile
 /** The Rust written by hand */
 @Field final List<File> RUST_SOURCES =
     [new File(ROOT, 'common_latene/rust'), new File(ROOT, 'luna_latene/tests')]
@@ -73,6 +76,9 @@ format()
 
 say 'building the translators'
 buildTranslators()
+
+say 'testing the translators'
+testTranslators()
 
 say 'translating the modules'
 LANGUAGES.each { translateModules(it) }
@@ -102,6 +108,11 @@ File home(String language) {
   new File(ROOT, "${language}_latene")
 }
 
+/** The folders with this name of what the languages share and of each language */
+List<File> javaFolders(String name) {
+  [new File(ROOT, "common_latene/$name")] + LANGUAGES.collect { new File(home(it), name) }
+}
+
 /** The folder a language's modules are translated into */
 File crate(String language) {
   new File(home(language), 'generated/src')
@@ -119,7 +130,7 @@ void clean() {
 
 void format() {
   exec(jdkTool('java'), '-jar', FORMATTER, '--replace',
-      *JAVA_SOURCES.collectMany { files(it, '.java') })
+      *(JAVA_SOURCES + JAVA_TESTS).collectMany { files(it, '.java') })
   exec('rustfmt', '--edition', '2024', *RUST_SOURCES.collectMany { files(it, '.rs') })
 }
 
@@ -139,6 +150,17 @@ void buildTranslators() {
   exec(jdkTool('javac'), '-cp', ANTLR, '-d', new File(JAVA_BUILD, 'classes'),
       *files(new File(JAVA_BUILD, 'gen'), '.java'),
       *JAVA_SOURCES.collectMany { files(it, '.java') })
+}
+
+void testTranslators() {
+  def classes = new File(JAVA_BUILD, 'test_classes')
+  def classpath = [new File(JAVA_BUILD, 'classes'), classes, ANTLR, "$GROOVY_JARS/*"]
+      .join(File.pathSeparator)
+  // JUnit's own classes name annotations that Groovy does not come with, which -nowarn is for
+  exec(jdkTool('javac'), '-nowarn', '-cp', classpath, '-d', classes,
+      *JAVA_TESTS.collectMany { files(it, '.java') })
+  exec(jdkTool('java'), '-cp', classpath, 'compiler.RunTests',
+      *LANGUAGES.collect { "${it}.${it.capitalize()}Test" })
 }
 
 /** Every module of the language becomes <name>.rs in its crate, plus a lib.rs listing them;

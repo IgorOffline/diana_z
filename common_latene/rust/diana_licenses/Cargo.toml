@@ -5,9 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-diana_dependency_spi.workspace = true
+spdx = "0.13.8"
 
 [dev-dependencies]
+diana_dependency_spi.workspace = true
 diana_json.workspace = true
 
 [lints]
