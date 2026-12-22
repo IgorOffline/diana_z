@@ -1,8 +1,11 @@
 [package]
-name = "diana_log_spi"
+name = "diana_cast"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+num-traits = "0.2.19"
 
 [lints]
 workspace = true

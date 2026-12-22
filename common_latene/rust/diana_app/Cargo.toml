@@ -21,7 +21,6 @@ diana_env_logger.workspace = true
 diana_fastrand.workspace = true
 diana_generated.workspace = true
 diana_gfx.workspace = true
-diana_log_spi.workspace = true
 diana_midir.workspace = true
 diana_music.workspace = true
 diana_rastral_spi.workspace = true

@@ -1,13 +1,15 @@
 //! diana may only depend on permissively licensed crates
 
-use diana_dependency_spi::Dependency;
-use diana_json::JsonDependencyReader;
-use diana_licenses::{dependencies_of_this_workspace, is_allowed};
+use diana_dependency_spi::{Dependency, DependencyReader};
+use diana_json::{JsonDependencyReader, cargo_metadata};
+use diana_licenses::is_allowed;
 
 #[test]
 fn every_dependency_has_an_allowed_license() {
-    let dependencies: Vec<Dependency> = dependencies_of_this_workspace(&JsonDependencyReader)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let dependencies: Vec<Dependency> = cargo_metadata()
+        .and_then(|metadata| JsonDependencyReader.read(&metadata))
+        .unwrap_or_else(|error| panic!("{error}"))
+        .dependencies;
     assert!(!dependencies.is_empty(), "found no dependencies to check");
 
     let mut refused: Vec<String> = dependencies
@@ -68,15 +70,21 @@ fn copyleft_licenses_are_refused() {
         "MIT AND LGPL-2.1",
         "MPL-2.0 AND GPL-3.0-only",
         "GPL-2.0 WITH Classpath-exception-2.0",
-        "MIT WITH Some-unknown-exception",
     ] {
         assert_eq!(is_allowed(license), Ok(false), "{license}");
     }
 }
 
 #[test]
-fn malformed_expressions_are_errors() {
-    for license in ["", "MIT OR", "(MIT", "MIT)", "AND MIT"] {
+fn unreadable_expressions_are_errors() {
+    for license in [
+        "",
+        "MIT OR",
+        "(MIT",
+        "MIT)",
+        "AND MIT",
+        "MIT WITH Some-unknown-exception",
+    ] {
         assert!(is_allowed(license).is_err(), "'{license}' should not parse");
     }
 }

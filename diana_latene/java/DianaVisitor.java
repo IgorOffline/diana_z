@@ -1,6 +1,7 @@
 package diana;
 
 import compiler.CompileError;
+import compiler.RustNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,12 +55,6 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** key_w -> W, key_0 -> Digit0, key_space -> Space, key_up -> Up, ... */
   private static final Map<String, String> KEYS = keys();
 
-  /** Number types a value can be cast to with `as` (a value can also be cast to str) */
-  private static final Set<String> NUMBER_TYPES =
-      Set.of(
-          "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
-          "f32", "f64");
-
   /** --module: functions become `pub fn`, so diana can call them */
   private final boolean module;
 
@@ -67,7 +62,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   private int depth = 0;
 
-  /** Type of every `val` declared so far in the current function: str, i32, f32, color, ... */
+  /** Type of every `val` declared so far in the current block: str, bool, i32, f32, hex, ... */
   private final Map<String, String> vals = new HashMap<>();
 
   /** The gfx hooks this file defines, which its gfx_main runs */
@@ -150,7 +145,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
         if (HOOKS.containsKey(name)) {
           line("fn " + name + "(" + HOOKS.get(name) + ") {");
         } else {
-          line((module ? "pub fn " : "fn ") + name + "() {");
+          line((module ? "pub fn " : "fn ") + RustNames.of(name) + "() {");
         }
         block(ctx.statement());
         line("}");
@@ -158,7 +153,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       case DianaParser.SlideHeaderContext h -> {
         String title = h.title.getText();
         expectEnd(ctx, "gfx_slide '" + title + "'", title);
-        line("fn " + title + "(" + PAINTER + ") {");
+        line("fn " + RustNames.of(title) + "(" + PAINTER + ") {");
         block(ctx.statement());
         line("}");
       }
@@ -188,8 +183,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
           "gfx_main must end with call gfx_close_after with ms: ..._u32, which closes its window");
     }
     List<DianaParser.ArgContext> args = checkArgs(closeAfter);
-    DianaParser.ExprContext ms = args.get(0).value;
-    DianaParser.ExprContext nextSlideMs = slides.size() > 1 ? nextSlideAfter(ctx) : null;
+    DianaParser.ValueContext ms = args.get(0).value();
+    DianaParser.ValueContext nextSlideMs = slides.size() > 1 ? nextSlideAfter(ctx) : null;
     int own = statements.size() - (nextSlideMs == null ? 1 : 2);
 
     line((module ? "pub fn " : "fn ") + "gfx_main() -> " + SPI + "Program {");
@@ -199,7 +194,10 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     if (nextSlideMs != null) {
       requireType(nextSlideMs, "ms", "u32");
     }
-    String shown = hooks.contains("gfx_render") ? "gfx_render" : String.join(", ", slides);
+    String shown =
+        hooks.contains("gfx_render")
+            ? "gfx_render"
+            : slides.stream().map(RustNames::of).collect(Collectors.joining(", "));
     line(SPI + "Program {");
     depth++;
     line("title: \"" + title + "\",");
@@ -222,7 +220,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /** The ms of a slideshow's gfx_next_slide_after, the statement before gfx_close_after */
-  private static DianaParser.ExprContext nextSlideAfter(DianaParser.FunctionContext gfxMain) {
+  private static DianaParser.ValueContext nextSlideAfter(DianaParser.FunctionContext gfxMain) {
     List<DianaParser.StatementContext> statements = gfxMain.statement();
     DianaParser.CallContext call =
         statements.size() < 2 ? null : statements.get(statements.size() - 2).call();
@@ -233,7 +231,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               + " call gfx_next_slide_after with ms: ..._u32 right before gfx_close_after");
     }
     requireNoBlock(call);
-    return checkArgs(call).get(0).value;
+    return checkArgs(call).get(0).value();
   }
 
   /**
@@ -258,7 +256,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     requireNoBlock(ctx);
 
     if (name.equals("print_line")) {
-      printLine(args.get(0).value);
+      printLine(args.get(0).value());
     } else if (DRAWS.containsKey(name)) {
       draw(ctx, args);
     } else {
@@ -296,9 +294,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * call gfx_draw_circle with x: 50d0_f32, y: 50d0_f32, r: 20d0_f32, color: "F38BA8"_hex ->
+   * call gfx_draw_circle with x: 50_f32, y: 50_f32, r: 20_f32, color: "F38BA8"_hex ->
    * gfx_painter.circle(50.0f32, 50.0f32, 20.0f32, Color::from_hex(0xF38BA8)); every argument is an
-   * f32 but the last, a color
+   * f32 but the last, a hex
    */
   private void draw(DianaParser.CallContext ctx, List<DianaParser.ArgContext> args) {
     String name = ctx.name.getText();
@@ -307,9 +305,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
     for (int i = 0; i < args.size(); i++) {
       requireType(
-          args.get(i).value, args.get(i).name.getText(), i < args.size() - 1 ? "f32" : "color");
+          args.get(i).value(), args.get(i).name.getText(), i < args.size() - 1 ? "f32" : "hex");
     }
-    String values = args.stream().map(arg -> rust(arg.value)).collect(Collectors.joining(", "));
+    String values = args.stream().map(arg -> rust(arg.value())).collect(Collectors.joining(", "));
     line("gfx_painter." + DRAWS.get(name) + "(" + values + ");");
   }
 
@@ -343,35 +341,44 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * call print_line with s: "..."_str -> println!("..."); with s: x as str -> println!("{}", x)
-   * (the cast to str is folded into the format string); with s: x -> println!("{}", x)
+   * call print_line with s: "Hello, Ana!"_str -> println!("Hello, Ana!"); with s: number_i32 ->
+   * println!("{}", number); anything but a color can be printed
    */
-  private void printLine(DianaParser.ExprContext s) {
-    requireType(s, "s", "str");
-    if (s instanceof DianaParser.StrExprContext) {
-      line("println!(" + rust(s) + ");");
-    } else if (s instanceof DianaParser.CastExprContext c) {
-      line("println!(\"{}\", " + rust(c.expr()) + ");");
+  private void printLine(DianaParser.ValueContext s) {
+    if (type(s).equals("hex")) {
+      throw CompileError.at(s, "a color cannot be printed, it is only for gfx_draw_*");
+    }
+    if (s instanceof DianaParser.StrValueContext) {
+      String text = rust(s).replace("{", "{{").replace("}", "}}");
+      line("println!(" + (text.equals("\"\"") ? "" : text) + ");");
     } else {
       line("println!(\"{}\", " + rust(s) + ");");
     }
   }
 
-  /** val x to 10_i32 -> let x = 10i32; */
+  /**
+   * val x to 10_i32 -> let x = 10i32; val y to as_f32 x_i32 -> let y = diana_cast::cast::<f32>(x);
+   */
   @Override
   public Void visitValDecl(DianaParser.ValDeclContext ctx) {
-    if (ctx.ID().getText().startsWith("gfx_")) {
-      throw CompileError.at(ctx.ID().getSymbol(), "names starting with gfx_ are kept for gfx");
+    String name = ctx.ID().getText();
+    DianaNames.checkVal(ctx.ID().getSymbol());
+    if (vals.containsKey(name)) {
+      throw CompileError.at(ctx.ID().getSymbol(), "there already is a val '" + name + "'");
     }
-    vals.put(ctx.ID().getText(), type(ctx.expr()));
-    line("let " + ctx.ID().getText() + " = " + rust(ctx.expr()) + ";");
+    String rust = ctx.cast() == null ? rust(ctx.value()) : cast(ctx.cast());
+    vals.put(name, ctx.cast() == null ? type(ctx.value()) : castTo(ctx.cast()));
+    line("let " + RustNames.of(name) + " = " + rust + ";");
     return null;
   }
 
+  /** The vals of a block are gone when it ends */
   private void block(List<DianaParser.StatementContext> statements) {
+    Set<String> before = Set.copyOf(vals.keySet());
     depth++;
     statements.forEach(this::visit);
     depth--;
+    vals.keySet().retainAll(before);
   }
 
   private void line(String text) {
@@ -449,77 +456,81 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return Map.copyOf(keys);
   }
 
-  private String rust(DianaParser.ExprContext expr) {
-    return switch (expr) {
-      // "..."_str -> "..."
-      case DianaParser.StrExprContext s -> s.STR().getText().replaceFirst("_str$", "");
-      // 10_i32 -> 10i32, 1_250_u32 -> 1250u32
-      case DianaParser.IntExprContext i -> i.INT().getText().replace("_", "");
-      // 30d0_f32 -> 30.0f32, 1_062d5_f64 -> 1062.5f64
-      case DianaParser.FloatExprContext f -> f.FLT().getText().replace("_", "").replace('d', '.');
+  private String rust(DianaParser.ValueContext value) {
+    return switch (value) {
+      case DianaParser.StrValueContext s -> DianaLiterals.str(s.start);
+      case DianaParser.NumValueContext n -> DianaLiterals.number(n.start);
+      case DianaParser.BoolValueContext b -> String.valueOf(b.TRUE() != null);
       // "CBA6F7"_hex -> Color::from_hex(0xCBA6F7)
-      case DianaParser.HexExprContext h ->
+      case DianaParser.HexValueContext h ->
           SPI + "Color::from_hex(0x" + h.HEX().getText().substring(1, 7) + ")";
-      case DianaParser.IdExprContext id -> id.ID().getText();
-      // x as str -> x.to_string(); x as f32 -> x as f32
-      case DianaParser.CastExprContext c -> {
-        String target = type(c);
-        String inner = rust(c.expr());
-        if (!(c.expr() instanceof DianaParser.IdExprContext)) {
-          inner = "(" + inner + ")";
-        }
-        yield target.equals("str") ? inner + ".to_string()" : inner + " as " + target;
+      // number_i32 -> number
+      case DianaParser.ReadValueContext r -> {
+        type(r);
+        String text = r.getText();
+        yield RustNames.of(text.substring(0, text.lastIndexOf('_')));
       }
-      default -> throw CompileError.at(expr, "unknown expression: " + expr.getText());
+      default -> throw CompileError.at(value, "unknown value: " + value.getText());
     };
   }
 
-  /** The type of a value: str, color, or a number type like i32 or f32 */
-  private String type(DianaParser.ExprContext expr) {
-    return switch (expr) {
-      case DianaParser.StrExprContext s -> "str";
-      case DianaParser.IntExprContext i -> suffix(i.INT().getText());
-      case DianaParser.FloatExprContext f -> suffix(f.FLT().getText());
-      case DianaParser.HexExprContext h -> "color";
-      case DianaParser.IdExprContext id -> {
-        String t = vals.get(id.ID().getText());
-        if (t == null) {
-          throw CompileError.at(id, "unknown value '" + id.ID().getText() + "'");
-        }
-        yield t;
-      }
-      case DianaParser.CastExprContext c -> {
-        String from = type(c.expr());
-        String to = c.type.getText();
-        boolean toNumber = NUMBER_TYPES.contains(to);
-        if (from.equals("color")) {
-          throw CompileError.at(c, "a color cannot be cast, it is only for gfx_draw_*");
-        }
-        if (!to.equals("str") && !toNumber) {
-          throw CompileError.at(
-              c.type, "cannot cast to '" + to + "', expected str or a number type like i32");
-        }
-        if (toNumber && !NUMBER_TYPES.contains(from)) {
-          throw CompileError.at(c, "cannot cast " + from + " to " + to);
-        }
-        yield to;
-      }
-      default -> throw CompileError.at(expr, "unknown expression: " + expr.getText());
+  /** The type of a value: str, bool, hex (a color), or a number type like i32 or f32 */
+  private String type(DianaParser.ValueContext value) {
+    return switch (value) {
+      case DianaParser.StrValueContext s -> "str";
+      case DianaParser.NumValueContext n -> DianaLiterals.numberType(n.start);
+      case DianaParser.BoolValueContext b -> "bool";
+      case DianaParser.HexValueContext h -> "hex";
+      case DianaParser.ReadValueContext r -> readType(r);
+      default -> throw CompileError.at(value, "unknown value: " + value.getText());
     };
   }
 
-  /** 10_i32 -> i32, 30d0_f32 -> f32 */
-  private static String suffix(String literal) {
-    return literal.substring(literal.lastIndexOf('_') + 1);
+  /** number_i32 reads the val `number`, which has to be an i32 */
+  private String readType(DianaParser.ReadValueContext read) {
+    String text = read.getText();
+    if (vals.containsKey(text)) {
+      throw CompileError.at(
+          read, "'" + text + "' is read with its type: " + text + "_" + vals.get(text));
+    }
+    int split = text.lastIndexOf('_');
+    String type = split < 0 ? null : vals.get(text.substring(0, split));
+    if (type == null) {
+      throw CompileError.at(read, "unknown value '" + text + "'");
+    }
+    if (!type.equals(text.substring(split + 1))) {
+      throw CompileError.at(
+          read, "'" + text.substring(0, split) + "' is " + type + ", so it is not read as " + text);
+    }
+    return type;
   }
 
-  /** Fails unless the value has the expected type, suggesting `as` when a cast would fix it */
-  private void requireType(DianaParser.ExprContext value, String arg, String expected) {
+  /** as_f32 -> f32, once the value is checked to be a number of another type */
+  private String castTo(DianaParser.CastContext cast) {
+    String to = cast.CAST().getText().substring("as_".length());
+    String from = type(cast.value());
+    if (!DianaLiterals.isNumber(from)) {
+      throw CompileError.at(cast.value(), "cannot cast " + from + " to " + to);
+    }
+    if (from.equals(to)) {
+      throw CompileError.at(cast, "'" + cast.value().getText() + "' already is " + to);
+    }
+    return to;
+  }
+
+  /**
+   * as_f32 count_u32 -> diana_cast::cast::<f32>(count), which stops the program when the number
+   * does not fit
+   */
+  private String cast(DianaParser.CastContext cast) {
+    return "diana_cast::cast::<" + castTo(cast) + ">(" + rust(cast.value()) + ")";
+  }
+
+  /** Fails unless the value has the expected type, suggesting a cast when that would fix it */
+  private void requireType(DianaParser.ValueContext value, String arg, String expected) {
     String actual = type(value);
     if (!actual.equals(expected)) {
-      boolean castable =
-          (expected.equals("str") && !actual.equals("color"))
-              || (NUMBER_TYPES.contains(actual) && NUMBER_TYPES.contains(expected));
+      boolean castable = DianaLiterals.isNumber(actual) && DianaLiterals.isNumber(expected);
       throw CompileError.at(
           value,
           arg
@@ -530,7 +541,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               + " '"
               + value.getText()
               + "'"
-              + (castable ? " (cast it with 'as " + expected + "')" : ""));
+              + (castable ? " (cast it in a val first, with as_" + expected + ")" : ""));
     }
   }
 

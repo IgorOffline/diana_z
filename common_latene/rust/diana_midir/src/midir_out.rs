@@ -1,5 +1,5 @@
-use diana_log_spi::{error, info, warn};
 use diana_midi_spi::MidiSink;
+use log::{error, info, warn};
 use midir::{MidiOutput, MidiOutputConnection, MidiOutputPort};
 
 pub struct MidirOut {

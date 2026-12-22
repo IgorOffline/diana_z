@@ -1,16 +1,22 @@
 //! Each outside library may be used by exactly one diana adapter crate,
-//! which sits in the same folder as the interface (*_spi) it implements
+//! which sits in the same folder as the interface (*_spi) it implements;
+//! the exceptions are in src/lib.rs
 
-use diana_isolation::{Manifest, Workspace};
+use diana_dependency_spi::{DependencyReader, Member, Workspace};
+use diana_isolation::{SHARED, WITHOUT_INTERFACE, is_listed};
+use diana_json::{JsonDependencyReader, cargo_metadata};
+
+const ROOT_MANIFEST: &str = include_str!("../../../../Cargo.toml");
 
 fn workspace() -> Workspace {
-    Workspace::of_this_crate().unwrap_or_else(|error| panic!("{error}"))
+    cargo_metadata()
+        .and_then(|metadata| JsonDependencyReader.read(&metadata))
+        .unwrap_or_else(|error| panic!("{error}"))
 }
 
 #[test]
 fn the_check_can_see_the_workspace() {
     let workspace = workspace();
-    assert!(workspace.members.len() > 1, "found no members");
     assert!(
         workspace
             .members
@@ -18,14 +24,28 @@ fn the_check_can_see_the_workspace() {
             .any(|member| member.name == "diana_isolation"),
         "diana_isolation is not a member of the workspace it checks"
     );
+    assert!(
+        workspace.library_users().contains_key("serde_json"),
+        "the library that reads the workspace is not among those it uses"
+    );
 }
 
 #[test]
 fn workspace_dependencies_are_only_diana_crates() {
-    for (name, path) in &workspace().internal {
+    assert!(
+        !ROOT_MANIFEST.contains("[workspace.dependencies."),
+        "write [workspace.dependencies] as one list, so this check can read it"
+    );
+    let (_, list) = ROOT_MANIFEST
+        .split_once("[workspace.dependencies]")
+        .expect("the root Cargo.toml has no [workspace.dependencies]");
+    for line in list.lines().take_while(|line| !line.starts_with('[')) {
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
         assert!(
-            path.is_some(),
-            "[workspace.dependencies] {name} is not a path dependency: declare outside libraries in their adapter only"
+            value.contains("path =") || is_listed(name.trim(), SHARED),
+            "[workspace.dependencies] {name}is not a path dependency: declare outside libraries in their adapter only"
         );
     }
 }
@@ -33,7 +53,10 @@ fn workspace_dependencies_are_only_diana_crates() {
 #[test]
 fn every_outside_library_has_exactly_one_adapter() {
     let workspace = workspace();
-    for (library, users) in workspace.outside_dependencies() {
+    for (library, users) in workspace.library_users() {
+        if is_listed(library, SHARED) {
+            continue;
+        }
         let names: Vec<&str> = users.iter().map(|user| user.name.as_str()).collect();
         assert_eq!(
             names.len(),
@@ -41,7 +64,7 @@ fn every_outside_library_has_exactly_one_adapter() {
             "{library} is used by {names:?}, it may only be used by one adapter"
         );
 
-        let adapter: &Manifest = users[0];
+        let adapter: &Member = users[0];
         assert!(
             !adapter.is_interface(),
             "{library} is used by the interface {}, interfaces may not use outside libraries",
@@ -53,13 +76,16 @@ fn every_outside_library_has_exactly_one_adapter() {
 #[test]
 fn every_adapter_implements_an_interface_next_to_it() {
     let workspace = workspace();
-    for (library, users) in workspace.outside_dependencies() {
+    for (library, users) in workspace.library_users() {
+        if is_listed(library, SHARED) || is_listed(library, WITHOUT_INTERFACE) {
+            continue;
+        }
         for adapter in users {
             let concern = adapter.directory.parent();
             let has_interface = workspace.members.iter().any(|member| {
                 member.is_interface()
                     && member.directory.parent() == concern
-                    && adapter.dependencies.contains(&member.name)
+                    && adapter.members.contains(&member.name)
             });
             assert!(
                 has_interface,
@@ -67,5 +93,17 @@ fn every_adapter_implements_an_interface_next_to_it() {
                 adapter.name
             );
         }
+    }
+}
+
+#[test]
+fn every_exception_is_still_in_use() {
+    let workspace = workspace();
+    let users = workspace.library_users();
+    for (library, _) in SHARED.iter().chain(WITHOUT_INTERFACE) {
+        assert!(
+            users.contains_key(library),
+            "no crate uses {library} any more, take it off the list"
+        );
     }
 }

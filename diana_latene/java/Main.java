@@ -14,7 +14,7 @@ public class Main {
   }
 
   /** A .diana program: functions of val and call statements */
-  private static String translate(CharStream input, boolean module) {
+  static String translate(CharStream input, boolean module) {
     var errors = CompileError.listener(DianaErrors::lexerError);
     var lexer = reporting(new DianaLexer(input), errors);
     var parser = reporting(new DianaParser(new CommonTokenStream(lexer)), errors);
