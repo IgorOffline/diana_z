@@ -4,7 +4,7 @@ import compiler.CompileError;
 import java.util.Set;
 import org.antlr.v4.runtime.Token;
 
-/** Which names a val or var can have */
+/** Which names a val, var or function can have */
 final class DianaNames {
 
   private DianaNames() {}
@@ -21,14 +21,18 @@ final class DianaNames {
                   + " ara_new ara_get ara_get_so ara_len str_add str_len")
               .split(" "));
 
-  static void checkVal(Token name) {
-    String text = name.getText();
-    if (text.startsWith("gfx_")) {
-      throw CompileError.at(name, "names starting with gfx_ are kept for gfx");
+  static void checkFn(Token name) {
+    checkStart(name, name.getText());
+    if (!name.getText().endsWith("_fn")) {
+      throw CompileError.at(name, "the name of a function ends with _fn, like divide_fn");
     }
-    if (text.startsWith("_")) {
-      throw CompileError.at(name, "a name starts with a letter a-z");
-    }
+  }
+
+  /**
+   * @param text the name, which can be just the first part of what is at the token
+   */
+  static void checkVal(Token name, String text) {
+    checkStart(name, text);
     if (RESERVED.contains(text) || DianaOperations.exists(text)) {
       throw CompileError.at(
           name, "'" + text + "' is a word of Diana, so nothing else can have that name");
@@ -39,6 +43,15 @@ final class DianaNames {
     if (text.endsWith("_fn") || text.endsWith("_ara")) {
       throw CompileError.at(
           name, "names ending with _fn or _ara are kept for functions and arrays");
+    }
+  }
+
+  private static void checkStart(Token name, String text) {
+    if (text.startsWith("gfx_")) {
+      throw CompileError.at(name, "names starting with gfx_ are kept for gfx");
+    }
+    if (text.startsWith("_")) {
+      throw CompileError.at(name, "a name starts with a letter a-z");
     }
   }
 }

@@ -14,8 +14,8 @@ public final class DianaErrors {
   private DianaErrors() {}
 
   private static final String ALLOWED_CODE =
-      "only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in call arguments"
-          + " and '-' right before a number";
+      "only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in functions and"
+          + " calls, and '-' right before a number";
 
   /** Explains which character the lexer could not use, pointing at that exact character */
   public static CompileError lexerError(Lexer lexer, int line, int col) {
