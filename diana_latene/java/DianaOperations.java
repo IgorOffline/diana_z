@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.antlr.v4.runtime.Token;
 
@@ -15,9 +16,31 @@ final class DianaOperations {
   /**
    * A value and its type, once it is Rust; at is where to point when it is wrong
    *
+   * @param rust gives the value away, so a str or an array that is read again is a clone
+   * @param place where the value is, to look at it without a clone; a str that is written is a &str
    * @param isWritten in the program, unlike the answer of an operation
    */
-  record Typed(String type, String rust, Token at, boolean isWritten) {}
+  record Typed(String type, String rust, String place, Token at, boolean isWritten) {
+
+    static Typed answer(String type, String rust, Token at) {
+      return new Typed(type, rust, rust, at, false);
+    }
+
+    /** For a method to come after it: (*READY).then_some(...) */
+    String receiver() {
+      return rust.startsWith("*") ? "(" + rust + ")" : rust;
+    }
+
+    /** Whether it is there or not is asked without a clone */
+    String asked(String method) {
+      return place.replaceFirst("^\\*", "") + "." + method + "()";
+    }
+
+    /** A &str or a &[i32]: Rust gets there by itself from a String, a Vec or a shared val */
+    String ref() {
+      return place.startsWith("\"") ? place : "&" + place.replaceFirst("^\\*", "");
+    }
+  }
 
   /** How many values an operation takes */
   private enum Count {
@@ -80,8 +103,12 @@ final class DianaOperations {
     }
   }
 
+  /** The ones for arrays, for what may be missing, and for text */
+  private static final Set<String> OTHERS =
+      Set.of("ara_new", "ara_get", "ara_get_so", "ara_len", "so", "so_if", "str_add", "str_len");
+
   static boolean exists(String name) {
-    return OPERATIONS.containsKey(name) || castTo(name) != null;
+    return OPERATIONS.containsKey(name) || OTHERS.contains(name) || castTo(name) != null;
   }
 
   /**
@@ -105,15 +132,48 @@ final class DianaOperations {
       return cast(op, to, first, others);
     }
 
+    if (OTHERS.contains(name)) {
+      if (soFar != null && !name.startsWith("str_")) {
+        throw CompileError.at(op, name + " cannot come after then, it starts a val of its own");
+      }
+      return name.startsWith("str_")
+          ? str(op, first, others)
+          : name.startsWith("ara_") ? ara(op, first, others) : so(op, first, others);
+    }
+
     Operation operation = OPERATIONS.get(name);
     checkCount(op, operation.count, soFar != null, others.size());
     if (!operation.takes.allows(first.type)) {
       throw CompileError.at(
-          first.at, name + " takes " + operation.takes.words + ", not " + first.type);
+          first.at,
+          name + " takes " + operation.takes.words + ", not " + first.type + hint(first.type));
     }
+    checkOneType(name, first, others);
+
+    String rest = others.stream().map(Typed::rust).collect(Collectors.joining(", "));
+    String values =
+        switch (operation.count) {
+          case ONE -> first.rust;
+          case THREE -> first.rust + ", " + rest;
+          case ANY, COMPARED -> first.rust + ", &[" + rest + "]";
+        };
+    return Typed.answer(
+        operation.count == Count.COMPARED ? "bool" : first.type,
+        "diana_math::" + operation.rust + "(" + values + ")",
+        op);
+  }
+
+  /** How to get at a value that may be missing */
+  static String hint(String type) {
+    return DianaTypes.isOptional(type)
+        ? " (it may be missing: open it with else or with if so first)"
+        : "";
+  }
+
+  private static void checkOneType(String name, Typed first, List<Typed> others) {
     for (Typed other : others) {
       if (!other.type.equals(first.type)) {
-        boolean castable = DianaLiterals.isNumber(other.type);
+        boolean castable = DianaLiterals.isNumber(other.type) && DianaLiterals.isNumber(first.type);
         throw CompileError.at(
             other.at,
             name
@@ -124,22 +184,131 @@ final class DianaOperations {
                 + " '"
                 + other.at.getText()
                 + "'"
-                + (castable ? " (cast it in a val first, with as_" + first.type + ")" : ""));
+                + (castable
+                    ? " (cast it in a val first, with as_" + first.type + ")"
+                    : hint(other.type)));
       }
     }
+  }
 
-    String rest = others.stream().map(Typed::rust).collect(Collectors.joining(", "));
-    String values =
-        switch (operation.count) {
-          case ONE -> first.rust;
-          case THREE -> first.rust + ", " + rest;
-          case ANY, COMPARED -> first.rust + ", &[" + rest + "]";
-        };
-    return new Typed(
-        operation.count == Count.COMPARED ? "bool" : first.type,
-        "diana_math::" + operation.rust + "(" + values + ")",
-        op,
-        false);
+  /**
+   * ara_new 2_i32 3_i32 -> vec![2i32, 3i32]; ara_get primes_ara_i32 0_u32 ->
+   * diana_math::ara_get(&primes_ara, 0u32)
+   */
+  private static Typed ara(Token op, Typed first, List<Typed> others) {
+    String name = op.getText();
+    if (name.equals("ara_new")) {
+      if (!DianaTypes.isSingle(first.type)) {
+        throw CompileError.at(
+            first.at,
+            "an array holds numbers, true and false, or colors, not "
+                + first.type
+                + hint(first.type));
+      }
+      checkOneType(name, first, others);
+      String rest = others.stream().map(o -> ", " + o.rust).collect(Collectors.joining());
+      return Typed.answer(DianaTypes.ara(first.type), "vec![" + first.rust + rest + "]", op);
+    }
+    if (!DianaTypes.isAra(first.type)) {
+      throw CompileError.at(
+          first.at, name + " takes an array, not " + first.type + hint(first.type));
+    }
+    boolean isLen = name.equals("ara_len");
+    if (others.size() != (isLen ? 0 : 1)) {
+      throw CompileError.at(
+          op,
+          name
+              + (isLen ? " needs one array" : " needs an array and an index")
+              + ", got "
+              + (others.size() + 1));
+    }
+    if (isLen) {
+      return Typed.answer("u32", "diana_math::ara_len(" + first.ref() + ")", op);
+    }
+    Typed index = others.get(0);
+    if (!index.type.equals("u32")) {
+      throw CompileError.at(
+          index.at, "an index is u32, and the first one is 0_u32, got " + index.type);
+    }
+    String element = DianaTypes.element(first.type);
+    return Typed.answer(
+        name.equals("ara_get") ? element : element + "?",
+        "diana_math::" + name + "(" + first.ref() + ", " + index.rust + ")",
+        op);
+  }
+
+  /**
+   * so found_i32? -> found.is_some(); so_if ready_bool 2_u32 -> ready.then_some(2u32), so it is
+   * missing when ready is false
+   */
+  private static Typed so(Token op, Typed first, List<Typed> others) {
+    if (op.getText().equals("so")) {
+      if (!others.isEmpty()) {
+        throw CompileError.at(op, "so needs one value, got " + (others.size() + 1));
+      }
+      return Typed.answer("bool", checkOptional(first).asked("is_some"), op);
+    }
+    if (others.size() != 1) {
+      throw CompileError.at(
+          op, "so_if needs true or false, and then one value, got " + (others.size() + 1));
+    }
+    if (!first.type.equals("bool")) {
+      throw CompileError.at(first.at, "so_if needs true or false first, got " + first.type);
+    }
+    Typed value = others.get(0);
+    if (DianaTypes.isOptional(value.type)) {
+      throw CompileError.at(value.at, "'" + value.at.getText() + "' may already be missing");
+    }
+    if (value.type.equals("str")) {
+      throw CompileError.at(value.at, "a str is never missing, use empty_str for that");
+    }
+    return Typed.answer(value.type + "?", first.receiver() + ".then_some(" + value.rust + ")", op);
+  }
+
+  /** What else, so and no look at has to be something that may be missing */
+  static Typed checkOptional(Typed value) {
+    if (!DianaTypes.isOptional(value.type)) {
+      throw CompileError.at(
+          value.at,
+          (value.isWritten
+                  ? "'" + value.at.getText() + "'"
+                  : "what " + value.at.getText() + " gives")
+              + " is "
+              + value.type
+              + ", which is never missing");
+    }
+    return value;
+  }
+
+  /** str_add title_str 3_u32 -> diana_math::str_add(&title, &[&3u32]) */
+  private static Typed str(Token op, Typed first, List<Typed> others) {
+    String name = op.getText();
+    if (!first.type.equals("str")) {
+      throw CompileError.at(first.at, name + " starts with a str, not " + first.type);
+    }
+    if (name.equals("str_len")) {
+      if (!others.isEmpty()) {
+        throw CompileError.at(others.get(0).at, "str_len measures one str at a time");
+      }
+      return Typed.answer("u32", "diana_math::str_len(" + first.ref() + ")", op);
+    }
+    if (others.isEmpty()) {
+      throw CompileError.at(op, "str_add needs something to add to the str");
+    }
+    for (Typed other : others) {
+      if (!isPrintable(other.type)) {
+        throw CompileError.at(
+            other.at,
+            "str_add adds a str, a number, or true or false, not " + other.type + hint(other.type));
+      }
+    }
+    String rest = others.stream().map(other -> "&" + other.place).collect(Collectors.joining(", "));
+    return Typed.answer("str", "diana_math::str_add(" + first.ref() + ", &[" + rest + "])", op);
+  }
+
+  /** What has one way to be shown as text */
+  static boolean isPrintable(String type) {
+    return type.equals("str") || type.equals("bool") || DianaLiterals.isNumber(type);
   }
 
   /** others is how many values there are apart from the first */
@@ -163,13 +332,13 @@ final class DianaOperations {
       throw CompileError.at(others.get(0).at, op.getText() + " casts one value at a time");
     }
     if (!DianaLiterals.isNumber(value.type)) {
-      throw CompileError.at(value.at, "cannot cast " + value.type + " to " + to);
+      throw CompileError.at(value.at, "cannot cast " + value.type + " to " + to + hint(value.type));
     }
     if (value.type.equals(to)) {
       String what = value.isWritten ? "'" + value.at.getText() + "'" : "what comes before then";
       throw CompileError.at(op, what + " already is " + to);
     }
-    return new Typed(to, "diana_math::cast::<" + to + ">(" + value.rust + ")", op, false);
+    return Typed.answer(to, "diana_math::cast::<" + to + ">(" + value.rust + ")", op);
   }
 
   /** as_f32 -> f32, and null for anything that is not a cast */

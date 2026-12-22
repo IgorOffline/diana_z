@@ -26,14 +26,12 @@ final class DianaLiterals {
     return isWhole(type) || isDecimal(type);
   }
 
-  /** Whether a val can be of this type */
-  static boolean isType(String type) {
-    return isNumber(type) || Set.of("bool", "str", "hex").contains(type);
-  }
-
   /** 10_i32 -> i32, 0d5_f32 -> f32 */
   static String numberType(Token token) {
     String text = token.getText();
+    if (text.contains("?")) {
+      throw CompileError.at(token, "a number is never missing, so it has no ?");
+    }
     String type = text.substring(text.lastIndexOf('_') + 1);
     if (!text.contains("_") || !isNumber(type)) {
       throw CompileError.at(
@@ -89,7 +87,7 @@ final class DianaLiterals {
     }
   }
 
-  /** "Hello, Ana!"_str -> "Hello, Ana!", empty_str -> "" */
+  /** "Hello, Ana!"_str -> "Hello, Ana!", empty_str -> ""; both are a &str */
   static String str(Token token) {
     if (token.getType() == DianaLexer.EMPTY_STR) {
       return "\"\"";

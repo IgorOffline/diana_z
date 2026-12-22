@@ -14,7 +14,7 @@ class DianaTest {
 
   private static final String WORDS =
       "is not allowed: only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in"
-          + " functions and calls, and '-' right before a number";
+          + " functions and calls, '-' right before a number, and '?' at the end of a name";
   private static final String NO_SUFFIX =
       "a number needs a type suffix, like 10_i32, -1_250_i64 or 30d5_f32 (d is the decimal point)";
   private static final String BAD_END =
@@ -131,13 +131,13 @@ class DianaTest {
         "val a to false_bool",
         "let a = false;",
         "val a to empty_str",
-        "let a = \"\";",
+        "let a = String::new();",
         "val a to \"Hello,  {Ana}! // é\"_str",
-        "let a = \"Hello,  {Ana}! // é\";",
+        "let a = String::from(\"Hello,  {Ana}! // é\");",
         "val a to \"back\\slash\"_str",
-        "let a = \"back\\\\slash\";",
+        "let a = String::from(\"back\\\\slash\");",
         "val a to \"a\tb\"_str",
-        "let a = \"a\\u{9}b\";",
+        "let a = String::from(\"a\\u{9}b\");",
         "val a to \"CBA6F7\"_hex",
         "let a = diana_ui_spi::Color::from_hex(0xCBA6F7);",
         "val a to \"\"_str",
@@ -161,7 +161,7 @@ class DianaTest {
         "val a to true_bool\nval b to a_bool",
         "let a = true;\nlet b = a;",
         "val a to \"x\"_str\nval b to a_str",
-        "let a = \"x\";\nlet b = a;",
+        "let a = String::from(\"x\");\nlet b = a.clone();",
         "val a_val to 1_i32\nval b to a_val_i32",
         "let a_val = 1i32;\nlet b = a_val;",
         "val a to 1_i32\nval b to a",
@@ -312,8 +312,8 @@ class DianaTest {
         "if true_bool di do while",
         "3:20: missing 'if' at 'while'",
         "while gfx_key eq key_w di do while",
-        "3:7: extraneous input 'gfx_key' expecting {'eq', 'true_bool', 'false_bool', 'empty_str',"
-            + " STR, NUM, HEX, ID}");
+        "3:7: extraneous input 'gfx_key' expecting {'eq', 'so', 'no', 'true_bool', 'false_bool',"
+            + " 'empty_str', STR, NUM, HEX, ID}");
   }
 
   @TestFactory
@@ -349,9 +349,9 @@ class DianaTest {
         "val gfx_a to 1_i32",
         "3:5: names starting with gfx_ are kept for gfx",
         "val double_fn to 1_i32",
-        "3:5: names ending with _fn or _ara are kept for functions and arrays",
+        "3:5: names ending with _fn are kept for functions",
         "val first_ara to 1_i32",
-        "3:5: names ending with _fn or _ara are kept for functions and arrays",
+        "3:5: names ending with _ara are kept for arrays, and this is i32",
         "val _a to 1_i32",
         "3:5: a name starts with a letter a-z",
         "val A to 1_i32",
@@ -367,7 +367,7 @@ class DianaTest {
         "\t  // indented",
         "",
         "val a to \"https://x\"_str",
-        "let a = \"https://x\";",
+        "let a = String::from(\"https://x\");",
         "val a to 1_i32 // note",
         "3:16: a comment goes on a line of its own");
   }
@@ -491,8 +491,8 @@ class DianaTest {
         "fn a_fn() {\n}\n",
         "def a_fn: loop_u8, b_str, c_hex ret d_bool, e_str di val d to true_bool ret d, e: b do"
             + " def",
-        "fn a_fn(_loop: u8, b: &'static str, c: diana_ui_spi::Color) -> (bool, &'static str) {\n"
-            + "    let d = true;\n    return (d, b);\n}\n",
+        "fn a_fn(_loop: u8, b: String, c: diana_ui_spi::Color) -> (bool, String) {\n"
+            + "    let d = true;\n    return (d, b.clone());\n}\n",
         "def a_fn: b_bool di if b_bool di ret do if do def",
         "fn a_fn(b: bool) {\n    if b {\n        return;\n    }\n}\n",
         "def a_fn: b_bool ret c_bool di if b_bool di ret c: b do if else di ret c: b do else do"
@@ -525,7 +525,7 @@ class DianaTest {
         "def a_fn: ret_i32 di do def",
         "1:11: 'ret' is a word of Diana, so nothing else can have that name",
         "def a_fn: b_fn_i32 di do def",
-        "1:11: names ending with _fn or _ara are kept for functions and arrays",
+        "1:11: names ending with _fn are kept for functions",
         "def a_fn: b_i32 di val b to 1_i32 do def",
         "1:24: there already is a val 'b'",
         "def a_fn: b_i32 di set b to 1_i32 do def",
@@ -572,11 +572,11 @@ class DianaTest {
         "def a_fn: b_str ret c_str, d_str di ret c: b, d: b do def val e, f to a_fn: \"g\"_str"
             + " main di val h to f_str do main val h to e_str",
         "use std::sync::LazyLock;\n\n"
-            + "fn a_fn(b: &'static str) -> (&'static str, &'static str) {\n"
-            + "    return (b, b);\n}\n\nstatic E: LazyLock<(&'static str, &'static str)> ="
-            + " LazyLock::new(|| a_fn(\"g\"));\n\npub fn main() {\n"
-            + "    LazyLock::force(&E);\n    let h = E.1;\n}\n\n"
-            + "static H: LazyLock<&'static str> = LazyLock::new(|| E.0);\n",
+            + "fn a_fn(b: String) -> (String, String) {\n"
+            + "    return (b.clone(), b.clone());\n}\n\nstatic E: LazyLock<(String, String)> ="
+            + " LazyLock::new(|| a_fn(String::from(\"g\")));\n\npub fn main() {\n"
+            + "    LazyLock::force(&E);\n    let h = E.1.clone();\n}\n\n"
+            + "static H: LazyLock<String> = LazyLock::new(|| E.0.clone());\n",
         "var a to 1_i32",
         "1:1: a var is only allowed in a function, what a file shares is a val",
         "val a to 1_i32 val a to 2_i32",
@@ -592,6 +592,202 @@ class DianaTest {
         "val a to 1_i32 then math_add 1_i64",
         "1:30: math_add needs values of one type, got i32 and then i64 '1_i64' (cast it in a val"
             + " first, with as_i32)");
+  }
+
+  @TestFactory
+  List<DynamicTest> arrays() {
+    return each(
+        DianaTest::inMain,
+        "val a_ara to ara_new 2_i32 3_i32 val b_ara to a_ara_i32 val c to ara_len b_ara_i32",
+        "let a_ara = vec![2i32, 3i32];\nlet b_ara = a_ara.clone();\n"
+            + "let c = diana_math::ara_len(&b_ara);",
+        "val a_ara to ara_new \"CBA6F7\"_hex val b to ara_get a_ara_hex 0_u32",
+        "let a_ara = vec![diana_ui_spi::Color::from_hex(0xCBA6F7)];\n"
+            + "let b = diana_math::ara_get(&a_ara, 0u32);",
+        "val a_ara to ara_new 1_i32 val b to ara_get a_ara_i32 0_u32 then math_add 1_i32",
+        "let a_ara = vec![1i32];\n"
+            + "let b = diana_math::add(diana_math::ara_get(&a_ara, 0u32), &[1i32]);",
+        "val a_ara to ara_new 1_i32 val b? to ara_get_so a_ara_i32 0_u32",
+        "let a_ara = vec![1i32];\nlet b = diana_math::ara_get_so(&a_ara, 0u32);",
+        "var a_ara to ara_new 1_i32 set a_ara to ara_new 2_i32 3_i32",
+        "let mut a_ara = vec![1i32];\na_ara = vec![2i32, 3i32];");
+  }
+
+  @TestFactory
+  List<DynamicTest> arrayMistakes() {
+    return each(
+        DianaTest::inMain,
+        "val a to ara_new 1_i32",
+        "3:5: 'a' is an array, so its name ends with _ara",
+        "val a_ara to ara_new",
+        "3:14: ara_new needs a value after it",
+        "val a_ara to ara_new 1_i32 2_i64",
+        "3:28: ara_new needs values of one type, got i32 and then i64 '2_i64' (cast it in a val"
+            + " first, with as_i32)",
+        "val a_ara to ara_new \"b\"_str",
+        "3:22: an array holds numbers, true and false, or colors, not str",
+        "val a_ara to ara_new 1_i32 then math_add 1_i32",
+        "3:33: then goes on with one value, and what comes before it is ara_i32",
+        "val a_ara to ara_new 1_i32 val b to ara_get a_ara_i32 0_i32",
+        "3:55: an index is u32, and the first one is 0_u32, got i32",
+        "val a_ara to ara_new 1_i32 val b to ara_get a_ara_i32",
+        "3:37: ara_get needs an array and an index, got 1",
+        "val a_ara to ara_new 1_i32 val b to ara_len a_ara_i32 a_ara_i32",
+        "3:37: ara_len needs one array, got 2",
+        "val b to ara_len 1_i32",
+        "3:18: ara_len takes an array, not i32",
+        "val a_ara to ara_new 1_i32 val b to ara_get a_ara_i64 0_u32",
+        "3:45: 'a_ara' is ara_i32, so it is not read as a_ara_i64",
+        "val a_ara to ara_new 1_i32 val b_ara to a_ara",
+        "3:41: 'a_ara' is read with its type: a_ara_i32",
+        "val a to 0_u32 then ara_get 1_u32",
+        "3:21: ara_get cannot come after then, it starts a val of its own",
+        "val a_ara to ara_new 1_i32 call print_line with s: a_ara_i32",
+        "3:52: print_line prints a str, a number, or true or false, not ara_i32");
+  }
+
+  @TestFactory
+  List<DynamicTest> maybeMissing() {
+    return each(
+        DianaTest::inMain,
+        "val a? to 1_i32 then math_add 2_i32 val b? to a_i32? val c? to no_i32",
+        "let a = Some(diana_math::add(1i32, &[2i32]));\nlet b = a;\nlet c = None::<i32>;",
+        "val a_ara? to no_ara_i32 val b_ara? to a_ara_i32?",
+        "let a_ara = None::<Vec<i32>>;\nlet b_ara = a_ara.clone();",
+        "val a? to so_if true_bool 1_i32 val b to so a_i32?",
+        "let a = true.then_some(1i32);\nlet b = a.is_some();",
+        "val a? to 1_i32 val b to a_i32? else 0_i32 then math_add 1_i32",
+        "let a = Some(1i32);\nlet b = diana_math::add(a.unwrap_or(0i32), &[1i32]);",
+        "var a? to 1_i32 set a? to 2_i32 set a? to no_i32",
+        "let mut a = Some(1i32);\na = Some(2i32);\na = None::<i32>;",
+        "val a? to 1_i32 if so a_i32? to b di val c to b_i32 do if else di do else",
+        "let a = Some(1i32);\nif let Some(b) = a {\n    let c = b;\n} else {\n}",
+        "val a_ara? to no_ara_i32 if so a_ara_i32? to b_ara di do if if no a_ara_i32? di do if",
+        "let a_ara = None::<Vec<i32>>;\nif let Some(b_ara) = a_ara.clone() {\n}\n"
+            + "if a_ara.is_none() {\n}",
+        "val a_ara to ara_new 1_i32 while so ara_get_so a_ara_i32 5_u32 to b di do while",
+        "let a_ara = vec![1i32];\n"
+            + "while let Some(b) = diana_math::ara_get_so(&a_ara, 5u32) {\n}");
+  }
+
+  @TestFactory
+  List<DynamicTest> maybeMissingMistakes() {
+    return each(
+        DianaTest::inMain,
+        "val a to no_i32",
+        "3:5: 'a' may be missing, so its name ends with ?: a?",
+        "val a? to \"b\"_str",
+        "3:5: names ending with ? are kept for what may be missing, and this str never is",
+        "val a? to no_x32",
+        "3:11: 'no_x32' has no type that can be missing, like no_i32 or no_ara_i32",
+        "val a?? to 1_i32",
+        "3:5: a name has at most one ?, and it goes last, like found?",
+        "val a to 1_i32?",
+        "3:10: a number is never missing, so it has no ?",
+        "val a to 1_i32 val a? to 1_i32",
+        "3:20: there already is a val 'a'",
+        "val a? to 1_i32 val b to a_i32",
+        "3:26: 'a?' is i32?, so it is not read as a_i32",
+        "val a? to 1_i32 val b to math_add a_i32?",
+        "3:35: math_add takes numbers, not i32? (it may be missing: open it with else or with if"
+            + " so first)",
+        "val a? to 1_i32 val b to math_add 1_i32 a_i32?",
+        "3:41: math_add needs values of one type, got i32 and then i32? 'a_i32?' (it may be"
+            + " missing: open it with else or with if so first)",
+        "val a to 1_i32 val b to a_i32 else 0_i32",
+        "3:25: 'a_i32' is i32, which is never missing",
+        "val a? to 1_i32 val b to a_i32? else 0_i64",
+        "3:38: else needs i32 like the value before it, got i64",
+        "val a? to 1_i32 val b to a_i32? else ret",
+        "3:38: ret is only allowed in a def",
+        "val a? to 1_i32 then so",
+        "3:22: so cannot come after then, it starts a val of its own",
+        "val a? to no_i32 then math_add 1_i32",
+        "3:23: then goes on with one value, and what comes before it is i32?",
+        "val a? to so_if 1_i32 1_i32",
+        "3:17: so_if needs true or false first, got i32",
+        "val a? to so_if true_bool no_i32",
+        "3:27: 'no_i32' may already be missing",
+        "val a? to so_if true_bool \"b\"_str",
+        "3:27: a str is never missing, use empty_str for that",
+        "val a? to 1_i32 if so a_i32? di do if",
+        "3:20: so needs a name for what is there, like so found_i32? to number",
+        "val a? to 1_i32 if so a_i32? to a di do if",
+        "3:33: there already is a val 'a?'",
+        "val a? to 1_i32 if so a_i32? to b di do if val c to b_i32",
+        "3:53: unknown value 'b_i32'",
+        "val a to 1_i32 if no a_i32 di do if",
+        "3:22: 'a_i32' is i32, which is never missing",
+        "val a to no true_bool",
+        "3:10: unknown operation 'no'",
+        "var a? to 1_i32 set a to 2_i32",
+        "3:21: unknown var 'a', there only is 'a?'",
+        "for a? from 0_i32 to 1_i32 di do for",
+        "3:5: names ending with ? are kept for what may be missing, and this i32 never is");
+  }
+
+  @TestFactory
+  List<DynamicTest> text() {
+    return each(
+        DianaTest::inMain,
+        "val a to \"b\"_str then str_add \"c\"_str 1_i32 then str_add true_bool",
+        "let a = diana_math::str_add(&diana_math::str_add(\"b\", &[&\"c\", &1i32]), &[&true]);",
+        "val a to empty_str val b to str_add a_str a_str val c to str_len b_str",
+        "let a = String::new();\nlet b = diana_math::str_add(&a, &[&a]);\n"
+            + "let c = diana_math::str_len(&b);",
+        "val a to str_add \"b\"_str",
+        "3:10: str_add needs something to add to the str",
+        "val a to str_add 1_i32 \"b\"_str",
+        "3:18: str_add starts with a str, not i32",
+        "val a to str_add \"b\"_str \"CBA6F7\"_hex",
+        "3:26: str_add adds a str, a number, or true or false, not hex",
+        "val a to str_len \"b\"_str \"c\"_str",
+        "3:26: str_len measures one str at a time",
+        "val a to \"b\"_str then math_add 1_i32",
+        "3:10: math_add takes numbers, not str");
+  }
+
+  @TestFactory
+  List<DynamicTest> maybeMissingInFunctions() {
+    return each(
+        DianaTest::translate,
+        // A value that is there can go where one may be missing
+        "def a_fn: b_i32?, c_ara_i32 ret d_i32?, e_ara_i32? di val f to 1_i32 ret d?: f, e_ara?:"
+            + " c_ara do def\ndef g_fn: h_ara_i32 di val i?, j_ara? to a_fn: 1_i32, h_ara_i32 do"
+            + " def",
+        "fn a_fn(b: Option<i32>, c_ara: Vec<i32>) -> (Option<i32>, Option<Vec<i32>>) {\n"
+            + "    let f = 1i32;\n    return (Some(f), Some(c_ara.clone()));\n}\n\n"
+            + "fn g_fn(h_ara: Vec<i32>) {\n"
+            + "    let (i, j_ara) = a_fn(Some(1i32), h_ara.clone());\n}\n",
+        "def a_fn: b_i32? ret c_i32 di val d to 0_i32 val c to b_i32? else ret c: d ret c do def\n"
+            + "main di val e? to no_i32 val f to e_i32? else a_fn: 1_i32 do main",
+        "fn a_fn(b: Option<i32>) -> i32 {\n    let d = 0i32;\n"
+            + "    let c = match b { Some(value) => value, None => return d };\n    return c;\n}"
+            + "\n\npub fn main() {\n    let e = None::<i32>;\n"
+            + "    let f = e.unwrap_or_else(|| a_fn(Some(1i32)));\n}\n",
+        // Shared ones are looked at where they are, and calculated when that can go wrong
+        "val a to true_bool val b? to so_if a_bool 1_i32 val c to b_i32? else 0_i32\n"
+            + "main di val d to so b_i32? do main",
+        "use std::sync::LazyLock;\n\nstatic A: LazyLock<bool> = LazyLock::new(|| true);\n"
+            + "static B: LazyLock<Option<i32>> = LazyLock::new(|| (*A).then_some(1i32));\n"
+            + "static C: LazyLock<i32> = LazyLock::new(|| (*B).unwrap_or(0i32));\n\n"
+            + "pub fn main() {\n    LazyLock::force(&B);\n    LazyLock::force(&C);\n"
+            + "    let d = B.is_some();\n}\n",
+        "def a_fn: ret b_i32 di val b to 1_i32 ret b do def main di val c? to a_fn: do main",
+        "1:64: names ending with ? are kept for what may be missing, and this i32 never is",
+        "def a_fn: b_i32?, b_i32 di do def",
+        "1:19: 'b' is there twice",
+        "def a_fn: b?_i32 di do def",
+        "1:11: 'b?_i32' needs its type, like number_i32",
+        "def a_fn: b_str? di do def",
+        "1:11: 'b_str?' needs its type, like number_i32; a str is never missing, or in an array",
+        "def a_fn: b_i32 di do def main di val c? to 1_i32 a_fn: c_i32? do main",
+        "1:57: b must be i32, got i32? 'c_i32?' (it may be missing: open it with else or with if"
+            + " so first)",
+        "def a_fn? : di do def",
+        "1:5: only what may be missing has a name with ?",
+        "main? di do main?",
+        "1:1: only what may be missing has a name with ?");
   }
 
   @TestFactory

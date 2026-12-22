@@ -23,6 +23,7 @@ final class DianaNames {
 
   static void checkFn(Token name) {
     checkStart(name, name.getText());
+    checkTitle(name);
     if (!name.getText().endsWith("_fn")) {
       throw CompileError.at(name, "the name of a function ends with _fn, like divide_fn");
     }
@@ -31,8 +32,12 @@ final class DianaNames {
   /**
    * @param text the name, which can be just the first part of what is at the token
    */
-  static void checkVal(Token name, String text) {
-    checkStart(name, text);
+  static void checkVal(Token name, String written) {
+    checkStart(name, written);
+    String text = DianaTypes.base(written);
+    if (text.contains("?")) {
+      throw CompileError.at(name, "a name has at most one ?, and it goes last, like found?");
+    }
     if (RESERVED.contains(text) || DianaOperations.exists(text)) {
       throw CompileError.at(
           name, "'" + text + "' is a word of Diana, so nothing else can have that name");
@@ -40,9 +45,41 @@ final class DianaNames {
     if (text.startsWith("no_")) {
       throw CompileError.at(name, "names starting with no_ are kept for missing values");
     }
-    if (text.endsWith("_fn") || text.endsWith("_ara")) {
-      throw CompileError.at(
-          name, "names ending with _fn or _ara are kept for functions and arrays");
+    if (text.endsWith("_fn")) {
+      throw CompileError.at(name, "names ending with _fn are kept for functions");
+    }
+  }
+
+  /** What a val holds shows in its name: primes_ara, and found? when it may be missing */
+  static void checkKind(Token at, String name, String type) {
+    boolean araName = DianaTypes.base(name).endsWith("_ara");
+    boolean optionalName = name.endsWith("?");
+    String problem = null;
+    if (DianaTypes.isAra(DianaTypes.inner(type)) != araName) {
+      problem =
+          araName
+              ? "names ending with _ara are kept for arrays, and this is " + type
+              : "'"
+                  + name
+                  + "' is an array, so its name ends with _ara"
+                  + (optionalName ? "?" : "");
+    } else if (DianaTypes.isOptional(type) != optionalName) {
+      problem =
+          !optionalName
+              ? "'" + name + "' may be missing, so its name ends with ?: " + name + "?"
+              : "names ending with ? are kept for what may be missing, and this "
+                  + type
+                  + " never is";
+    }
+    if (problem != null) {
+      throw CompileError.at(at, problem);
+    }
+  }
+
+  /** The name of a program, slide or window, which is never missing */
+  static void checkTitle(Token title) {
+    if (title.getText().contains("?")) {
+      throw CompileError.at(title, "only what may be missing has a name with ?");
     }
   }
 
