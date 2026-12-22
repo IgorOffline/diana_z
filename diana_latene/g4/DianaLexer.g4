@@ -1,7 +1,7 @@
 lexer grammar DianaLexer;
 
-// A .diana file holds programs: functions that calculate, decide, repeat and call,
-// and gfx windows that draw and listen to the keyboard; music is written in .luna
+// A .diana file holds programs, the functions and vals they share, and gfx windows that draw
+// and listen to the keyboard; music is written in .luna
 
 @members {
   /** Only spaces and tabs come before this token on its line */
@@ -20,6 +20,8 @@ lexer grammar DianaLexer;
 }
 
 CALL        : 'call' ;
+DEF         : 'def' ;
+RET         : 'ret' ;
 DI          : 'di' ;
 DO          : 'do' ;
 IF          : 'if' ;
@@ -50,6 +52,7 @@ STR : '"' ~["\r\n]* '"_str' ;  // e.g. "Hello, Ana!"_str
 NUM : '-'? [0-9] [a-z0-9_.]* ;
 HEX : '"' HX HX HX HX HX HX '"_hex' ;  // an rgb color, e.g. "CBA6F7"_hex
 fragment HX : [0-9A-F] ;
+FN  : [a-z_] [a-z0-9_]* '_fn' ;  // a function's name, e.g. divide_fn; anything else is an ID
 ID  : [a-z_] [a-z0-9_]* ;
 COMMENT : '//' {startsLine()}? ~[\r\n]* -> skip ;  // a line of its own, like this one
 WS  : [ \t\r\n]+ -> skip ;

@@ -13,8 +13,8 @@ import org.junit.jupiter.api.TestFactory;
 class DianaTest {
 
   private static final String WORDS =
-      "is not allowed: only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in call"
-          + " arguments and '-' right before a number";
+      "is not allowed: only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in"
+          + " functions and calls, and '-' right before a number";
   private static final String NO_SUFFIX =
       "a number needs a type suffix, like 10_i32, -1_250_i64 or 30d5_f32 (d is the decimal point)";
   private static final String BAD_END =
@@ -403,6 +403,195 @@ class DianaTest {
         "3:1: gfx_close_after must be the last statement of gfx_main",
         "if gfx_key eq key_w di do if",
         "3:4: gfx_key is only allowed in gfx_key_down");
+  }
+
+  /** The Rust of what is below double_fn, divide_fn and check_fn, or the mistake in the file */
+  private static String withFunctions(String below) {
+    String rust =
+        translate(
+            "def double_fn: number_i32 ret doubled_i32 di val doubled to math_add number_i32"
+                + " number_i32 ret doubled do def def divide_fn: dividend_i32, divisor_i32 ret"
+                + " quotient_i32, remainder_i32 di val quotient to math_div dividend_i32"
+                + " divisor_i32 val left to math_mod dividend_i32 divisor_i32 ret remainder: left,"
+                + " quotient do def def check_fn: number_i32 di do def\n"
+                + below);
+    int main = rust.indexOf("fn check_fn(number: i32) {\n}\n");
+    return main < 0 ? rust : rust.substring(rust.indexOf("}\n", main) + 2).strip();
+  }
+
+  @TestFactory
+  List<DynamicTest> functionCalls() {
+    return each(
+        DianaTest::withFunctions,
+        "main di val a to double_fn: 1_i32 then math_add 1_i32 do main",
+        "pub fn main() {\n    let a = diana_math::add(double_fn(1i32), &[1i32]);\n}",
+        // By name they can come in any order
+        "main di val a, b to divide_fn: divisor: 2_i32, dividend: 7_i32 do main",
+        "pub fn main() {\n    let (a, b) = divide_fn(7i32, 2i32);\n}",
+        "main di val a, loop to divide_fn: 7_i32, divisor: 2_i32 val b to loop_i32 do main",
+        "pub fn main() {\n    let (a, _loop) = divide_fn(7i32, 2i32);\n    let b = _loop;\n}",
+        "main di var a, b to divide_fn: 7_i32, 2_i32 set b, a to divide_fn: a_i32, b_i32 do main",
+        "pub fn main() {\n    let (mut a, mut b) = divide_fn(7i32, 2i32);\n"
+            + "    (b, a) = divide_fn(a, b);\n}",
+        "main di check_fn: 1_i32 check_fn: 2_i32 do main",
+        "pub fn main() {\n    check_fn(1i32);\n    check_fn(2i32);\n}");
+  }
+
+  @TestFactory
+  List<DynamicTest> functionCallMistakes() {
+    return each(
+        DianaTest::withFunctions,
+        "main di val a to missing_fn: 1_i32 do main",
+        "2:18: unknown function 'missing_fn'",
+        "main di val a to double_fn: 1_i32, 2_i32 do main",
+        "2:18: double_fn takes 1 value (number), got 2",
+        "main di val a to double_fn: 1_i64 do main",
+        "2:29: number must be i32, got i64 '1_i64' (cast it in a val first, with as_i32)",
+        "main di val a, b to divide_fn: low: 1_i32, divisor: 2_i32 do main",
+        "2:32: divide_fn takes 2 values (dividend, divisor), not 'low'",
+        "main di val a, b to divide_fn: 1_i32, dividend: 2_i32 do main",
+        "2:39: 'dividend' already has a value",
+        "main di val a, b to divide_fn: dividend: 1_i32, 2_i32 do main",
+        "2:49: after a value with a name, the others need theirs too",
+        "main di val a to divide_fn: 7_i32, 2_i32 do main",
+        "2:18: divide_fn gives back 2 values (quotient, remainder), and there is 1 name for that",
+        "main di val a, b to double_fn: 7_i32 do main",
+        "2:21: double_fn gives back 1 value (doubled), and there are 2 names for that",
+        "main di val a to check_fn: 1_i32 do main",
+        "2:18: check_fn gives back nothing, and there is 1 name for that",
+        "main di double_fn: 1_i32 do main",
+        "2:9: double_fn gives back 1 value (doubled), which needs a val, like val doubled to"
+            + " double_fn:",
+        "main di val a, b to divide_fn: 7_i32, 2_i32 then math_add 1_i32 do main",
+        "2:45: then goes on with one value, and divide_fn gives back 2",
+        "main di val a, b to 1_i32 do main",
+        "2:16: only a function can give more than one value",
+        "main di val a, a to divide_fn: 7_i32, 2_i32 do main",
+        "2:16: 'a' is there twice",
+        "main di var a to 1_i32 set a, a to divide_fn: 7_i32, 2_i32 do main",
+        "2:31: 'a' is there twice",
+        "main di var a to 1_i64 set a to double_fn: 1_i32 do main",
+        "2:33: 'a' is i64, so it cannot be set to i32",
+        "main di call double_fn do main",
+        "2:9: a function of your own is called without call: double_fn:",
+        // A file is read from top to bottom
+        "main di late_fn: do main def late_fn: di do def",
+        "2:9: late_fn is written further down, so it cannot be used yet",
+        "def a_fn: di b_fn: do def main di a_fn: do main def b_fn: di do def",
+        "2:35: a_fn uses b_fn, which is written further down, so it cannot be used yet",
+        "val a to b_fn: def b_fn: ret b_i32 di val b to 1_i32 ret b do def",
+        "2:10: b_fn is written further down, so it cannot be used yet");
+  }
+
+  @TestFactory
+  List<DynamicTest> functionDefinitions() {
+    return each(
+        DianaTest::translate,
+        "def a_fn: di do def",
+        "fn a_fn() {\n}\n",
+        "def a_fn: loop_u8, b_str, c_hex ret d_bool, e_str di val d to true_bool ret d, e: b do"
+            + " def",
+        "fn a_fn(_loop: u8, b: &'static str, c: diana_ui_spi::Color) -> (bool, &'static str) {\n"
+            + "    let d = true;\n    return (d, b);\n}\n",
+        "def a_fn: b_bool di if b_bool di ret do if do def",
+        "fn a_fn(b: bool) {\n    if b {\n        return;\n    }\n}\n",
+        "def a_fn: b_bool ret c_bool di if b_bool di ret c: b do if else di ret c: b do else do"
+            + " def",
+        "fn a_fn(b: bool) -> bool {\n    if b {\n        return b;\n    } else {\n"
+            + "        return b;\n    }\n}\n",
+        // Functions can use each other in any order
+        "def a_fn: di b_fn: do def def b_fn: di a_fn: do def main di a_fn: do main",
+        "fn a_fn() {\n    b_fn();\n}\n\nfn b_fn() {\n    a_fn();\n}\n\n"
+            + "pub fn main() {\n    a_fn();\n}\n");
+  }
+
+  @TestFactory
+  List<DynamicTest> functionDefinitionMistakes() {
+    return each(
+        DianaTest::translate,
+        "def a: di do def",
+        "1:5: the name of a function ends with _fn, like divide_fn",
+        "def gfx_a_fn: di do def",
+        "1:5: names starting with gfx_ are kept for gfx",
+        "def a_fn: di do def\ndef a_fn: di do def",
+        "2:1: function 'a_fn' already defined on line 1",
+        "def a_fn: b_i32 ret di do def",
+        "1:17: ret needs what the function gives back, like doubled_i32; leave ret out when that"
+            + " is nothing",
+        "def a_fn: number di do def",
+        "1:11: 'number' needs its type, like number_i32",
+        "def a_fn: b_i32, b_u8 di do def",
+        "1:18: 'b' is there twice",
+        "def a_fn: ret_i32 di do def",
+        "1:11: 'ret' is a word of Diana, so nothing else can have that name",
+        "def a_fn: b_fn_i32 di do def",
+        "1:11: names ending with _fn or _ara are kept for functions and arrays",
+        "def a_fn: b_i32 di val b to 1_i32 do def",
+        "1:24: there already is a val 'b'",
+        "def a_fn: b_i32 di set b to 1_i32 do def",
+        "1:24: 'b' always stays the same: only what starts as a var can be set",
+        "def a_fn: ret b_i32 di val b to 1_i32 do def",
+        "1:42: a_fn can get here without a ret, and it gives back 1 value (b)",
+        "def a_fn: c_bool ret b_i32 di val b to 1_i32 if c_bool di ret b do if do def",
+        "1:74: a_fn can get here without a ret, and it gives back 1 value (b)",
+        "def a_fn: di ret val b to 1_i32 do def",
+        "1:18: nothing can come after a ret",
+        "def a_fn: b_i32 di ret b do def",
+        "1:24: a_fn gives back nothing, not 'b'",
+        "def a_fn: ret b_i32 di val b to 1_i32 ret b_i32 do def",
+        "1:43: a_fn gives back 1 value (b), not 'b_i32' (ret leaves the type out)",
+        "def a_fn: ret b_i32 di val b to 1_i32 ret b, b do def",
+        "1:46: 'b' is given back twice",
+        "def a_fn: ret b_i32 di val b to 1_i32 ret b: b do def",
+        "1:43: 'b: b' is written b",
+        "def a_fn: c_i32 ret b_i32, c_i32 di ret c do def",
+        "1:37: ret is missing 'b'",
+        "def a_fn: ret b_i32 di ret b do def",
+        "1:28: unknown val 'b'",
+        "def a_fn: c_i64 ret b_i32 di ret b: c do def",
+        "1:37: 'c' is i64, and ret needs i32 here",
+        "main di ret do main",
+        "1:9: ret is only allowed in a def",
+        "def a_fn: di if gfx_key eq key_w di do if do def",
+        "1:17: gfx_key is only allowed in gfx_key_down");
+  }
+
+  @TestFactory
+  List<DynamicTest> sharedVals() {
+    return each(
+        DianaTest::translate,
+        // A program calculates what is above it first, and what is below it last
+        "val a to 1_i32\nval b to math_add a_i32 1_i32\nmain di val d to b_i32 do main\n"
+            + "val c to math_add b_i32 1_i32",
+        "use std::sync::LazyLock;\n\nstatic A: LazyLock<i32> = LazyLock::new(|| 1i32);\n"
+            + "static B: LazyLock<i32> = LazyLock::new(|| diana_math::add(*A, &[1i32]));\n\n"
+            + "pub fn main() {\n    LazyLock::force(&B);\n    let d = *B;\n"
+            + "    LazyLock::force(&C);\n}\n\n"
+            + "static C: LazyLock<i32> = LazyLock::new(|| diana_math::add(*B, &[1i32]));\n",
+        // More than one is calculated once, and what main holds is of main alone
+        "def a_fn: b_str ret c_str, d_str di ret c: b, d: b do def val e, f to a_fn: \"g\"_str"
+            + " main di val h to f_str do main val h to e_str",
+        "use std::sync::LazyLock;\n\n"
+            + "fn a_fn(b: &'static str) -> (&'static str, &'static str) {\n"
+            + "    return (b, b);\n}\n\nstatic E: LazyLock<(&'static str, &'static str)> ="
+            + " LazyLock::new(|| a_fn(\"g\"));\n\npub fn main() {\n"
+            + "    LazyLock::force(&E);\n    let h = E.1;\n}\n\n"
+            + "static H: LazyLock<&'static str> = LazyLock::new(|| E.0);\n",
+        "var a to 1_i32",
+        "1:1: a var is only allowed in a function, what a file shares is a val",
+        "val a to 1_i32 val a to 2_i32",
+        "1:20: there already is a val 'a'",
+        "val a to 1_i32 main di val a to 2_i32 do main",
+        "1:28: there already is a val 'a'",
+        "val a to 1_i32 def b_fn: a_i32 di do def",
+        "1:26: there already is a val 'a'",
+        "val a to 1_i32 main di set a to 2_i32 do main",
+        "1:28: 'a' always stays the same: only what starts as a var can be set",
+        "main di val b to a_i32 do main val a to 1_i32",
+        "1:18: 'a' is written further down, so it cannot be read yet",
+        "val a to 1_i32 then math_add 1_i64",
+        "1:30: math_add needs values of one type, got i32 and then i64 '1_i64' (cast it in a val"
+            + " first, with as_i32)");
   }
 
   @TestFactory

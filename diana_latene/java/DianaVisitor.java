@@ -2,12 +2,15 @@ package diana;
 
 import compiler.CompileError;
 import compiler.RustNames;
+import diana.DianaFunctions.Named;
+import diana.DianaFunctions.Signature;
 import diana.DianaOperations.Typed;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -64,11 +67,26 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   private int depth = 0;
 
-  /** Type of every val and var that can be read here: str, bool, i32, f32, hex, ... */
-  private final Map<String, String> vals = new HashMap<>();
+  /**
+   * @param type str, bool, i32, f32, hex, ...
+   * @param rust how the Rust reads it
+   * @param isVar so it can be set again
+   */
+  private record Val(String type, String rust, boolean isVar) {}
 
-  /** Which of the vals are a var, so they can be set again */
-  private final Set<String> vars = new HashSet<>();
+  /** Every val and var that can be read here */
+  private final Map<String, Val> vals = new HashMap<>();
+
+  /** The vals outside of any function so far, which all that is below them can read */
+  private final Map<String, Val> shared = new HashMap<>();
+
+  /** The names of all the shared vals in the file */
+  private final Set<String> sharedNames = new HashSet<>();
+
+  private final DianaFunctions functions = new DianaFunctions();
+
+  /** The def, program or shared val that is being translated */
+  private ParserRuleContext current;
 
   /** The gfx hooks this file defines, which its gfx_main runs */
   private final Set<String> hooks = new HashSet<>();
@@ -86,15 +104,47 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   @Override
   public Void visitFile(DianaParser.FileContext ctx) {
+    checkPrograms(ctx);
+    ctx.valDecl().forEach(v -> v.names().name().forEach(n -> sharedNames.add(n.getText())));
+
+    if (!ctx.valDecl().isEmpty()) {
+      line("use std::sync::LazyLock;");
+      blank();
+    }
+    ParserRuleContext before = null;
+    for (var item : ctx.getRuleContexts(ParserRuleContext.class)) {
+      boolean twoVals =
+          before instanceof DianaParser.ValDeclContext
+              && item instanceof DianaParser.ValDeclContext;
+      if (before != null && !twoVals) {
+        blank();
+      }
+      before = item;
+      current = item;
+      vals.clear();
+      vals.putAll(shared);
+      if (item instanceof DianaParser.ValDeclContext val) {
+        sharedVal(val);
+      } else {
+        visit(item);
+      }
+    }
+    functions.checkOrder();
+    return null;
+  }
+
+  /** Looks at which functions, hooks and slides there are, and whether they go together */
+  private void checkPrograms(DianaParser.FileContext ctx) {
     Map<String, Integer> defined = new HashMap<>();
     DianaParser.FunctionContext firstHook = null; // or slide
     boolean hasGfxMain = false;
+    for (var def : ctx.def()) {
+      functions.define(def);
+      checkFirst(defined, def, def.title.getText());
+    }
     for (var fn : ctx.function()) {
       String name = name(fn);
-      Integer first = defined.putIfAbsent(name, fn.start.getLine());
-      if (first != null) {
-        throw CompileError.at(fn, "function '" + name + "' already defined on line " + first);
-      }
+      checkFirst(defined, fn, name);
       if (fn.header() instanceof DianaParser.PlainHeaderContext h && name.startsWith("gfx_")) {
         if (!HOOKS.containsKey(name)) {
           throw CompileError.at(
@@ -124,16 +174,159 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     if (hooks.contains("gfx_render") && !slides.isEmpty()) {
       throw CompileError.at(ctx, "a file draws with either gfx_render or gfx_slide, not both");
     }
+  }
 
-    boolean first = true;
-    for (var fn : ctx.function()) {
-      if (!first) {
-        blank();
-      }
-      first = false;
-      visit(fn);
+  private static void checkFirst(Map<String, Integer> defined, ParserRuleContext fn, String name) {
+    Integer first = defined.putIfAbsent(name, fn.start.getLine());
+    if (first != null) {
+      throw CompileError.at(fn, "function '" + name + "' already defined on line " + first);
     }
+  }
+
+  /**
+   * val row to math_mul tile_i32 8_i32, outside of any function -> static ROW: LazyLock<i32> =
+   * LazyLock::new(|| diana_math::mul(*TILE, &[8i32])); more than one val is one static, named after
+   * the first
+   */
+  private void sharedVal(DianaParser.ValDeclContext ctx) {
+    if (ctx.VAR() != null) {
+      throw CompileError.at(
+          ctx, "a var is only allowed in a function, what a file shares is a val");
+    }
+    List<String> names = newNames(ctx.names());
+    Answer answer = answer(ctx.calculation(), ctx.names());
+    String rust = sharedRust(ctx);
+    String type = rustType(answer.types);
+    line("static " + rust + ": LazyLock<" + type + "> = LazyLock::new(|| " + answer.rust + ");");
+    for (int i = 0; i < names.size(); i++) {
+      String read = names.size() == 1 ? "*" + rust : rust + "." + i;
+      shared.put(names.get(i), new Val(answer.types.get(i), read, false));
+    }
+  }
+
+  private static String sharedRust(DianaParser.ValDeclContext ctx) {
+    return ctx.names().name(0).getText().toUpperCase(Locale.ROOT);
+  }
+
+  /**
+   * The Rust would only calculate a shared val once it is read; a program does it as the file says,
+   * so a mistake is never missed: those above it first and those below it last
+   */
+  private void calculateShared(boolean above, boolean below) {
+    for (var val : ((DianaParser.FileContext) current.getParent()).valDecl()) {
+      boolean isAbove = val.start.getTokenIndex() < current.start.getTokenIndex();
+      if (val.calculation().value() == null || !val.calculation().operation().isEmpty()) {
+        if (isAbove ? above : below) {
+          line("LazyLock::force(&" + sharedRust(val) + ");");
+        }
+      }
+    }
+  }
+
+  /**
+   * def double_fn: number_i32 ret doubled_i32 di ... do def -> fn double_fn(number: i32) -> i32 {
+   * ... }
+   */
+  @Override
+  public Void visitDef(DianaParser.DefContext ctx) {
+    Signature function = functions.get(ctx.title.getText());
+    List<String> params = new ArrayList<>();
+    for (Named param : function.params()) {
+      checkFree(param.at(), param.name());
+      String rust = RustNames.of(param.name());
+      vals.put(param.name(), new Val(param.type(), rust, false));
+      params.add(rust + ": " + rustType(List.of(param.type())));
+    }
+    List<String> rets = function.rets().stream().map(Named::type).toList();
+    line(
+        "fn "
+            + function.name()
+            + "("
+            + String.join(", ", params)
+            + ")"
+            + (rets.isEmpty() ? "" : " -> " + rustType(rets))
+            + " {");
+    block(ctx.statement());
+    if (!rets.isEmpty() && !DianaFunctions.alwaysReturns(ctx.statement())) {
+      throw CompileError.at(
+          ctx.end,
+          function.name()
+              + " can get here without a ret, and it gives back "
+              + DianaFunctions.count(function.rets(), "nothing"));
+    }
+    line("}");
     return null;
+  }
+
+  /** ret quotient, remainder: last -> return (quotient, last); */
+  @Override
+  public Void visitRetStmt(DianaParser.RetStmtContext ctx) {
+    if (!(current instanceof DianaParser.DefContext def)) {
+      throw CompileError.at(ctx, "ret is only allowed in a def");
+    }
+    List<String> values = new ArrayList<>();
+    for (Named ret : DianaFunctions.returned(functions.get(def.title.getText()), ctx)) {
+      Val val = vals.get(ret.name());
+      if (val == null) {
+        throw CompileError.at(ret.at(), "unknown val '" + ret.name() + "'");
+      }
+      if (!val.type.equals(ret.type())) {
+        throw CompileError.at(
+            ret.at(),
+            "'" + ret.name() + "' is " + val.type + ", and ret needs " + ret.type() + " here");
+      }
+      values.add(val.rust);
+    }
+    line(values.isEmpty() ? "return;" : "return " + tuple(values) + ";");
+    return null;
+  }
+
+  /** check_even_fn: 4_u32, on its own -> check_even_fn(4u32); */
+  @Override
+  public Void visitFnCall(DianaParser.FnCallContext ctx) {
+    Signature function = functions.called(ctx, current);
+    if (!function.rets().isEmpty()) {
+      throw CompileError.at(
+          ctx,
+          function.name()
+              + " gives back "
+              + DianaFunctions.count(function.rets(), "nothing")
+              + ", which needs a val, like val "
+              + function.rets().stream().map(Named::name).collect(Collectors.joining(", "))
+              + " to "
+              + function.name()
+              + ":");
+    }
+    line(callRust(function, ctx) + ";");
+    return null;
+  }
+
+  private String callRust(Signature function, DianaParser.FnCallContext ctx) {
+    List<DianaParser.ValueContext> args = DianaFunctions.arguments(function, ctx);
+    List<String> values = new ArrayList<>();
+    for (int i = 0; i < args.size(); i++) {
+      Named param = function.params().get(i);
+      requireType(args.get(i), param.name(), param.type());
+      values.add(rust(args.get(i)));
+    }
+    return function.name() + "(" + String.join(", ", values) + ")";
+  }
+
+  /** i32 -> i32, str -> &'static str, i32 and hex -> (i32, diana_ui_spi::Color) */
+  private static String rustType(List<String> types) {
+    return tuple(
+        types.stream()
+            .map(type ->
+                switch (type) {
+                  case "str" -> "&'static str";
+                  case "hex" -> SPI + "Color";
+                  default -> type;
+                })
+            .toList());
+  }
+
+  private static String tuple(List<String> parts) {
+    return parts.size() == 1 ? parts.get(0) : "(" + String.join(", ", parts) + ")";
   }
 
   /**
@@ -142,8 +335,6 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    */
   @Override
   public Void visitFunction(DianaParser.FunctionContext ctx) {
-    vals.clear();
-    vars.clear();
     switch (ctx.header()) {
       case DianaParser.PlainHeaderContext h -> {
         String name = h.title.getText();
@@ -152,8 +343,16 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
           line("fn " + name + "(" + HOOKS.get(name) + ") {");
         } else {
           line((module ? "pub fn " : "fn ") + RustNames.of(name) + "() {");
+          depth++;
+          calculateShared(true, false);
+          depth--;
         }
         block(ctx.statement());
+        if (!HOOKS.containsKey(name)) {
+          depth++;
+          calculateShared(false, true);
+          depth--;
+        }
         line("}");
       }
       case DianaParser.SlideHeaderContext h -> {
@@ -195,6 +394,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
     line((module ? "pub fn " : "fn ") + "gfx_main() -> " + SPI + "Program {");
     depth++;
+    calculateShared(true, true);
     statements.subList(0, own).forEach(this::visit);
     requireType(ms, "ms", "u32");
     if (nextSlideMs != null) {
@@ -247,6 +447,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   @Override
   public Void visitCall(DianaParser.CallContext ctx) {
     String name = ctx.title.getText();
+    if (ctx.FN() != null) {
+      throw CompileError.at(ctx, "a function of your own is called without call: " + name + ":");
+    }
     // gfxMain handles the one in its place, so any gfx_close_after that gets here is misplaced
     if (name.equals("gfx_close_after")) {
       throw CompileError.at(ctx, "gfx_close_after must be the last statement of gfx_main");
@@ -369,17 +572,17 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    */
   @Override
   public Void visitForStmt(DianaParser.ForStmtContext ctx) {
-    Token name = newName(ctx.name());
+    String name = newName(ctx.name());
     Typed from = typed(ctx.from);
     Typed to = typed(ctx.to);
     if (!DianaLiterals.isWhole(from.type())) {
       throw CompileError.at(from.at(), "for counts in whole numbers, not in " + from.type());
     }
     requireType(ctx.to, "to", from.type());
-    line("for " + RustNames.of(name.getText()) + " in " + from.rust() + ".." + to.rust() + " {");
-    vals.put(name.getText(), from.type());
+    line("for " + RustNames.of(name) + " in " + from.rust() + ".." + to.rust() + " {");
+    vals.put(name, new Val(from.type(), RustNames.of(name), false));
     block(ctx.statement());
-    vals.remove(name.getText());
+    vals.remove(name);
     line("}");
     return null;
   }
@@ -411,56 +614,131 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
   }
 
-  /** val x to 10_i32 -> let x = 10i32; var y to x_i32 -> let mut y = x; */
+  /**
+   * val x to 10_i32 -> let x = 10i32; var y to x_i32 -> let mut y = x; val a, b to swap_fn: ... ->
+   * let (a, b) = swap_fn(...);
+   */
   @Override
   public Void visitValDecl(DianaParser.ValDeclContext ctx) {
-    String name = newName(ctx.name()).getText();
-    Typed value = calculation(ctx.calculation());
-    vals.put(name, value.type());
-    if (ctx.VAR() != null) {
-      vars.add(name);
+    List<String> names = newNames(ctx.names());
+    Answer answer = answer(ctx.calculation(), ctx.names());
+    boolean isVar = ctx.VAR() != null;
+    List<String> lets = new ArrayList<>();
+    for (int i = 0; i < names.size(); i++) {
+      String rust = RustNames.of(names.get(i));
+      vals.put(names.get(i), new Val(answer.types.get(i), rust, isVar));
+      lets.add((isVar ? "mut " : "") + rust);
     }
-    String let = ctx.VAR() != null ? "let mut " : "let ";
-    line(let + RustNames.of(name) + " = " + value.rust() + ";");
+    line("let " + tuple(lets) + " = " + answer.rust + ";");
     return null;
   }
 
   /** set count to math_add count_i32 1_i32 -> count = diana_math::add(count, &[1i32]); */
   @Override
   public Void visitSetStmt(DianaParser.SetStmtContext ctx) {
-    String name = ctx.name().getText();
-    String type = vals.get(name);
-    if (type == null) {
-      throw CompileError.at(ctx.name(), "unknown var '" + name + "'");
+    Map<String, Val> set = new LinkedHashMap<>();
+    for (var name : ctx.names().name()) {
+      Val val = vals.get(name.getText());
+      if (val == null) {
+        throw CompileError.at(name, "unknown var '" + name.getText() + "'");
+      }
+      if (!val.isVar) {
+        throw CompileError.at(
+            name,
+            "'" + name.getText() + "' always stays the same: only what starts as a var can be set");
+      }
+      if (set.put(name.getText(), val) != null) {
+        throw CompileError.at(name, "'" + name.getText() + "' is there twice");
+      }
     }
-    if (!vars.contains(name)) {
-      throw CompileError.at(
-          ctx.name(), "'" + name + "' always stays the same: only what starts as a var can be set");
+    Answer answer = answer(ctx.calculation(), ctx.names());
+    int i = 0;
+    for (var entry : set.entrySet()) {
+      String type = entry.getValue().type;
+      String given = answer.types.get(i++);
+      if (!given.equals(type)) {
+        throw CompileError.at(
+            ctx.calculation(),
+            "'" + entry.getKey() + "' is " + type + ", so it cannot be set to " + given);
+      }
     }
-    Typed value = calculation(ctx.calculation());
-    if (!value.type().equals(type)) {
-      throw CompileError.at(
-          ctx.calculation(),
-          "'" + name + "' is " + type + ", so it cannot be set to " + value.type());
-    }
-    line(RustNames.of(name) + " = " + value.rust() + ";");
+    line(tuple(set.values().stream().map(Val::rust).toList()) + " = " + answer.rust + ";");
     return null;
   }
 
-  /** A name for a val, var or the index of a for, once it is checked to be free */
-  private Token newName(DianaParser.NameContext name) {
-    DianaNames.checkVal(name.start);
-    if (vals.containsKey(name.getText())) {
-      String kind = vars.contains(name.getText()) ? "var" : "val";
-      throw CompileError.at(name, "there already is a " + kind + " '" + name.getText() + "'");
+  private List<String> newNames(DianaParser.NamesContext ctx) {
+    List<String> names = new ArrayList<>();
+    for (var name : ctx.name()) {
+      if (names.contains(newName(name))) {
+        throw CompileError.at(name, "'" + name.getText() + "' is there twice");
+      }
+      names.add(name.getText());
     }
-    return name.start;
+    return names;
+  }
+
+  /** A name for a val, var or the index of a for, once it is checked to be free */
+  private String newName(DianaParser.NameContext name) {
+    DianaNames.checkVal(name.start, name.getText());
+    checkFree(name.start, name.getText());
+    return name.getText();
+  }
+
+  private void checkFree(Token at, String name) {
+    Val val = vals.get(name);
+    if (val != null) {
+      String kind = val.isVar ? "var" : "val";
+      throw CompileError.at(at, "there already is a " + kind + " '" + name + "'");
+    }
+  }
+
+  /** What a val or var gets, or more than one of them */
+  private record Answer(List<String> types, String rust) {}
+
+  private Answer answer(DianaParser.CalculationContext ctx, DianaParser.NamesContext names) {
+    int wanted = names.name().size();
+    if (ctx.fnCall() == null) {
+      if (wanted > 1) {
+        throw CompileError.at(names.name(1), "only a function can give more than one value");
+      }
+    } else {
+      Signature function = functions.called(ctx.fnCall(), current);
+      List<Named> rets = function.rets();
+      if (rets.size() != wanted) {
+        throw CompileError.at(
+            ctx,
+            function.name()
+                + " gives back "
+                + DianaFunctions.count(rets, "nothing")
+                + ", and there "
+                + (wanted == 1 ? "is 1 name" : "are " + wanted + " names")
+                + " for that");
+      }
+      if (wanted > 1) {
+        if (!ctx.operation().isEmpty()) {
+          throw CompileError.at(
+              ctx.THEN(0).getSymbol(),
+              "then goes on with one value, and " + function.name() + " gives back " + wanted);
+        }
+        return new Answer(
+            rets.stream().map(Named::type).toList(), callRust(function, ctx.fnCall()));
+      }
+    }
+    Typed value = calculation(ctx);
+    return new Answer(List.of(value.type()), value.rust());
   }
 
   /** math_add 1_i32 2_i32 then math_mul 3_i32 -> mul(add(1i32, &[2i32]), &[3i32]) */
   private Typed calculation(DianaParser.CalculationContext ctx) {
     List<DianaParser.OperationContext> steps = ctx.operation();
-    Typed soFar = ctx.value() == null ? null : typed(ctx.value());
+    Typed soFar = null;
+    if (ctx.value() != null) {
+      soFar = typed(ctx.value());
+    } else if (ctx.fnCall() != null) {
+      Signature function = functions.called(ctx.fnCall(), current);
+      String type = function.rets().get(0).type();
+      soFar = new Typed(type, callRust(function, ctx.fnCall()), ctx.start, false);
+    }
     for (var step : steps) {
       soFar = operation(step, soFar);
     }
@@ -479,10 +757,15 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   private void block(List<DianaParser.StatementContext> statements) {
     Set<String> before = Set.copyOf(vals.keySet());
     depth++;
-    statements.forEach(this::visit);
+    for (var statement : statements) {
+      visit(statement);
+      if (statement.retStmt() != null && statement != statements.get(statements.size() - 1)) {
+        throw CompileError.at(
+            statements.get(statements.indexOf(statement) + 1), "nothing can come after a ret");
+      }
+    }
     depth--;
     vals.keySet().retainAll(before);
-    vars.retainAll(before);
   }
 
   private void line(String text) {
@@ -530,17 +813,20 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** True when ctx sits, at any depth, in the body of the gfx hook with this name */
   private static boolean insideHook(ParserRuleContext ctx, String hook) {
     var fn = function(ctx);
-    return name(fn).equals(hook) && fn.header() instanceof DianaParser.PlainHeaderContext;
+    return fn != null
+        && name(fn).equals(hook)
+        && fn.header() instanceof DianaParser.PlainHeaderContext;
   }
 
   private static boolean insideSlide(ParserRuleContext ctx) {
-    return function(ctx).header() instanceof DianaParser.SlideHeaderContext;
+    var fn = function(ctx);
+    return fn != null && fn.header() instanceof DianaParser.SlideHeaderContext;
   }
 
-  /** The function ctx sits in, at any depth */
+  /** The program, hook or slide ctx sits in, at any depth; null in a def */
   private static DianaParser.FunctionContext function(ParserRuleContext ctx) {
     ParserRuleContext p = ctx;
-    while (!(p instanceof DianaParser.FunctionContext)) {
+    while (p != null && !(p instanceof DianaParser.FunctionContext)) {
       p = p.getParent();
     }
     return (DianaParser.FunctionContext) p;
@@ -568,12 +854,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       // "CBA6F7"_hex -> Color::from_hex(0xCBA6F7)
       case DianaParser.HexValueContext h ->
           SPI + "Color::from_hex(0x" + h.HEX().getText().substring(1, 7) + ")";
-      // number_i32 -> number
-      case DianaParser.ReadValueContext r -> {
-        type(r);
-        String text = r.getText();
-        yield RustNames.of(text.substring(0, text.lastIndexOf('_')));
-      }
+      // number_i32 -> number, or *NUMBER when the file shares it
+      case DianaParser.ReadValueContext r -> read(r).rust;
       default -> throw CompileError.at(value, "unknown value: " + value.getText());
     };
   }
@@ -585,31 +867,36 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       case DianaParser.NumValueContext n -> DianaLiterals.numberType(n.start);
       case DianaParser.BoolValueContext b -> "bool";
       case DianaParser.HexValueContext h -> "hex";
-      case DianaParser.ReadValueContext r -> readType(r);
+      case DianaParser.ReadValueContext r -> read(r).type;
       default -> throw CompileError.at(value, "unknown value: " + value.getText());
     };
   }
 
   /** number_i32 reads the val `number`, which has to be an i32 */
-  private String readType(DianaParser.ReadValueContext read) {
+  private Val read(DianaParser.ReadValueContext read) {
     String text = read.getText();
     if (vals.containsKey(text)) {
       throw CompileError.at(
-          read, "'" + text + "' is read with its type: " + text + "_" + vals.get(text));
+          read, "'" + text + "' is read with its type: " + text + "_" + vals.get(text).type);
     }
     if (DianaOperations.exists(text)) {
       throw CompileError.at(read, text + " needs a value after it");
     }
     int split = text.lastIndexOf('_');
-    String type = split < 0 ? null : vals.get(text.substring(0, split));
-    if (type == null) {
-      throw CompileError.at(read, "unknown value '" + text + "'");
-    }
-    if (!type.equals(text.substring(split + 1))) {
+    String name = split < 0 ? text : text.substring(0, split);
+    Val val = vals.get(name);
+    if (val == null) {
       throw CompileError.at(
-          read, "'" + text.substring(0, split) + "' is " + type + ", so it is not read as " + text);
+          read,
+          sharedNames.contains(name)
+              ? "'" + name + "' is written further down, so it cannot be read yet"
+              : "unknown value '" + text + "'");
     }
-    return type;
+    if (!val.type.equals(text.substring(split + 1))) {
+      throw CompileError.at(
+          read, "'" + name + "' is " + val.type + ", so it is not read as " + text);
+    }
+    return val;
   }
 
   /** Fails unless the value has the expected type, suggesting a cast when that would fix it */

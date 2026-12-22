@@ -26,6 +26,11 @@ final class DianaLiterals {
     return isWhole(type) || isDecimal(type);
   }
 
+  /** Whether a val can be of this type */
+  static boolean isType(String type) {
+    return isNumber(type) || Set.of("bool", "str", "hex").contains(type);
+  }
+
   /** 10_i32 -> i32, 0d5_f32 -> f32 */
   static String numberType(Token token) {
     String text = token.getText();
