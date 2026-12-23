@@ -2,7 +2,12 @@ parser grammar DianaParser;
 
 options { tokenVocab = DianaLexer; }
 
-file      : ( function | def | valDecl )* EOF ;  // a val out here is shared by what is below it
+file      : items EOF ;
+items     : ( function | def | valDecl | expectFail )* ;  // a val out here is shared by what is below it
+
+// expect_fail "..."_str di ... do expect_fail: a small file of its own, which has to go wrong
+expectFail : EXPECTED DI items DO end=EXPECT_FAIL ;
+
 function  : header DI statement* DO end=ID ;
 header    : title=ID                  # plainHeader
           | GFX_MAIN AS title=ID      # gfxHeader   // gfx_main as gfx ... do main
@@ -15,7 +20,8 @@ def        : DEF title=( FN | ID ) COLON params=typedNames? ( RET rets=typedName
 typedNames : typedName ( COMMA typedName )* ;
 typedName  : ID ;  // dividend_i32, numbers_ara_i32 or found_i32?
 
-statement : call | fnCall | valDecl | setStmt | ifStmt | whileStmt | forStmt | retStmt ;
+statement : call | fnCall | valDecl | setStmt | ifStmt | whileStmt | forStmt | retStmt
+          | assertStmt ;
 
 valDecl   : ( VAL | VAR ) names TO calculation ;  // a val stays the same, a var can be set again
 setStmt   : SET names TO calculation ;
@@ -29,6 +35,9 @@ forStmt   : FOR name FROM from=value TO to=value DI statement* DO FOR ;  // with
 // ret quotient, remainder: last gives back quotient, and the val last as the remainder
 retStmt   : RET ( retValue ( COMMA retValue )* )? ;
 retValue  : slot=ID ( COLON val=ID )? ;
+
+// assert sum is 5_i32, assert primes_ara is 2_i32 3_i32, assert found? is no_i32
+assertStmt : ASSERT name IS value+ ;
 
 cond      : GFX_KEY EQ key=ID  # keyDownCond   // gfx_key eq key_w
           | question           # questionCond
@@ -62,4 +71,4 @@ value : ( STR | EMPTY_STR )  # strValue
 
 // The words are here to be refused with a clear error, in DianaNames.java
 name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR | SET | TO | THEN | AS | WITH
-     | SO | NO ;
+     | SO | NO | ASSERT | IS | EXPECT_FAIL ;

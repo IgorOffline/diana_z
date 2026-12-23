@@ -81,6 +81,9 @@ final class DianaNames {
     if (title.getText().contains("?")) {
       throw CompileError.at(title, "only what may be missing has a name with ?");
     }
+    if (title.getText().startsWith("expect_fail")) {
+      throw CompileError.at(title, "names starting with expect_fail are kept for expect_fail");
+    }
   }
 
   private static void checkStart(Token name, String text) {

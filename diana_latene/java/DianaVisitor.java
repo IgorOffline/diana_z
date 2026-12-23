@@ -90,7 +90,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** The names of all the shared vals in the file, without a ? */
   private final Set<String> sharedNames = new HashSet<>();
 
-  private final DianaFunctions functions = new DianaFunctions();
+  private final DianaFunctions functions;
 
   /** The def, program or shared val that is being translated */
   private ParserRuleContext current;
@@ -101,16 +101,29 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** The gfx slides this file defines, in the order its gfx_main shows them */
   private final List<String> slides = new ArrayList<>();
 
+  /** Each expect_fail that has something to run */
+  private final Set<ParserRuleContext> expectFails = new HashSet<>();
+
   public DianaVisitor() {
     this(false);
   }
 
   public DianaVisitor(boolean module) {
     this.module = module;
+    this.functions = new DianaFunctions();
+  }
+
+  /** For an expect_fail, which can use what is above it in the file it is in */
+  private DianaVisitor(DianaVisitor around) {
+    module = false;
+    functions = new DianaFunctions(around.functions);
+    shared.putAll(around.shared);
+    sharedNames.addAll(around.sharedNames);
+    depth = around.depth + 1;
   }
 
   @Override
-  public Void visitFile(DianaParser.FileContext ctx) {
+  public Void visitItems(DianaParser.ItemsContext ctx) {
     checkPrograms(ctx);
     ctx.valDecl()
         .forEach(v -> v.names().name().forEach(n -> sharedNames.add(DianaTypes.base(n.getText()))));
@@ -121,6 +134,11 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
     ParserRuleContext before = null;
     for (var item : ctx.getRuleContexts(ParserRuleContext.class)) {
+      String expected =
+          item instanceof DianaParser.ExpectFailContext fail ? expectFail(fail) : null;
+      if (expected != null && expected.isEmpty()) {
+        continue;
+      }
       boolean twoVals =
           before instanceof DianaParser.ValDeclContext
               && item instanceof DianaParser.ValDeclContext;
@@ -133,17 +151,102 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       vals.putAll(shared);
       if (item instanceof DianaParser.ValDeclContext val) {
         sharedVal(val);
+      } else if (expected != null) {
+        out.append(expected);
       } else {
         visit(item);
       }
     }
-    functions.checkOrder();
+    functions.checkOrder(ctx);
     return null;
   }
 
+  /**
+   * expect_fail "..."_str di ... do expect_fail: when the translator finds that very mistake in the
+   * block, it is done; otherwise the mistake has to come up when the block runs, which cargo test
+   * finds out
+   *
+   * @return the Rust of the test, or "" when there is nothing to run
+   */
+  private String expectFail(DianaParser.ExpectFailContext ctx) {
+    String expected = expectedMistake(ctx);
+    var inside = new DianaVisitor(this);
+    try {
+      inside.visit(ctx.items());
+    } catch (CompileError mistake) {
+      if (mistake.text().equals(expected)) {
+        return "";
+      }
+      throw mistake.withText("expected \"" + expected + "\", got \"" + mistake.text() + "\"");
+    }
+    for (var program : ctx.items().function()) {
+      if (program.header() instanceof DianaParser.GfxHeaderContext) {
+        throw CompileError.at(
+            program,
+            "expect_fail does not open windows: here it only finds mistakes the translator sees");
+      }
+    }
+
+    // One inside another is run by that one, as it can be meant to fail
+    boolean isInside = ctx.getParent().getParent() instanceof DianaParser.ExpectFailContext;
+    var test = new DianaVisitor(this);
+    test.depth = depth;
+    test.line("#[cfg(test)]");
+    test.line("mod " + expectFailRust(ctx) + " {");
+    test.depth++;
+    test.line("use super::*;");
+    test.blank();
+    if (!inside.out.isEmpty()) {
+      test.out.append(inside.out);
+      test.blank();
+    }
+    if (!isInside) {
+      test.line("#[test]");
+    }
+    test.line("pub fn expect_fail() {");
+    test.depth++;
+    test.line("diana_math::expect_fail(" + DianaLiterals.quote(expected) + ", || {");
+    test.depth++;
+    test.runAll(ctx.items(), inside.expectFails);
+    test.depth--;
+    test.line("});");
+    test.depth--;
+    test.line("}");
+    test.depth--;
+    test.line("}");
+    expectFails.add(ctx);
+    return test.out.toString();
+  }
+
+  /** What is between the first and the last quote */
+  private static String expectedMistake(DianaParser.ExpectFailContext ctx) {
+    String text = ctx.EXPECTED().getText();
+    return text.substring(text.indexOf('"') + 1, text.length() - "\"_str".length());
+  }
+
+  /** Two are never on one line, so cargo test shows which one it is */
+  private static String expectFailRust(DianaParser.ExpectFailContext ctx) {
+    return "expect_fail_on_line_" + ctx.start.getLine();
+  }
+
+  /** Runs what is in an expect_fail from top to bottom; its programs calculate its shared vals */
+  private void runAll(DianaParser.ItemsContext ctx, Set<ParserRuleContext> tests) {
+    if (ctx.function().isEmpty()) {
+      ctx.valDecl().forEach(val -> line("LazyLock::force(&" + sharedRust(val) + ");"));
+    }
+    for (var item : ctx.getRuleContexts(ParserRuleContext.class)) {
+      if (item instanceof DianaParser.FunctionContext program) {
+        line(RustNames.of(name(program)) + "();");
+      } else if (item instanceof DianaParser.ExpectFailContext fail && tests.contains(fail)) {
+        line(expectFailRust(fail) + "::expect_fail();");
+      }
+    }
+  }
+
   /** Looks at which functions, hooks and slides there are, and whether they go together */
-  private void checkPrograms(DianaParser.FileContext ctx) {
+  private void checkPrograms(DianaParser.ItemsContext ctx) {
     Map<String, Integer> defined = new HashMap<>();
+    functions.above(ctx.start).forEach(f -> defined.put(f.name(), f.at().getLine()));
     DianaParser.FunctionContext firstHook = null; // or slide
     boolean hasGfxMain = false;
     for (var def : ctx.def()) {
@@ -233,7 +336,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    * so a mistake is never missed: those above it first and those below it last
    */
   private void calculateShared(boolean above, boolean below) {
-    for (var val : ((DianaParser.FileContext) current.getParent()).valDecl()) {
+    for (var val : ((DianaParser.ItemsContext) current.getParent()).valDecl()) {
       boolean isAbove = val.start.getTokenIndex() < current.start.getTokenIndex();
       boolean isCalculated =
           val.calculation().value() == null
@@ -302,6 +405,61 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       values.add(DianaTypes.as(ret.type(), val.type, val.given()));
     }
     return values.isEmpty() ? "return" : "return " + tuple(values);
+  }
+
+  /**
+   * assert sum is 5_i32 -> diana_math::assert_is("sum", &sum, &5i32); an array is compared with all
+   * the values it should have, and what may be missing with its value or with no_i32
+   */
+  @Override
+  public Void visitAssertStmt(DianaParser.AssertStmtContext ctx) {
+    String name = ctx.name().getText();
+    DianaTypes.Read read = DianaTypes.read(name);
+    if (read != null && !vals.containsKey(DianaTypes.base(name))) {
+      Val meant = vals.get(DianaTypes.base(read.name()));
+      if (meant != null) {
+        throw CompileError.at(ctx.name(), "assert leaves the type out: assert " + meant.name);
+      }
+    }
+    Val val = find(name, ctx.name().start, "val");
+    String inner = DianaTypes.inner(val.type);
+    if (inner.endsWith("hex")) {
+      throw CompileError.at(ctx.name(), "a color cannot be compared, it is only for gfx_draw_*");
+    }
+    List<Typed> values = ctx.value().stream().map(this::typed).toList();
+    boolean isMissing =
+        DianaTypes.isOptional(val.type)
+            && values.size() == 1
+            && DianaTypes.missing(ctx.value(0).getText()) != null;
+    boolean isAra = DianaTypes.isAra(inner) && !isMissing;
+    if (!isAra && values.size() > 1) {
+      throw CompileError.at(
+          values.get(1).at(),
+          "'" + name + "' is one " + inner + ", got " + values.size() + " values");
+    }
+    String wanted = isMissing ? val.type : isAra ? DianaTypes.element(inner) : inner;
+    for (Typed value : values) {
+      if (!value.type().equals(wanted)) {
+        throw CompileError.at(
+            value.at(),
+            "'"
+                + name
+                + "' is "
+                + val.type
+                + ", so assert needs "
+                + (isAra ? "values of type " : "")
+                + wanted
+                + ", got "
+                + value.type());
+      }
+    }
+    String rust = values.stream().map(Typed::rust).collect(Collectors.joining(", "));
+    rust = isAra ? "vec![" + rust + "]" : rust;
+    if (!isMissing) {
+      rust = DianaTypes.as(val.type, inner, rust);
+    }
+    line("diana_math::assert_is(\"" + name + "\", &" + val.rust + ", &" + rust + ");");
+    return null;
   }
 
   /** check_even_fn: 4_u32, on its own -> check_even_fn(4u32); */

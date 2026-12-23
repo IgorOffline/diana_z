@@ -12,12 +12,31 @@ import org.antlr.v4.runtime.misc.Interval;
 /** A Diana or Luna error at a source position: reported as `line:col: message` */
 public class CompileError extends RuntimeException {
 
+  private final String position;
+  private final String text;
+
   public CompileError(String message) {
-    super(message);
+    this("", message);
   }
 
   public CompileError(int line, int col, String message) {
-    super(line + ":" + (col + 1) + ": " + message);
+    this(line + ":" + (col + 1) + ": ", message);
+  }
+
+  private CompileError(String position, String text) {
+    super(position + text);
+    this.position = position;
+    this.text = text;
+  }
+
+  /** The message without its position */
+  public String text() {
+    return text;
+  }
+
+  /** Another message at the same position */
+  public CompileError withText(String other) {
+    return new CompileError(position, other);
   }
 
   public static CompileError at(Token token, String message) {
