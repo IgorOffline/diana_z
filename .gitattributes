@@ -1,8 +1,8 @@
-*.clj text eol=lf
+*.cs text eol=lf
 *.diana text eol=lf linguist-language=COBOL linguist-detectable
 *.luna text eol=lf linguist-language=COBOL linguist-detectable
 
-modules.sha256 text eol=lf linguist-generated
-tools.sha256 text eol=lf
+module.sha256 text eol=lf linguist-generated
+tool.sha256 text eol=lf
 
 LICENSE linguist-documentation

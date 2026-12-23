@@ -1,0 +1,12 @@
+[package]
+name = "luna_generated"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Rust generated from luna/module/*.luna by demo.cs, do not edit src by hand"
+
+[dependencies]
+diana_music.workspace = true
+
+[lints]
+workspace = true

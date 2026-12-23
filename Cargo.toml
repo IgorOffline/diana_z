@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["common_latene/rust/*", "diana_latene/generated", "luna_latene/generated"]
-default-members = ["common_latene/rust/diana_app"]
+members = ["body/diana_*", "diana/diana_*", "diana/generated", "luna/generated"]
+default-members = ["body/diana_app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,27 +9,26 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-diana_audio = { path = "common_latene/rust/diana_audio" }
-diana_clock_spi = { path = "common_latene/rust/diana_clock_spi" }
-diana_dependency_spi = { path = "common_latene/rust/diana_dependency_spi" }
-diana_env_logger = { path = "common_latene/rust/diana_env_logger" }
-diana_fastrand = { path = "common_latene/rust/diana_fastrand" }
-diana_generated = { path = "diana_latene/generated" }
-diana_gfx = { path = "common_latene/rust/diana_gfx" }
-diana_glyph_spi = { path = "common_latene/rust/diana_glyph_spi" }
-diana_json = { path = "common_latene/rust/diana_json" }
-diana_math = { path = "common_latene/rust/diana_math" }
-diana_midi_spi = { path = "common_latene/rust/diana_midi_spi" }
-diana_midir = { path = "common_latene/rust/diana_midir" }
-diana_music = { path = "common_latene/rust/diana_music" }
-diana_random_spi = { path = "common_latene/rust/diana_random_spi" }
-diana_rastral_spi = { path = "common_latene/rust/diana_rastral_spi" }
-diana_roxmltree = { path = "common_latene/rust/diana_roxmltree" }
-diana_skrifa = { path = "common_latene/rust/diana_skrifa" }
-diana_std_clock = { path = "common_latene/rust/diana_std_clock" }
-diana_ui_spi = { path = "common_latene/rust/diana_ui_spi" }
-diana_zgui = { path = "common_latene/rust/diana_zgui" }
-luna_generated = { path = "luna_latene/generated" }
+diana_audio = { path = "body/diana_audio" }
+diana_clock_spi = { path = "body/diana_clock_spi" }
+diana_env_logger = { path = "body/diana_env_logger" }
+diana_fastrand = { path = "body/diana_fastrand" }
+diana_generated = { path = "diana/generated" }
+diana_gfx = { path = "body/diana_gfx" }
+diana_glyph_spi = { path = "body/diana_glyph_spi" }
+diana_math = { path = "diana/diana_math" }
+diana_midi_spi = { path = "body/diana_midi_spi" }
+diana_midir = { path = "body/diana_midir" }
+diana_music = { path = "body/diana_music" }
+diana_program_spi = { path = "diana/diana_program_spi" }
+diana_random_spi = { path = "body/diana_random_spi" }
+diana_rastral_spi = { path = "body/diana_rastral_spi" }
+diana_roxmltree = { path = "body/diana_roxmltree" }
+diana_skrifa = { path = "body/diana_skrifa" }
+diana_std_clock = { path = "body/diana_std_clock" }
+diana_ui_spi = { path = "body/diana_ui_spi" }
+diana_zgui = { path = "body/diana_zgui" }
+luna_generated = { path = "luna/generated" }
 log = "0.4.35"
 
 [workspace.lints.rust]
