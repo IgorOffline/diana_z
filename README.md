@@ -10,6 +10,30 @@ Unlicense
 
 All contributions shall adhere to the above-mentioned license
 
+## Running
+
+```
+tool/dotnet-sdk-11.0.101/dotnet run demo.cs
+```
+
+No window
+
+```
+tool/dotnet-sdk-11.0.101/dotnet run demo.cs --no-window
+```
+
+One Diana program, such as `diana/module/hello_world.diana`:
+
+```
+cargo run --bin module hello_world
+```
+
+zgui demo
+
+```
+cargo run --features dynamic_linking
+```
+
 ## *Old*
 
 [DianaRenata - Rust, via _Java_ ANTLR; Macroquad _graphics_ (as opposed to the current system, which uses zgui)](https://github.com/IgorOffline/diana_renata)
