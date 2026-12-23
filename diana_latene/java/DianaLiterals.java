@@ -97,12 +97,16 @@ final class DianaLiterals {
     if (inside.isEmpty()) {
       throw CompileError.at(token, "'" + text + "' is written empty_str");
     }
+    return quote(inside);
+  }
+
+  /** The text as a Rust string, with its quotes */
+  static String quote(String text) {
     var rust = new StringBuilder("\"");
-    inside
-        .codePoints()
+    text.codePoints()
         .forEach(c -> {
-          if (c == '\\') {
-            rust.append("\\\\");
+          if (c == '\\' || c == '"') {
+            rust.append('\\').appendCodePoint(c);
           } else if (Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) {
             rust.append(String.format("\\u{%x}", c));
           } else {

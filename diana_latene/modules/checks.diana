@@ -1,0 +1,53 @@
+// A program that checks itself: assert stops it when a val is not what it should be
+val primes_ara to ara_new 2_i32 3_i32 5_i32
+
+def double_fn: number_i32 ret doubled_i32
+di
+  val doubled to math_mul number_i32 2_i32
+  ret doubled
+do def
+
+main
+di
+  val eight to double_fn: 4_i32
+  assert eight is 8_i32
+
+  // An array is compared with all of its values
+  assert primes_ara is 2_i32 3_i32 5_i32
+
+  val second? to ara_get_so primes_ara_i32 1_u32
+  assert second? is 3_i32
+  val tenth? to ara_get_so primes_ara_i32 9_u32
+  assert tenth? is no_i32
+
+  call print_line with s: "everything is as it should be"_str
+do main
+
+// Each of these is a small file of its own, which has to go wrong with exactly this message;
+// it can use what is above it
+expect_fail "eight is 8_i32, expected 9_i32"_str
+di
+  main
+  di
+    val eight to double_fn: 4_i32
+    assert eight is 9_i32
+  do main
+do expect_fail
+
+expect_fail "ara_get 3 is past the end of an array of 3, whose first value is at 0"_str
+di
+  main
+  di
+    val fourth to ara_get primes_ara_i32 3_u32
+  do main
+do expect_fail
+
+// This mistake is found before the program runs
+expect_fail "'eight' always stays the same: only what starts as a var can be set"_str
+di
+  main
+  di
+    val eight to 8_i32
+    set eight to 9_i32
+  do main
+do expect_fail

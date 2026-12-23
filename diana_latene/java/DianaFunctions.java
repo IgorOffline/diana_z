@@ -32,6 +32,22 @@ final class DianaFunctions {
 
   private final Map<String, ParserRuleContext> defs = new HashMap<>();
 
+  DianaFunctions() {}
+
+  /** For an expect_fail, which can use the functions of the file it is in */
+  DianaFunctions(DianaFunctions around) {
+    functions.putAll(around.functions);
+    calls.putAll(around.calls);
+    defs.putAll(around.defs);
+  }
+
+  /** The functions written before this token */
+  List<Signature> above(Token at) {
+    return functions.values().stream()
+        .filter(function -> function.at.getTokenIndex() < at.getTokenIndex())
+        .toList();
+  }
+
   /** def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32 */
   void define(DianaParser.DefContext ctx) {
     DianaNames.checkFn(ctx.title);
@@ -65,10 +81,12 @@ final class DianaFunctions {
    * A file is read from top to bottom, and a program or a shared val runs where it is written: the
    * functions it uses, and the ones those use in turn, have to be above it. Functions themselves
    * can use each other in any order
+   *
+   * @param items the file, or the expect_fail in it, whose programs and vals are looked at
    */
-  void checkOrder() {
+  void checkOrder(DianaParser.ItemsContext items) {
     calls.forEach((caller, called) -> {
-      if (caller instanceof DianaParser.DefContext) {
+      if (caller instanceof DianaParser.DefContext || caller.getParent() != items) {
         return;
       }
       called.forEach((name, at) -> {

@@ -14,7 +14,8 @@ import java.security.MessageDigest
 /* Builds Diana from scratch and shows it, run with python3 demo.py:
  * 1. cleans up everything generated from the .g4, .diana and .luna files
  * 2. formats the Java and the Rust
- * 3. builds and tests the translators, translates every module to Rust and compiles the programs
+ * 3. builds and tests the translators, translates every module to Rust, compiles the programs
+ *    and runs what they expect to fail
  * 4. runs the demo: the gfx slideshow, four presses on the note's rectangles, the rhythms music
  *
  * It presses with the real mouse pointer, so leave the mouse alone while the four rectangles show
@@ -85,6 +86,9 @@ LANGUAGES.each { translateModules(it) }
 
 say 'compiling the programs'
 exec('cargo', 'build', '--quiet', '--bins')
+
+say 'running what the programs expect to fail'
+exec('cargo', 'test', '--quiet', '--package', 'diana_generated', '--lib')
 
 say 'the gfx slides'
 def gfx = start('gfx')

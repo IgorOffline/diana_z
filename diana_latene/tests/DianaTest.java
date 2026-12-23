@@ -816,6 +816,197 @@ class DianaTest {
   }
 
   @TestFactory
+  List<DynamicTest> asserts() {
+    return each(
+        DianaTest::inMain,
+        "val a to 1_i32 assert a is 1_i32",
+        "let a = 1i32;\ndiana_math::assert_is(\"a\", &a, &1i32);",
+        "val a to 1_i32 val b to 1_i32 assert a is b_i32",
+        "let a = 1i32;\nlet b = 1i32;\ndiana_math::assert_is(\"a\", &a, &b);",
+        "val a to \"x\"_str assert a is empty_str",
+        "let a = String::from(\"x\");\ndiana_math::assert_is(\"a\", &a, &String::new());",
+        "val a_ara to ara_new 1_i32 2_i32 assert a_ara is 1_i32 2_i32",
+        "let a_ara = vec![1i32, 2i32];\n"
+            + "diana_math::assert_is(\"a_ara\", &a_ara, &vec![1i32, 2i32]);",
+        "val a? to 1_i32 assert a? is 1_i32",
+        "let a = Some(1i32);\ndiana_math::assert_is(\"a?\", &a, &Some(1i32));",
+        "val a? to 1_i32 assert a? is no_i32",
+        "let a = Some(1i32);\ndiana_math::assert_is(\"a?\", &a, &None::<i32>);",
+        "val a_ara? to no_ara_i32 assert a_ara? is 1_i32",
+        "let a_ara = None::<Vec<i32>>;\n"
+            + "diana_math::assert_is(\"a_ara?\", &a_ara, &Some(vec![1i32]));",
+        "val a_ara? to no_ara_i32 assert a_ara? is no_ara_i32",
+        "let a_ara = None::<Vec<i32>>;\n"
+            + "diana_math::assert_is(\"a_ara?\", &a_ara, &None::<Vec<i32>>);");
+  }
+
+  @TestFactory
+  List<DynamicTest> assertMistakes() {
+    return each(
+        DianaTest::inMain,
+        "assert a is 1_i32",
+        "3:8: unknown val 'a'",
+        "val a to 1_i32 assert a_i32 is 1_i32",
+        "3:23: assert leaves the type out: assert a",
+        "val a? to 1_i32 assert a_i32? is 1_i32",
+        "3:24: assert leaves the type out: assert a?",
+        "val a? to 1_i32 assert a is 1_i32",
+        "3:24: unknown val 'a', there only is 'a?'",
+        "val a to 1_i32 assert a is 1_i64",
+        "3:28: 'a' is i32, so assert needs i32, got i64",
+        "val a to 1_i32 assert a is no_i32",
+        "3:28: 'a' is i32, so assert needs i32, got i32?",
+        "val a to 1_i32 assert a is 1_i32 2_i32",
+        "3:34: 'a' is one i32, got 2 values",
+        "val a? to 1_i32 assert a? is no_i64",
+        "3:30: 'a?' is i32?, so assert needs i32?, got i64?",
+        "val a_ara to ara_new 1_i32 assert a_ara is 1_i32 2_u8",
+        "3:50: 'a_ara' is ara_i32, so assert needs values of type i32, got u8",
+        "val a_ara to ara_new 1_i32 assert a_ara is a_ara_i32",
+        "3:44: 'a_ara' is ara_i32, so assert needs values of type i32, got ara_i32",
+        "val c to \"F38BA8\"_hex assert c is c_hex",
+        "3:30: a color cannot be compared, it is only for gfx_draw_*",
+        "val assert to 1_i32",
+        "3:5: 'assert' is a word of Diana, so nothing else can have that name",
+        "val is to 1_i32",
+        "3:5: 'is' is a word of Diana, so nothing else can have that name",
+        "val expect_fail to 1_i32",
+        "3:5: 'expect_fail' is a word of Diana, so nothing else can have that name");
+  }
+
+  /** What an expect_fail in a file becomes: "" when the translator finds the mistake itself */
+  @TestFactory
+  List<DynamicTest> expectedMistakes() {
+    return each(
+        DianaTest::translate,
+        "expect_fail \"unknown value 'b_i32'\"_str\ndi main di val a to b_i32 do main do"
+            + " expect_fail",
+        "",
+        // Up to the last quote on the line
+        "expect_fail \"'\"\"_str' is written empty_str\"_str\ndi main di val a to \"\"_str do main"
+            + " do expect_fail",
+        "",
+        "expect_fail \"wrong\"_str\ndi main di val a to b_i32 do main do expect_fail",
+        "2:21: expected \"wrong\", got \"unknown value 'b_i32'\"",
+        // One inside another
+        "expect_fail \"expected \"wrong\", got \"unknown value 'b_i32'\"\"_str\ndi\n"
+            + "expect_fail \"wrong\"_str\ndi main di val a to b_i32 do main do expect_fail\n"
+            + "do expect_fail",
+        "",
+        // It uses what is above it, and what it has is gone after it
+        "val a to 1_i32\nexpect_fail \"there already is a val 'a'\"_str\ndi val a to 2_i32 do"
+            + " expect_fail\nval b to 2_i32",
+        "use std::sync::LazyLock;\n\n"
+            + "static A: LazyLock<i32> = LazyLock::new(|| 1i32);\n"
+            + "static B: LazyLock<i32> = LazyLock::new(|| 2i32);\n",
+        "def a_fn: di do def\nexpect_fail \"function 'a_fn' already defined on line 1\"_str\n"
+            + "di def a_fn: di do def do expect_fail",
+        "fn a_fn() {\n}\n",
+        "expect_fail \"a_fn is written further down, so it cannot be used yet\"_str\n"
+            + "di main di a_fn: do main do expect_fail\ndef a_fn: di do def",
+        "fn a_fn() {\n}\n",
+        "expect_fail \"'b' is written further down, so it cannot be read yet\"_str\n"
+            + "di main di val a to b_i32 do main do expect_fail\nval b to 1_i32",
+        "use std::sync::LazyLock;\n\nstatic B: LazyLock<i32> = LazyLock::new(|| 1i32);\n",
+        "expect_fail \"gfx_main must end with call gfx_close_after with ms: ..._u32, which closes"
+            + " its window\"_str\ndi gfx_main as g di do main do expect_fail",
+        "",
+        "expect_fail \"no\"_str\ndi gfx_main as g di call gfx_close_after with ms: 1_u32 do main"
+            + " do expect_fail",
+        "2:4: expect_fail does not open windows: here it only finds mistakes the translator sees",
+        "expect_fail_on_line_1 di do expect_fail_on_line_1",
+        "1:1: names starting with expect_fail are kept for expect_fail");
+  }
+
+  @Test
+  void expectFailsThatRun() {
+    assertEquals(
+        """
+        fn one_fn() -> i32 {
+            let one = 1i32;
+            return one;
+        }
+
+        pub fn main() {
+        }
+
+        #[cfg(test)]
+        mod expect_fail_on_line_9 {
+            use super::*;
+
+            use std::sync::LazyLock;
+
+            static A: LazyLock<i32> = LazyLock::new(|| one_fn());
+
+            fn main() {
+                LazyLock::force(&A);
+                diana_math::assert_is("a", &*A, &2i32);
+            }
+
+            #[test]
+            pub fn expect_fail() {
+                diana_math::expect_fail("a is 1_i32, expected 2_i32", || {
+                    main();
+                });
+            }
+        }
+
+        #[cfg(test)]
+        mod expect_fail_on_line_17 {
+            use super::*;
+
+            #[cfg(test)]
+            mod expect_fail_on_line_19 {
+                use super::*;
+
+                use std::sync::LazyLock;
+
+                static B: LazyLock<i32> = LazyLock::new(|| 1i32);
+
+                pub fn expect_fail() {
+                    diana_math::expect_fail("b", || {
+                        LazyLock::force(&B);
+                    });
+                }
+            }
+
+            #[test]
+            pub fn expect_fail() {
+                diana_math::expect_fail("nothing failed, expected \\"b\\"", || {
+                    expect_fail_on_line_19::expect_fail();
+                });
+            }
+        }
+        """,
+        translate(
+            """
+            def one_fn: ret one_i32
+            di
+              val one to 1_i32
+              ret one
+            do def
+            main
+            di
+            do main
+            expect_fail "a is 1_i32, expected 2_i32"_str
+            di
+              val a to one_fn:
+              main
+              di
+                assert a is 2_i32
+              do main
+            do expect_fail
+            expect_fail "nothing failed, expected "b""_str
+            di
+              expect_fail "b"_str
+              di
+                val b to 1_i32
+              do expect_fail
+            do expect_fail
+            """));
+  }
+
+  @TestFactory
   List<DynamicTest> gfxMistakes() {
     return each(
         DianaTest::inGfx,
