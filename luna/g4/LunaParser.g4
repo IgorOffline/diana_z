@@ -6,7 +6,7 @@ file      : ( music | score )* EOF ;
 
 music     : MUSIC name=ID LBRACE event* RBRACE ;  // music d_major_scale { d4 e fis g a b cis' }
 event     : note | rest | barCheck | repeat | relative ;
-// A missing length repeats the previous one (a quarter at first)
+// A missing length repeats the one before it, so a staff or music block starts with a length
 note      : NOTE_NAME octave* length? TIE? ;
 length    : duration=NUMBER DOT* ;  // 4, 4. or 4..
 octave    : OCTAVE_UP | OCTAVE_DOWN ;

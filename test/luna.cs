@@ -9,9 +9,9 @@ using System.Text.RegularExpressions;
 
 // The notes, their lengths and ties
 EachMusic(
-    "d fis",
+    "d4 fis",
     "D3 Quarter, F#3 Quarter",
-    "d' d'' d, d,,",
+    "d'4 d'' d, d,,",
     "D4 Quarter, D5 Quarter, D2 Quarter, D1 Quarter",
     "c1 c2 c4 c8 c16",
     "C3 Whole, C3 Half, C3 Quarter, C3 Eighth, C3 Sixteenth",
@@ -24,20 +24,36 @@ EachMusic(
     "1:15: bar check failed: this | comes 2/4 into a 4/4 bar",
     @"\repeat unfold 2 { d8 r }",
     "D3 Eighth, - Eighth, D3 Eighth, - Eighth",
-    @"\repeat unfold 2 { \repeat unfold 2 { d } e }",
+    @"\repeat unfold 2 { \repeat unfold 2 { d4 } e }",
     "D3 Quarter, D3 Quarter, E3 Quarter, D3 Quarter, D3 Quarter, E3 Quarter");
+
+// The first note or rest of every staff and music block needs a length, even inside \repeat or
+// \relative
+const string NoLength =
+    ": it is the first in its staff or music block, so there is no length to repeat";
+EachMusic(
+    "d e4",
+    "1:11: 'd' needs a length, like d4" + NoLength,
+    "fis'~ fis'",
+    "1:11: 'fis'' needs a length, like fis'4" + NoLength,
+    "r d4",
+    "1:11: 'r' needs a length, like r4" + NoLength,
+    @"\repeat unfold 2 { d } e4",
+    "1:30: 'd' needs a length, like d4" + NoLength,
+    @"\relative c' { d } e4",
+    "1:26: 'd' needs a length, like d4" + NoLength);
 
 // Relative octaves
 EachMusic(
     // Up or down a fourth at most: a fifth up goes down a fourth instead
-    @"\relative c' { c f b, g' }",
+    @"\relative c' { c4 f b, g' }",
     "C4 Quarter, F4 Quarter, B3 Quarter, G4 Quarter",
-    @"\relative c { g }",
+    @"\relative c { g4 }",
     "G2 Quarter",
-    @"\relative { d b' }",
+    @"\relative { d4 b' }",
     "D3 Quarter, B3 Quarter",
     // The octave marks are absolute again after it
-    @"\relative c'' { c } c",
+    @"\relative c'' { c4 } c",
     "C5 Quarter, C3 Quarter",
     @"\relative { \relative { d } }",
     @"1:23: \relative inside \relative is not supported");
@@ -79,7 +95,7 @@ const string CMajor = "key: Key { letter: Letter::C, sharp: false, mode: Mode::M
 const string FourFour = "time: Time { beats: 4, beat: Duration::Quarter },";
 Translator.Each(
     "luna", new StaffKind(),
-    "d",
+    "d4",
     "clef: Clef::Treble, " + CMajor + " " + FourFour,
     @"\clef bass \key fis \minor \time 6/8 d4. d |",
     "clef: Clef::Bass, key: Key { letter: Letter::F, sharp: true, mode: Mode::Minor },"
@@ -92,8 +108,8 @@ Translator.Each(
     "1:31: a time signature needs 1 to 64 beats, not 0",
     @"\time 4/3 d",
     @"1:33: \time 4/3: the beat must be 1, 2, 4, 8 or 16",
-    @"\time 3/4 d d d d |",
-    "1:43: bar check failed: this | comes 1/4 into a 3/4 bar");
+    @"\time 3/4 d4 d d d |",
+    "1:44: bar check failed: this | comes 1/4 into a 3/4 bar");
 
 // Whole files
 Translator.Each(
@@ -113,7 +129,7 @@ Translator.Each(
     "2:1: 'a' already defined on line 1",
     "main",
     "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score'}",
-    @"score s << \new Staff { d r } >>",
+    @"score s << \new Staff { d4 r } >>",
     """
     use diana_music::{Clef, Duration, Event, Key, Length, Letter, Mode, Pitch, Score, Staff, Time};
 
@@ -134,6 +150,14 @@ Translator.Each(
     }
 
     """);
+
+// A length is not carried over into the next staff or music block
+Translator.Each(
+    "luna", new WholeFileKind(),
+    @"score s << \new Staff { d2 e } \new Staff { d e } >>",
+    "1:45: 'd' needs a length, like d4" + NoLength,
+    "music a { d2 e }\nmusic b { d e }",
+    "2:11: 'd' needs a length, like d4" + NoLength);
 
 // The modules in luna/module mean exactly what they should
 Translator.Each(
