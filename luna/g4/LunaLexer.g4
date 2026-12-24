@@ -21,13 +21,15 @@ RELATIVE    : '\\relative' ;
 NEW         : '\\new' ;
 STAFF       : 'Staff' ;
 CLEF        : '\\clef' ;
-CLEF_NAME   : 'treble' | 'bass' | 'alto' | 'tenor' ;  // alto and tenor are lexed so they get a clear error
+// alto and tenor are lexed so they get a clear error
+CLEF_NAME   : 'treble' | 'bass' | 'alto' | 'tenor' ;
 KEY         : '\\key' ;
 MAJOR       : '\\major' ;
 MINOR       : '\\minor' ;
 TIME        : '\\time' ;
 SLASH       : '/' ;
-NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' | 'ses' | 's' )? ;  // d, fis (sharp); flats are lexed so they get a clear error
+// d, fis (sharp); double sharps and flats are lexed so they get a clear error
+NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' | 'ses' | 's' )? ;
 REST        : 'r' ;
 OCTAVE_UP   : '\'' ;
 OCTAVE_DOWN : ',' ;
