@@ -4,11 +4,12 @@ using System;
 using System.IO;
 using System.Linq;
 
-/// <summary>A small Rust program of a test, which asks Diana's crates and writes the answers</summary>
+/// <summary>A small Rust program of a test, which asks Diana's crates and writes the answers
+/// </summary>
 static class RustProgram
 {
-    /// <summary>The lines it writes, once it is built in target/test; crates are the folders of those
-    /// it asks</summary>
+    /// <summary>The lines it writes, once it is built in target/test; <paramref name="crates"/> are
+    /// the folders of the crates it asks</summary>
     public static string[] Run(string name, string[] crates, string source)
     {
         var folder = Path.Combine(Project.Root, "target", "test", name);

@@ -15,7 +15,8 @@ static class Project
     public static readonly string DotnetSdk = Path.Combine(Tool, "dotnet-sdk-11.0.101");
     public static readonly string Dotnet = Path.Combine(DotnetSdk, "dotnet");
 
-    /// <summary>What a command writes to standard output when it is run in the root folder</summary>
+    /// <summary>What a command writes to standard output when it is run in the root folder
+    /// </summary>
     public static string Run(string program, params string[] arguments)
     {
         var (exitCode, output) = Try(program, arguments);
