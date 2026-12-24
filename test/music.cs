@@ -149,7 +149,7 @@ const string Rust = """
         let recorder = Recorder::default();
         let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())));
         let time = Time { beats: 4, beat: Duration::Quarter };
-        let musician = diana_audio::Musician::new("test", part.to_vec(), time, player);
+        let mut musician = diana_audio::Musician::new("test", part.to_vec(), time, player);
         let lasts = quarters(musician.duration());
         let mut clock = Clock { moments: Vec::new(), goes_on };
         musician.play(&mut clock);

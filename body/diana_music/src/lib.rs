@@ -12,7 +12,7 @@ mod staff;
 mod symbol;
 mod time;
 
-pub use beam_group::beam_groups;
+pub use beam_group::{BeamGroup, beam_groups};
 pub use clef::Clef;
 pub use duration::Duration;
 pub use event::Event;

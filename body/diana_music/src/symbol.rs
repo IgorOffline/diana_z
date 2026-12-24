@@ -1,5 +1,6 @@
 use crate::Duration;
 
+/// A note or rest shown on its own, without a staff, as in the picker
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Symbol {
     Note(Duration),
@@ -7,19 +8,19 @@ pub enum Symbol {
 }
 
 impl Symbol {
-    pub const NOTES: [Self; 5] = [
-        Self::Note(Duration::Whole),
-        Self::Note(Duration::Half),
-        Self::Note(Duration::Quarter),
-        Self::Note(Duration::Eighth),
-        Self::Note(Duration::Sixteenth),
+    pub const NOTES: [Symbol; 5] = [
+        Symbol::Note(Duration::Whole),
+        Symbol::Note(Duration::Half),
+        Symbol::Note(Duration::Quarter),
+        Symbol::Note(Duration::Eighth),
+        Symbol::Note(Duration::Sixteenth),
     ];
 
-    pub const RESTS: [Self; 5] = [
-        Self::Rest(Duration::Whole),
-        Self::Rest(Duration::Half),
-        Self::Rest(Duration::Quarter),
-        Self::Rest(Duration::Eighth),
-        Self::Rest(Duration::Sixteenth),
+    pub const RESTS: [Symbol; 5] = [
+        Symbol::Rest(Duration::Whole),
+        Symbol::Rest(Duration::Half),
+        Symbol::Rest(Duration::Quarter),
+        Symbol::Rest(Duration::Eighth),
+        Symbol::Rest(Duration::Sixteenth),
     ];
 }

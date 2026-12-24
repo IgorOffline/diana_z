@@ -1,6 +1,8 @@
 use diana_midi_spi::MidiSink;
 use log::error;
 
+/// Turns notes on and off, on all 16 MIDI channels at once,
+/// so whichever channel a synthesizer listens to hears them
 pub struct MidiPlayer {
     sink: Option<Box<dyn MidiSink>>,
 }

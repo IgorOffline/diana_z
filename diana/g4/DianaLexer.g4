@@ -29,7 +29,6 @@ ELSE        : 'else' ;
 WHILE       : 'while' ;
 FOR         : 'for' ;
 FROM        : 'from' ;
-EQ          : 'eq' ;
 VAL         : 'val' ;
 VAR         : 'var' ;
 SET         : 'set' ;

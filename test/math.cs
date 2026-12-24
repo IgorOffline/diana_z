@@ -114,17 +114,34 @@ Stops(
     "as_i128 " + huge, "1" + Text.Repeat("0", 300) + " does not fit in i128",
     "as_f32 " + huge, "1" + Text.Repeat("0", 300) + " does not fit in f32");
 
-// The first is compared with each of the others
+// Questions about two values: is the first less than the second, equal to it, and so on
 Is(
-    "less 1_i32 3_i32 2_i32", "true_bool",
-    "less 2_i32 3_i32 2_i32", "false_bool",
-    "less_eq 2_i32 3_i32 2_i32", "true_bool",
-    "greater 3d5_f64 1_f64 2_f64", "true_bool",
-    "greater_eq 5_i32 5_i32 9_i32", "false_bool",
-    "eq 3_i32 3_i32 3_i32", "true_bool",
-    "eq 3_i32 3_i32 4_i32", "false_bool",
-    "not_eq 3_i32 4_i32 4_i32", "true_bool",
-    "not_eq 3_i32 4_i32 3_i32", "false_bool");
+    "less 1_i32 2_i32", "true_bool",
+    "less 2_i32 2_i32", "false_bool",
+    "less 3_i32 2_i32", "false_bool",
+    "less_or_equal 1_i32 2_i32", "true_bool",
+    "less_or_equal 2_i32 2_i32", "true_bool",
+    "less_or_equal 3_i32 2_i32", "false_bool",
+    "greater 3d5_f64 1_f64", "true_bool",
+    "greater 1_f64 1_f64", "false_bool",
+    "greater 0d5_f64 1_f64", "false_bool",
+    "greater_or_equal 5_i32 4_i32", "true_bool",
+    "greater_or_equal 5_i32 5_i32", "true_bool",
+    "greater_or_equal 5_i32 9_i32", "false_bool",
+    "equal 3_i32 3_i32", "true_bool",
+    "equal 3_i32 4_i32", "false_bool",
+    "equal false_bool false_bool", "true_bool",
+    "equal true_bool false_bool", "false_bool",
+    "not_equal 3_i32 4_i32", "true_bool",
+    "not_equal 3_i32 3_i32", "false_bool",
+    "not_equal true_bool false_bool", "true_bool",
+    "not_equal true_bool true_bool", "false_bool");
+
+// not turns true into false, and false into true
+Is(
+    "not true_bool", "false_bool",
+    "not false_bool", "true_bool",
+    "less 1_i32 2_i32 then not", "false_bool");
 
 // `and` is true when all of them are, `or` when one is
 Is(
@@ -146,6 +163,36 @@ InMain(
     "",
     "val a_ara to ara_new 2_i32 3_i32 5_i32 val b to ara_get a_ara_i32 3_u32",
     "ara_get 3 is past the end of an array of 3, whose first value is at 0");
+
+// for goes through an array as it was when the loop started;
+// of an if and its else ifs, only the first that is true runs
+InMain(
+    """
+    var a_ara to ara_new 2_i32 3_i32 5_i32
+    var sum to 0_i32
+    for b from a_ara_i32
+    di
+      set a_ara to ara_new 100_i32
+      set sum to math_add sum_i32 b_i32
+    do for
+    assert sum is 10_i32
+    assert a_ara is 100_i32
+    """,
+    "",
+    """
+    var a_ara to ara_new 0_i32
+    for b from 1_i32 to 5_i32
+    di
+      if equal b_i32 1_i32 di set a_ara to ara_new b_i32 10_i32 do if
+      else if less b_i32 3_i32 di assert a_ara is 1_i32 10_i32 do else if
+      else if less b_i32 4_i32 di set a_ara to ara_new b_i32 30_i32 do else if
+      else di assert a_ara is 3_i32 30_i32 set a_ara to ara_new b_i32 40_i32 do else
+    do for
+    assert a_ara is 4_i32 40_i32
+    """,
+    "",
+    "val a? to no_i32 val b to no a_i32? assert b is true_bool", "",
+    "val a? to 1_i32 val b to no a_i32? assert b is false_bool", "");
 
 // Text: numbers and bools are added as they print, and a letter is one however it is stored
 Is(

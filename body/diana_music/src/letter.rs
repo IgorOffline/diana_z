@@ -1,3 +1,4 @@
+/// The name of a note without its sharp or octave, in the order of a C major scale
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Letter {
     C,

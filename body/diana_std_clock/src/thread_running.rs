@@ -4,6 +4,7 @@ use std::thread::JoinHandle;
 use diana_clock_spi::Running;
 use log::error;
 
+/// A job on its own thread
 pub(crate) struct ThreadRunning {
     pub(crate) stop: Option<Sender<()>>,
     pub(crate) thread: Option<JoinHandle<()>>,
@@ -12,10 +13,11 @@ pub(crate) struct ThreadRunning {
 impl Running for ThreadRunning {
     fn stop(&mut self) {
         self.stop = None;
-        if let Some(thread) = self.thread.take()
-            && thread.join().is_err()
-        {
-            error!("A scheduled job stopped with a panic");
+        if let Some(thread) = self.thread.take() {
+            let stopped_well = thread.join().is_ok();
+            if !stopped_well {
+                error!("A scheduled job stopped with a panic");
+            }
         }
     }
 }

@@ -38,7 +38,7 @@ do triangles_lines
 
 gfx_key_down
 di
-  if gfx_key eq key_w
+  if gfx_key is key_w
   di
     call print_line with s: "gfx_key_down"_str
   do if

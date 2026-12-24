@@ -9,8 +9,11 @@ pub struct BassParts {
 
 /// The staves of `score` in the bass clef, sharing one key and one time signature
 pub fn bass_parts(score: &Score) -> Result<BassParts, String> {
-    let mut key: Option<Key> = None;
-    let mut time: Option<Time> = None;
+    if score.staves.is_empty() {
+        return Err("the score has no staves".to_string());
+    }
+    let key = score.staves[0].key;
+    let time = score.staves[0].time;
     let mut events: Vec<Vec<Event>> = Vec::new();
     for (index, staff) in score.staves.iter().enumerate() {
         let number = index + 1;
@@ -20,13 +23,13 @@ pub fn bass_parts(score: &Score) -> Result<BassParts, String> {
                 staff.clef
             ));
         }
-        if *time.get_or_insert(staff.time) != staff.time {
+        if staff.time != time {
             return Err(format!(
                 "staff {number} is in {}/{:?}: all staves must share one time signature",
                 staff.time.beats, staff.time.beat
             ));
         }
-        if *key.get_or_insert(staff.key) != staff.key {
+        if staff.key != key {
             return Err(format!(
                 "staff {number} is in another key: all staves must share one"
             ));
@@ -39,9 +42,5 @@ pub fn bass_parts(score: &Score) -> Result<BassParts, String> {
         }
         events.push(staff.events.clone());
     }
-    Ok(BassParts {
-        events,
-        key: key.ok_or("the score has no staves")?,
-        time: time.ok_or("the score has no staves")?,
-    })
+    Ok(BassParts { events, key, time })
 }

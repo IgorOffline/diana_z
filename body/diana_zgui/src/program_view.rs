@@ -1,7 +1,6 @@
-use std::cell::Cell;
 use std::time::Duration;
 
-use diana_program_spi::Program;
+use diana_program_spi::{Keyboard, Painter, Program};
 use zgui::prelude::*;
 use zgui::reactive::RenderEffect;
 
@@ -13,79 +12,96 @@ const FRAME: Duration = Duration::from_micros(16_667);
 
 /// A Diana gfx_main: its slides on a canvas, its key hook every frame,
 /// and a timer that runs its on_close and closes the window
+///
+/// zgui calls back into the program through closures; each function below hands it one or two
 pub(crate) fn program_view(program: Program) -> AnyView {
-    let Program {
-        slides,
-        next_slide_after_ms,
-        close_after_ms,
-        key_down,
-        on_close,
-        ..
-    } = program;
     let held = HeldKeys::default();
-    let window = use_window();
+    let shown: RwSignal<usize> = RwSignal::new(0);
 
-    let shown = RwSignal::new(0_usize);
-    let turns = u32::try_from(slides.len().saturating_sub(1)).unwrap_or(u32::MAX);
-    let next_slide_after = Duration::from_millis(next_slide_after_ms.into());
-    let turning = (turns > 0).then(|| {
-        set_interval(next_slide_after, move || {
-            if shown.get_untracked() + 1 < slides.len() {
-                shown.update(|slide| *slide += 1);
-            }
-        })
-    });
+    let next_slide_after = Duration::from_millis(program.next_slide_after_ms.into());
+    turn_slides(shown, program.slides.len(), next_slide_after);
+    close_later(time_open(&program), program.on_close);
+    if let Some(key_down) = program.key_down {
+        run_every_frame(key_down, held.clone());
+    }
+    release_when_unfocused(held.clone());
 
-    let on_close = Cell::new(Some(on_close));
-    let last_slide_after = next_slide_after * turns;
-    let close_after = last_slide_after + Duration::from_millis(close_after_ms.into());
-    let closing = set_timeout(close_after, move || {
-        if let Some(on_close) = on_close.take() {
-            on_close();
+    let root = NodeRef::new();
+    hear_all_keys(root);
+    let canvas = slide_canvas(program.slides, shown);
+    let pressed = held.clone();
+    let released = held;
+    AnyView::new(view! {
+        column(
+            class = "program-root",
+            node_ref = root,
+            on:key_down = move |event| pressed.press(event.physical),
+            on:key_up = move |event| released.release(event.physical)
+        ) {
+            {canvas}
         }
+    })
+}
+
+/// How long the window stays open: until the last slide is shown, and then close_after_ms more
+fn time_open(program: &Program) -> Duration {
+    let next_slide_after = Duration::from_millis(program.next_slide_after_ms.into());
+    let turns = program.slides.len().saturating_sub(1) as u32;
+    next_slide_after * turns + Duration::from_millis(program.close_after_ms.into())
+}
+
+/// Shows one slide after another, and stays on the last
+fn turn_slides(shown: RwSignal<usize>, count: usize, after: Duration) {
+    if count < 2 {
+        return;
+    }
+    let timer = set_interval(after, move || {
+        let next = shown.get_untracked() + 1;
+        if next < count {
+            shown.set(next);
+        }
+    });
+    on_cleanup_local(move || drop(timer));
+}
+
+fn close_later(after: Duration, on_close: Box<dyn FnOnce()>) {
+    let window = use_window();
+    let timer = set_timeout(after, move || {
+        on_close();
         window.close();
     });
-    let ticking = key_down.map(|key_down| {
-        let held = held.clone();
-        set_interval(FRAME, move || key_down(&held))
-    });
-    let unfocused = {
-        let held = held.clone();
-        use_window().on_focus_change(move |focused| {
-            if !focused {
-                held.release_all();
-            }
-        })
-    };
-    on_cleanup_local(move || drop((turning, closing, ticking, unfocused)));
+    on_cleanup_local(move || drop(timer));
+}
 
-    // Nothing in the program takes focus, so its root hears the keys of the whole window
-    let root = NodeRef::new();
+fn run_every_frame(key_down: fn(&dyn Keyboard), held: HeldKeys) {
+    let timer = set_interval(FRAME, move || key_down(&held));
+    on_cleanup_local(move || drop(timer));
+}
+
+fn release_when_unfocused(held: HeldKeys) {
+    let listener = use_window().on_focus_change(move |focused| {
+        if !focused {
+            held.release_all();
+        }
+    });
+    on_cleanup_local(move || drop(listener));
+}
+
+/// Nothing in the program takes focus, so its root hears the keys of the whole window
+fn hear_all_keys(root: NodeRef) {
     let shortcut = RenderEffect::new(move |previous: Option<Option<WindowShortcut>>| {
         drop(previous);
         root.get();
         root.window_shortcut()
     });
     on_cleanup_local(move || drop(shortcut));
+}
 
-    let canvas = zgui::elements::canvas()
-        .class("program")
-        .draw(move |cx| {
-            if let Some(slide) = slides.get(shown.get()) {
-                slide(&mut ZguiPainter { scene: cx.scene });
-            }
-        })
-        .into_view();
-    let (pressed, released) = (held.clone(), held);
-
-    AnyView::new(view! {
-        column(
-            class = "program-root",
-            node_ref = root,
-            on:key_down = move |ev| pressed.press(ev.physical),
-            on:key_up = move |ev| released.release(ev.physical)
-        ) {
-            {canvas}
+fn slide_canvas(slides: &'static [fn(&mut dyn Painter)], shown: RwSignal<usize>) -> AnyView {
+    let canvas = zgui::elements::canvas().class("program").draw(move |cx| {
+        if let Some(slide) = slides.get(shown.get()) {
+            slide(&mut ZguiPainter { scene: cx.scene });
         }
-    })
+    });
+    AnyView::new(canvas.into_view())
 }

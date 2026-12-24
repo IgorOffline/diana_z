@@ -1,5 +1,6 @@
 //! The assert and expect_fail of Diana, with which a program checks itself
 
+use std::any::Any;
 use std::panic::catch_unwind;
 
 /// A value as Diana writes it, such as 1_250_i32, 0d5_f32, "Ana"_str or no_i32
@@ -7,12 +8,16 @@ pub trait Written {
     fn written(&self) -> String;
 }
 
-/// A single value, an array of them, and both when they may be missing
+/// Writes the same three implementations for each type, as Rust has no shorter way without
+/// generics: an array of values, a value that may be missing, and an array that may be missing
 macro_rules! written {
     ($($single:ident)*) => {$(
         impl Written for Vec<$single> {
             fn written(&self) -> String {
-                let values: Vec<String> = self.iter().map(Written::written).collect();
+                let mut values: Vec<String> = Vec::new();
+                for value in self {
+                    values.push(value.written());
+                }
                 values.join(" ")
             }
         }
@@ -37,6 +42,7 @@ macro_rules! written {
     )*};
 }
 
+/// Writes the same implementation for each type of number
 macro_rules! number {
     ($($number:ident)*) => {$(
         impl Written for $number {
@@ -74,7 +80,10 @@ fn grouped(number: &str) -> String {
     } else {
         "-"
     };
-    let (whole, fraction) = size.split_once('.').unwrap_or((size, ""));
+    let (whole, fraction) = match size.split_once('.') {
+        Some(parts) => parts,
+        None => (size, ""),
+    };
     let mut text = sign.to_string();
     for (i, digit) in whole.chars().enumerate() {
         if i > 0 && (whole.len() - i).is_multiple_of(3) {
@@ -96,7 +105,8 @@ fn grouped(number: &str) -> String {
 /// Stops the program when the val is not what it should be;
 /// two values of one type are the same exactly when they are written the same
 pub fn assert_is(name: &str, value: &dyn Written, expected: &dyn Written) {
-    let (value, expected) = (value.written(), expected.written());
+    let value = value.written();
+    let expected = expected.written();
     if value != expected {
         panic!("{name} is {value}, expected {expected}");
     }
@@ -108,15 +118,22 @@ pub fn assert_is(name: &str, value: &dyn Written, expected: &dyn Written) {
 ///
 /// When it does not stop, or with another message
 pub fn expect_fail(expected: &str, run: fn()) {
-    let Err(stopped) = catch_unwind(run) else {
-        panic!("nothing failed, expected \"{expected}\"");
+    let message = match catch_unwind(run) {
+        Ok(()) => panic!("nothing failed, expected \"{expected}\""),
+        Err(stopped) => message(&*stopped),
     };
-    let message = stopped
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| stopped.downcast_ref::<&str>().copied())
-        .unwrap_or_default();
     if message != expected {
         panic!("expected \"{expected}\", got \"{message}\"");
     }
+}
+
+/// What a panic said: a String when values were put into it, and a &str when it is always the same
+fn message(stopped: &dyn Any) -> String {
+    if let Some(message) = stopped.downcast_ref::<String>() {
+        return message.clone();
+    }
+    if let Some(message) = stopped.downcast_ref::<&str>() {
+        return message.to_string();
+    }
+    String::new()
 }

@@ -8,7 +8,7 @@ di
   for index from 0_u32 to len_u32
   di
     val number to ara_get numbers_ara_i32 index_u32
-    if eq number_i32 wanted_i32
+    if equal number_i32 wanted_i32
     di
       ret index?: index
     do if
@@ -50,6 +50,14 @@ di
   di
     call print_line with s: "there is no tenth"_str
   do if
+
+  // Once for each value
+  var product to 1_i32
+  for prime from primes_ara_i32
+  di
+    set product to math_mul product_i32 prime_i32
+  do for
+  call print_line with s: product_i32
 
   // Goes on for as long as there is a value
   var index to 0_u32

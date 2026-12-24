@@ -10,8 +10,8 @@ pub struct Length {
 }
 
 impl Length {
-    pub const fn new(duration: Duration, dots: u8) -> Self {
-        Self { duration, dots }
+    pub const fn new(duration: Duration, dots: u8) -> Length {
+        Length { duration, dots }
     }
 
     /// How many 64th notes this length lasts: a quarter is 16, a dotted quarter 24

@@ -1,48 +1,34 @@
-use std::ops::Range;
-
 use crate::{Duration, Event, Length, Time};
 
-/// Which events are beamed together: runs of two or more eighth or sixteenth notes in the same
-/// beat, by their indices in `events`
+/// Notes that are beamed together, by their indices in the events
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BeamGroup {
+    pub start: usize,
+    /// One past the last note
+    pub end: usize,
+}
+
+/// Which events are beamed together: two or more eighth or sixteenth notes in a row, in one beat
 ///
 /// A rest, the end of a beat or a barline ends a run,
 /// and a note that runs out of its beat is not beamed;
 /// the events are expected to be cut at barlines already, as split_by_bar leaves them
-pub fn beam_groups(events: &[Event], time: Time) -> Vec<Range<usize>> {
-    let mut placed = Vec::with_capacity(events.len());
-    let mut position = 0;
-    for &event in events {
-        placed.push((position, event));
-        position += length_of(event).sixty_fourths();
-    }
-
-    let beat = BeatWindows::new(time);
-    let mut groups = Vec::new();
+pub fn beam_groups(events: &[Event], time: Time) -> Vec<BeamGroup> {
+    let windows = BeatWindows::new(time);
+    let mut groups: Vec<BeamGroup> = Vec::new();
+    let mut position: u32 = 0;
     let mut start = 0;
-    while start < placed.len() {
-        let Some(window) = beat.beamable(placed[start].0, placed[start].1) else {
-            start += 1;
-            continue;
-        };
-        let end = if beat.fills_half_bar(&placed[start..]) {
-            start + EIGHTHS_IN_HALF_BAR
-        } else {
-            (start + 1..placed.len())
-                .find(|&index| beat.beamable(placed[index].0, placed[index].1) != Some(window))
-                .unwrap_or(placed.len())
-        };
+    while start < events.len() {
+        let end = windows.run_end(events, start, position);
         if end - start >= 2 {
-            groups.push(start..end);
+            groups.push(BeamGroup { start, end });
         }
-        start = end;
+        while start < end {
+            position += events[start].length().sixty_fourths();
+            start += 1;
+        }
     }
     groups
-}
-
-fn length_of(event: Event) -> Length {
-    match event {
-        Event::Note(_, length) | Event::TiedNote(_, length) | Event::Rest(length) => length,
-    }
 }
 
 /// The stretches of a bar that beams may span: a beat,
@@ -50,61 +36,92 @@ fn length_of(event: Event) -> Length {
 ///
 /// In 4/4 four plain eighths that fill half the bar share one beam, and in 2/4 a whole bar
 struct BeatWindows {
+    /// The length of a bar, in 64th notes
     bar: u32,
+    /// The length of a stretch that beams may span, in 64th notes
     window: u32,
-    /// How long the half bar is, in meters where four eighths may fill it under one beam
-    half_bar: Option<u32>,
+    /// Whether four eighths may fill half a bar of 4/4, or a bar of 2/4, under one beam
+    joins_eighths: bool,
 }
 
 const EIGHTHS_IN_HALF_BAR: usize = 4;
+const PLAIN_EIGHTH: Length = Length::new(Duration::Eighth, 0);
+const HALF_BAR: Length = Length::new(Duration::Half, 0);
 
 impl BeatWindows {
-    fn new(time: Time) -> Self {
+    fn new(time: Time) -> BeatWindows {
         let window = match time.beat {
-            Duration::Eighth if time.beats % 3 == 0 => 24,
-            Duration::Eighth | Duration::Sixteenth => 16,
-            beat => beat.sixteenths() * 4,
+            Duration::Whole | Duration::Half | Duration::Quarter => time.beat.sixteenths() * 4,
+            Duration::Eighth => {
+                if time.beats.is_multiple_of(3) {
+                    24
+                } else {
+                    16
+                }
+            }
+            Duration::Sixteenth => 16,
         };
-        let bar = time.bar_sixty_fourths().max(1);
-        let half_bar = (time.beat == Duration::Quarter && matches!(time.beats, 2 | 4))
-            .then_some(Length::new(Duration::Half, 0).sixty_fourths());
-        Self {
-            bar,
+        BeatWindows {
+            bar: time.bar_sixty_fourths().max(1),
             window,
-            half_bar,
+            joins_eighths: time.beat == Duration::Quarter && (time.beats == 2 || time.beats == 4),
         }
     }
 
-    /// Whether `placed` begins with four undotted eighth notes that start a half bar,
-    /// which then make one group
-    fn fills_half_bar(&self, placed: &[(u32, Event)]) -> bool {
-        let (Some(half_bar), Some((start, _))) = (self.half_bar, placed.first()) else {
-            return false;
+    /// Where the run that begins with the event at `start` ends, which is one past its last event;
+    /// an event that cannot be beamed is a run of its own
+    fn run_end(&self, events: &[Event], start: usize, position: u32) -> usize {
+        let window = match self.window_start(events[start], position) {
+            Some(window) => window,
+            None => return start + 1,
         };
-        let plain_eighth = Length::new(Duration::Eighth, 0);
-        (start % self.bar).is_multiple_of(half_bar)
-            && placed.len() >= EIGHTHS_IN_HALF_BAR
-            && placed[..EIGHTHS_IN_HALF_BAR].iter().all(|(_, event)| {
-                matches!(
-                    event,
-                    Event::Note(_, length) | Event::TiedNote(_, length) if *length == plain_eighth
-                )
-            })
+        if self.fills_half_bar(&events[start..], position) {
+            return start + EIGHTHS_IN_HALF_BAR;
+        }
+        let mut end = start;
+        let mut position = position;
+        while end < events.len() && self.window_start(events[end], position) == Some(window) {
+            position += events[end].length().sixty_fourths();
+            end += 1;
+        }
+        end
     }
 
-    /// Which window an eighth or sixteenth note starting at `start` lies in, as (bar, window);
-    /// None for anything else, or for one that runs out of its window
-    fn beamable(&self, start: u32, event: Event) -> Option<(u32, u32)> {
-        let length = match event {
-            Event::Note(_, length) | Event::TiedNote(_, length)
-                if matches!(length.duration, Duration::Eighth | Duration::Sixteenth) =>
-            {
-                length
+    /// Whether these events begin with four undotted eighth notes that start a half bar,
+    /// which then make one group
+    fn fills_half_bar(&self, events: &[Event], position: u32) -> bool {
+        let starts_half_bar = (position % self.bar).is_multiple_of(HALF_BAR.sixty_fourths());
+        if !self.joins_eighths || !starts_half_bar || events.len() < EIGHTHS_IN_HALF_BAR {
+            return false;
+        }
+        for event in &events[..EIGHTHS_IN_HALF_BAR] {
+            if event.pitch().is_none() || event.length() != PLAIN_EIGHTH {
+                return false;
             }
-            _ => return None,
-        };
-        let window = |at: u32| (at / self.bar, at % self.bar / self.window);
-        let last = start + length.sixty_fourths() - 1;
-        (window(start) == window(last)).then(|| window(start))
+        }
+        true
+    }
+
+    /// Where the window starts that an eighth or sixteenth note at `position` lies in;
+    /// None for anything else, or for one that runs out of its window
+    fn window_start(&self, event: Event, position: u32) -> Option<u32> {
+        let length = event.length();
+        let is_short =
+            length.duration == Duration::Eighth || length.duration == Duration::Sixteenth;
+        if event.pitch().is_none() || !is_short {
+            return None;
+        }
+        let window = self.window_at(position);
+        let last = position + length.sixty_fourths() - 1;
+        if self.window_at(last) == window {
+            Some(window)
+        } else {
+            None
+        }
+    }
+
+    fn window_at(&self, position: u32) -> u32 {
+        let into_window = position % self.bar % self.window;
+        position - into_window
     }
 }

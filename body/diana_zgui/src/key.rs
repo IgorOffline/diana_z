@@ -6,31 +6,35 @@ use diana_program_spi::{Key, Keyboard};
 use zgui::prelude::{KeyCode, PhysicalKey};
 
 /// The keys held down in a window, kept up to date by its key listeners
+///
+/// A clone shares the same keys, so each listener can have one
 #[derive(Clone, Default)]
-pub(crate) struct HeldKeys(Rc<RefCell<HashSet<Key>>>);
+pub(crate) struct HeldKeys {
+    keys: Rc<RefCell<HashSet<Key>>>,
+}
 
 impl HeldKeys {
     pub(crate) fn press(&self, physical: PhysicalKey) {
         if let Some(key) = diana_key(physical) {
-            self.0.borrow_mut().insert(key);
+            self.keys.borrow_mut().insert(key);
         }
     }
 
     pub(crate) fn release(&self, physical: PhysicalKey) {
         if let Some(key) = diana_key(physical) {
-            self.0.borrow_mut().remove(&key);
+            self.keys.borrow_mut().remove(&key);
         }
     }
 
     /// A window that loses focus hears no more key releases, so it forgets every held key
     pub(crate) fn release_all(&self) {
-        self.0.borrow_mut().clear();
+        self.keys.borrow_mut().clear();
     }
 }
 
 impl Keyboard for HeldKeys {
     fn is_down(&self, key: Key) -> bool {
-        self.0.borrow().contains(&key)
+        self.keys.borrow().contains(&key)
     }
 }
 

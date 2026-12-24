@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use diana_ui_spi::{Screen, Ui};
 use zgui::prelude::*;
 
@@ -5,6 +7,7 @@ use crate::program_view::program_view;
 use crate::view::{picker_view, sheet_view};
 use crate::window::{HEIGHT, STYLE, WIDTH};
 
+/// Opens windows with zgui, all of them 1152 by 648 pixels
 pub struct ZguiUi;
 
 impl Ui for ZguiUi {
@@ -27,10 +30,13 @@ impl Ui for ZguiUi {
             Screen::SymbolPicker(picker) => window.run(move || picker_view(&picker)),
             Screen::Program(program) => {
                 // run takes a closure it may call again, but a program runs once
-                let program = std::cell::Cell::new(Some(program));
+                let program = Cell::new(Some(program));
                 window.run(move || program.take().map(program_view))
             }
         };
-        shown.map_err(|error| error.to_string())
+        match shown {
+            Ok(()) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 }

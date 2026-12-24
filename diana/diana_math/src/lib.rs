@@ -17,9 +17,10 @@ pub use amount::Amount;
 pub use ara::{ara_len, ara_place};
 pub use assert::{Written, assert_is, expect_fail};
 pub use condition::{
-    and, eq, eq_bool, greater, greater_eq, less, less_eq, not_eq, not_eq_bool, or,
+    and, equal, equal_bool, greater, greater_or_equal, less, less_or_equal, not, not_equal,
+    not_equal_bool, or,
 };
-pub use number::{Number, NumberFactory, number};
+pub use number::{Number, NumberType, number};
 pub use operation::{
     abs, add, ceil, clamp, cos, div, floor, hypot, max, min, modulo, mul, round, sin, sub, wrap,
 };

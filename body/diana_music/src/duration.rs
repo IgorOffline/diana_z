@@ -1,3 +1,4 @@
+/// How long a note or rest is without its dots, as written: 4 is a quarter
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Duration {
     Whole,

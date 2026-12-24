@@ -766,23 +766,17 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     line("gfx_painter." + DRAWS.get(name) + "(" + String.join(", ", values) + ");");
   }
 
-  /** if less a_i32 b_i32 di ... do if else di ... do else -> if ... { ... } else { ... } */
+  /**
+   * if less a_i32 b_i32 di ... do if -> if ... { ... }; then each else if ready_bool di ... do else
+   * if -> else if ready { ... }; and an else di ... do else -> else { ... }, which may each be left
+   * out
+   */
   @Override
   public Void visitIfStmt(DianaParser.IfStmtContext ctx) {
-    Val found = null;
-    String condition;
-    if (ctx.cond() instanceof DianaParser.QuestionCondContext) {
-      DianaParser.QuestionContext question =
-          ((DianaParser.QuestionCondContext) ctx.cond()).question();
-      found = found(question);
-      condition = question("if", question);
-    } else if (ctx.cond() instanceof DianaParser.KeyDownCondContext) {
-      condition = keyDown((DianaParser.KeyDownCondContext) ctx.cond());
-    } else {
-      throw CompileError.at(ctx.cond(), "unknown condition: " + ctx.cond().getText());
+    branch("if ", ctx.cond(), ctx.statement());
+    for (DianaParser.ElseIfContext elseIf : ctx.elseIf()) {
+      branch("} else if ", elseIf.cond(), elseIf.statement());
     }
-    line("if " + condition + " {");
-    block(ctx.statement(), found);
     if (ctx.elseBlock() != null) {
       line("} else {");
       block(ctx.elseBlock().statement());
@@ -791,7 +785,25 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return null;
   }
 
-  /** gfx_key eq key_w -> gfx_keyboard.is_down(Key::W) */
+  /** An if or else if and its block, but not the } after it, as an else may follow */
+  private void branch(
+      String start, DianaParser.CondContext ctx, List<DianaParser.StatementContext> statements) {
+    Val found = null;
+    String condition;
+    if (ctx instanceof DianaParser.QuestionCondContext) {
+      DianaParser.QuestionContext question = ((DianaParser.QuestionCondContext) ctx).question();
+      found = found(question);
+      condition = question("if", question);
+    } else if (ctx instanceof DianaParser.KeyDownCondContext) {
+      condition = keyDown((DianaParser.KeyDownCondContext) ctx);
+    } else {
+      throw CompileError.at(ctx, "unknown condition: " + ctx.getText());
+    }
+    line(start + condition + " {");
+    block(statements, found);
+  }
+
+  /** gfx_key is key_w -> gfx_keyboard.is_down(Key::W) */
   private static String keyDown(DianaParser.KeyDownCondContext ctx) {
     if (!insideHook(ctx, "gfx_key_down")) {
       throw CompileError.at(ctx, "gfx_key is only allowed in gfx_key_down");
@@ -819,23 +831,62 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * for index from 0_u32 to 3_u32 di ... do for -> for index in 0u32..3u32 { ... }; the ends are
-   * read once, and index is a val that is gone after the last round
+   * for index from 0_u32 to 3_u32 di ... do for -> for index in 0u32..3u32 { ... }; for prime from
+   * primes_ara_i32 di ... do for -> for prime in primes_ara.clone() { ... }; the ends or the array
+   * are read once, and index or prime is a val that is gone after the last round
    */
   @Override
   public Void visitForStmt(DianaParser.ForStmtContext ctx) {
     String name = newName(ctx.name());
     Typed from = typed(ctx.from);
+    String type;
+    String rounds;
+    if (ctx.to == null) {
+      if (!DianaType.isAra(from.type)) {
+        throw CompileError.at(
+            from.at,
+            "for goes through an array, or counts from one number to another, and this is only "
+                + from.type
+                + DianaOperation.hint(from.type));
+      }
+      type = DianaType.element(from.type);
+      rounds = from.rust;
+    } else {
+      type = from.type;
+      rounds = from.rust + ".." + end(ctx, from);
+    }
+    DianaName.checkKind(ctx.name().start, name, type);
+    line("for " + RustName.of(name) + " in " + rounds + " {");
+    block(ctx.statement(), new Val(name, type, RustName.of(name), false));
+    line("}");
+    return null;
+  }
+
+  /** The end of a for that counts, once both of its ends are checked */
+  private String end(DianaParser.ForStmtContext ctx, Typed from) {
     Typed to = typed(ctx.to);
+    if (DianaType.isAra(from.type)) {
+      throw CompileError.at(ctx.to, "for goes through a whole array, so leave to out");
+    }
     if (!DianaLiteral.isWhole(from.type)) {
       throw CompileError.at(from.at, "for counts in whole numbers, not in " + from.type);
     }
     requireType(ctx.to, "to", from.type);
-    DianaName.checkKind(ctx.name().start, name, from.type);
-    line("for " + RustName.of(name) + " in " + from.rust + ".." + to.rust + " {");
-    block(ctx.statement(), new Val(name, from.type, RustName.of(name), false));
-    line("}");
-    return null;
+    // Only when both are written out: a val can be past the end for a good reason
+    boolean areWritten =
+        ctx.from instanceof DianaParser.NumValueContext
+            && ctx.to instanceof DianaParser.NumValueContext;
+    if (areWritten
+        && DianaLiteral.whole(ctx.from.start).compareTo(DianaLiteral.whole(ctx.to.start)) > 0) {
+      throw CompileError.at(
+          ctx.to,
+          "for only counts up, so it never gets from "
+              + ctx.from.getText()
+              + " to "
+              + ctx.to.getText()
+              + " (count down with a var and a while)");
+    }
+    return to.rust;
   }
 
   /**
@@ -855,12 +906,6 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       if (asked.SO() != null) {
         throw CompileError.at(
             asked, "so needs a name for what is there, like so found_i32? to number");
-      }
-      if (asked.NO() != null) {
-        if (asked.value().size() != 1) {
-          throw CompileError.at(asked, "no needs one value, got " + asked.value().size());
-        }
-        return DianaOperation.checkOptional(typed(asked.value(0))).asked("is_none");
       }
       answer = operation(asked, null);
     } else {

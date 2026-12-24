@@ -5,7 +5,7 @@ use diana_random_spi::RandomSource;
 use diana_ui_spi::other_symbol;
 use zgui::prelude::*;
 
-use crate::window::{HEIGHT, WIDTH};
+use crate::window::{HEIGHT, WIDTH, pixels};
 
 const RECT_WIDTH: f32 = 60.0;
 const RECT_HEIGHT: f32 = 40.0;
@@ -16,44 +16,25 @@ const GREEN: &str = "#a6e3a1";
 const BLUE: &str = "#89b4fa";
 const MAUVE: &str = "#cba6f7";
 
-#[derive(Clone, Copy)]
-struct Rect2 {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
-
-impl Rect2 {
-    const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self {
-            x,
-            y,
-            width,
-            height,
-        }
-    }
-}
-
+/// Pressing it shows another one of its symbols
 #[component]
 fn ColorRect(
-    rect: Rect2,
+    x: f32,
+    y: f32,
     color: &'static str,
     symbols: &'static [Symbol],
     shown: RwSignal<Symbol>,
     random: Rc<dyn RandomSource>,
 ) -> AnyView {
-    let px = |value: f32| Some(format!("{value}px"));
-
     AnyView::new(view! {
         column(
             class = "color-rect",
-            style:left = {px(rect.x)},
-            style:top = {px(rect.y)},
-            style:width = {px(rect.width)},
-            style:height = {px(rect.height)},
+            style:left = {pixels(x)},
+            style:top = {pixels(y)},
+            style:width = {pixels(RECT_WIDTH)},
+            style:height = {pixels(RECT_HEIGHT)},
             style:background-color = color,
-            on:click = move |_| shown.update(|symbol| *symbol = other_symbol(&*random, symbols, *symbol))
+            on:click = move |_| shown.set(other_symbol(&*random, symbols, shown.get_untracked()))
         )
     })
 }
@@ -69,12 +50,11 @@ pub(crate) fn Corners(
     let top = MARGIN;
     let right = WIDTH - MARGIN - RECT_WIDTH;
     let bottom = HEIGHT - MARGIN - RECT_HEIGHT;
-    let at = |x, y| Rect2::new(x, y, RECT_WIDTH, RECT_HEIGHT);
 
     AnyView::new(view! {
-        ColorRect(rect = at(left, top), color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(rect = at(right, top), color = GREEN, symbols = top_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(rect = at(left, bottom), color = BLUE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(rect = at(right, bottom), color = MAUVE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = left, y = top, color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = right, y = top, color = GREEN, symbols = top_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = left, y = bottom, color = BLUE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = right, y = bottom, color = MAUVE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
     })
 }

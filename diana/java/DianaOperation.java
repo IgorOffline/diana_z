@@ -65,8 +65,8 @@ final class DianaOperation {
     ONE,
     /** The value, and the low and high end of its range */
     THREE,
-    /** At least two, and the answer is true or false */
-    COMPARED
+    TWO,
+    TWO_OR_MORE
   }
 
   private enum Takes {
@@ -138,21 +138,31 @@ final class DianaOperation {
     add("math_clamp", "clamp", Count.THREE, Takes.NUMBERS);
     add("math_wrap", "wrap", Count.THREE, Takes.NUMBERS);
 
-    add("less", "less", Count.COMPARED, Takes.NUMBERS);
-    add("less_eq", "less_eq", Count.COMPARED, Takes.NUMBERS);
-    add("greater", "greater", Count.COMPARED, Takes.NUMBERS);
-    add("greater_eq", "greater_eq", Count.COMPARED, Takes.NUMBERS);
-    add("eq", "eq", Count.COMPARED, Takes.EXACT);
-    add("not_eq", "not_eq", Count.COMPARED, Takes.EXACT);
-    add("and", "and", Count.COMPARED, Takes.BOOLS);
-    add("or", "or", Count.COMPARED, Takes.BOOLS);
+    add("less", "less", Count.TWO, Takes.NUMBERS);
+    add("less_or_equal", "less_or_equal", Count.TWO, Takes.NUMBERS);
+    add("greater", "greater", Count.TWO, Takes.NUMBERS);
+    add("greater_or_equal", "greater_or_equal", Count.TWO, Takes.NUMBERS);
+    add("equal", "equal", Count.TWO, Takes.EXACT);
+    add("not_equal", "not_equal", Count.TWO, Takes.EXACT);
+
+    add("not", "not", Count.ONE, Takes.BOOLS);
+    add("and", "and", Count.TWO_OR_MORE, Takes.BOOLS);
+    add("or", "or", Count.TWO_OR_MORE, Takes.BOOLS);
   }
 
   /** The ones for arrays, for what may be missing, and for text */
   private static final Set<String> OTHERS =
       new HashSet<String>(
           Arrays.asList(
-              "ara_new", "ara_get", "ara_get_so", "ara_len", "so", "so_if", "str_add", "str_len"));
+              "ara_new",
+              "ara_get",
+              "ara_get_so",
+              "ara_len",
+              "so",
+              "no",
+              "so_if",
+              "str_add",
+              "str_len"));
 
   static boolean exists(String name) {
     return OPERATIONS.containsKey(name) || OTHERS.contains(name) || castTo(name) != null;
@@ -209,7 +219,7 @@ final class DianaOperation {
     }
     String rest = String.join(", ", all);
     String values = by + first.rust;
-    if (operation.count == Count.THREE) {
+    if (operation.count == Count.TWO || operation.count == Count.THREE) {
       values += ", " + rest;
     } else if (operation.count != Count.ONE) {
       values += ", &[" + rest + "]";
@@ -220,7 +230,7 @@ final class DianaOperation {
       function += "_bool";
     }
     String answer = "diana_math::" + function + "(" + values + ")";
-    if (operation.count == Count.COMPARED) {
+    if (operation.count == Count.TWO || operation.takes == Takes.BOOLS) {
       return Typed.answer("bool", answer, op);
     }
     return Typed.answer(first.type, answer + to(first.type), op);
@@ -318,15 +328,17 @@ final class DianaOperation {
   }
 
   /**
-   * so found_i32? -> found.is_some(); so_if ready_bool 2_u32 -> ready.then_some(2u32), so it is
-   * missing when ready is false
+   * so found_i32? -> found.is_some(); no found_i32? -> found.is_none(); so_if ready_bool 2_u32 ->
+   * ready.then_some(2u32), so it is missing when ready is false
    */
   private static Typed so(Token op, Typed first, List<Typed> others) {
-    if (op.getText().equals("so")) {
+    String name = op.getText();
+    if (!name.equals("so_if")) {
       if (!others.isEmpty()) {
-        throw CompileError.at(op, "so needs one value, got " + (others.size() + 1));
+        throw CompileError.at(op, name + " needs one value, got " + (others.size() + 1));
       }
-      return Typed.answer("bool", checkOptional(first).asked("is_some"), op);
+      String method = name.equals("so") ? "is_some" : "is_none";
+      return Typed.answer("bool", checkOptional(first).asked(method), op);
     }
     if (others.size() != 1) {
       throw CompileError.at(
@@ -392,8 +404,15 @@ final class DianaOperation {
   private static void checkCount(Token op, Count count, boolean then, int others) {
     String needed = needed(count, then, others);
     if (needed != null) {
+      boolean isMore = count == Count.TWO && others > 1;
       throw CompileError.at(
-          op, op.getText() + " needs " + needed + ", got " + (then ? others : others + 1));
+          op,
+          op.getText()
+              + " needs "
+              + needed
+              + ", got "
+              + (then ? others : others + 1)
+              + (isMore ? " (join more questions with and)" : ""));
     }
   }
 
@@ -412,7 +431,12 @@ final class DianaOperation {
           return null;
         }
         return then ? "a low and a high end" : "a value, and then a low and a high end";
-      case COMPARED:
+      case TWO:
+        if (others == 1) {
+          return null;
+        }
+        return then ? "one value after it" : "two values";
+      case TWO_OR_MORE:
         if (others > 0) {
           return null;
         }
