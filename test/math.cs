@@ -127,7 +127,7 @@ Is(
     "not_eq 3_i32 4_i32 4_i32", "true_bool",
     "not_eq 3_i32 4_i32 3_i32", "false_bool");
 
-// and needs all, or needs one
+// `and` is true when all of them are, `or` when one is
 Is(
     "and true_bool true_bool true_bool", "true_bool",
     "and true_bool true_bool false_bool", "false_bool",

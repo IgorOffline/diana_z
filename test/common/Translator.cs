@@ -9,8 +9,8 @@ using System.Linq;
 static class Translator
 {
     /// <summary>Checks a list: a source, what it should become, the next source, ...
-    /// What is around every source is added by wrap, and read picks what to compare from its Rust,
-    /// or from the mistake in it</summary>
+    /// What is around every source is added by <paramref name="wrap"/>, and <paramref name="read"/>
+    /// picks what to compare from its Rust, or from the mistake in it</summary>
     public static void Each(
         string language, Func<string, string> wrap, Func<string, string> read,
         params string[] sourcesAndExpected)
@@ -23,7 +23,8 @@ static class Translator
             Check.Equal(pair[0], pair[1], read(result));
     }
 
-    /// <summary>The Rust each source becomes, or the mistake in it, with one start of Java</summary>
+    /// <summary>The Rust each source becomes, or the mistake in it, starting Java only once
+    /// </summary>
     public static string[] Translate(string language, string[] sources)
     {
         var folder = Directory.CreateTempSubdirectory("diana_test_").FullName;

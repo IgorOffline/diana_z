@@ -4,12 +4,12 @@
 #:include ../test/common/Project.cs
 
 // Builds Diana from scratch and shows it, run by demo.cs once the tools are checked:
-// 1. Format: Rust, TOML, Java, C#
-// 2. Cleanup
-// 3. Translate
+// 1. Formats the Java, the Rust, the TOML and the C#
+// 2. Cleans up what is generated
+// 3. Builds the translators and translates the modules
 // 4. Runs the C# tests; unless every test returns PASS, it stops here
-// 5. Compiles
-// 6. Runs the demo: the gfx slideshow, four presses on the note's rectangles, the rhythm music;
+// 5. Compiles the programs
+// 6. Shows the demo: the gfx slideshow, four presses on the note's rectangles, the rhythm music;
 //    not with --no-window
 //
 // It presses with the real mouse pointer, so leave the mouse alone while the four rectangles show
@@ -23,7 +23,7 @@ using System.Threading;
 
 const int MusicAfterMs = 1800;
 const int CloseAfterMs = 4750;
-// Each one compiles, so more would only slow each other down
+// Each one compiles, so more at once would only slow them all down
 const int TestsAtOnce = 4;
 
 var showsWindows = !args.Contains("--no-window");
@@ -33,7 +33,7 @@ var antlr = Rooted("tool/antlr-4.13.2-complete.jar");
 var javaFormatter = Rooted("tool/google-java-format-2.0.0-all-deps.jar");
 var java = Project.JdkTool("java");
 // C# has no mouse of its own, and Java's works on every system
-var press = Rooted("demo/Press.java");
+var robot = Rooted("demo/Robot.java");
 
 // The generated lexers and parsers, and all the compiled Java
 var javaBuild = Rooted("target/java");
@@ -54,9 +54,9 @@ var started = new List<Process>();
 AppDomain.CurrentDomain.ProcessExit += (_, _) => StopStarted();
 Console.CancelKeyPress += (_, _) => StopStarted();
 
-// What the demo needs is looked at first, before anything is deleted
+// What the demo needs is checked first, before anything is deleted
 var taplo = Taplo();
-if (showsWindows) Run(java, press, "--check");
+if (showsWindows) Run(java, robot, "--check");
 
 Say("formatting the Java, the Rust, the TOML and the C#");
 FormatSources();
@@ -90,7 +90,7 @@ if (slides.ExitCode != 0) Fail("gfx failed");
 
 Say("the four rectangles");
 var picker = StartProgram("diana");
-Run(java, press, picker.Id.ToString());
+Run(java, robot, picker.Id.ToString());
 Thread.Sleep(MusicAfterMs);
 Say("the music of rhythm.luna");
 picker.Kill();
@@ -175,16 +175,17 @@ static string Taplo()
     return found[0];
 }
 
-// This program too; what that changes counts from the next run
+// This program is formatted too; what that changes takes effect on the next run
 void FormatSources()
 {
-    Run(java, "-jar", javaFormatter, "--replace", press,
+    Run(java, "-jar", javaFormatter, "--replace", robot,
         javaSource.SelectMany(folder => Files(folder, ".java")));
     Rustfmt(rustSource.SelectMany(folder => Files(folder, ".rs")).ToArray());
     var toml = Command(taplo, "fmt", "--option", "column_width=100",
         Sorted(Directory.GetFiles(Project.Root, "*.toml")),
         Sorted(Directory.GetFiles(Rooted(".cargo"), "*.toml")),
-        languages.Select(Home).Prepend(Rooted("body")).SelectMany(folder => Files(folder, ".toml")));
+        languages.Select(Home).Prepend(Rooted("body"))
+            .SelectMany(folder => Files(folder, ".toml")));
     // Otherwise it lists every file it looks at
     toml.Environment["RUST_LOG"] = "warn";
     Finish(toml);
@@ -235,8 +236,8 @@ void TranslateModules(string language)
 {
     var modules = Files(Path.Combine(Home(language), "module"), "." + language);
     var classpath = classes + Path.PathSeparator + antlr;
-    // Side by side, as each one starts a Java of its own; without the option they can all want the
-    // same file for their performance data
+    // Side by side, as each one starts its own Java; without -XX:-UsePerfData they could all want
+    // the same file for their performance data
     var exitCodes = modules.AsParallel().Select(module =>
     {
         var name = Path.GetFileNameWithoutExtension(module);
@@ -296,8 +297,9 @@ void Test()
         Fail("stopped, as these did not pass: " + string.Join(", ", failed));
 }
 
-// Runs one test; it passes when it returns PASS, which is 0, and says so, as a program that returns
-// nothing ends with 0 as well. What went wrong is part of the text, so tests do not mix theirs
+// Runs one test; it passes only when it returns PASS, which is 0, and also says PASS, as a program
+// that returns nothing ends with 0 as well. Its output is kept, so tests that run at the same time
+// do not mix theirs
 static (bool Passed, string Text) TestResult(string test)
 {
     var info = Command(Project.Dotnet, "run", test);
@@ -330,7 +332,7 @@ void StopStarted()
 }
 
 // Shows and plays rhythm.luna, and leaves its window open;
-// returns when the last note ended, which the program logs
+// returns when the last note has ended, which the program logs
 void PlayRhythm()
 {
     var log = StartProgram("rhythm").StandardError;

@@ -55,11 +55,14 @@ EMPTY_STR   : 'empty_str' ;
 // expect_fail "title is "a"_str, expected "b"_str"_str: up to the last quote
 EXPECTED : 'expect_fail' [ \t]+ '"' ~[\r\n]* '"_str' ;
 STR : '"' ~["\r\n]* '"_str' ;  // e.g. "Hello, Ana!"_str
-// -1_250_i32, or 0d5_f32 = 0.5 as `d` is the decimal point; wrong ones are lexed so they get a clear error
+// -1_250_i32, or 0d5_f32 = 0.5 as `d` is the decimal point;
+// wrong ones are lexed so they get a clear error
 NUM : '-'? [0-9] [a-z0-9_.?]* ;
 HEX : '"' HX HX HX HX HX HX '"_hex' ;  // an rgb color, e.g. "CBA6F7"_hex
 fragment HX : [0-9A-F] ;
 FN  : [a-z_] [a-z0-9_]* '_fn' ;  // a function's name, e.g. divide_fn; anything else is an ID
-ID  : [a-z_] [a-z0-9_?]* ;  // found? may be missing, and is read as found_i32?; the ? only goes last
-COMMENT : '//' {startsLine()}? ~[\r\n]* -> skip ;  // a line of its own, like this one
+// found? may be missing, and is read as found_i32?; the ? only goes last
+ID  : [a-z_] [a-z0-9_?]* ;
+// A Diana comment has a line of its own
+COMMENT : '//' {startsLine()}? ~[\r\n]* -> skip ;
 WS  : [ \t\r\n]+ -> skip ;

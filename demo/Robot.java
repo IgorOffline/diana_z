@@ -5,7 +5,6 @@ import java.awt.GraphicsEnvironment;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.Robot;
 import java.awt.event.InputEvent;
 import java.util.Arrays;
 import java.util.List;
@@ -14,10 +13,10 @@ import java.util.concurrent.TimeUnit;
 /**
  * Presses the four rectangles of the diana window with the real mouse pointer, for core.cs
  *
- * <p>java Press.java --check looks if that is possible here, and java Press.java 1234 does it,
- * where 1234 is the process id of diana; on Linux it takes X11 with XTEST
+ * <p>java Robot.java --check checks whether that is possible here, and java Robot.java 1234 does
+ * it, where 1234 is the process id of diana; on Linux it needs X11 with XTEST
  */
-class Press {
+class Robot {
   /**
    * As in diana_zgui's corner.rs: where a rectangle's top left corner is, counted from the red one,
    * and its color
@@ -41,7 +40,7 @@ class Press {
     }
   }
 
-  /** A press, and how many ms after the one before it; the first counts from the window */
+  /** A press, and how many ms after the one before it; the first counts from when they are found */
   record Due(Corner corner, int afterMs) {}
 
   static final List<Due> PRESSES =
@@ -58,7 +57,7 @@ class Press {
   static final int WINDOW_WITHIN_MS = 20_000;
 
   public static void main(String[] args) throws InterruptedException {
-    Robot robot = robot();
+    java.awt.Robot robot = robot();
     if (args[0].equals("--check")) {
       return;
     }
@@ -72,12 +71,12 @@ class Press {
     robot.mouseMove(pointer.x, pointer.y);
   }
 
-  static Robot robot() {
+  static java.awt.Robot robot() {
     if (GraphicsEnvironment.isHeadless()) {
       throw fail("no display to show the windows on");
     }
     try {
-      return new Robot();
+      return new java.awt.Robot();
     } catch (AWTException e) {
       throw fail("cannot press with the mouse here: " + e.getMessage());
     }
@@ -89,7 +88,7 @@ class Press {
    * <p>It looks for all four rectangles on the screen, as Java cannot ask where another program's
    * window is; so they all have to be in sight, on a display that is not scaled
    */
-  static Point findRed(Robot robot, long diana) throws InterruptedException {
+  static Point findRed(java.awt.Robot robot, long diana) throws InterruptedException {
     var devices = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
     Rectangle screen =
         Arrays.stream(devices)
@@ -136,7 +135,7 @@ class Press {
   }
 
   /** Presses a rectangle, some ms after the last press; returns when it did */
-  static long press(Robot robot, Point red, long last, int number, Due due)
+  static long press(java.awt.Robot robot, Point red, long last, int number, Due due)
       throws InterruptedException {
     Corner corner = due.corner();
     int x = red.x + corner.x + RECT_WIDTH / 2;

@@ -8,8 +8,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-// MPL-2.0: Copyleft covers only the MPL files themselves, and diana does not alter any of them
-// (zgui needs them, through stylo); changing an MPL file would mean sharing that change under the MPL
+// MPL-2.0: copyleft covers only the MPL files themselves, and Diana does not alter any of them
+// (zgui needs them, through stylo); changing an MPL file would mean sharing that change under
+// the MPL
 var allowed = new HashSet<string>
 {
     "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "ISC", "MIT",
@@ -68,7 +69,7 @@ void Each(string answer, params string[] licenses)
     foreach (var license in licenses) Check.Equal($"license '{license}'", answer, Judge(license));
 }
 
-// Whether a license, written as an SPDX expression, lets diana use the crate: allowed, refused or
+// Whether a license, written as an SPDX expression, lets Diana use the crate: allowed, refused or
 // unreadable. A OR B needs one side allowed, A AND B needs both, A WITH E needs both A and E;
 // the old A/B counts as A OR B
 string Judge(string license)

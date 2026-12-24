@@ -28,7 +28,7 @@ di
     set countdown to math_sub countdown_i32 1_i32
   do while
 
-  // Turning on from 350 degrees, all the way around
+  // 20 degrees on from 350 goes all the way around, to 10
   val heading to math_add 350_f32 20_f32
     then math_wrap 0_f32 360_f32
   call print_line with s: heading_f32

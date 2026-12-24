@@ -4,7 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>Asks Diana's music crates about music written in Luna, all in one Rust program</summary>
+/// <summary>Asks Diana's music crates about music written in Luna, all in one Rust program
+/// </summary>
 static class LunaMusic
 {
     static readonly List<string> musics = new();
@@ -52,7 +53,7 @@ static class LunaMusic
     };
 
     /// <summary>What each question, an expression in Rust, answers in one line; the functions they
-    /// use are in rust</summary>
+    /// use are in <paramref name="rust"/></summary>
     public static string[] Ask(string name, string[] crates, string rust, string[] questions)
     {
         var music = Translator.Translate("luna", new[] { string.Concat(musics) }).Single();

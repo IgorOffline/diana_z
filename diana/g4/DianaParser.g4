@@ -3,7 +3,8 @@ parser grammar DianaParser;
 options { tokenVocab = DianaLexer; }
 
 file      : items EOF ;
-items     : ( function | def | valDecl | expectFail )* ;  // a val out here is shared by what is below it
+// A val out here is shared by what is below it
+items     : ( function | def | valDecl | expectFail )* ;
 
 // expect_fail "..."_str di ... do expect_fail: a small file of its own, which has to go wrong
 expectFail : EXPECTED DI items DO end=EXPECT_FAIL ;
@@ -51,7 +52,7 @@ source    : value | operation | fnCall ;
 // math_add 1_i32 2_i32 then math_mul 3_i32: each then goes on with the answer so far
 calculation : ( value ( ELSE fallback )? | operation | fnCall ) ( THEN operation )* ;
 fallback    : value | fnCall | retStmt ;  // found_i32? else 0_i32: for when it is missing
-operation   : op=( ID | EQ | SO | NO ) value* ;  // the ones there are, are in DianaOperation.java
+operation   : op=( ID | EQ | SO | NO ) value* ;  // DianaOperation.java lists them
 
 // divide_fn: 17_i32, 5_i32, or by name: divide_fn: divisor: 5_i32, dividend: 17_i32
 fnCall : FN COLON ( fnArg ( COMMA fnArg )* )? ;
@@ -70,5 +71,5 @@ value : ( STR | EMPTY_STR )  # strValue
       ;
 
 // The words are here to be refused with a clear error, in DianaName.java
-name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR | SET | TO | THEN | AS | WITH
-     | SO | NO | ASSERT | IS | EXPECT_FAIL ;
+name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR
+     | SET | TO | THEN | AS | WITH | SO | NO | ASSERT | IS | EXPECT_FAIL ;

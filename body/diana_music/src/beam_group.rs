@@ -7,7 +7,7 @@ use crate::{Duration, Event, Length, Time};
 ///
 /// A rest, the end of a beat or a barline ends a run,
 /// and a note that runs out of its beat is not beamed;
-/// the events are expected cut at barlines already, as split_by_bar leaves them
+/// the events are expected to be cut at barlines already, as split_by_bar leaves them
 pub fn beam_groups(events: &[Event], time: Time) -> Vec<Range<usize>> {
     let mut placed = Vec::with_capacity(events.len());
     let mut position = 0;

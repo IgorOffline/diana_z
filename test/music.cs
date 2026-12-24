@@ -67,7 +67,7 @@ Beams("2/4", "d8 d8. d16 d8", "d8 d8. d16[ d8]");
 // Each moment waited for is counted in quarters from the start
 Plays("d4. e8 fis2~ fis4 r4", goesOn: true,
     "6 quarters: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1.5, 2, 4, 5, 6");
-// Someone who is stopped still ends the note
+// A musician stopped in the middle of a note still ends it
 Plays("d4 e4", goesOn: false, "2 quarters: on 50, off 50; waits for 1");
 
 var answers = LunaMusic.Ask("music",

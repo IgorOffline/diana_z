@@ -10,8 +10,8 @@ final class DianaName {
   private DianaName() {}
 
   /**
-   * Words with a meaning of their own in Diana; the ones
-   * that are not in this grammar yet are kept free, so programs stay valid when they arrive
+   * Words with a meaning of their own in Diana; the ones that are not in this grammar yet are kept
+   * free, so programs stay valid when they arrive
    */
   private static final Set<String> RESERVED =
       Set.of(

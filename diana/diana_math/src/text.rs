@@ -11,7 +11,7 @@ pub fn str_add(first: &str, others: &[&dyn Display]) -> String {
     whole
 }
 
-/// How many characters there are, which is less than how many bytes when one is like š
+/// How many characters there are, which is fewer than the bytes when one of them is like š
 pub fn str_len(text: &str) -> u32 {
     u32::try_from(text.chars().count()).expect("a str in a program is never this long")
 }

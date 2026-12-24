@@ -60,7 +60,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** key_w -> W, key_0 -> Digit0, key_space -> Space, key_up -> Up, ... */
   private static final Map<String, String> KEYS = keys();
 
-  /** --module: functions become `pub fn`, so diana can call them */
+  /** --module: functions become `pub fn`, so the app can call them */
   private final boolean module;
 
   private final StringBuilder out = new StringBuilder();
