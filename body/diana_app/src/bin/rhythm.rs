@@ -27,7 +27,7 @@ const COMMON_TIME: Time = Time {
 fn main() -> Result<(), String> {
     EnvLogger::install();
     let engraver =
-        Engraver::new(SkrifaFont::new(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
+        Engraver::new(SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
     let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
     let rhythm = dotted_and_tied();
     let staff = engraver

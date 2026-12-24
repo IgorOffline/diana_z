@@ -14,7 +14,7 @@ use diana_zgui::ZguiUi;
 fn main() -> Result<(), String> {
     EnvLogger::install();
     let engraver =
-        Engraver::new(SkrifaFont::new(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
+        Engraver::new(SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
     let svgs = engraver
         .symbol_svgs(&[Symbol::NOTES, Symbol::RESTS].concat())
         .ok_or("Leland is missing a note or rest")?;

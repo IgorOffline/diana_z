@@ -13,7 +13,7 @@ const FRAME: Duration = Duration::from_micros(16_667);
 
 /// A Diana gfx_main: its slides on a canvas, its key hook every frame,
 /// and a timer that runs its on_close and closes the window
-pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
+pub(crate) fn program_view(program: Program) -> AnyView {
     let Program {
         slides,
         next_slide_after_ms,
@@ -78,7 +78,7 @@ pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
         .into_view();
     let (pressed, released) = (held.clone(), held);
 
-    view! {
+    AnyView::new(view! {
         column(
             class = "program-root",
             node_ref = root,
@@ -87,5 +87,5 @@ pub(crate) fn program_view(program: Program) -> impl IntoView + use<> {
         ) {
             {canvas}
         }
-    }
+    })
 }

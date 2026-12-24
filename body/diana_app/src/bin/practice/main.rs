@@ -20,7 +20,7 @@ use crate::bass_part::{BassParts, bass_parts};
 fn main() -> Result<(), String> {
     EnvLogger::install();
     let engraver =
-        Engraver::new(SkrifaFont::new(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
+        Engraver::new(SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
     let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
     let BassParts { events, key, time } = bass_parts(&practice())?;
     let [melody, octaves]: [Vec<Event>; 2] = events

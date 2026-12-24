@@ -14,17 +14,9 @@ impl MidiPlayer {
     const NOTE_VELOCITY: u8 =
         rounded_percent_of(MidiPlayer::MAX_VELOCITY, MidiPlayer::VELOCITY_PERCENT);
 
-    pub fn new<S: MidiSink + 'static>(sink: Option<S>) -> MidiPlayer {
-        match sink {
-            Some(sink) => MidiPlayer {
-                sink: Some(Box::new(sink)),
-            },
-            None => MidiPlayer::silent(),
-        }
-    }
-
-    pub fn silent() -> MidiPlayer {
-        MidiPlayer { sink: None }
+    /// Without a sink it is silent
+    pub fn new(sink: Option<Box<dyn MidiSink>>) -> MidiPlayer {
+        MidiPlayer { sink }
     }
 
     pub fn note_on(&mut self, note_number: u8) {
