@@ -127,7 +127,7 @@ static void AddNeeds(string crate, HashSet<string> needs)
     if (member == null) throw new Exception("Diana has no crate " + crate);
     foreach (string need in member.Members)
     {
-        // Add answers false when it was there already
+        // Add returns false when the crate is already in the set, so each crate is looked at once
         if (needs.Add(need)) AddNeeds(need, needs);
     }
 }

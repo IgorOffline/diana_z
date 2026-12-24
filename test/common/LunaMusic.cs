@@ -66,7 +66,7 @@ static class LunaMusic
     {
         string[] sources = { string.Concat(musics) };
         string music = Translator.Translate("luna", sources)[0];
-        // Without any function, it is a mistake in the music
+        // Without a function, what came back is the mistake the translator found
         if (!music.Contains("fn ")) throw new Exception(music);
 
         StringBuilder program = new StringBuilder();
@@ -87,7 +87,7 @@ static class LunaMusic
         {
             throw new Exception(questions.Length + " questions got " + answers.Length + " answers");
         }
-        // Without the : in front
+        // Drops the : that every line starts with
         for (int i = 0; i < answers.Length; i++) answers[i] = answers[i].Substring(1);
         return answers;
     }

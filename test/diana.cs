@@ -1379,7 +1379,7 @@ static void WholeFile(params string[] sourcesAndExpected)
     Translator.Each("diana", new WholeFileKind(), sourcesAndExpected);
 }
 
-/// <summary>Statements in a main</summary>
+/// <summary>Statements, put inside a main</summary>
 class MainKind : ISourceKind
 {
     const string Start = "pub fn main() {\n";
@@ -1394,12 +1394,12 @@ class MainKind : ISourceKind
     {
         if (!rust.StartsWith(Start, StringComparison.Ordinal)) return rust;
         string inside = rust.Substring(Start.Length, rust.Length - Start.Length - End.Length);
-        // Every line one step to the left
+        // Every line loses the four spaces it is indented by inside main
         return Regex.Replace(inside, "^    ", "", RegexOptions.Multiline).Trim();
     }
 }
 
-/// <summary>What is below three functions that it can call</summary>
+/// <summary>Code written below three functions, which it can call</summary>
 class FunctionKind : ISourceKind
 {
     const string Functions =
@@ -1427,7 +1427,7 @@ class FunctionKind : ISourceKind
     }
 }
 
-/// <summary>Functions before a gfx_main, of which only a mistake is compared</summary>
+/// <summary>Functions written before a gfx_main; only a mistake in them is compared</summary>
 class GfxKind : ISourceKind
 {
     public string Wrap(string functions)

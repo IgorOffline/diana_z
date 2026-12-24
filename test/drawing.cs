@@ -131,7 +131,7 @@ interface IDrawingReader
     string Read(Drawing drawing);
 }
 
-/// <summary>Counts the things named in a text such as 1 tie, 2 sharp</summary>
+/// <summary>Counts the things named in a text such as "1 tie, 2 sharp"</summary>
 class CountReader : IDrawingReader
 {
     readonly string counts;
@@ -225,7 +225,7 @@ class DrawingCase
     }
 }
 
-/// <summary>A sign of the music font, and where it is</summary>
+/// <summary>A glyph of the music font, and where it is drawn</summary>
 class Glyph
 {
     public readonly string Code;

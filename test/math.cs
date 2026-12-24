@@ -204,7 +204,8 @@ for (int i = 0; i < messages.Length; i++)
 
 return Check.Result();
 
-// Each of these takes a list of pairs, so i is where a pair starts
+// Most of these take pairs, one after the other: pairs[i] is the first of a pair, pairs[i + 1]
+// the second
 
 // A calculation and its answer
 void Is(params string[] pairs)

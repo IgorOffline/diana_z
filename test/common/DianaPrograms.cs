@@ -52,7 +52,7 @@ static class DianaPrograms
         {
             throw new Exception(running.Count + " programs left " + messages.Length + " messages");
         }
-        // Without the : in front
+        // Drops the : that every line starts with
         for (int i = 0; i < messages.Length; i++) results[running[i]] = messages[i].Substring(1);
         return results;
     }

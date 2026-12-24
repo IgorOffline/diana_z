@@ -167,7 +167,8 @@ for (int i = 0; i < answers.Length; i++)
 
 return Check.Result();
 
-// Where these take a list of pairs, i is where a pair starts: what is asked about, and the answer
+// Most of these take pairs, one after the other: pairs[i] is what is asked about, pairs[i + 1]
+// the answer
 
 void Fifths(params string[] pairs)
 {

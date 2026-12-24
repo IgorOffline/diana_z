@@ -1,7 +1,8 @@
 #:include common/Check.cs
 #:include common/Project.cs
 
-// Every expect_fail in Diana's modules, which are tests in Rust, stops with what it expects
+// Every expect_fail in Diana's modules becomes a test in Rust;
+// each one has to stop with the message it expects
 
 using System;
 using System.Text.RegularExpressions;
@@ -25,7 +26,7 @@ foreach (Match test in tests)
 
 return Check.Result();
 
-// The last message of a test that failed, from the part of the output that is about it
+// The last message a failed test stopped with, taken from its own part of the output
 static string Message(string output, string test)
 {
     string fromTest = output.Split("---- " + test + " stdout ----")[1];

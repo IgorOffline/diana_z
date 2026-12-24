@@ -5,7 +5,7 @@ using System;
 using System.IO;
 using System.Text;
 
-/// <summary>Writes long texts of tests</summary>
+/// <summary>Builds long texts for the tests</summary>
 static class Text
 {
     /// <summary>The same text a number of times in a row</summary>
@@ -20,7 +20,7 @@ static class Text
 /// <summary>How a test writes its sources, and what it compares</summary>
 interface ISourceKind
 {
-    /// <summary>The whole file for a source, with what is around every source added</summary>
+    /// <summary>The whole file for a source: the source and what goes around it</summary>
     string Wrap(string source);
 
     /// <summary>What to compare, from the Rust of a file or from the mistake in it</summary>
@@ -83,7 +83,7 @@ static class Translator
         }
         finally
         {
-            // With everything in it
+            // true: with everything in it
             Directory.Delete(folder, true);
         }
     }

@@ -92,9 +92,10 @@ string Judge(string license)
     }
 }
 
-/// <summary>Reads a license from left to right, one word at a time. A OR B needs one side allowed,
-/// A AND B needs both, A WITH E needs both A and E; the old A/B counts as A OR B.
-/// A license that cannot be read is a FormatException</summary>
+/// <summary>Reads a license from left to right, one word at a time;
+/// A OR B needs one side allowed, A AND B needs both, A WITH E needs both A and E;
+/// the old A/B counts as A OR B;
+/// a license that cannot be read is a FormatException</summary>
 class LicenseReader
 {
     readonly HashSet<string> allowed;
@@ -122,7 +123,8 @@ class LicenseReader
         return answer;
     }
 
-    // Both sides are always read, even when the first one already gives the answer
+    // Both sides are always read, even when the first one already decides the answer, so no
+    // words are left over; the same goes for And
     bool Or()
     {
         bool answer = And();

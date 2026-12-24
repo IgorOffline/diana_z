@@ -230,7 +230,7 @@ class ScoreKind : ISourceKind
     }
 }
 
-/// <summary>Reads the Rust that Luna becomes, in fewer words than it is written in</summary>
+/// <summary>Sums up the Rust that Luna becomes in a few words</summary>
 static class LunaRust
 {
     static readonly Regex note = new Regex(

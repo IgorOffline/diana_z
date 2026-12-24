@@ -263,7 +263,7 @@ static class Core
     // anything else, such as the .gitignore next to those and Diana's compiled crates, is kept
     static void Clean()
     {
-        // With everything in them
+        // true: with everything in them
         if (Directory.Exists(javaBuild)) Directory.Delete(javaBuild, true);
         if (Directory.Exists(testBuild)) Directory.Delete(testBuild, true);
         foreach (string language in languages)
@@ -482,7 +482,7 @@ class TestRun
         thread.Join();
     }
 
-    // Waits until one of the places is free
+    // Waits for a free place, as at most TestsAtOnce tests run at once, and frees it at the end
     void RunInPlace()
     {
         places.Wait();

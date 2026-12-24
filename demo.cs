@@ -38,8 +38,7 @@ static class Demo
         core.ArgumentList.Add("run");
         core.ArgumentList.Add(Path.Combine(Project.Root, "demo", "core.cs"));
         foreach (string arg in args) core.ArgumentList.Add(arg);
-        // .NET without its reports to Microsoft, its welcome text and its certificate for web
-        // servers
+        // Turns off .NET's reports to Microsoft, its welcome text and its web server certificate
         core.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         core.Environment["DOTNET_NOLOGO"] = "1";
         core.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
@@ -68,7 +67,8 @@ static class Demo
         SortedDictionary<string, string> expected = ReadHashes();
         foreach (string file in expected.Keys)
         {
-            // Each system has its own taplo, so only a .jar has to be here
+            // tool.sha256 lists the taplo of every system, but only this system's is here,
+            // so only a missing .jar is a problem
             if (!File.Exists(file))
             {
                 if (file.EndsWith(".jar"))
