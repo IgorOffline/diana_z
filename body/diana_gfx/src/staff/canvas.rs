@@ -2,20 +2,22 @@
 
 use crate::Engraver;
 
-pub(super) const TIE_MAX_HEIGHT: f32 = 0.8;
-pub(super) const TIE_THICKNESS: f32 = 0.12;
+const TIE_MAX_HEIGHT: f32 = 0.8;
+const TIE_THICKNESS: f32 = 0.12;
 
+/// The paths drawn so far, in font units with y going up,
+/// and the box around all of them
 pub(super) struct Canvas {
-    pub(super) paths: Vec<String>,
-    pub(super) min_x: f32,
-    pub(super) min_y: f32,
-    pub(super) max_x: f32,
-    pub(super) max_y: f32,
+    paths: Vec<String>,
+    min_x: f32,
+    min_y: f32,
+    max_x: f32,
+    max_y: f32,
 }
 
 impl Canvas {
-    pub(super) fn new() -> Self {
-        Self {
+    pub(super) fn new() -> Canvas {
+        Canvas {
             paths: Vec::new(),
             min_x: f32::INFINITY,
             min_y: f32::INFINITY,
@@ -24,13 +26,15 @@ impl Canvas {
         }
     }
 
-    pub(super) fn include(&mut self, x: f32, y: f32) {
+    /// Makes the box large enough for this point
+    fn include(&mut self, x: f32, y: f32) {
         self.min_x = self.min_x.min(x);
         self.min_y = self.min_y.min(y);
         self.max_x = self.max_x.max(x);
         self.max_y = self.max_y.max(y);
     }
 
+    /// Returns how far the glyph reaches to the right of x, or None when the font has no such glyph
     pub(super) fn glyph(
         &mut self,
         engraver: &Engraver,
@@ -38,7 +42,9 @@ impl Canvas {
         x: f32,
         y: f32,
     ) -> Option<f32> {
-        let (path, bounds) = engraver.outline(character)?;
+        let outline = engraver.outline(character)?;
+        let path = outline.svg_path;
+        let bounds = outline.bounds;
         self.paths.push(format!(
             r#"<path transform="translate({x} {y})" d="{path}"/>"#
         ));
@@ -76,31 +82,35 @@ impl Canvas {
 
     /// A beam: a band from (from_x, from_y) to (to_x, to_y), `thickness` thick below that edge,
     /// or above it when `thickness` is negative
-    pub(super) fn beam(&mut self, from: (f32, f32), to: (f32, f32), thickness: f32) {
-        let ((from_x, from_y), (to_x, to_y)) = (from, to);
-        let (inner_from, inner_to) = (from_y - thickness, to_y - thickness);
+    pub(super) fn beam(&mut self, from_x: f32, from_y: f32, to_x: f32, to_y: f32, thickness: f32) {
+        let inner_from = from_y - thickness;
+        let inner_to = to_y - thickness;
         self.paths.push(format!(
             r#"<path d="M {from_x} {from_y} L {to_x} {to_y} L {to_x} {inner_to} L {from_x} {inner_from} Z"/>"#
         ));
-        for (x, y) in [
-            (from_x, from_y),
-            (to_x, to_y),
-            (from_x, inner_from),
-            (to_x, inner_to),
-        ] {
-            self.include(x, y);
-        }
+        self.include(from_x, from_y);
+        self.include(to_x, to_y);
+        self.include(from_x, inner_from);
+        self.include(to_x, inner_to);
     }
 
-    pub(super) fn finish(self) -> (String, f32, f32) {
-        let (width, height) = (self.max_x - self.min_x, self.max_y - self.min_y);
+    pub(super) fn width(&self) -> f32 {
+        self.max_x - self.min_x
+    }
+
+    pub(super) fn height(&self) -> f32 {
+        self.max_y - self.min_y
+    }
+
+    pub(super) fn svg(&self) -> String {
+        let width = self.width();
+        let height = self.height();
         // Flip: fonts measure y upwards and SVG measures it downwards
-        let svg = format!(
+        format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {width} {height}"><g transform="scale(1 -1)" fill="currentColor">{}</g></svg>"#,
             self.min_x,
             -self.max_y,
             self.paths.concat(),
-        );
-        (svg, width, height)
+        )
     }
 }

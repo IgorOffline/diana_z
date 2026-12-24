@@ -28,10 +28,12 @@ valDecl   : ( VAL | VAR ) names TO calculation ;  // a val stays the same, a var
 setStmt   : SET names TO calculation ;
 names     : name ( COMMA name )* ;  // more than one only for a function that gives back as many
 
-ifStmt    : IF cond DI statement* DO IF elseBlock? ;
+ifStmt    : IF cond DI statement* DO IF elseIf* elseBlock? ;
+elseIf    : ELSE IF cond DI statement* DO ELSE IF ;  // only when nothing before it was true
 elseBlock : ELSE DI statement* DO ELSE ;
 whileStmt : WHILE question DI statement* DO WHILE ;
-forStmt   : FOR name FROM from=value TO to=value DI statement* DO FOR ;  // without `to` itself
+// for index from 0_u32 to 3_u32: 0, 1 and 2, without 3; for prime from primes_ara_i32: each value
+forStmt   : FOR name FROM from=value ( TO to=value )? DI statement* DO FOR ;
 
 // ret quotient, remainder: last gives back quotient, and the val last as the remainder
 retStmt   : RET ( retValue ( COMMA retValue )* )? ;
@@ -40,7 +42,7 @@ retValue  : slot=ID ( COLON val=ID )? ;
 // assert sum is 5_i32, assert primes_ara is 2_i32 3_i32, assert found? is no_i32
 assertStmt : ASSERT name IS value+ ;
 
-cond      : GFX_KEY EQ key=ID  # keyDownCond   // gfx_key eq key_w
+cond      : GFX_KEY IS key=ID  # keyDownCond   // gfx_key is key_w
           | question           # questionCond
           ;
 question  : SO source TO name  # soQuestion   // so found_i32? to number: only when it is there
@@ -52,7 +54,7 @@ source    : value | operation | fnCall ;
 // math_add 1_i32 2_i32 then math_mul 3_i32: each then goes on with the answer so far
 calculation : ( value ( ELSE fallback )? | operation | fnCall ) ( THEN operation )* ;
 fallback    : value | fnCall | retStmt ;  // found_i32? else 0_i32: for when it is missing
-operation   : op=( ID | EQ | SO | NO ) value* ;  // DianaOperation.java lists them
+operation   : op=( ID | SO | NO ) value* ;  // DianaOperation.java lists them
 
 // divide_fn: 17_i32, 5_i32, or by name: divide_fn: divisor: 5_i32, dividend: 17_i32
 fnCall : FN COLON ( fnArg ( COMMA fnArg )* )? ;
@@ -71,5 +73,5 @@ value : ( STR | EMPTY_STR )  # strValue
       ;
 
 // The words are here to be refused with a clear error, in DianaName.java
-name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | EQ | VAL | VAR
+name : ID | FN | CALL | DEF | RET | DI | DO | IF | ELSE | WHILE | FOR | FROM | VAL | VAR
      | SET | TO | THEN | AS | WITH | SO | NO | ASSERT | IS | EXPECT_FAIL ;

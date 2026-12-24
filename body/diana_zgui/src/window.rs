@@ -21,3 +21,8 @@ pub(crate) const STYLE: &str = css!(
 
     .program { width: 1152px; height: 648px; }"
 );
+
+/// A length as the style attributes take it
+pub(crate) fn pixels(value: f32) -> Option<String> {
+    Some(format!("{value}px"))
+}

@@ -209,13 +209,20 @@ InMain(
     """,
     """
     let a = 2u8;
-    let b = diana_math::less(&a, &[&3u8]);
+    let b = diana_math::less(&a, &3u8);
     let c = b;
     """,
-    "val a to eq true_bool false_bool",
-    "let a = diana_math::eq_bool(true, &[false]);",
+    "val a to equal true_bool false_bool",
+    "let a = diana_math::equal_bool(true, false);",
     "val a to or true_bool false_bool",
     "let a = diana_math::or(true, &[false]);",
+    "val a to not true_bool val b to not a_bool",
+    """
+    let a = diana_math::not(true);
+    let b = diana_math::not(a);
+    """,
+    "val a to less_or_equal 1_i32 2_i32 then not",
+    "let a = diana_math::not(diana_math::less_or_equal(&1i32, &2i32));",
     // Each then goes on with the answer so far
     """
     val a to 7_i32
@@ -227,7 +234,7 @@ InMain(
     val b to a_bool
     """,
     """
-    let a = diana_math::and(diana_math::less(&diana_math::floor(&diana_math::div(&diana_math::number(&7i32).to_f64(), &[&2.0f64]).to_f64()).to_f64(), &[&4.0f64]), &[true]);
+    let a = diana_math::and(diana_math::less(&diana_math::floor(&diana_math::div(&diana_math::number(&7i32).to_f64(), &[&2.0f64]).to_f64()).to_f64(), &4.0f64), &[true]);
     let b = a;
     """);
 
@@ -247,8 +254,22 @@ InMain(
     "3:10: math_clamp needs a value, and then a low and a high end, got 2",
     "val a to 3_i32 then math_clamp 5_i32",
     "3:21: math_clamp needs a low and a high end, got 1",
-    "val a to eq 3_i32",
-    "3:10: eq needs at least two values, got 1",
+    "val a to equal 3_i32",
+    "3:10: equal needs two values, got 1",
+    "val a to less 1_i32 2_i32 3_i32",
+    "3:10: less needs two values, got 3 (join more questions with and)",
+    "val a to 1_i32 then less",
+    "3:21: less needs one value after it, got 0",
+    "val a to 1_i32 then less 2_i32 3_i32",
+    "3:21: less needs one value after it, got 2 (join more questions with and)",
+    "val a to and true_bool",
+    "3:10: and needs at least two values, got 1",
+    "val a to not true_bool false_bool",
+    "3:10: not needs one value, got 2",
+    "val a to not 1_i32",
+    "3:14: not takes true or false, not i32",
+    "val a to eq 1_i32 1_i32",
+    "3:10: unknown operation 'eq'",
     "val a to as_f32 3_u32 4_u32",
     "3:23: as_f32 casts one value at a time",
     "val a to 1_i32 then as_i32",
@@ -264,8 +285,8 @@ InMain(
     "3:19: math_add takes numbers, not str",
     "val a to math_round 3_i32",
     "3:21: math_round takes decimal numbers (f32 or f64), not i32",
-    "val a to eq 1_f64 1_f64",
-    "3:13: eq takes whole numbers, or true and false, not f64",
+    "val a to equal 1_f64 1_f64",
+    "3:16: equal takes whole numbers, or true and false, not f64",
     "val a to and 1_i32 1_i32",
     "3:14: and takes true or false, not i32");
 
@@ -316,7 +337,7 @@ InMain(
     """,
     "if less 1_i32 2_i32 di do if",
     """
-    if diana_math::less(&1i32, &[&2i32]) {
+    if diana_math::less(&1i32, &2i32) {
     }
     """,
     """
@@ -325,7 +346,7 @@ InMain(
     """,
     """
     let mut a = 0i32;
-    while diana_math::less(&a, &[&5i32]) {
+    while diana_math::less(&a, &5i32) {
         a = diana_math::add(&a, &[&1i32]).to_i32();
     }
     """,
@@ -369,9 +390,77 @@ InMain(
     "4:10: unknown value 'a_i32'",
     "if true_bool di do while",
     "3:20: missing 'if' at 'while'",
-    "while gfx_key eq key_w di do while",
-    "3:7: extraneous input 'gfx_key' expecting {'eq', 'so', 'no', 'true_bool',"
+    "while gfx_key is key_w di do while",
+    "3:7: mismatched input 'gfx_key' expecting {'so', 'no', 'true_bool',"
     + " 'false_bool', 'empty_str', STR, NUM, HEX, ID}");
+
+// else if, which only runs when nothing before it was true
+InMain(
+    "var a? to 1_i32 if no a_i32? di do if else if so a_i32? to b di val c to b_i32 do else if"
+    + " else if true_bool di do else if else di do else",
+    """
+    let mut a = Some(1i32);
+    if a.is_none() {
+    } else if let Some(b) = a {
+        let c = b;
+    } else if true {
+    } else {
+    }
+    """,
+    // An if that comes after an else is one of its own
+    "if true_bool di do if else di do else if true_bool di do if",
+    """
+    if true {
+    } else {
+    }
+    if true {
+    }
+    """,
+    "if true_bool di do if else if 1_i32 di do else if",
+    "3:31: if needs true or false, and '1_i32' is i32",
+    "if true_bool di do if else if true_bool di do if",
+    "3:47: missing 'else' at 'if'",
+    "if true_bool di do if else if true_bool di val a to 1_i32 do else if val b to a_i32",
+    "3:79: unknown value 'a_i32'");
+
+// for: through every value of an array, or counting from one number up to another
+InMain(
+    "val a_ara to ara_new 1_i32 2_i32 for b from a_ara_i32 di val c to b_i32 do for",
+    """
+    let a_ara = vec![1i32, 2i32];
+    for b in a_ara.clone() {
+        let c = b;
+    }
+    """,
+    "val a_ara? to no_ara_i32 for b from a_ara_i32? di do for",
+    "3:37: for goes through an array, or counts from one number to another, and this is only"
+    + " ara_i32? (it may be missing: open it with else or with if so first)",
+    "for b from 5_i32 di do for",
+    "3:12: for goes through an array, or counts from one number to another, and this is only i32",
+    "val a_ara to ara_new 1_i32 for b from a_ara_i32 to 2_i32 di do for",
+    "3:52: for goes through a whole array, so leave to out",
+    "val a_ara to ara_new 1_i32 for b_ara from a_ara_i32 di do for",
+    "3:32: names ending with _ara are kept for arrays, and this is i32",
+    "val a_ara to ara_new 1_i32 for b from a_ara_i32 di set b to 2_i32 do for",
+    "3:56: 'b' always stays the same: only what starts as a var can be set",
+    "for a from 5_i32 to 0_i32 di do for",
+    "3:21: for only counts up, so it never gets from 5_i32 to 0_i32 (count down with a var and"
+    + " a while)",
+    "for a from 1_000_i32 to -1_000_i32 di do for",
+    "3:25: for only counts up, so it never gets from 1_000_i32 to -1_000_i32 (count down with a"
+    + " var and a while)",
+    // The same number twice is no way down, and an end that is a val is only known later
+    "for a from 5_i32 to 5_i32 di do for",
+    """
+    for a in 5i32..5i32 {
+    }
+    """,
+    "val a to 0_i32 for b from 5_i32 to a_i32 di do for",
+    """
+    let a = 0i32;
+    for b in 5i32..a {
+    }
+    """);
 
 // Names
 InMain(
@@ -467,7 +556,7 @@ InMain(
     "3:1: gfx_draw_line is only allowed in gfx_render or a gfx_slide",
     "call gfx_close_after with ms: 1_u32",
     "3:1: gfx_close_after must be the last statement of gfx_main",
-    "if gfx_key eq key_w di do if",
+    "if gfx_key is key_w di do if",
     "3:4: gfx_key is only allowed in gfx_key_down");
 
 // Calling functions of your own
@@ -590,6 +679,20 @@ WholeFile(
     }
 
     """,
+    "def a_fn: b_bool ret c_bool di if b_bool di ret c: b do if else if b_bool di ret c: b"
+    + " do else if else di ret c: b do else do def",
+    """
+    fn a_fn(b: bool) -> bool {
+        if b {
+            return b;
+        } else if b {
+            return b;
+        } else {
+            return b;
+        }
+    }
+
+    """,
     // Functions can use each other in any order
     "def a_fn: di b_fn: do def def b_fn: di a_fn: do def main di a_fn: do main",
     """
@@ -609,6 +712,9 @@ WholeFile(
 
 // Mistakes in defining them
 WholeFile(
+    "def a_fn: b_bool ret c_bool di if b_bool di ret c: b do if else if b_bool di do else if"
+    + " else di ret c: b do else do def",
+    "1:117: a_fn can get here without a ret, and it gives back 1 value (c)",
     "def a: di do def",
     "1:5: the name of a function ends with _fn, like divide_fn",
     "def gfx_a_fn: di do def",
@@ -655,7 +761,7 @@ WholeFile(
     "1:37: 'c' is i64, and ret needs i32 here",
     "main di ret do main",
     "1:9: ret is only allowed in a def",
-    "def a_fn: di if gfx_key eq key_w di do if do def",
+    "def a_fn: di if gfx_key is key_w di do if do def",
     "1:17: gfx_key is only allowed in gfx_key_down");
 
 // Vals a file shares
@@ -795,6 +901,11 @@ InMain(
     let a = true.then_some(1i32);
     let b = a.is_some();
     """,
+    "val a? to 1_i32 val b to no a_i32?",
+    """
+    let a = Some(1i32);
+    let b = a.is_none();
+    """,
     "val a? to 1_i32 val b to a_i32? else 0_i32 then math_add 1_i32",
     """
     let a = Some(1i32);
@@ -876,7 +987,11 @@ InMain(
     "val a to 1_i32 if no a_i32 di do if",
     "3:22: 'a_i32' is i32, which is never missing",
     "val a to no true_bool",
-    "3:10: unknown operation 'no'",
+    "3:13: 'true_bool' is bool, which is never missing",
+    "val a? to 1_i32 val b to no a_i32? a_i32?",
+    "3:26: no needs one value, got 2",
+    "val a? to 1_i32 then no",
+    "3:22: no cannot come after then, it starts a val of its own",
     "var a? to 1_i32 set a to 2_i32",
     "3:21: unknown var 'a', there only is 'a?'",
     "for a? from 0_i32 to 1_i32 di do for",
@@ -1256,21 +1371,26 @@ WholeFile(
 
 // Mistakes in gfx
 InGfx(
-    "gfx_key_down di if gfx_key eq key_up di do if do gfx_key_down",
+    "gfx_key_down di if gfx_key is key_up di do if do gfx_key_down",
     "",
-    "gfx_key_down di if gfx_key eq key_f13 di do if do gfx_key_down",
+    "gfx_key_down di if gfx_key is key_f13 di do if do gfx_key_down",
     "1:31: unknown key 'key_f13', expected key_a to key_z, key_0 to key_9,"
     + " key_space, key_enter, key_escape, key_tab, key_up, key_down, key_left or"
     + " key_right",
+    "gfx_key_down di if gfx_key is key_w di do if else if gfx_key is key_s di do else if do"
+    + " gfx_key_down",
+    "",
+    "gfx_key_down di if gfx_key eq key_w di do if do gfx_key_down",
+    "1:28: missing 'is' at 'eq'",
     // The vals of a block are gone when it ends
     """
-    gfx_key_down di if gfx_key eq key_w di val a to 1_i32 do if
+    gfx_key_down di if gfx_key is key_w di val a to 1_i32 do if
     val a to 2_i32
     do gfx_key_down
     """,
     "",
     """
-    gfx_key_down di if gfx_key eq key_w di val a to 1_i32 do if
+    gfx_key_down di if gfx_key is key_w di val a to 1_i32 do if
     val b to a_i32
     do gfx_key_down
     """,
@@ -1306,7 +1426,7 @@ WholeFile(
     do loop_two
     gfx_key_down
     di
-      if gfx_key eq key_0
+      if gfx_key is key_0
       di
         call print_line with s: "zero"_str
       do if

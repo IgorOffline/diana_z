@@ -16,9 +16,13 @@ di
   di
     call print_line with s: "more than nine"_str
   do if
+  else if equal total_u32 9_u32
+  di
+    call print_line with s: "exactly nine"_str
+  do else if
   else
   di
-    call print_line with s: "nine or less"_str
+    call print_line with s: "less than nine"_str
   do else
 
   var countdown to 3_i32
@@ -34,9 +38,11 @@ di
   call print_line with s: heading_f32
 
   // Is it from 0 up to 100, and not 50?
-  val inside to greater_eq total_u32 0_u32
-  val below to less_eq total_u32 100_u32
-  val right to not_eq total_u32 50_u32
+  val inside to greater_or_equal total_u32 0_u32
+  val below to less_or_equal total_u32 100_u32
+  val right to not_equal total_u32 50_u32
     then and inside_bool below_bool
   call print_line with s: right_bool
+  val wrong to not right_bool
+  call print_line with s: wrong_bool
 do main

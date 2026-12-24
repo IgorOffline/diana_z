@@ -6,20 +6,19 @@ mod note;
 mod placed;
 mod signature;
 
-use std::collections::HashMap;
-use std::ops::Range;
+use std::collections::BTreeSet;
 
 use diana_music::{Event, Key, Time, split_by_bar};
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
 use crate::smufl::{F_CLEF, NATURAL, SHARP};
-use accidental::accidental;
+use accidental::BarAccidentals;
 use beam::BeamedNote;
 use canvas::Canvas;
 use line::Lines;
 use note::{Spot, TieStart};
-use placed::{Placed, PlacedEvent};
+use placed::Placed;
 
 const PX_PER_MM: f32 = 96.0 / 25.4;
 
@@ -33,13 +32,13 @@ const SYSTEM_DISTANCE: f32 = 11.0;
 const MAX_KEY_ACCIDENTALS: i32 = 7;
 
 /// Room after a column whose next column is a quarter later, in staff spaces;
-/// each doubling of that time adds half of it again,
-/// each halving takes half of it away
+/// twice as long until the next column adds half of this, and half as long takes half away
 const QUARTER_GAP: f32 = 1.5;
 const SIXTY_FOURTHS_PER_QUARTER: f32 = 16.0;
 /// The least room after a column, so sixteenths (where the halving reaches nothing) stay apart
 const MIN_GAP: f32 = 0.6;
 
+/// A drawn score, and the size it should be shown at on the screen
 pub struct Staff {
     pub svg: String,
     pub width_px: f32,
@@ -52,39 +51,32 @@ fn gap(sixty_fourths: u32) -> f32 {
     (QUARTER_GAP * (1.0 + 0.5 * quarters.log2())).max(MIN_GAP)
 }
 
-/// What stays open from one column to the next, per part: a tie waiting for its note,
-/// and the notes of a beamed group so far
-struct Open<'a> {
-    ties: &'a mut [Option<TieStart>],
-    beams: &'a mut [Vec<BeamedNote>],
+/// One staff's music from start to end, and what is still open while it is drawn
+struct Part {
+    placed: Placed,
+    /// A tie waiting for its note
+    tie: Option<TieStart>,
+    /// The notes of a beamed group so far
+    beam: Vec<BeamedNote>,
 }
 
-struct System<'a> {
+/// One line of music, across all staves
+struct System {
     index: usize,
-    lines: &'a Lines,
-    parts: &'a [Placed],
+    lines: Lines,
     key: Key,
     time: Time,
-    bar_length: u32,
-    staves: &'a [f32],
-}
-
-impl System<'_> {
-    /// Every moment in `bar` where some part starts a note or rest, in order
-    fn columns(&self, bar: Range<u32>) -> Vec<u32> {
-        let mut columns: Vec<u32> = self
-            .parts
-            .iter()
-            .flat_map(|part| part.events.range(bar.clone()).map(|(&start, _)| start))
-            .collect();
-        columns.sort_unstable();
-        columns.dedup();
-        columns
-    }
+    /// The height of each staff's bottom line, from the top staff down
+    staves: Vec<f32>,
+    first_bar: usize,
+    /// One past its last bar
+    end_bar: usize,
+    /// The music ends here
+    is_last: bool,
 }
 
 impl Engraver {
-    /// Two or more staves in the bass clef, played together:
+    /// One or more staves in the bass clef, played together:
     /// notes that start at the same time stand in one column,
     /// with dots, ties and rests as written, four bars to a system;
     /// a note or rest that crosses a barline, or the middle of an even bar it does not start,
@@ -119,72 +111,61 @@ impl Engraver {
             count: rastral.line_count,
         };
 
-        // A note that runs over a barline, or over the middle of the bar, is written as tied notes
-        let placed: Vec<Placed> = parts
-            .iter()
-            .map(|part| Placed::new(&split_by_bar(part, time), time, lines.middle_position()))
-            .collect();
-        let total = placed.iter().map(|part| part.end).max()?;
+        let mut open_parts: Vec<Part> = Vec::new();
+        let mut total: u32 = 0;
+        for part in parts {
+            // A note that runs over a barline, or over the middle of a bar, becomes tied notes
+            let split = split_by_bar(part, time);
+            let placed = Placed::new(&split, time, lines.middle_position());
+            total = total.max(placed.end);
+            open_parts.push(Part {
+                placed,
+                tie: None,
+                beam: Vec::new(),
+            });
+        }
         let bar_count = total.div_ceil(bar_length) as usize;
         if bar_count == 0 {
             return None;
         }
 
         let mut canvas = Canvas::new();
-        let mut ties: Vec<Option<TieStart>> = vec![None; parts.len()];
-        let mut beams: Vec<Vec<BeamedNote>> = vec![Vec::new(); parts.len()];
         let system_height = (parts.len() - 1) as f32 * STAFF_DISTANCE + SYSTEM_DISTANCE;
-        for (index, first_bar) in (0..bar_count).step_by(BARS_PER_SYSTEM).enumerate() {
-            let bars = first_bar..(first_bar + BARS_PER_SYSTEM).min(bar_count);
+        for index in 0..bar_count.div_ceil(BARS_PER_SYSTEM) {
             let top = -(index as f32) * system_height * space;
-            let staves: Vec<f32> = (0..parts.len())
-                .map(|part| top - part as f32 * STAFF_DISTANCE * space)
-                .collect();
-            let is_last = bars.end == bar_count;
+            let mut staves: Vec<f32> = Vec::new();
+            for part in 0..parts.len() {
+                staves.push(top - part as f32 * STAFF_DISTANCE * space);
+            }
+            let first_bar = index * BARS_PER_SYSTEM;
+            let end_bar = (first_bar + BARS_PER_SYSTEM).min(bar_count);
             let system = System {
                 index,
-                lines: &lines,
-                parts: &placed,
+                lines,
                 key,
                 time,
-                bar_length,
-                staves: &staves,
+                staves,
+                first_bar,
+                end_bar,
+                is_last: end_bar == bar_count,
             };
-            let open = Open {
-                ties: &mut ties,
-                beams: &mut beams,
-            };
-            self.system(&mut canvas, &system, open, bars, is_last)?;
+            self.system(&mut canvas, &system, &mut open_parts)?;
         }
 
-        let (svg, width, height) = canvas.finish();
         Some(Staff {
-            svg,
-            width_px: width * mm_per_unit * PX_PER_MM,
-            height_px: height * mm_per_unit * PX_PER_MM,
+            svg: canvas.svg(),
+            width_px: canvas.width() * mm_per_unit * PX_PER_MM,
+            height_px: canvas.height() * mm_per_unit * PX_PER_MM,
         })
     }
 
-    fn system(
-        &self,
-        canvas: &mut Canvas,
-        system: &System<'_>,
-        open: Open<'_>,
-        bars: Range<usize>,
-        is_last: bool,
-    ) -> Option<()> {
+    /// Draws one line of music; None when the font is missing a glyph
+    fn system(&self, canvas: &mut Canvas, system: &System, parts: &mut [Part]) -> Option<()> {
         let lines = system.lines;
         let space = lines.space;
-        let widest_accidental = self
-            .outline(SHARP)?
-            .1
-            .x_max
-            .max(self.outline(NATURAL)?.1.x_max);
-        let accidental_advance = widest_accidental + 0.2 * space;
-
         let mut x = 0.5 * space;
         let mut clef = 0.0_f32;
-        for &staff in system.staves {
+        for &staff in &system.staves {
             clef = clef.max(canvas.glyph(self, F_CLEF, x, staff + 3.0 * space)?);
         }
         x += clef + space;
@@ -195,73 +176,90 @@ impl Engraver {
         x += 0.5 * space;
 
         let mut end = x;
-        let last_bar = bars.end - 1;
-        for bar in bars {
-            let bar_start = bar as u32 * system.bar_length;
-            let bar_end = bar_start + system.bar_length;
-            let columns = system.columns(bar_start..bar_end);
-            // Accidentals written so far in this bar, per staff: a barline cancels them
-            let mut written: Vec<HashMap<(u8, i32), i32>> =
-                vec![HashMap::new(); system.parts.len()];
-            for (column, &start) in columns.iter().enumerate() {
-                let events: Vec<Option<&PlacedEvent>> = system
-                    .parts
-                    .iter()
-                    .map(|part| part.events.get(&start))
-                    .collect();
-                let accidentals: Vec<Option<char>> = events
-                    .iter()
-                    .zip(written.iter_mut())
-                    .map(|(placed, written)| {
-                        placed.and_then(|placed| accidental(placed, system.key, written))
-                    })
-                    .collect();
-                if accidentals.iter().any(Option::is_some) {
-                    x += accidental_advance;
-                }
-
-                let mut advance = 0.0_f32;
-                for ((((placed, &staff), tie), beam), &accidental) in events
-                    .iter()
-                    .zip(system.staves)
-                    .zip(open.ties.iter_mut())
-                    .zip(open.beams.iter_mut())
-                    .zip(&accidentals)
-                {
-                    if let Some(placed) = placed {
-                        let at = Spot {
-                            x,
-                            staff,
-                            accidental,
-                            accidental_advance,
-                        };
-                        let width = self.event(canvas, system, placed, at, tie, beam)?;
-                        advance = advance.max(width);
-                    }
-                }
-                let next = columns.get(column + 1).copied().unwrap_or(bar_end);
-                x += advance + gap(next.saturating_sub(start)) * space;
+        for bar in system.first_bar..system.end_bar {
+            x = self.bar(canvas, system, parts, bar, x)?;
+            end = lines.barline(canvas, x, &system.staves, THIN_BARLINE);
+            if system.is_last && bar == system.end_bar - 1 {
+                x = end + THIN_THICK_SEPARATION * space;
+                end = lines.barline(canvas, x, &system.staves, THICK_BARLINE);
             }
-            x -= 0.5 * space;
-
-            end = if is_last && bar == last_bar {
-                x = lines.barline(canvas, x, system.staves, THIN_BARLINE);
-                x += THIN_THICK_SEPARATION * space;
-                lines.barline(canvas, x, system.staves, THICK_BARLINE)
-            } else {
-                lines.barline(canvas, x, system.staves, THIN_BARLINE)
-            };
             x = end + space;
         }
 
         if system.staves.len() > 1 {
-            lines.barline(canvas, 0.0, system.staves, THIN_BARLINE);
+            lines.barline(canvas, 0.0, &system.staves, THIN_BARLINE);
         }
-        for &staff in system.staves {
+        for &staff in &system.staves {
             for line in 0..lines.count {
                 canvas.line(0.0, end, staff + line as f32 * space, lines.thickness);
             }
         }
         Some(())
     }
+
+    /// Draws the notes and rests of one bar from `x`; returns where its barline goes
+    fn bar(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        parts: &mut [Part],
+        bar: usize,
+        x: f32,
+    ) -> Option<f32> {
+        let space = system.lines.space;
+        let accidental_advance = self.width(SHARP)?.max(self.width(NATURAL)?) + 0.2 * space;
+        let bar_length = system.time.bar_sixty_fourths();
+        let bar_start = bar as u32 * bar_length;
+        let bar_end = bar_start + bar_length;
+        let columns = columns(parts, bar_start, bar_end);
+        let mut written: Vec<BarAccidentals> = Vec::new();
+        for _ in 0..parts.len() {
+            written.push(BarAccidentals::new(system.key));
+        }
+
+        let mut x = x;
+        for (index, &start) in columns.iter().enumerate() {
+            let mut accidentals: Vec<Option<char>> = Vec::new();
+            let mut has_accidental = false;
+            for (part, written) in parts.iter().zip(&mut written) {
+                let mut accidental: Option<char> = None;
+                if let Some(&placed) = part.placed.events.get(&start) {
+                    accidental = written.next(placed);
+                }
+                has_accidental = has_accidental || accidental.is_some();
+                accidentals.push(accidental);
+            }
+            if has_accidental {
+                x += accidental_advance;
+            }
+
+            let mut advance = 0.0_f32;
+            for (staff, part) in parts.iter_mut().enumerate() {
+                if let Some(&placed) = part.placed.events.get(&start) {
+                    let at = Spot {
+                        x,
+                        staff: system.staves[staff],
+                        accidental: accidentals[staff],
+                        accidental_advance,
+                    };
+                    advance = advance.max(self.event(canvas, system, placed, at, part)?);
+                }
+            }
+            let is_last = index == columns.len() - 1;
+            let next = if is_last { bar_end } else { columns[index + 1] };
+            x += advance + gap(next - start) * space;
+        }
+        Some(x - 0.5 * space)
+    }
+}
+
+/// Every moment in the bar where some part starts a note or rest, in order
+fn columns(parts: &[Part], bar_start: u32, bar_end: u32) -> Vec<u32> {
+    let mut starts: BTreeSet<u32> = BTreeSet::new();
+    for part in parts {
+        for (&start, _) in part.placed.events.range(bar_start..bar_end) {
+            starts.insert(start);
+        }
+    }
+    Vec::from_iter(starts)
 }

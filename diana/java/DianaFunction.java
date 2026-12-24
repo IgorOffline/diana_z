@@ -252,6 +252,11 @@ final class DianaFunction {
     if (branches == null || branches.elseBlock() == null) {
       return false;
     }
+    for (DianaParser.ElseIfContext elseIf : branches.elseIf()) {
+      if (!alwaysReturns(elseIf.statement())) {
+        return false;
+      }
+    }
     return alwaysReturns(branches.statement()) && alwaysReturns(branches.elseBlock().statement());
   }
 

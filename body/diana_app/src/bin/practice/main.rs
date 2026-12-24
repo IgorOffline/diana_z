@@ -22,15 +22,22 @@ fn main() -> Result<(), String> {
     let engraver =
         Engraver::new(SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
     let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
-    let BassParts { events, key, time } = bass_parts(&practice())?;
-    let [melody, octaves]: [Vec<Event>; 2] = events
-        .try_into()
-        .map_err(|_| "practice.luna must have exactly two staves")?;
+    let parts: BassParts = bass_parts(&practice())?;
+    if parts.events.len() != 2 {
+        return Err("practice.luna must have exactly two staves".to_string());
+    }
+    let melody = &parts.events[0];
+    let octaves = &parts.events[1];
     let staff = engraver
-        .bass_score(&rastral, &[&melody, &octaves], key, time)
+        .bass_score(&rastral, &[melody, octaves], parts.key, parts.time)
         .ok_or("Rastral II and Leland cannot draw the two parts")?;
+    // One musician per staff: they play its events, dots and ties included
+    let musicians = vec![
+        musician("Musician 1 (melody)", melody, parts.time),
+        musician("Musician 2 (octaves)", octaves, parts.time),
+    ];
     // Playing stops when the window is closed
-    let _ensemble = Ensemble::perform(two_musicians(melody, octaves, time), &ThreadScheduler);
+    let _ensemble = Ensemble::perform(musicians, &ThreadScheduler);
     ZguiUi.show(Screen::Sheet(Sheet {
         svg: staff.svg,
         width_px: staff.width_px,
@@ -38,11 +45,8 @@ fn main() -> Result<(), String> {
     }))
 }
 
-/// One musician per staff: they play its events, dots and ties included
-fn two_musicians(melody: Vec<Event>, octaves: Vec<Event>, time: Time) -> Vec<Musician> {
-    let connect = || MidiPlayer::new(MidirOut::connect("diana"));
-    vec![
-        Musician::new("Musician 1 (melody)", melody, time, connect()),
-        Musician::new("Musician 2 (octaves)", octaves, time, connect()),
-    ]
+/// A musician with a MIDI connection of their own
+fn musician(name: &'static str, events: &[Event], time: Time) -> Musician {
+    let player = MidiPlayer::new(MidirOut::connect("diana"));
+    Musician::new(name, events.to_vec(), time, player)
 }

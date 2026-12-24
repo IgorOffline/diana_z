@@ -82,6 +82,12 @@ final class DianaLiteral {
     return sign + whole + "." + (fraction.isEmpty() ? "0" : fraction) + type;
   }
 
+  /** 1_250_i32 -> 1250, for a whole number that number() finds nothing wrong with */
+  static BigInteger whole(Token token) {
+    String text = token.getText();
+    return new BigInteger(text.substring(0, text.lastIndexOf('_')).replace("_", ""));
+  }
+
   private static boolean fits(String whole, String fraction, String type) {
     if (type.equals("f32")) {
       return !Float.isInfinite(Float.parseFloat(whole + "." + fraction));

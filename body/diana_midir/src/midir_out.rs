@@ -2,6 +2,8 @@ use diana_midi_spi::MidiSink;
 use log::{error, info, warn};
 use midir::{MidiOutput, MidiOutputConnection, MidiOutputPort};
 
+/// Sends MIDI through midir to the first output that is not Midi Through,
+/// or to Midi Through when there is no other
 pub struct MidirOut {
     connection: MidiOutputConnection,
 }
@@ -25,11 +27,14 @@ impl MidirOut {
             return None;
         }
 
-        let chosen_port: &MidiOutputPort =
+        let chosen_port: MidiOutputPort =
             MidirOut::choose_port_preferring_real_device(&output, &ports);
-        info!("MIDI output: {}", MidirOut::port_name(&output, chosen_port));
+        info!(
+            "MIDI output: {}",
+            MidirOut::port_name(&output, &chosen_port)
+        );
 
-        match output.connect(chosen_port, "sequencer") {
+        match output.connect(&chosen_port, "sequencer") {
             Ok(connection) => Some(Box::new(MidirOut { connection })),
             Err(error) => {
                 error!("Could not connect to the MIDI output: {error}");
@@ -38,28 +43,33 @@ impl MidirOut {
         }
     }
 
-    fn choose_port_preferring_real_device<'a>(
+    /// Midi Through only passes messages on, so a synthesizer or a device is better
+    fn choose_port_preferring_real_device(
         output: &MidiOutput,
-        ports: &'a [MidiOutputPort],
-    ) -> &'a MidiOutputPort {
+        ports: &[MidiOutputPort],
+    ) -> MidiOutputPort {
         for port in ports {
             let name: String = MidirOut::port_name(output, port);
             if !name.contains(MidirOut::PASS_THROUGH_PORT_NAME) {
-                return port;
+                return port.clone();
             }
         }
-        &ports[0]
+        ports[0].clone()
     }
 
     fn port_name(output: &MidiOutput, port: &MidiOutputPort) -> String {
-        output.port_name(port).unwrap_or_else(|_| String::new())
+        match output.port_name(port) {
+            Ok(name) => name,
+            Err(_) => String::new(),
+        }
     }
 }
 
 impl MidiSink for MidirOut {
     fn send(&mut self, message: &[u8]) -> Result<(), String> {
-        self.connection
-            .send(message)
-            .map_err(|error| error.to_string())
+        match self.connection.send(message) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 }

@@ -3,18 +3,18 @@
 use super::canvas::Canvas;
 use super::line::Lines;
 
-/// Beamed notes are drawn as a notehead and a stem;
-/// the stem leaves the head this far above or below its middle,
-/// at its right edge going up and its left edge going down
+/// Beamed notes are drawn as a notehead and a stem of their own, this thick in staff spaces
 pub(super) const STEM_THICKNESS: f32 = 0.12;
+/// How far above or below the middle of its head the stem starts,
+/// at the head's right edge going up and its left edge going down
 pub(super) const STEM_FROM_HEAD: f32 = 0.17;
 /// The shortest stem of a beamed note, from its head to the outer edge of the beam
-pub(super) const STEM_LENGTH: f32 = 3.5;
-pub(super) const BEAM_THICKNESS: f32 = 0.5;
+const STEM_LENGTH: f32 = 3.5;
+const BEAM_THICKNESS: f32 = 0.5;
 /// From the outer edge of one beam to the outer edge of the next one, further in
-pub(super) const BEAM_DISTANCE: f32 = 0.75;
+const BEAM_DISTANCE: f32 = 0.75;
 /// The most a beam rises or falls from its first note to its last
-pub(super) const MAX_BEAM_SLANT: f32 = 1.0;
+const MAX_BEAM_SLANT: f32 = 1.0;
 
 /// Stems for a beamed group and the beams that join them: the primary beam over every stem,
 /// slanting with the first and last notes but never more than [`MAX_BEAM_SLANT`],
@@ -23,34 +23,22 @@ pub(super) const MAX_BEAM_SLANT: f32 = 1.0;
 /// and a lone sixteenth gets a short one pointing into the group
 pub(super) fn beam_group(
     canvas: &mut Canvas,
-    lines: &Lines,
+    lines: Lines,
     staff: f32,
     notes: &[BeamedNote],
     up: bool,
 ) {
-    let (Some(first), Some(last)) = (notes.first(), notes.last()) else {
+    if notes.is_empty() {
         return;
-    };
-    let space = lines.space;
-    let toward = if up { 1.0 } else { -1.0 };
-    let stem = STEM_THICKNESS * space;
-    let reach = |note: &BeamedNote| note.stem_y + toward * STEM_LENGTH * space;
-    let slant = (reach(last) - reach(first)).clamp(-MAX_BEAM_SLANT * space, MAX_BEAM_SLANT * space);
-    let run = (last.stem_x - first.stem_x).max(f32::EPSILON);
-    let line = |x: f32, lift: f32| reach(first) + lift + slant * (x - first.stem_x) / run;
-    // Lift the whole beam until no stem is too short and every stem reaches the middle line
+    }
+    let first = notes[0];
+    let last = notes[notes.len() - 1];
+    let stem = STEM_THICKNESS * lines.space;
     let middle = staff + lines.height() / 2.0;
-    let lift = notes
-        .iter()
-        .map(|note| {
-            let at = line(note.stem_x, 0.0);
-            (toward * (reach(note) - at)).max(toward * (middle - at))
-        })
-        .fold(0.0_f32, f32::max)
-        * toward;
+    let beam = Beam::over(notes, up, lines.space, middle);
 
     for note in notes {
-        let end = line(note.stem_x, lift);
+        let end = beam.y(note.stem_x);
         canvas.rect(
             note.stem_x,
             note.stem_y.min(end),
@@ -58,12 +46,7 @@ pub(super) fn beam_group(
             (end - note.stem_y).abs(),
         );
     }
-    let band = |canvas: &mut Canvas, from_x: f32, to_x: f32, level: f32| {
-        let inward = -toward * level * BEAM_DISTANCE * space;
-        let edge = |x: f32| (x, line(x, lift) + inward);
-        canvas.beam(edge(from_x), edge(to_x), toward * BEAM_THICKNESS * space);
-    };
-    band(canvas, first.stem_x, last.stem_x + stem, 0.0);
+    beam.draw(canvas, first.stem_x, last.stem_x + stem, 0.0);
 
     // Each run of sixteenths shares one second beam; a run of one gets a short one,
     // pointing back at the end of the group and on into it elsewhere
@@ -74,18 +57,79 @@ pub(super) fn beam_group(
             index += 1;
             continue;
         }
-        let run_end = (index..notes.len())
-            .find(|&after| !notes[after].sixteenth)
-            .unwrap_or(notes.len());
-        let (from, to) = (notes[index].stem_x, notes[run_end - 1].stem_x);
+        let mut run_end = index;
+        while run_end < notes.len() && notes[run_end].sixteenth {
+            run_end += 1;
+        }
+        let from = notes[index].stem_x;
+        let to = notes[run_end - 1].stem_x;
         if run_end - index > 1 {
-            band(canvas, from, to + stem, 1.0);
+            beam.draw(canvas, from, to + stem, 1.0);
         } else if run_end == notes.len() {
-            band(canvas, from + stem - partial, from + stem, 1.0);
+            beam.draw(canvas, from + stem - partial, from + stem, 1.0);
         } else {
-            band(canvas, from, from + partial, 1.0);
+            beam.draw(canvas, from, from + partial, 1.0);
         }
         index = run_end;
+    }
+}
+
+/// The slanting line that the stems of a group end on, which is the outer edge of its first beam
+struct Beam {
+    /// 1 when the stems go up, and -1 when they go down
+    toward: f32,
+    space: f32,
+    start_x: f32,
+    start_y: f32,
+    lift: f32,
+    /// How much it rises or falls over `run`, from the first stem to the last
+    slant: f32,
+    run: f32,
+}
+
+impl Beam {
+    fn over(notes: &[BeamedNote], up: bool, space: f32, middle: f32) -> Beam {
+        let first = notes[0];
+        let last = notes[notes.len() - 1];
+        let toward = if up { 1.0 } else { -1.0 };
+        let stem_length = toward * STEM_LENGTH * space;
+        let start_y = first.stem_y + stem_length;
+        let rise = last.stem_y + stem_length - start_y;
+        let mut beam = Beam {
+            toward,
+            space,
+            start_x: first.stem_x,
+            start_y,
+            lift: 0.0,
+            slant: rise.clamp(-MAX_BEAM_SLANT * space, MAX_BEAM_SLANT * space),
+            run: (last.stem_x - first.stem_x).max(f32::EPSILON),
+        };
+        // Lift the whole beam until no stem is too short and every stem reaches the middle line
+        let mut lift = 0.0_f32;
+        for note in notes {
+            let end = beam.y(note.stem_x);
+            lift = lift
+                .max(toward * (note.stem_y + stem_length - end))
+                .max(toward * (middle - end));
+        }
+        beam.lift = lift * toward;
+        beam
+    }
+
+    fn y(&self, x: f32) -> f32 {
+        self.start_y + self.lift + self.slant * (x - self.start_x) / self.run
+    }
+
+    /// Level 0 is the beam at the ends of the stems, and level 1 the next one further in
+    fn draw(&self, canvas: &mut Canvas, from_x: f32, to_x: f32, level: f32) {
+        let inward = -self.toward * level * BEAM_DISTANCE * self.space;
+        canvas.beam(
+            from_x,
+            self.y(from_x) + inward,
+            to_x,
+            self.y(to_x) + inward,
+            self.toward * BEAM_THICKNESS * self.space,
+        );
     }
 }
 

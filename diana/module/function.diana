@@ -16,7 +16,7 @@ do def
 
 def factorial_fn: number_u64 ret product_u64
 di
-  if less_eq number_u64 1_u64
+  if less_or_equal number_u64 1_u64
   di
     val one to 1_u64
     ret product: one

@@ -1,48 +1,61 @@
 use std::collections::HashMap;
 
-use diana_glyph_spi::{Bounds, GlyphSource};
+use diana_glyph_spi::{GlyphSource, Outline};
 use diana_music::Symbol;
 
 use crate::smufl;
 
+/// Draws music as SVG with the glyphs of a music font
 pub struct Engraver {
     glyphs: Box<dyn GlyphSource>,
 }
 
+/// The methods give None when the font has no such glyph
 impl Engraver {
-    pub fn new(glyphs: Box<dyn GlyphSource>) -> Self {
-        Self { glyphs }
+    pub fn new(glyphs: Box<dyn GlyphSource>) -> Engraver {
+        Engraver { glyphs }
     }
 
+    /// Each symbol in a square of its own, all drawn at the same scale
     pub fn symbol_svgs(&self, symbols: &[Symbol]) -> Option<HashMap<Symbol, String>> {
-        let glyphs = symbols
-            .iter()
-            .map(|&symbol| Some((symbol, self.outline(smufl::code_point(symbol))?)))
-            .collect::<Option<Vec<_>>>()?;
+        let mut side = 0.0_f32;
+        for &symbol in symbols {
+            let bounds = self.outline(smufl::code_point(symbol))?.bounds;
+            side = side
+                .max(bounds.x_max - bounds.x_min)
+                .max(bounds.y_max - bounds.y_min);
+        }
 
-        let side = glyphs
-            .iter()
-            .map(|(_, (_, bounds))| (bounds.x_max - bounds.x_min).max(bounds.y_max - bounds.y_min))
-            .fold(0.0, f32::max);
-
-        let svgs = glyphs.into_iter().map(|(symbol, (path, bounds))| {
-            // Flip: fonts measure y upwards and SVG measures it downwards
-            let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {side} {side}"><path transform="scale(1 -1)" fill="currentColor" d="{path}"/></svg>"#,
-                (bounds.x_min + bounds.x_max - side) / 2.0,
-                (-bounds.y_min - bounds.y_max - side) / 2.0,
-            );
-            (symbol, svg)
-        });
-        Some(svgs.collect())
+        let mut svgs: HashMap<Symbol, String> = HashMap::new();
+        for &symbol in symbols {
+            let outline = self.outline(smufl::code_point(symbol))?;
+            svgs.insert(symbol, square_svg(&outline, side));
+        }
+        Some(svgs)
     }
 
-    pub(crate) fn outline(&self, character: char) -> Option<(String, Bounds)> {
-        let outline = self.glyphs.outline(character)?;
-        Some((outline.svg_path, outline.bounds))
+    pub(crate) fn outline(&self, character: char) -> Option<Outline> {
+        self.glyphs.outline(character)
+    }
+
+    /// How far the glyph reaches to the right of where it is drawn
+    pub(crate) fn width(&self, character: char) -> Option<f32> {
+        Some(self.outline(character)?.bounds.x_max)
     }
 
     pub(crate) fn staff_space(&self) -> f32 {
         self.glyphs.units_per_em() / 4.0
     }
+}
+
+/// The glyph in the middle of a square
+fn square_svg(outline: &Outline, side: f32) -> String {
+    let path = &outline.svg_path;
+    let bounds = outline.bounds;
+    // Flip: fonts measure y upwards and SVG measures it downwards
+    let left = (bounds.x_min + bounds.x_max - side) / 2.0;
+    let top = (-bounds.y_min - bounds.y_max - side) / 2.0;
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {side} {side}"><path transform="scale(1 -1)" fill="currentColor" d="{path}"/></svg>"#
+    )
 }
