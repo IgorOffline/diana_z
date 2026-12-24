@@ -5,27 +5,32 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 // MPL-2.0: copyleft covers only the MPL files themselves, and Diana does not alter any of them
 // (zgui needs them, through stylo); changing an MPL file would mean sharing that change under
 // the MPL
-var allowed = new HashSet<string>
+HashSet<string> allowed = new HashSet<string>
 {
     "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "ISC", "MIT",
     "MIT-0", "MPL-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib",
 };
 // Exceptions, written after WITH, that only add permissions
-var allowedExceptions = new HashSet<string> { "LLVM-exception" };
+HashSet<string> allowedExceptions = new HashSet<string> { "LLVM-exception" };
 
 Check.Equal("cargo knows the outside crates", true, Cargo.Dependencies.Count > 0);
-Check.Equal("every outside crate has an allowed license", "", string.Join("; ",
-    from crate in Cargo.Dependencies
-    let answer = crate.License == null ? "only a license file" : Judge(crate.License)
-    where answer != "allowed"
-    orderby crate.Name
-    select $"{crate.Name} {crate.Version}: {answer}, {crate.License}"));
+List<string> problems = new List<string>();
+foreach (Dependency crate in Cargo.Dependencies)
+{
+    string answer = "only a license file";
+    if (crate.License != null) answer = Judge(crate.License);
+    if (answer != "allowed")
+    {
+        problems.Add(crate.Name + " " + crate.Version + ": " + answer + ", " + crate.License);
+    }
+}
+problems.Sort(StringComparer.Ordinal);
+Check.Equal("every outside crate has an allowed license", "", string.Join("; ", problems));
 
 Each("allowed",
     "MIT",
@@ -66,20 +71,20 @@ return Check.Result();
 
 void Each(string answer, params string[] licenses)
 {
-    foreach (var license in licenses) Check.Equal($"license '{license}'", answer, Judge(license));
+    foreach (string license in licenses)
+    {
+        Check.Equal("license '" + license + "'", answer, Judge(license));
+    }
 }
 
 // Whether a license, written as an SPDX expression, lets Diana use the crate: allowed, refused or
-// unreadable. A OR B needs one side allowed, A AND B needs both, A WITH E needs both A and E;
-// the old A/B counts as A OR B
+// unreadable
 string Judge(string license)
 {
-    var words = new Queue<string>(
-        Regex.Matches(license, @"[()/]|[^\s()/]+").Select(match => match.Value));
     try
     {
-        var answer = Or(words);
-        return words.Count > 0 ? "unreadable" : answer ? "allowed" : "refused";
+        LicenseReader reader = new LicenseReader(license, allowed, allowedExceptions);
+        return reader.IsAllowed() ? "allowed" : "refused";
     }
     catch (FormatException)
     {
@@ -87,36 +92,98 @@ string Judge(string license)
     }
 }
 
-bool Or(Queue<string> words)
+/// <summary>Reads a license from left to right, one word at a time. A OR B needs one side allowed,
+/// A AND B needs both, A WITH E needs both A and E; the old A/B counts as A OR B.
+/// A license that cannot be read is a FormatException</summary>
+class LicenseReader
 {
-    var answer = And(words);
-    while (Next(words, "OR") || Next(words, "/")) answer |= And(words);
-    return answer;
-}
+    readonly HashSet<string> allowed;
+    readonly HashSet<string> allowedExceptions;
 
-bool And(Queue<string> words)
-{
-    var answer = One(words);
-    while (Next(words, "AND")) answer &= One(words);
-    return answer;
-}
+    /// <summary>The words that are not read yet</summary>
+    readonly Queue<string> words = new Queue<string>();
 
-bool One(Queue<string> words)
-{
-    if (Next(words, "("))
+    public LicenseReader(
+        string license, HashSet<string> allowed, HashSet<string> allowedExceptions)
     {
-        var answer = Or(words);
-        return Next(words, ")") ? answer : throw new FormatException();
+        this.allowed = allowed;
+        this.allowedExceptions = allowedExceptions;
+        // ( ) and / are words of their own, even without spaces around them
+        foreach (Match match in Regex.Matches(license, @"[()/]|[^\s()/]+"))
+        {
+            words.Enqueue(match.Value);
+        }
     }
-    // MIT+ is MIT or a later version of it
-    var license = allowed.Contains(Name(words).TrimEnd('+'));
-    return Next(words, "WITH") ? license & allowedExceptions.Contains(Name(words)) : license;
+
+    public bool IsAllowed()
+    {
+        bool answer = Or();
+        if (words.Count > 0) throw new FormatException();
+        return answer;
+    }
+
+    // Both sides are always read, even when the first one already gives the answer
+    bool Or()
+    {
+        bool answer = And();
+        while (Next("OR") || Next("/"))
+        {
+            bool other = And();
+            answer = answer || other;
+        }
+        return answer;
+    }
+
+    bool And()
+    {
+        bool answer = One();
+        while (Next("AND"))
+        {
+            bool other = One();
+            answer = answer && other;
+        }
+        return answer;
+    }
+
+    bool One()
+    {
+        if (Next("("))
+        {
+            bool answer = Or();
+            if (!Next(")")) throw new FormatException();
+            return answer;
+        }
+        // MIT+ is MIT or a later version of it
+        bool license = allowed.Contains(Name().TrimEnd('+'));
+        if (!Next("WITH")) return license;
+        bool exception = allowedExceptions.Contains(Name());
+        return license && exception;
+    }
+
+    /// <summary>Takes the next word, which has to be a name</summary>
+    string Name()
+    {
+        if (words.Count == 0) throw new FormatException();
+        string word = words.Dequeue();
+        switch (word)
+        {
+            case "(":
+            case ")":
+            case "/":
+            case "AND":
+            case "OR":
+            case "WITH":
+                throw new FormatException();
+            default:
+                return word;
+        }
+    }
+
+    /// <summary>Takes the next word when it is this one</summary>
+    bool Next(string word)
+    {
+        if (words.Count == 0 || words.Peek() != word) return false;
+        words.Dequeue();
+        return true;
+    }
 }
-
-string Name(Queue<string> words) =>
-    words.TryDequeue(out var word) && word is not ("(" or ")" or "/" or "AND" or "OR" or "WITH")
-        ? word : throw new FormatException();
-
-// Takes the next word when it is this one
-bool Next(Queue<string> words, string word) =>
-    words.TryPeek(out var next) && next == word && words.TryDequeue(out _);

@@ -5,13 +5,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 const string CMajor = @"c \major";
 const string DMajor = @"d \major";
-var questions = new List<string>();
-var checks = new List<Action<Drawing>>();
+List<DrawingCase> cases = new List<DrawingCase>();
 
 // A dotted note has its dots and its own glyph
 Has(CMajor, "4/4", "2 dot, 1 half stem down, 1 eighth rest", "d2.. r8");
@@ -51,26 +49,20 @@ Has(CMajor, "4/4", "3 beam", "d8 d8 d16 d16 d8 r2");
 Has(CMajor, "3/4", "3 beam", "d8 d8 d8 d8 d8 d8");
 
 // Notes that start together are in one column
-Draw("a2 over d4 d4", CMajor, "4/4", new[] { "a2", "d4 d4" }, drawing =>
-{
-    var half = drawing.Glyphs("half stem down").Select(glyph => glyph.X).ToArray();
-    var quarters = drawing.Glyphs("quarter stem down").Select(glyph => glyph.X).ToArray();
-    return $"{half.Length} and {quarters.Length} notes, "
-        + $"first together: {half[0] == quarters[0]}, second: {half[0] == quarters[1]}";
-}, "1 and 2 notes, first together: True, second: False");
+Draw("a2 over d4 d4", new ColumnReader(), CMajor, "4/4",
+    "1 and 2 notes, first together: True, second: False", "a2", "d4 d4");
 
 // Ties curve away from the stems
-Draw("tie under stems up", CMajor, "4/4", new[] { "b,2~ b,2" }, Bulges, "down");
-Draw("tie over stems down", CMajor, "4/4", new[] { "f2~ f2" }, Bulges, "up");
+Draw("tie under stems up", new TieReader(), CMajor, "4/4", "down", "b,2~ b,2");
+Draw("tie over stems down", new TieReader(), CMajor, "4/4", "up", "f2~ f2");
 
 // A beamed group turns its stems by its farthest note: b, is two steps below the middle line,
 // e one above it and g three
-Draw("beam of b, and e", CMajor, "4/4", new[] { "b,8 e8" }, BeamSide, "above 2 heads");
-Draw("beam of b, and g", CMajor, "4/4", new[] { "b,8 g8" }, BeamSide, "below 2 heads");
+Draw("beam of b, and e", new BeamReader(), CMajor, "4/4", "above 2 heads", "b,8 e8");
+Draw("beam of b, and g", new BeamReader(), CMajor, "4/4", "below 2 heads", "b,8 g8");
 
-var svgs = LunaMusic.Ask("drawing",
-    new[] { "body/diana_gfx", "body/diana_glyph_spi", "body/diana_rastral_spi" },
-    """
+string[] crates = { "body/diana_gfx", "body/diana_glyph_spi", "body/diana_rastral_spi" };
+const string Rust = """
     use diana_glyph_spi::{Bounds, GlyphSource, Outline};
     use diana_music::{Key, Mode, Time};
 
@@ -101,93 +93,239 @@ var svgs = LunaMusic.Ask("drawing",
             .expect("the score can be drawn")
             .svg
     }
-    """,
-    questions.ToArray());
-foreach (var (check, svg) in checks.Zip(svgs)) check(new Drawing(svg));
+    """;
+string[] questions = new string[cases.Count];
+for (int i = 0; i < questions.Length; i++) questions[i] = cases[i].Question;
+string[] svgs = LunaMusic.Ask("drawing", crates, Rust, questions);
+for (int i = 0; i < svgs.Length; i++)
+{
+    string actual = cases[i].Reader.Read(new Drawing(svgs[i]));
+    Check.Equal(cases[i].Name, cases[i].Expected, actual);
+}
 
 return Check.Result();
 
 // How many there are of each thing named in expected
-void Has(string key, string time, string expected, params string[] parts) =>
-    Draw($"{key} {time} {string.Join(" over ", parts)}", key, time, parts,
-        drawing => string.Join(", ", expected.Split(", ").Select(count => count.Split(' ', 2)[1])
-            .Select(thing => $"{drawing.Count(thing)} {thing}")),
-        expected);
-
-void Draw(
-    string name, string key, string time, string[] parts, Func<Drawing, string> read,
-    string expected)
+void Has(string key, string time, string expected, params string[] parts)
 {
-    var staves = string.Join(", ", parts.Select(LunaMusic.Part));
-    questions.Add($"svg({LunaMusic.Key(key)}, {LunaMusic.Time(time)}, &[{staves}])");
-    checks.Add(drawing => Check.Equal(name, expected, read(drawing)));
+    string name = key + " " + time + " " + string.Join(" over ", parts);
+    Draw(name, new CountReader(expected), key, time, expected, parts);
 }
 
-// Up is larger, as in a font
-static string Bulges(Drawing drawing) => string.Join(", ",
-    drawing.Ties.Select(tie => tie.Control > tie.Start ? "up"
-        : tie.Control < tie.Start ? "down" : "straight"));
-
-static string BeamSide(Drawing drawing)
+// What the reader sees in the drawing of these parts, each on its own staff;
+// they are all drawn together at the end, in one Rust program
+void Draw(
+    string name, IDrawingReader reader, string key, string time, string expected,
+    params string[] parts)
 {
-    var beam = drawing.Beams[0];
-    var heads = drawing.Glyphs("head").Select(head => head.Y).ToArray();
-    var side = heads.All(head => beam > head) ? "above"
-        : heads.All(head => beam < head) ? "below" : "among";
-    return $"{side} {heads.Length} heads";
+    List<string> staves = new List<string>();
+    foreach (string part in parts) staves.Add(LunaMusic.Part(part));
+    string question = "svg(" + LunaMusic.Key(key) + ", " + LunaMusic.Time(time) + ", &["
+        + string.Join(", ", staves) + "])";
+    cases.Add(new DrawingCase(name, question, expected, reader));
+}
+
+/// <summary>Says in words what is in a drawing</summary>
+interface IDrawingReader
+{
+    string Read(Drawing drawing);
+}
+
+/// <summary>Counts the things named in a text such as 1 tie, 2 sharp</summary>
+class CountReader : IDrawingReader
+{
+    readonly string counts;
+
+    public CountReader(string counts)
+    {
+        this.counts = counts;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        List<string> counted = new List<string>();
+        foreach (string count in counts.Split(", "))
+        {
+            // What comes after the number, which may be more than one word
+            string thing = count.Substring(count.IndexOf(' ') + 1);
+            counted.Add(drawing.Count(thing) + " " + thing);
+        }
+        return string.Join(", ", counted);
+    }
+}
+
+/// <summary>Whether a half note is right above the first or the second quarter</summary>
+class ColumnReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> halves = drawing.Glyphs("half stem down");
+        List<Glyph> quarters = drawing.Glyphs("quarter stem down");
+        bool first = halves[0].X == quarters[0].X;
+        bool second = halves[0].X == quarters[1].X;
+        return halves.Count + " and " + quarters.Count + " notes, first together: " + first
+            + ", second: " + second;
+    }
+}
+
+/// <summary>Which way each tie curves</summary>
+class TieReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<string> ways = new List<string>();
+        foreach (Tie tie in drawing.Ties) ways.Add(Way(tie));
+        return string.Join(", ", ways);
+    }
+
+    // Up is larger, as in a font
+    static string Way(Tie tie)
+    {
+        if (tie.Control > tie.Start) return "up";
+        if (tie.Control < tie.Start) return "down";
+        return "straight";
+    }
+}
+
+/// <summary>On which side of the heads the first beam is</summary>
+class BeamReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        double beam = drawing.Beams[0];
+        List<Glyph> heads = drawing.Glyphs("head");
+        int over = 0;
+        int under = 0;
+        foreach (Glyph head in heads)
+        {
+            if (beam > head.Y) over++;
+            if (beam < head.Y) under++;
+        }
+        string side = "among";
+        if (over == heads.Count) side = "above";
+        else if (under == heads.Count) side = "below";
+        return side + " " + heads.Count + " heads";
+    }
+}
+
+/// <summary>Some music to draw, and what should be in the drawing</summary>
+class DrawingCase
+{
+    public readonly string Name;
+    public readonly string Question;
+    public readonly string Expected;
+    public readonly IDrawingReader Reader;
+
+    public DrawingCase(string name, string question, string expected, IDrawingReader reader)
+    {
+        Name = name;
+        Question = question;
+        Expected = expected;
+        Reader = reader;
+    }
+}
+
+/// <summary>A sign of the music font, and where it is</summary>
+class Glyph
+{
+    public readonly string Code;
+    public readonly double X;
+    public readonly double Y;
+
+    public Glyph(string code, double x, double y)
+    {
+        Code = code;
+        X = x;
+        Y = y;
+    }
+}
+
+/// <summary>The height a tie starts at, and the height it is pulled to</summary>
+class Tie
+{
+    public readonly double Start;
+    public readonly double Control;
+
+    public Tie(double start, double control)
+    {
+        Start = start;
+        Control = control;
+    }
 }
 
 /// <summary>What was drawn, read from the SVG</summary>
 class Drawing
 {
-    /// <summary>The code points of the music font</summary>
-    static readonly Dictionary<string, string> codes = new()
-    {
-        ["digit 1"] = "E081",
-        ["digit 2"] = "E082",
-        ["digit 4"] = "E084",
-        ["digit 8"] = "E088",
-        ["head"] = "E0A4",
-        ["whole"] = "E1D2",
-        ["half stem down"] = "E1D4",
-        ["quarter stem up"] = "E1D5",
-        ["quarter stem down"] = "E1D6",
-        ["eighth stem down"] = "E1D8",
-        ["dot"] = "E1E7",
-        ["flat"] = "E260",
-        ["natural"] = "E261",
-        ["sharp"] = "E262",
-        ["eighth rest"] = "E4E6",
-    };
+    static readonly Regex glyphPath =
+        new Regex(@"<path transform=""translate\((\S+) (\S+)\)"" [^>]*glyph-(\w+)");
+    static readonly Regex tiePath = new Regex(@"<path d=""M \S+ (\S+) Q \S+ (\S+) ");
+    static readonly Regex beamPath = new Regex(@"<path d=""M \S+ (\S+) L ");
 
-    readonly (string Code, double X, double Y)[] glyphs;
+    readonly List<Glyph> glyphs = new List<Glyph>();
 
-    /// <summary>Where each tie starts, and the height it is pulled to</summary>
-    public readonly (double Start, double Control)[] Ties;
+    public readonly List<Tie> Ties = new List<Tie>();
 
     /// <summary>The height each beam starts at</summary>
-    public readonly double[] Beams;
+    public readonly List<double> Beams = new List<double>();
 
     public Drawing(string svg)
     {
-        glyphs = Regex.Matches(svg, @"<path transform=""translate\((\S+) (\S+)\)"" [^>]*glyph-(\w+)")
-            .Select(match => (match.Groups[3].Value, Number(match, 1), Number(match, 2))).ToArray();
-        Ties = Regex.Matches(svg, @"<path d=""M \S+ (\S+) Q \S+ (\S+) ")
-            .Select(match => (Number(match, 1), Number(match, 2))).ToArray();
-        Beams = Regex.Matches(svg, @"<path d=""M \S+ (\S+) L ")
-            .Select(match => Number(match, 1)).ToArray();
+        foreach (Match match in glyphPath.Matches(svg))
+        {
+            glyphs.Add(new Glyph(match.Groups[3].Value, Number(match, 1), Number(match, 2)));
+        }
+        foreach (Match match in tiePath.Matches(svg))
+        {
+            Ties.Add(new Tie(Number(match, 1), Number(match, 2)));
+        }
+        foreach (Match match in beamPath.Matches(svg)) Beams.Add(Number(match, 1));
     }
 
-    public (string Code, double X, double Y)[] Glyphs(string name) =>
-        glyphs.Where(glyph => glyph.Code == codes[name]).ToArray();
-
-    public int Count(string thing) => thing switch
+    public List<Glyph> Glyphs(string name)
     {
-        "tie" => Ties.Length,
-        "beam" => Beams.Length,
-        _ => Glyphs(thing).Length,
-    };
+        string code = Code(name);
+        List<Glyph> found = new List<Glyph>();
+        foreach (Glyph glyph in glyphs)
+        {
+            if (glyph.Code == code) found.Add(glyph);
+        }
+        return found;
+    }
 
-    static double Number(Match match, int group) =>
-        double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+    public int Count(string thing)
+    {
+        if (thing == "tie") return Ties.Count;
+        if (thing == "beam") return Beams.Count;
+        return Glyphs(thing).Count;
+    }
+
+    /// <summary>The code points of the music font</summary>
+    static string Code(string name)
+    {
+        switch (name)
+        {
+            case "digit 1": return "E081";
+            case "digit 2": return "E082";
+            case "digit 4": return "E084";
+            case "digit 8": return "E088";
+            case "head": return "E0A4";
+            case "whole": return "E1D2";
+            case "half stem down": return "E1D4";
+            case "quarter stem up": return "E1D5";
+            case "quarter stem down": return "E1D6";
+            case "eighth stem down": return "E1D8";
+            case "dot": return "E1E7";
+            case "flat": return "E260";
+            case "natural": return "E261";
+            case "sharp": return "E262";
+            case "eighth rest": return "E4E6";
+            default: throw new ArgumentException("no glyph " + name);
+        }
+    }
+
+    static double Number(Match match, int group)
+    {
+        // With a point, whatever the language of the computer is
+        return double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+    }
 }

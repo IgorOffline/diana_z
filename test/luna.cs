@@ -3,13 +3,9 @@
 // What Luna music becomes in Rust, and the mistakes the translator finds in it
 
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
-
-var note = new Regex(
-    @"Event::(\w+)\((?:Pitch::(\w+)\(Letter::(\w), (-?\d+)\), )?"
-    + @"Length::new\(Duration::(\w+), (\d)\)\)");
 
 // The notes, their lengths and ties
 EachMusic(
@@ -82,9 +78,9 @@ EachMusic(
 const string CMajor = "key: Key { letter: Letter::C, sharp: false, mode: Mode::Major },";
 const string FourFour = "time: Time { beats: 4, beat: Duration::Quarter },";
 Translator.Each(
-    "luna", settings => @"score s << \new Staff { " + settings + " } >>", Staff,
+    "luna", new StaffKind(),
     "d",
-    $"clef: Clef::Treble, {CMajor} {FourFour}",
+    "clef: Clef::Treble, " + CMajor + " " + FourFour,
     @"\clef bass \key fis \minor \time 6/8 d4. d |",
     "clef: Clef::Bass, key: Key { letter: Letter::F, sharp: true, mode: Mode::Minor },"
     + " time: Time { beats: 6, beat: Duration::Eighth },",
@@ -101,7 +97,7 @@ Translator.Each(
 
 // Whole files
 Translator.Each(
-    "luna", source => source, rust => rust,
+    "luna", new WholeFileKind(),
     "music loop { d1 }",
     """
     use diana_music::{Duration, Event, Length, Letter, Pitch};
@@ -141,7 +137,7 @@ Translator.Each(
 
 // The modules in luna/module mean exactly what they should
 Translator.Each(
-    "luna", Module, Events,
+    "luna", new ModuleKind(),
     "d_major",
     "D3 Quarter, E3 Quarter, F#3 Quarter, G3 Quarter, A3 Quarter, B3 Quarter, C#4 Quarter",
     // Dots, a tie across the bar and relative octaves
@@ -157,36 +153,140 @@ const string Tune =
     + " F#3 Quarter, A3 Quarter, D4 Quarter, C#4 Quarter,"
     + " B3 Quarter., A3 Eighth, G3 Quarter, F#3 Quarter,"
     + " E3 Quarter, G3 Quarter, F#3 Quarter, E3 Quarter, D3 Whole";
-var octaves = string.Join(", ", Enumerable.Repeat("D3 Quarter, D4 Quarter", 28));
+string octaves = Text.Repeat("D3 Quarter, D4 Quarter, ", 27) + "D3 Quarter, D4 Quarter";
 Translator.Each(
-    "luna", Module,
-    rust => string.Join("\n", rust.Split(" Staff {").Skip(1)
-        .Select(staff => $"{Staff(staff)} {Notes(staff)}")),
+    "luna", new ScoreKind(),
     "practice",
-    $"{DMajor} {Tune}, {Tune}\n{DMajor} {octaves}");
+    DMajor + " " + Tune + ", " + Tune + "\n" + DMajor + " " + octaves);
 
 return Check.Result();
 
-string Module(string name) =>
-    File.ReadAllText(Path.Combine(Project.Root, "luna", "module", name + ".luna"));
+static void EachMusic(params string[] musicAndExpected)
+{
+    Translator.Each("luna", new MusicKind(), musicAndExpected);
+}
 
-void EachMusic(params string[] musicAndExpected) =>
-    Translator.Each("luna", music => "music m { " + music + " }", Events, musicAndExpected);
-
-// The events in a music block, or the mistake in it
-string Events(string rust) => rust.Contains("pub fn ") ? Notes(rust) : rust;
-
-// The notes: F#3 Quarter. is a dotted quarter, D3 Half~ is tied to the next note, - Quarter is a rest
-string Notes(string rust) =>
-    string.Join(", ", note.Matches(rust).Select(match =>
+/// <summary>What is in a music block, compared by its notes</summary>
+class MusicKind : ISourceKind
+{
+    public string Wrap(string music)
     {
-        string Part(int group) => match.Groups[group].Value;
-        var pitch = Part(2) == "" ? "-" : Part(3) + (Part(2) == "sharp" ? "#" : "") + Part(4);
-        var dots = new string('.', int.Parse(Part(6)));
-        return $"{pitch} {Part(5)}{dots}{(Part(1) == "TiedNote" ? "~" : "")}";
-    }));
+        return "music m { " + music + " }";
+    }
 
-// The clef, key and time of a staff, or the mistake in it
-string Staff(string rust) =>
-    string.Join(" ", rust.Split('\n').Select(line => line.Trim())
-        .Where(line => Regex.IsMatch(line, @"^((clef|key|time): |\d+:\d+: )")));
+    public string Read(string rust)
+    {
+        return LunaRust.Events(rust);
+    }
+}
+
+/// <summary>What is in a staff, compared by its clef, key and time</summary>
+class StaffKind : ISourceKind
+{
+    public string Wrap(string staff)
+    {
+        return @"score s << \new Staff { " + staff + " } >>";
+    }
+
+    public string Read(string rust)
+    {
+        return LunaRust.Staff(rust);
+    }
+}
+
+/// <summary>The name of a module in luna/module, compared by its notes</summary>
+class ModuleKind : ISourceKind
+{
+    public string Wrap(string name)
+    {
+        return LunaRust.Module(name);
+    }
+
+    public string Read(string rust)
+    {
+        return LunaRust.Events(rust);
+    }
+}
+
+/// <summary>The name of a module with a score, compared by the settings and notes of each staff,
+/// one staff a line</summary>
+class ScoreKind : ISourceKind
+{
+    public string Wrap(string name)
+    {
+        return LunaRust.Module(name);
+    }
+
+    public string Read(string rust)
+    {
+        string[] parts = rust.Split(" Staff {");
+        List<string> staves = new List<string>();
+        // The first part is what comes before the first staff
+        for (int i = 1; i < parts.Length; i++)
+        {
+            staves.Add(LunaRust.Staff(parts[i]) + " " + LunaRust.Notes(parts[i]));
+        }
+        return string.Join("\n", staves);
+    }
+}
+
+/// <summary>Reads the Rust that Luna becomes, in fewer words than it is written in</summary>
+static class LunaRust
+{
+    static readonly Regex note = new Regex(
+        @"Event::(\w+)\((?:Pitch::(\w+)\(Letter::(\w), (-?\d+)\), )?"
+        + @"Length::new\(Duration::(\w+), (\d)\)\)");
+
+    // A line with a clef, key or time, or one that starts with the place of a mistake, as in 1:31:
+    static readonly Regex setting = new Regex(@"^((clef|key|time): |\d+:\d+: )");
+
+    /// <summary>The source of a module in luna/module</summary>
+    public static string Module(string name)
+    {
+        return File.ReadAllText(Path.Combine(Project.Root, "luna", "module", name + ".luna"));
+    }
+
+    /// <summary>The events in a music block, or the mistake in it</summary>
+    public static string Events(string rust)
+    {
+        return rust.Contains("pub fn ") ? Notes(rust) : rust;
+    }
+
+    /// <summary>The notes: F#3 Quarter. is a dotted quarter, D3 Half~ is tied to the next note,
+    /// - Quarter is a rest</summary>
+    public static string Notes(string rust)
+    {
+        List<string> notes = new List<string>();
+        foreach (Match match in note.Matches(rust)) notes.Add(Note(match));
+        return string.Join(", ", notes);
+    }
+
+    static string Note(Match match)
+    {
+        string kind = match.Groups[1].Value;
+        string sharpOrNatural = match.Groups[2].Value;
+        string letter = match.Groups[3].Value;
+        string octave = match.Groups[4].Value;
+        string duration = match.Groups[5].Value;
+        int dots = int.Parse(match.Groups[6].Value);
+
+        string pitch = letter + octave;
+        if (sharpOrNatural == "sharp") pitch = letter + "#" + octave;
+        // A rest has no pitch
+        if (sharpOrNatural == "") pitch = "-";
+        string tie = kind == "TiedNote" ? "~" : "";
+        return pitch + " " + duration + Text.Repeat(".", dots) + tie;
+    }
+
+    /// <summary>The clef, key and time of a staff, or the mistake in it</summary>
+    public static string Staff(string rust)
+    {
+        List<string> settings = new List<string>();
+        foreach (string line in rust.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (setting.IsMatch(trimmed)) settings.Add(trimmed);
+        }
+        return string.Join(" ", settings);
+    }
+}

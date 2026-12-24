@@ -3,49 +3,100 @@
 
 using System;
 using System.IO;
-using System.Linq;
+using System.Text;
+
+/// <summary>Writes long texts of tests</summary>
+static class Text
+{
+    /// <summary>The same text a number of times in a row</summary>
+    public static string Repeat(string text, int times)
+    {
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < times; i++) all.Append(text);
+        return all.ToString();
+    }
+}
+
+/// <summary>How a test writes its sources, and what it compares</summary>
+interface ISourceKind
+{
+    /// <summary>The whole file for a source, with what is around every source added</summary>
+    string Wrap(string source);
+
+    /// <summary>What to compare, from the Rust of a file or from the mistake in it</summary>
+    string Read(string rust);
+}
+
+/// <summary>Every source is a whole file, and all of its Rust is compared</summary>
+class WholeFileKind : ISourceKind
+{
+    public string Wrap(string source)
+    {
+        return source;
+    }
+
+    public string Read(string rust)
+    {
+        return rust;
+    }
+}
 
 /// <summary>Tests the translators in Java from the outside, once the demo has built them</summary>
 static class Translator
 {
-    /// <summary>Checks a list: a source, what it should become, the next source, ...
-    /// What is around every source is added by <paramref name="wrap"/>, and <paramref name="read"/>
-    /// picks what to compare from its Rust, or from the mistake in it</summary>
-    public static void Each(
-        string language, Func<string, string> wrap, Func<string, string> read,
-        params string[] sourcesAndExpected)
+    /// <summary>Checks a list: a source, what it should become, the next source, ...</summary>
+    public static void Each(string language, ISourceKind kind, params string[] sourcesAndExpected)
     {
-        var cases = sourcesAndExpected.Chunk(2).ToArray();
-        if (cases.Any(pair => pair.Length != 2))
+        if (sourcesAndExpected.Length % 2 != 0)
+        {
             throw new ArgumentException("the last source has nothing it should become");
-        var results = Translate(language, cases.Select(pair => wrap(pair[0])).ToArray());
-        foreach (var (pair, result) in cases.Zip(results))
-            Check.Equal(pair[0], pair[1], read(result));
+        }
+        string[] files = new string[sourcesAndExpected.Length / 2];
+        for (int i = 0; i < files.Length; i++) files[i] = kind.Wrap(sourcesAndExpected[2 * i]);
+
+        string[] results = Translate(language, files);
+        for (int i = 0; i < results.Length; i++)
+        {
+            string source = sourcesAndExpected[2 * i];
+            string expected = sourcesAndExpected[2 * i + 1];
+            Check.Equal(source, expected, kind.Read(results[i]));
+        }
     }
 
     /// <summary>The Rust each source becomes, or the mistake in it, starting Java only once
     /// </summary>
     public static string[] Translate(string language, string[] sources)
     {
-        var folder = Directory.CreateTempSubdirectory("diana_test_").FullName;
+        string folder = Directory.CreateTempSubdirectory("diana_test_").FullName;
         try
         {
-            var files = sources.Select((_, i) => Path.Combine(folder, $"{i}.{language}")).ToArray();
-            foreach (var (file, source) in files.Zip(sources)) File.WriteAllText(file, source);
-            RunJava($"{language}.Main", "--each", folder);
-            return files.Select(file => File.ReadAllText(file + ".out")).ToArray();
+            string[] files = new string[sources.Length];
+            for (int i = 0; i < sources.Length; i++)
+            {
+                files[i] = Path.Combine(folder, i + "." + language);
+                File.WriteAllText(files[i], sources[i]);
+            }
+            RunJava(language + ".Main", folder);
+            string[] results = new string[sources.Length];
+            for (int i = 0; i < files.Length; i++) results[i] = File.ReadAllText(files[i] + ".out");
+            return results;
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            // With everything in it
+            Directory.Delete(folder, true);
         }
     }
 
-    static void RunJava(params string[] arguments)
+    static void RunJava(string main, string folder)
     {
-        var classpath = string.Join(Path.PathSeparator,
-            Path.Combine(Project.Root, "target", "java", "classes"),
-            Directory.GetFiles(Project.Tool, "antlr-*.jar").Single());
-        Project.Run(Project.JdkTool("java"), arguments.Prepend(classpath).Prepend("-cp").ToArray());
+        string[] antlr = Directory.GetFiles(Project.Tool, "antlr-*.jar");
+        if (antlr.Length != 1)
+        {
+            throw new Exception("expected one antlr-*.jar in " + Project.Tool);
+        }
+        string classes = Path.Combine(Project.Root, "target", "java", "classes");
+        string classpath = classes + Path.PathSeparator + antlr[0];
+        Project.Run(Project.JdkTool("java"), "-cp", classpath, main, "--each", folder);
     }
 }
