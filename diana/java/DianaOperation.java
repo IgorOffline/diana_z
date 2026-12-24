@@ -265,7 +265,7 @@ final class DianaOperation {
     return Typed.answer(value.type + "?", first.receiver() + ".then_some(" + value.rust + ")", op);
   }
 
-  /** What else, so and no look at has to be something that may be missing */
+  /** What `else`, `so` and `no` look at has to be something that may be missing */
   static Typed checkOptional(Typed value) {
     if (!DianaType.isOptional(value.type)) {
       throw CompileError.at(

@@ -13,7 +13,7 @@ public class Main {
     Translator.run(args, Main::translate);
   }
 
-  /** A .diana program: functions of val and call statements */
+  /** A .diana file: programs, the functions and vals they share, and gfx windows */
   static String translate(CharStream input, boolean module) {
     var errors = CompileError.listener(DianaError::lexerError);
     var lexer = reporting(new DianaLexer(input), errors);
