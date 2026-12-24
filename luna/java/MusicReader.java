@@ -15,6 +15,7 @@ import luna.Music.Rest;
 import luna.Music.Score;
 import luna.Music.Staff;
 import luna.Music.Time;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -26,6 +27,10 @@ import org.antlr.v4.runtime.Token;
  * <p>\repeat unfold 12 { ... } writes its events out 12 times
  *
  * <p>A bar check | must fall at the start of a bar of the staff's \time, 4/4 when none is given
+ *
+ * <p>A missing length repeats the one before it, so the first note or rest of every staff and music
+ * block needs one; LilyPond would carry the length over from the staff or block before, so music
+ * that leaves it out could have another rhythm there
  *
  * <p>d4. and d4.. are dotted, d2~ d4 is tied (the same pitch must follow), and \relative { ... }
  * puts each note in the octave nearest the note before it
@@ -91,8 +96,11 @@ public class MusicReader {
     }
   }
 
-  /** A note or rest without a length repeats the previous one, dots included: a quarter at first */
-  private String duration = "Quarter";
+  /**
+   * A note or rest without a length repeats the previous one, dots included; null at the start of a
+   * staff or music block, until a length is written
+   */
+  private String duration = null;
 
   private int dots = 0;
 
@@ -117,7 +125,8 @@ public class MusicReader {
 
   /** \new Staff { \clef bass \key d \major \time 7/4 d4 e }: its settings, then its events */
   private Staff staff(LunaParser.StaffContext ctx) {
-    duration = "Quarter";
+    // Each staff starts without a length, even after another staff
+    duration = null;
     dots = 0;
 
     String clef = DEFAULT_CLEF;
@@ -163,7 +172,8 @@ public class MusicReader {
       if (event.note() != null) {
         items.add(note(event.note()));
       } else if (event.rest() != null) {
-        items.add(Item.rest(new Rest(length(event.rest().length()))));
+        LunaParser.RestContext rest = event.rest();
+        items.add(Item.rest(new Rest(length(rest.length(), rest))));
       } else if (event.repeat() != null) {
         items.addAll(repeat(event.repeat()));
       } else if (event.relative() != null) {
@@ -303,11 +313,21 @@ public class MusicReader {
     }
     Pitch pitch = new Pitch(letter(name), sharp(name), octave);
     Token tie = ctx.TIE() == null ? null : ctx.TIE().getSymbol();
-    return Item.note(new Note(pitch, length(ctx.length()), tie != null), tie);
+    return Item.note(new Note(pitch, length(ctx.length(), ctx), tie != null), tie);
   }
 
-  /** 4. -> a dotted quarter; a missing length repeats the previous one */
-  private Length length(LunaParser.LengthContext given) {
+  /** 4. -> a dotted quarter; a missing length repeats the one before, or is an error without one */
+  private Length length(LunaParser.LengthContext given, ParserRuleContext noteOrRest) {
+    if (given == null && duration == null) {
+      String text = noteOrRest.getText().replace("~", "");
+      throw CompileError.at(
+          noteOrRest,
+          "'"
+              + text
+              + "' needs a length, like "
+              + text
+              + "4: it is the first in its staff or music block, so there is no length to repeat");
+    }
     if (given != null) {
       String written = Music.DURATIONS.get(given.duration.getText());
       if (written == null) {
