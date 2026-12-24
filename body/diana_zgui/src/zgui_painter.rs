@@ -4,7 +4,7 @@ use zgui::canvas::{Brush, CanvasScene, ShapeBuilder};
 use zgui::elements::kurbo;
 
 /// How far a curve may stray from the exact shape, in pixels:
-/// small, as note heads are only a few pixels wide
+/// small, as noteheads are only a few pixels wide
 const TOLERANCE: f64 = 0.01;
 
 /// Draws a Diana gfx_render onto a zgui canvas

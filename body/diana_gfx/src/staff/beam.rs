@@ -4,15 +4,14 @@ use super::canvas::Canvas;
 use super::line::Lines;
 
 /// Beamed notes are drawn as a notehead and a stem;
-/// the stem leaves the head this far above or
-/// below its middle, at its right edge going up and its left edge going down
+/// the stem leaves the head this far above or below its middle,
+/// at its right edge going up and its left edge going down
 pub(super) const STEM_THICKNESS: f32 = 0.12;
 pub(super) const STEM_FROM_HEAD: f32 = 0.17;
-/// The shortest stem of a beamed note,
-/// from its head to the outer edge of the beam
+/// The shortest stem of a beamed note, from its head to the outer edge of the beam
 pub(super) const STEM_LENGTH: f32 = 3.5;
 pub(super) const BEAM_THICKNESS: f32 = 0.5;
-/// From the outer edge of one beam to the outer edge of the next one in
+/// From the outer edge of one beam to the outer edge of the next one, further in
 pub(super) const BEAM_DISTANCE: f32 = 0.75;
 /// The most a beam rises or falls from its first note to its last
 pub(super) const MAX_BEAM_SLANT: f32 = 1.0;

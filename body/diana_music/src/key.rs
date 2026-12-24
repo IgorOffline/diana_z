@@ -15,7 +15,7 @@ pub enum Mode {
 }
 
 impl Key {
-    /// Sharps a major key has for each tonic letter, going round the circle of fifths from C
+    /// Sharps a major key has for each tonic letter, going around the circle of fifths from C
     const fn major_fifths(letter: Letter) -> i32 {
         match letter {
             Letter::C => 0,

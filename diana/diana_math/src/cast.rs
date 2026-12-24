@@ -5,8 +5,8 @@ use std::fmt::Display;
 
 use num_traits::NumCast;
 
-/// The value as another type of number; what is after the decimal point is dropped
-/// when that is a whole one
+/// The value as another type of number;
+/// when that type holds only whole numbers, what is after the decimal point is dropped
 ///
 /// # Panics
 ///

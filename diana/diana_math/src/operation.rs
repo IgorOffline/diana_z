@@ -24,7 +24,7 @@ pub fn div<T: Number>(first: T, others: &[T]) -> T {
     })
 }
 
-/// math_mod, as mod is a word of Rust
+/// math_mod, as mod is a Rust keyword
 pub fn modulo<T: Number>(first: T, others: &[T]) -> T {
     one_by_one("math_mod", first, others, |left, right| {
         assert!(!right.is_zero(), "{left} math_mod 0 has no answer");

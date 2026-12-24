@@ -23,8 +23,8 @@ const WRITABLE: [Length; 15] = {
 /// The events cut where written music shows the bar: at every barline, and at the middle of
 /// a bar with an even number of beats (4/4, 2/4, 6/8) unless the note or rest starts the bar
 ///
-/// A cut note becomes tied notes and a cut rest becomes rests, each piece as few written lengths
-/// as possible;
+/// A cut note becomes tied notes and a cut rest becomes rests,
+/// each piece in as few written lengths as possible;
 /// a piece that no written length can fill exactly, such as 1/64, keeps its event whole
 pub fn split_by_bar(events: &[Event], time: Time) -> Vec<Event> {
     let bar = time.bar_sixty_fourths();

@@ -1,6 +1,6 @@
 use diana_music::{Clef, Event, Key, Score, Time};
 
-/// What diana can play and draw of a score so far: each staff's events, in one key and time
+/// What Diana can play and draw of a score so far: each staff's events, in one key and time
 pub struct BassParts {
     pub events: Vec<Vec<Event>>,
     pub key: Key,
