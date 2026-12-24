@@ -96,7 +96,7 @@ var svgs = LunaMusic.Ask("drawing",
             line_count: 5,
             line_thickness_mm: 0.15,
         };
-        diana_gfx::Engraver::new(NamedBoxes)
+        diana_gfx::Engraver::new(Box::new(NamedBoxes))
             .bass_score(&rastral, parts, key, time)
             .expect("the score can be drawn")
             .svg

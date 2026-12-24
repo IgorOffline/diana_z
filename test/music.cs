@@ -149,7 +149,7 @@ var answers = LunaMusic.Ask("music",
 
     fn plays(part: &[Event], goes_on: bool) -> String {
         let recorder = Recorder::default();
-        let player = diana_audio::MidiPlayer::new(Some(recorder.clone()));
+        let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())));
         let time = Time { beats: 4, beat: Duration::Quarter };
         let musician = diana_audio::Musician::new("test", part.to_vec(), time, player);
         let lasts = quarters(musician.duration());

@@ -15,7 +15,6 @@ var shared = new Dictionary<string, string>
 var withoutInterface = new Dictionary<string, string>
 {
     ["env_logger"] = "the interface it implements is log",
-    ["num-traits"] = "it is arithmetic, with nothing to swap it for",
 };
 
 var users = Cargo.Members
