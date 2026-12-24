@@ -1,7 +1,5 @@
 package diana;
 
-import static compiler.Translator.reporting;
-
 import compiler.CompileError;
 import compiler.Translator;
 import java.io.IOException;
@@ -16,8 +14,10 @@ public class Main {
   /** A .diana file: programs, the functions and vals they share, and gfx windows */
   static String translate(CharStream input, boolean module) {
     var errors = CompileError.listener(DianaError::lexerError);
-    var lexer = reporting(new DianaLexer(input), errors);
-    var parser = reporting(new DianaParser(new CommonTokenStream(lexer)), errors);
+    var lexer = new DianaLexer(input);
+    Translator.report(lexer, errors);
+    var parser = new DianaParser(new CommonTokenStream(lexer));
+    Translator.report(parser, errors);
 
     var visitor = new DianaVisitor(module);
     visitor.visit(parser.file());

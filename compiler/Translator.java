@@ -87,11 +87,10 @@ public class Translator {
     }
   }
 
-  /** The lexer or parser, reporting its errors only to the given listener */
-  public static <R extends Recognizer<?, ?>> R reporting(R recognizer, BaseErrorListener errors) {
+  /** Makes the lexer or parser report its errors only to the given listener */
+  public static void report(Recognizer<?, ?> recognizer, BaseErrorListener errors) {
     recognizer.removeErrorListeners();
     recognizer.addErrorListener(errors);
-    return recognizer;
   }
 
   /** Reads the file as UTF-8, rejecting invalid bytes instead of replacing them with U+FFFD */

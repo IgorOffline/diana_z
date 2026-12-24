@@ -307,8 +307,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   /**
    * val row to math_mul tile_i32 8_i32, outside of any function -> static ROW: LazyLock<i32> =
-   * LazyLock::new(|| diana_math::mul(*TILE, &[8i32])); more than one val is one static, named after
-   * the first
+   * LazyLock::new(|| diana_math::mul(&*TILE, &[&8i32]).to_i32()); more than one val is one static,
+   * named after the first
    */
   private void sharedVal(DianaParser.ValDeclContext ctx) {
     if (ctx.VAR() != null) {
@@ -868,7 +868,9 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return null;
   }
 
-  /** set count to math_add count_i32 1_i32 -> count = diana_math::add(count, &[1i32]); */
+  /**
+   * set count to math_add count_i32 1_i32 -> count = diana_math::add(&count, &[&1i32]).to_i32();
+   */
   @Override
   public Void visitSetStmt(DianaParser.SetStmtContext ctx) {
     Map<String, Val> set = new LinkedHashMap<>();
@@ -993,7 +995,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return new Answer(List.of(type), DianaType.as(type, value.type(), value.rust()));
   }
 
-  /** math_add 1_i32 2_i32 then math_mul 3_i32 -> mul(add(1i32, &[2i32]), &[3i32]) */
+  /** math_add 1_i32 2_i32 then math_mul 3_i32 -> mul(&add(&1i32, &[&2i32]).to_i32(), &[&3i32]) */
   private Typed calculation(DianaParser.CalculationContext ctx) {
     List<DianaParser.OperationContext> steps = ctx.operation();
     Typed soFar = null;

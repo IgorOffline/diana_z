@@ -31,12 +31,12 @@ final class DianaOperation {
       return rust.startsWith("*") ? "(" + rust + ")" : rust;
     }
 
-    /** Whether it is there or not is asked without a clone */
+    /** Whether it is there, or how long it is, is asked without a clone */
     String asked(String method) {
       return place.replaceFirst("^\\*", "") + "." + method + "()";
     }
 
-    /** A &str or a &[i32]: Rust gets there by itself from a String, a Vec or a shared val */
+    /** A &str: Rust gets there by itself from a String or a shared val */
     String ref() {
       return place.startsWith("\"") ? place : "&" + place.replaceFirst("^\\*", "");
     }
@@ -112,8 +112,8 @@ final class DianaOperation {
   }
 
   /**
-   * math_add 1_i32 2_i32 -> diana_math::add(1i32, &[2i32]); as_f32 count_u32 ->
-   * diana_math::cast::<f32>(count)
+   * math_add 1_i32 2_i32 -> diana_math::add(&1i32, &[&2i32]).to_i32(); as_f32 count_u32 ->
+   * diana_math::number(&count).to_f32()
    *
    * @param soFar what comes before `then`, which is the first value; null when there is no `then`
    */
@@ -150,17 +150,25 @@ final class DianaOperation {
     }
     checkOneType(name, first, others);
 
-    String rest = others.stream().map(Typed::rust).collect(Collectors.joining(", "));
+    boolean isNumber = DianaLiteral.isNumber(first.type);
+    String by = isNumber ? "&" : "";
+    String rest = others.stream().map(other -> by + other.rust).collect(Collectors.joining(", "));
     String values =
         switch (operation.count) {
-          case ONE -> first.rust;
-          case THREE -> first.rust + ", " + rest;
-          case ANY, COMPARED -> first.rust + ", &[" + rest + "]";
+          case ONE -> by + first.rust;
+          case THREE -> by + first.rust + ", " + rest;
+          case ANY, COMPARED -> by + first.rust + ", &[" + rest + "]";
         };
+    boolean isCompared = operation.count == Count.COMPARED;
+    String function =
+        operation.takes == Takes.EXACT && !isNumber ? operation.rust + "_bool" : operation.rust;
+    String answer = "diana_math::" + function + "(" + values + ")";
     return Typed.answer(
-        operation.count == Count.COMPARED ? "bool" : first.type,
-        "diana_math::" + operation.rust + "(" + values + ")",
-        op);
+        isCompared ? "bool" : first.type, isCompared ? answer : answer + to(first.type), op);
+  }
+
+  private static String to(String type) {
+    return ".to_" + type + "()";
   }
 
   /** How to get at a value that may be missing */
@@ -193,7 +201,8 @@ final class DianaOperation {
 
   /**
    * ara_new 2_i32 3_i32 -> vec![2i32, 3i32]; ara_get primes_ara_i32 0_u32 ->
-   * diana_math::ara_get(&primes_ara, 0u32)
+   * primes_ara[diana_math::ara_place(primes_ara.len(), 0u32)]; ara_get_so primes_ara_i32 0_u32 ->
+   * primes_ara.get(0u32 as usize).copied()
    */
   private static Typed ara(Token op, Typed first, List<Typed> others) {
     String name = op.getText();
@@ -223,7 +232,7 @@ final class DianaOperation {
               + (others.size() + 1));
     }
     if (isLen) {
-      return Typed.answer("u32", "diana_math::ara_len(" + first.ref() + ")", op);
+      return Typed.answer("u32", "diana_math::ara_len(" + first.asked("len") + ")", op);
     }
     Typed index = others.get(0);
     if (!index.type.equals("u32")) {
@@ -231,10 +240,13 @@ final class DianaOperation {
           index.at, "an index is u32, and the first one is 0_u32, got " + index.type);
     }
     String element = DianaType.element(first.type);
-    return Typed.answer(
-        name.equals("ara_get") ? element : element + "?",
-        "diana_math::" + name + "(" + first.ref() + ", " + index.rust + ")",
-        op);
+    // An array is always a val here, never an answer, so it can be named twice
+    String ara = first.place.replaceFirst("^\\*", "");
+    if (name.equals("ara_get")) {
+      String place = "diana_math::ara_place(" + first.asked("len") + ", " + index.rust + ")";
+      return Typed.answer(element, ara + "[" + place + "]", op);
+    }
+    return Typed.answer(element + "?", ara + ".get(" + index.rust + " as usize).copied()", op);
   }
 
   /**
@@ -338,7 +350,7 @@ final class DianaOperation {
       String what = value.isWritten ? "'" + value.at.getText() + "'" : "what comes before then";
       throw CompileError.at(op, what + " already is " + to);
     }
-    return Typed.answer(to, "diana_math::cast::<" + to + ">(" + value.rust + ")", op);
+    return Typed.answer(to, "diana_math::number(&" + value.rust + ")" + to(to), op);
   }
 
   /** as_f32 -> f32, and null for anything that is not a cast */
