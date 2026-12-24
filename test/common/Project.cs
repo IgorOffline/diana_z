@@ -4,6 +4,20 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
+/// <summary>What a command left behind: its exit code, and what it wrote to standard output
+/// </summary>
+class CommandResult
+{
+    public readonly int ExitCode;
+    public readonly string Output;
+
+    public CommandResult(int exitCode, string output)
+    {
+        ExitCode = exitCode;
+        Output = output;
+    }
+}
+
 /// <summary>Where Diana is, and running its tools</summary>
 static class Project
 {
@@ -19,36 +33,48 @@ static class Project
     /// </summary>
     public static string Run(string program, params string[] arguments)
     {
-        var (exitCode, output) = Try(program, arguments);
-        return exitCode == 0 ? output : throw new Exception($"{program} ended with {exitCode}");
+        CommandResult result = Try(program, arguments);
+        if (result.ExitCode != 0)
+        {
+            throw new Exception(program + " ended with " + result.ExitCode);
+        }
+        return result.Output;
     }
 
     /// <summary>The same for a command that may fail</summary>
-    public static (int ExitCode, string Output) Try(string program, params string[] arguments)
+    public static CommandResult Try(string program, params string[] arguments)
     {
-        var info = new ProcessStartInfo(program)
+        ProcessStartInfo info = new ProcessStartInfo(program);
+        info.WorkingDirectory = Root;
+        info.RedirectStandardOutput = true;
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        using (Process process = Process.Start(info)!)
         {
-            WorkingDirectory = Root,
-            RedirectStandardOutput = true,
-        };
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info)!;
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output);
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return new CommandResult(process.ExitCode, output);
+        }
     }
 
     /// <summary>A program of the JDK in tool, such as java or javac</summary>
     public static string JdkTool(string name)
     {
         // macOS tarballs nest the JDK in Contents/Home
-        var nested = Path.Combine(Jdk, "Contents", "Home");
-        return Path.Combine(Directory.Exists(nested) ? nested : Jdk, "bin", name);
+        string nested = Path.Combine(Jdk, "Contents", "Home");
+        string home = Directory.Exists(nested) ? nested : Jdk;
+        return Path.Combine(home, "bin", name);
     }
 
     /// <summary>The file's fingerprint, as sha256sum writes it</summary>
-    public static string Sha256(string file) =>
-        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+    public static string Sha256(string file)
+    {
+        byte[] hash = SHA256.HashData(File.ReadAllBytes(file));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
 
-    static string ThisFolder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
+    // The compiler fills in the path of this file
+    static string ThisFolder([CallerFilePath] string file = "")
+    {
+        return Path.GetDirectoryName(file)!;
+    }
 }

@@ -5,11 +5,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 const string LargestF32 = "340_282_346_638_528_859_811_704_183_484_516_925_440";
-var huge = "1" + string.Concat(Enumerable.Repeat("_000", 100)) + "_f64";
-var programs = new List<(string Name, string Source, string Expected)>();
+string huge = "1" + Text.Repeat("_000", 100) + "_f64";
+List<DianaCase> cases = new List<DianaCase>();
 
 // The others follow one by one
 Is(
@@ -90,8 +89,8 @@ Runs("math_wrap in every range of i8", """
 Stops(
     "math_sub 0_u32 1_u32", "0 math_sub 1 does not fit in u32",
     "math_abs -128_i8", "math_abs -128 does not fit in i8",
-    $"math_mul {LargestF32}_f32 10_f32",
-    $"34028235{new string('0', 31)} math_mul 10 does not fit in f32",
+    "math_mul " + LargestF32 + "_f32 10_f32",
+    "34028235" + Text.Repeat("0", 31) + " math_mul 10 does not fit in f32",
     "math_div 7_i32 0_i32", "7 math_div 0 has no answer",
     "math_mod 1d5_f64 0_f64", "1.5 math_mod 0 has no answer",
     "math_clamp 3_i32 5_i32 2_i32", "math_clamp needs its low end first, got 5 and 2",
@@ -112,8 +111,8 @@ Is(
 Stops(
     "as_u32 -1_i32", "-1 does not fit in u32",
     "as_i32 2_147_483_648_f64", "2147483648 does not fit in i32",
-    $"as_i128 {huge}", $"1{new string('0', 300)} does not fit in i128",
-    $"as_f32 {huge}", $"1{new string('0', 300)} does not fit in f32");
+    "as_i128 " + huge, "1" + Text.Repeat("0", 300) + " does not fit in i128",
+    "as_f32 " + huge, "1" + Text.Repeat("0", 300) + " does not fit in f32");
 
 // The first is compared with each of the others
 Is(
@@ -195,35 +194,72 @@ WholeFile(
     """,
     """expected "a mistake", got "7 math_div 0 has no answer" """.TrimEnd());
 
-var results = DianaPrograms.Run("math", programs.Select(program => program.Source).ToArray());
-foreach (var (program, result) in programs.Zip(results))
-    Check.Equal(program.Name, program.Expected, result);
+string[] sources = new string[cases.Count];
+for (int i = 0; i < sources.Length; i++) sources[i] = cases[i].Source;
+string[] messages = DianaPrograms.Run("math", sources);
+for (int i = 0; i < messages.Length; i++)
+{
+    Check.Equal(cases[i].Name, cases[i].Expected, messages[i]);
+}
 
 return Check.Result();
 
+// Most of these take pairs, one after the other: pairs[i] is the first of a pair, pairs[i + 1]
+// the second
+
 // A calculation and its answer
-void Is(params string[] pairs) =>
-    Each(pairs, (calculation, answer) => ($"val a to {calculation}\nassert a is {answer}", ""));
-
-// A calculation and the message it stops with
-void Stops(params string[] pairs) =>
-    Each(pairs, (calculation, message) => ($"val a to {calculation}", message));
-
-// What is in a main, and the message it stops with, or nothing
-void InMain(params string[] pairs) => Each(pairs, (statements, message) => (statements, message));
-
-void Each(string[] pairs, Func<string, string, (string Statements, string Expected)> write)
+void Is(params string[] pairs)
 {
-    foreach (var pair in pairs.Chunk(2))
+    for (int i = 0; i < pairs.Length; i += 2)
     {
-        var (statements, expected) = write(pair[0], pair[1]);
-        Runs(pair[0], $"main\ndi\n{statements}\ndo main\n", expected);
+        string statements = "val a to " + pairs[i] + "\nassert a is " + pairs[i + 1];
+        Runs(pairs[i], WithMain(statements), "");
     }
 }
 
-void WholeFile(params string[] pairs)
+// A calculation and the message it stops with
+void Stops(params string[] pairs)
 {
-    foreach (var pair in pairs.Chunk(2)) Runs(pair[0], pair[0], pair[1]);
+    for (int i = 0; i < pairs.Length; i += 2)
+    {
+        Runs(pairs[i], WithMain("val a to " + pairs[i]), pairs[i + 1]);
+    }
 }
 
-void Runs(string name, string source, string expected) => programs.Add((name, source, expected));
+// What is in a main, and the message it stops with, or nothing
+void InMain(params string[] pairs)
+{
+    for (int i = 0; i < pairs.Length; i += 2) Runs(pairs[i], WithMain(pairs[i]), pairs[i + 1]);
+}
+
+// A whole file, and the message it stops with, or nothing
+void WholeFile(params string[] pairs)
+{
+    for (int i = 0; i < pairs.Length; i += 2) Runs(pairs[i], pairs[i], pairs[i + 1]);
+}
+
+// They all run together at the end, as one Rust program
+void Runs(string name, string source, string expected)
+{
+    cases.Add(new DianaCase(name, source, expected));
+}
+
+static string WithMain(string statements)
+{
+    return "main\ndi\n" + statements + "\ndo main\n";
+}
+
+/// <summary>A Diana program, and the message it should stop with, or nothing</summary>
+class DianaCase
+{
+    public readonly string Name;
+    public readonly string Source;
+    public readonly string Expected;
+
+    public DianaCase(string name, string source, string expected)
+    {
+        Name = name;
+        Source = source;
+        Expected = expected;
+    }
+}

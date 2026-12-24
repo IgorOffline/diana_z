@@ -12,55 +12,101 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 
-if (args.Any(arg => arg != "--no-window"))
+static class Demo
 {
-    Console.Error.WriteLine("demo.cs: the only option is --no-window");
-    return 2;
-}
-var problems = ToolProblems().ToArray();
-foreach (var problem in problems) Console.Error.WriteLine("demo.cs: " + problem);
-if (problems.Length > 0) return 1;
-
-var core = new ProcessStartInfo(Project.Dotnet)
-{
-    ArgumentList = { "run", Path.Combine(Project.Root, "demo", "core.cs") },
-};
-foreach (var arg in args) core.ArgumentList.Add(arg);
-// .NET without its reports to Microsoft, its welcome text and its certificate for web servers
-core.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-core.Environment["DOTNET_NOLOGO"] = "1";
-core.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
-using var process = Process.Start(core)!;
-process.WaitForExit();
-return process.ExitCode;
-
-// What is wrong with the tools, compared with tool.sha256;
-// the JDK and .NET are not in there, so their folders only have to exist
-static IEnumerable<string> ToolProblems()
-{
-    foreach (var folder in new[] { Project.Jdk, Project.DotnetSdk })
-        if (!Directory.Exists(folder))
-            yield return $"missing the folder {folder} (it is git-ignored)";
-
-    // sha256sum lines: "<hash>  <file>"
-    var expected = File.ReadLines(Path.Combine(Project.Tool, "tool.sha256"))
-        .Select(line => line.Split(' ', 2, StringSplitOptions.TrimEntries))
-        .ToDictionary(parts => Path.GetFullPath(parts[1], Project.Tool), parts => parts[0]);
-    // Each system has its own taplo, so only the one that is here counts
-    var taplos = Directory.GetDirectories(Project.Tool, "taplo*")
-        .SelectMany(folder => Directory.GetFiles(folder, "taplo*"));
-    foreach (var file in expected.Keys.Union(taplos).OrderBy(file => file, StringComparer.Ordinal))
+    static int Main(string[] args)
     {
-        if (!expected.TryGetValue(file, out var hash))
-            yield return $"{file} is not listed in tool.sha256";
-        else if (File.Exists(file))
+        foreach (string arg in args)
         {
-            if (Project.Sha256(file) != hash)
-                yield return $"{file} is not the file that tool.sha256 expects";
+            if (arg != "--no-window")
+            {
+                Console.Error.WriteLine("demo.cs: the only option is --no-window");
+                return 2;
+            }
         }
-        else if (file.EndsWith(".jar"))
-            yield return $"missing {file} (it is git-ignored; download it first)";
+        List<string> problems = ToolProblems();
+        foreach (string problem in problems) Console.Error.WriteLine("demo.cs: " + problem);
+        if (problems.Count > 0) return 1;
+        return RunCore(args);
+    }
+
+    // Runs demo/core.cs with the same options, and returns its exit code
+    static int RunCore(string[] args)
+    {
+        ProcessStartInfo core = new ProcessStartInfo(Project.Dotnet);
+        core.ArgumentList.Add("run");
+        core.ArgumentList.Add(Path.Combine(Project.Root, "demo", "core.cs"));
+        foreach (string arg in args) core.ArgumentList.Add(arg);
+        // Turns off .NET's reports to Microsoft, its welcome text and its web server certificate
+        core.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        core.Environment["DOTNET_NOLOGO"] = "1";
+        core.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
+        using (Process process = Process.Start(core)!)
+        {
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+    }
+
+    // What is wrong with the tools, compared with tool.sha256;
+    // the JDK and .NET are not in there, so their folders only have to exist
+    static List<string> ToolProblems()
+    {
+        List<string> problems = new List<string>();
+        string[] folders = { Project.Jdk, Project.DotnetSdk };
+        foreach (string folder in folders)
+        {
+            if (!Directory.Exists(folder))
+            {
+                problems.Add("missing the folder " + folder + " (it is git-ignored)");
+            }
+        }
+
+        // Each file with its hash, in the order of their names
+        SortedDictionary<string, string> expected = ReadHashes();
+        foreach (string file in expected.Keys)
+        {
+            // tool.sha256 lists the taplo of every system, but only this system's is here,
+            // so only a missing .jar is a problem
+            if (!File.Exists(file))
+            {
+                if (file.EndsWith(".jar"))
+                {
+                    problems.Add("missing " + file + " (it is git-ignored; download it first)");
+                }
+            }
+            else if (Project.Sha256(file) != expected[file])
+            {
+                problems.Add(file + " is not the file that tool.sha256 expects");
+            }
+        }
+
+        foreach (string folder in Directory.GetDirectories(Project.Tool, "taplo*"))
+        {
+            foreach (string file in Directory.GetFiles(folder, "taplo*"))
+            {
+                if (!expected.ContainsKey(file))
+                {
+                    problems.Add(file + " is not listed in tool.sha256");
+                }
+            }
+        }
+        return problems;
+    }
+
+    // tool.sha256 has the lines of sha256sum: "<hash>  <file>"
+    static SortedDictionary<string, string> ReadHashes()
+    {
+        SortedDictionary<string, string> hashes =
+            new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (string line in File.ReadAllLines(Path.Combine(Project.Tool, "tool.sha256")))
+        {
+            int space = line.IndexOf(' ');
+            string hash = line.Substring(0, space);
+            string file = line.Substring(space).Trim();
+            hashes.Add(Path.GetFullPath(file, Project.Tool), hash);
+        }
+        return hashes;
     }
 }

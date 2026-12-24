@@ -3,7 +3,6 @@
 // What Diana programs become in Rust, and the mistakes the translator finds in them
 
 using System;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 const string Words =
@@ -13,7 +12,7 @@ const string NoSuffix =
     "a number needs a type suffix, like 10_i32, -1_250_i64 or 30d5_f32 (d is the decimal point)";
 const string BadEnd = """a string must end with "_str, and cannot have a " inside""";
 const string Word = "is a word of Diana, so nothing else can have that name";
-var thousands = string.Concat(Enumerable.Repeat("_000", 13));
+string thousands = Text.Repeat("_000", 13);
 
 // Numbers
 InMain(
@@ -1357,44 +1356,87 @@ WholeFile(
 return Check.Result();
 
 // The Rust of statements in a main, or the mistake in them; the first is on line 3
-void InMain(params string[] statementsAndExpected) => Translator.Each(
-    "diana",
-    statements => "main\ndi\n" + statements + "\ndo main\n",
-    rust =>
-    {
-        const string Start = "pub fn main() {\n";
-        if (!rust.StartsWith(Start, StringComparison.Ordinal)) return rust;
-        return Regex.Replace(rust[Start.Length..^"}\n".Length], "(?m)^    ", "").Trim();
-    },
-    statementsAndExpected);
+static void InMain(params string[] statementsAndExpected)
+{
+    Translator.Each("diana", new MainKind(), statementsAndExpected);
+}
 
 // The Rust of what is below double_fn, divide_fn and check_fn, or the mistake in the file;
 // those three are together on line 1
-void WithFunctions(params string[] belowAndExpected) => Translator.Each(
-    "diana",
-    below =>
+static void WithFunctions(params string[] belowAndExpected)
+{
+    Translator.Each("diana", new FunctionKind(), belowAndExpected);
+}
+
+// The mistake in a gfx program with these functions before its gfx_main, or nothing
+static void InGfx(params string[] functionsAndExpected)
+{
+    Translator.Each("diana", new GfxKind(), functionsAndExpected);
+}
+
+static void WholeFile(params string[] sourcesAndExpected)
+{
+    Translator.Each("diana", new WholeFileKind(), sourcesAndExpected);
+}
+
+/// <summary>Statements, put inside a main</summary>
+class MainKind : ISourceKind
+{
+    const string Start = "pub fn main() {\n";
+    const string End = "}\n";
+
+    public string Wrap(string statements)
+    {
+        return "main\ndi\n" + statements + "\ndo main\n";
+    }
+
+    public string Read(string rust)
+    {
+        if (!rust.StartsWith(Start, StringComparison.Ordinal)) return rust;
+        string inside = rust.Substring(Start.Length, rust.Length - Start.Length - End.Length);
+        // Every line loses the four spaces it is indented by inside main
+        return Regex.Replace(inside, "^    ", "", RegexOptions.Multiline).Trim();
+    }
+}
+
+/// <summary>Code written below three functions, which it can call</summary>
+class FunctionKind : ISourceKind
+{
+    const string Functions =
         "def double_fn: number_i32 ret doubled_i32 di val doubled to math_add number_i32 number_i32"
         + " ret doubled do def"
         + " def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32 di"
         + " val quotient to math_div dividend_i32 divisor_i32"
         + " val left to math_mod dividend_i32 divisor_i32"
         + " ret remainder: left, quotient do def"
-        + " def check_fn: number_i32 di do def\n"
-        + below,
-    rust =>
+        + " def check_fn: number_i32 di do def\n";
+
+    /// <summary>The Rust of the last of the three</summary>
+    const string Last = "fn check_fn(number: i32) {\n}\n";
+
+    public string Wrap(string below)
     {
-        const string Last = "fn check_fn(number: i32) {\n}\n";
-        var at = rust.IndexOf(Last, StringComparison.Ordinal);
-        return at < 0 ? rust : rust[(at + Last.Length)..].Trim();
-    },
-    belowAndExpected);
+        return Functions + below;
+    }
 
-// The mistake in a gfx program with these functions before its gfx_main, or nothing
-void InGfx(params string[] functionsAndExpected) => Translator.Each(
-    "diana",
-    functions => functions + "\ngfx_main as g\ndi\ncall gfx_close_after with ms: 1_u32\ndo main",
-    rust => rust.Contains("fn gfx_main()") ? "" : rust,
-    functionsAndExpected);
+    public string Read(string rust)
+    {
+        int at = rust.IndexOf(Last, StringComparison.Ordinal);
+        if (at < 0) return rust;
+        return rust.Substring(at + Last.Length).Trim();
+    }
+}
 
-void WholeFile(params string[] sourcesAndExpected) =>
-    Translator.Each("diana", source => source, rust => rust, sourcesAndExpected);
+/// <summary>Functions written before a gfx_main; only a mistake in them is compared</summary>
+class GfxKind : ISourceKind
+{
+    public string Wrap(string functions)
+    {
+        return functions + "\ngfx_main as g\ndi\ncall gfx_close_after with ms: 1_u32\ndo main";
+    }
+
+    public string Read(string rust)
+    {
+        return rust.Contains("fn gfx_main()") ? "" : rust;
+    }
+}

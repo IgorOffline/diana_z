@@ -12,26 +12,29 @@ static class Check
     const int PASS = 0;
     const int FAIL = 1;
 
-    static int count;
-    static int failed;
+    static int count = 0;
+    static int failed = 0;
 
     public static void Equal(string name, object expected, object actual)
     {
         count++;
-        if (Equals(expected, actual)) return;
+        if (expected.Equals(actual)) return;
         failed++;
-        Console.Error.WriteLine($"""
-            FAILED {name}
-              expected: {expected}
-              but was:  {actual}
-            """);
+        Console.Error.WriteLine("FAILED " + name);
+        Console.Error.WriteLine("  expected: " + expected);
+        Console.Error.WriteLine("  but was:  " + actual);
     }
 
     /// <summary>PASS when everything was equal; checking nothing is a FAIL too</summary>
     public static int Result()
     {
-        var result = failed == 0 && count > 0 ? PASS : FAIL;
-        Console.WriteLine($"{(result == PASS ? "PASS" : "FAIL")}: {count - failed} of {count}");
-        return result;
+        string counted = (count - failed) + " of " + count;
+        if (failed == 0 && count > 0)
+        {
+            Console.WriteLine("PASS: " + counted);
+            return PASS;
+        }
+        Console.WriteLine("FAIL: " + counted);
+        return FAIL;
     }
 }

@@ -4,9 +4,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
-var questions = new List<(string Name, string Question, string Expected)>();
+List<MusicCase> cases = new List<MusicCase>();
 
 // How many sharps a key has, or flats when below zero, around the circle of fifths
 Fifths(
@@ -64,15 +63,14 @@ Beams("3/4", "d8 d8 d8 d8 d8 d8", "d8[ d8] d8[ d8] d8[ d8]");
 Beams("2/4", "d8 d8. d16 d8", "d8 d8. d16[ d8]");
 
 // Dots last longer, ties are held and rests are silent: fis is struck once, and the rest ends it
-// Each moment waited for is counted in quarters from the start
-Plays("d4. e8 fis2~ fis4 r4", goesOn: true,
+// Each moment waited for is counted in quarters from the start; true lets the musician go on
+Plays("d4. e8 fis2~ fis4 r4", true,
     "6 quarters: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1.5, 2, 4, 5, 6");
 // A musician stopped in the middle of a note still ends it
-Plays("d4 e4", goesOn: false, "2 quarters: on 50, off 50; waits for 1");
+Plays("d4 e4", false, "2 quarters: on 50, off 50; waits for 1");
 
-var answers = LunaMusic.Ask("music",
-    new[] { "body/diana_audio", "body/diana_clock_spi", "body/diana_midi_spi" },
-    """
+string[] crates = { "body/diana_audio", "body/diana_clock_spi", "body/diana_midi_spi" };
+const string Rust = """
     use diana_music::{Key, Mode, Time, beam_groups, split_by_bar};
     use std::sync::{Arc, Mutex};
 
@@ -158,40 +156,91 @@ var answers = LunaMusic.Ask("music",
         let sent = recorder.0.lock().unwrap().join(", ");
         format!("{lasts} quarters: {sent}; waits for {}", clock.moments.join(", "))
     }
-    """,
-    questions.Select(question => question.Question).ToArray());
-foreach (var (question, answer) in questions.Zip(answers))
-    Check.Equal(question.Name, question.Expected, answer);
+    """;
+string[] questions = new string[cases.Count];
+for (int i = 0; i < questions.Length; i++) questions[i] = cases[i].Question;
+string[] answers = LunaMusic.Ask("music", crates, Rust, questions);
+for (int i = 0; i < answers.Length; i++)
+{
+    Check.Equal(cases[i].Name, cases[i].Expected, answers[i]);
+}
 
 return Check.Result();
 
-void Fifths(params string[] pairs) =>
-    Each(pairs, "fifths of ", key => $"{LunaMusic.Key(key)}.fifths()");
+// Most of these take pairs, one after the other: pairs[i] is what is asked about, pairs[i + 1]
+// the answer
 
-void Alteration(string key, params string[] pairs) =>
-    Each(pairs, key + " does to ",
-        letter => $"{LunaMusic.Key(key)}.alteration({LunaMusic.Letter(letter)})");
-
-void Lasts(params string[] pairs) =>
-    Each(pairs, "length of ", length => $"{LunaMusic.Length(length)}.sixty_fourths()");
-
-void BarLasts(params string[] pairs) =>
-    Each(pairs, "a bar of ", time => $"{LunaMusic.Time(time)}.bar_sixty_fourths()");
-
-void Split(string time, string notes, string expected) =>
-    questions.Add(($"{time} split {notes}",
-        $"split({LunaMusic.Time(time)}, {LunaMusic.Part(notes)})", expected));
-
-void Beams(string time, string notes, string expected) =>
-    questions.Add(($"{time} beams {notes}",
-        $"beams({LunaMusic.Time(time)}, {LunaMusic.Part(notes)})", expected));
-
-void Plays(string notes, bool goesOn, string expected) =>
-    questions.Add(($"plays {notes}",
-        $"plays({LunaMusic.Part(notes)}, {(goesOn ? "true" : "false")})", expected));
-
-void Each(string[] pairs, string name, Func<string, string> question)
+void Fifths(params string[] pairs)
 {
-    foreach (var pair in pairs.Chunk(2))
-        questions.Add((name + pair[0], question(pair[0]), pair[1]));
+    for (int i = 0; i < pairs.Length; i += 2)
+    {
+        Ask("fifths of " + pairs[i], LunaMusic.Key(pairs[i]) + ".fifths()", pairs[i + 1]);
+    }
+}
+
+void Alteration(string key, params string[] pairs)
+{
+    for (int i = 0; i < pairs.Length; i += 2)
+    {
+        string letter = LunaMusic.Letter(pairs[i]);
+        string question = LunaMusic.Key(key) + ".alteration(" + letter + ")";
+        Ask(key + " does to " + pairs[i], question, pairs[i + 1]);
+    }
+}
+
+void Lasts(params string[] pairs)
+{
+    for (int i = 0; i < pairs.Length; i += 2)
+    {
+        string question = LunaMusic.Length(pairs[i]) + ".sixty_fourths()";
+        Ask("length of " + pairs[i], question, pairs[i + 1]);
+    }
+}
+
+void BarLasts(params string[] pairs)
+{
+    for (int i = 0; i < pairs.Length; i += 2)
+    {
+        string question = LunaMusic.Time(pairs[i]) + ".bar_sixty_fourths()";
+        Ask("a bar of " + pairs[i], question, pairs[i + 1]);
+    }
+}
+
+void Split(string time, string notes, string expected)
+{
+    string question = "split(" + LunaMusic.Time(time) + ", " + LunaMusic.Part(notes) + ")";
+    Ask(time + " split " + notes, question, expected);
+}
+
+void Beams(string time, string notes, string expected)
+{
+    string question = "beams(" + LunaMusic.Time(time) + ", " + LunaMusic.Part(notes) + ")";
+    Ask(time + " beams " + notes, question, expected);
+}
+
+void Plays(string notes, bool goesOn, string expected)
+{
+    string inRust = goesOn ? "true" : "false";
+    Ask("plays " + notes, "plays(" + LunaMusic.Part(notes) + ", " + inRust + ")", expected);
+}
+
+// They are all asked together at the end, in one Rust program
+void Ask(string name, string question, string expected)
+{
+    cases.Add(new MusicCase(name, question, expected));
+}
+
+/// <summary>A question in Rust, and what it should answer</summary>
+class MusicCase
+{
+    public readonly string Name;
+    public readonly string Question;
+    public readonly string Expected;
+
+    public MusicCase(string name, string question, string expected)
+    {
+        Name = name;
+        Question = question;
+        Expected = expected;
+    }
 }
