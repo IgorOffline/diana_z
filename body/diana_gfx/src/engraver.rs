@@ -10,10 +10,8 @@ pub struct Engraver {
 }
 
 impl Engraver {
-    pub fn new<G: GlyphSource + 'static>(glyphs: G) -> Self {
-        Self {
-            glyphs: Box::new(glyphs),
-        }
+    pub fn new(glyphs: Box<dyn GlyphSource>) -> Self {
+        Self { glyphs }
     }
 
     pub fn symbol_svgs(&self, symbols: &[Symbol]) -> Option<HashMap<Symbol, String>> {

@@ -1,75 +1,68 @@
 //! The assert and expect_fail of Diana, with which a program checks itself
 
-use std::any::type_name;
 use std::panic::catch_unwind;
 
 /// A value as Diana writes it, such as 1_250_i32, 0d5_f32, "Ana"_str or no_i32
 pub trait Written {
-    /// i32, or ara_i32 for an array
-    fn kind() -> String;
-
     fn written(&self) -> String;
 }
 
-macro_rules! number {
-    ($($number:ty)*) => {$(
-        impl Written for $number {
-            fn kind() -> String {
-                type_name::<Self>().to_string()
-            }
-
+/// A single value, an array of them, and both when they may be missing
+macro_rules! written {
+    ($($single:ident)*) => {$(
+        impl Written for Vec<$single> {
             fn written(&self) -> String {
-                format!("{}_{}", grouped(&self.to_string()), Self::kind())
+                let values: Vec<String> = self.iter().map(Written::written).collect();
+                values.join(" ")
+            }
+        }
+
+        impl Written for Option<$single> {
+            fn written(&self) -> String {
+                match self {
+                    Some(value) => value.written(),
+                    None => concat!("no_", stringify!($single)).to_string(),
+                }
+            }
+        }
+
+        impl Written for Option<Vec<$single>> {
+            fn written(&self) -> String {
+                match self {
+                    Some(values) => values.written(),
+                    None => concat!("no_ara_", stringify!($single)).to_string(),
+                }
+            }
+        }
+    )*};
+}
+
+macro_rules! number {
+    ($($number:ident)*) => {$(
+        impl Written for $number {
+            fn written(&self) -> String {
+                format!("{}_{}", grouped(&self.to_string()), stringify!($number))
             }
         }
     )*};
 }
 
 number!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64);
+written!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool);
 
 impl Written for bool {
-    fn kind() -> String {
-        "bool".to_string()
-    }
-
     fn written(&self) -> String {
         format!("{self}_bool")
     }
 }
 
 impl Written for String {
-    fn kind() -> String {
-        "str".to_string()
-    }
-
     fn written(&self) -> String {
         if self.is_empty() {
             "empty_str".to_string()
         } else {
             format!("\"{self}\"_str")
         }
-    }
-}
-
-impl<T: Written> Written for Vec<T> {
-    fn kind() -> String {
-        format!("ara_{}", T::kind())
-    }
-
-    fn written(&self) -> String {
-        let values: Vec<String> = self.iter().map(T::written).collect();
-        values.join(" ")
-    }
-}
-
-impl<T: Written> Written for Option<T> {
-    fn kind() -> String {
-        T::kind()
-    }
-
-    fn written(&self) -> String {
-        self.as_ref()
-            .map_or_else(|| format!("no_{}", T::kind()), T::written)
     }
 }
 
@@ -100,14 +93,12 @@ fn grouped(number: &str) -> String {
     text
 }
 
-/// Stops the program when the val is not what it should be
-pub fn assert_is<T: Written + PartialEq>(name: &str, value: &T, expected: &T) {
+/// Stops the program when the val is not what it should be;
+/// two values of one type are the same exactly when they are written the same
+pub fn assert_is(name: &str, value: &dyn Written, expected: &dyn Written) {
+    let (value, expected) = (value.written(), expected.written());
     if value != expected {
-        panic!(
-            "{name} is {}, expected {}",
-            value.written(),
-            expected.written()
-        );
+        panic!("{name} is {value}, expected {expected}");
     }
 }
 

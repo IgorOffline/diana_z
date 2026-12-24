@@ -1076,9 +1076,6 @@ version = "0.1.0"
 [[package]]
 name = "diana_math"
 version = "0.1.0"
-dependencies = [
- "num-traits",
-]
 
 [[package]]
 name = "diana_midi_spi"

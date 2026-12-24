@@ -1,117 +1,163 @@
-//! The math_* operations of Diana; the messages use their Diana names
+use std::cmp::Ordering;
 
-use std::any::type_name;
-use std::fmt::Display;
+use crate::Number;
+use crate::amount::Amount;
+use crate::number::does_not_fit;
 
-use crate::{Decimal, Number};
-
-pub fn add<T: Number>(first: T, others: &[T]) -> T {
-    one_by_one("math_add", first, others, T::plus)
+pub fn add(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
+    one_by_one("math_add", first, others, |left, right| {
+        left.amount().plus(right.amount())
+    })
 }
 
-pub fn sub<T: Number>(first: T, others: &[T]) -> T {
-    one_by_one("math_sub", first, others, T::minus)
+pub fn sub(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
+    one_by_one("math_sub", first, others, |left, right| {
+        left.amount().minus(right.amount())
+    })
 }
 
-pub fn mul<T: Number>(first: T, others: &[T]) -> T {
-    one_by_one("math_mul", first, others, T::times)
+pub fn mul(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
+    one_by_one("math_mul", first, others, |left, right| {
+        left.amount().times(right.amount())
+    })
 }
 
-pub fn div<T: Number>(first: T, others: &[T]) -> T {
+pub fn div(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
     one_by_one("math_div", first, others, |left, right| {
-        assert!(!right.is_zero(), "{left} math_div 0 has no answer");
-        left.over(right)
+        assert!(!right.amount().is_zero(), "{left} math_div 0 has no answer");
+        Some(left.amount().over(right.amount()))
     })
 }
 
-/// math_mod, as mod is a Rust keyword
-pub fn modulo<T: Number>(first: T, others: &[T]) -> T {
+pub fn modulo(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
     one_by_one("math_mod", first, others, |left, right| {
-        assert!(!right.is_zero(), "{left} math_mod 0 has no answer");
-        left.left_over(right)
+        assert!(!right.amount().is_zero(), "{left} math_mod 0 has no answer");
+        Some(left.amount().left_over(right.amount()))
     })
 }
 
-pub fn min<T: Number>(first: T, others: &[T]) -> T {
+pub fn min(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
     one_by_one("math_min", first, others, |left, right| {
-        Some(if right < left { right } else { left })
+        let is_less = compare(right, left) == Ordering::Less;
+        Some(if is_less { right } else { left }.amount())
     })
 }
 
-pub fn max<T: Number>(first: T, others: &[T]) -> T {
+pub fn max(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
     one_by_one("math_max", first, others, |left, right| {
-        Some(if right > left { right } else { left })
+        let is_greater = compare(right, left) == Ordering::Greater;
+        Some(if is_greater { right } else { left }.amount())
     })
 }
 
-/// How long a line is that goes this far to the side, and this far down
-pub fn hypot<T: Decimal>(first: T, others: &[T]) -> T {
+pub fn hypot(first: &dyn Number, others: &[&dyn Number]) -> Box<dyn Number> {
     one_by_one("math_hypot", first, others, |left, right| {
-        T::fitting(left.into().hypot(right.into()))
+        let (side, down) = (left.amount().decimal(), right.amount().decimal());
+        Some(Amount::Decimal(side.hypot(down)))
     })
 }
 
-pub fn abs<T: Number>(value: T) -> T {
-    fitting(value.size(), || format!("math_abs {value}"))
+pub fn abs(value: &dyn Number) -> Box<dyn Number> {
+    like(value, Some(value.amount().abs()), &|| {
+        format!("math_abs {value}")
+    })
 }
 
-pub fn floor<T: Decimal>(value: T) -> T {
+pub fn floor(value: &dyn Number) -> Box<dyn Number> {
     decimal("math_floor", value, f64::floor)
 }
 
-pub fn ceil<T: Decimal>(value: T) -> T {
+pub fn ceil(value: &dyn Number) -> Box<dyn Number> {
     decimal("math_ceil", value, f64::ceil)
 }
 
 /// A half goes away from zero: 2d5 becomes 3, and -2d5 becomes -3
-pub fn round<T: Decimal>(value: T) -> T {
+pub fn round(value: &dyn Number) -> Box<dyn Number> {
     decimal("math_round", value, f64::round)
 }
 
-pub fn sin<T: Decimal>(value: T) -> T {
+pub fn sin(value: &dyn Number) -> Box<dyn Number> {
     decimal("math_sin", value, f64::sin)
 }
 
-pub fn cos<T: Decimal>(value: T) -> T {
+pub fn cos(value: &dyn Number) -> Box<dyn Number> {
     decimal("math_cos", value, f64::cos)
 }
 
 /// The nearest number from low to high, both included
-pub fn clamp<T: Number>(value: T, low: T, high: T) -> T {
+pub fn clamp(value: &dyn Number, low: &dyn Number, high: &dyn Number) -> Box<dyn Number> {
     assert!(
-        low <= high,
+        compare(low, high) != Ordering::Greater,
         "math_clamp needs its low end first, got {low} and {high}"
     );
-    min(max(value, &[low]), &[high])
+    min(&*max(value, &[low]), &[high])
 }
 
 /// Goes around from low up to high, like the degrees of a circle from 0 to 360:
 /// high itself is low again
-pub fn wrap<T: Number>(value: T, low: T, high: T) -> T {
+pub fn wrap(value: &dyn Number, low: &dyn Number, high: &dyn Number) -> Box<dyn Number> {
     assert!(
-        low < high,
+        compare(low, high) == Ordering::Less,
         "math_wrap needs its low end first, got {low} and {high}"
     );
-    fitting(value.around(low, high), || {
-        format!("{value} math_wrap {low} {high}")
-    })
+    check_one_type(value, low);
+    let around = value.amount().around(low.amount(), high.amount());
+    let turned = like(value, around, &|| format!("{value} math_wrap {low} {high}"));
+    // Rounding can land on high, which is where low starts again
+    if compare(&*turned, high) == Ordering::Less {
+        turned
+    } else {
+        copy(low)
+    }
 }
 
-fn one_by_one<T: Number>(
+pub(crate) fn compare(left: &dyn Number, right: &dyn Number) -> Ordering {
+    check_one_type(left, right);
+    left.amount().compare(right.amount())
+}
+
+/// The translator only lets numbers of one type together
+fn check_one_type(left: &dyn Number, right: &dyn Number) {
+    assert_eq!(
+        left.factory().type_name(),
+        right.factory().type_name(),
+        "{left} and {right} are not of one type"
+    );
+}
+
+fn one_by_one(
     name: &str,
-    first: T,
-    others: &[T],
-    step: impl Fn(T, T) -> Option<T>,
-) -> T {
-    others.iter().fold(first, |left, &right| {
-        fitting(step(left, right), || format!("{left} {name} {right}"))
-    })
+    first: &dyn Number,
+    others: &[&dyn Number],
+    step: fn(&dyn Number, &dyn Number) -> Option<Amount>,
+) -> Box<dyn Number> {
+    let mut left = copy(first);
+    for &right in others {
+        check_one_type(&*left, right);
+        left = like(&*left, step(&*left, right), &|| {
+            format!("{left} {name} {right}")
+        });
+    }
+    left
 }
 
-fn decimal<T: Decimal>(name: &str, value: T, step: impl Fn(f64) -> f64) -> T {
-    fitting(T::fitting(step(value.into())), || format!("{name} {value}"))
+fn decimal(name: &str, value: &dyn Number, step: fn(f64) -> f64) -> Box<dyn Number> {
+    let answer = Amount::Decimal(step(value.amount().decimal()));
+    like(value, Some(answer), &|| format!("{name} {value}"))
 }
 
-fn fitting<T, D: Display>(answer: Option<T>, calculation: impl Fn() -> D) -> T {
-    answer.unwrap_or_else(|| panic!("{} does not fit in {}", calculation(), type_name::<T>()))
+fn copy(number: &dyn Number) -> Box<dyn Number> {
+    like(number, Some(number.amount()), &|| number.to_string())
+}
+
+/// The answer as a number of the same type as this one
+fn like(
+    number: &dyn Number,
+    answer: Option<Amount>,
+    calculation: &dyn Fn() -> String,
+) -> Box<dyn Number> {
+    let factory = number.factory();
+    answer
+        .and_then(|amount| factory.create(amount))
+        .unwrap_or_else(|| does_not_fit(&calculation(), factory.type_name()))
 }

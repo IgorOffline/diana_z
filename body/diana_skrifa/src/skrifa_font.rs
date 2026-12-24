@@ -10,10 +10,10 @@ pub struct SkrifaFont {
 }
 
 impl SkrifaFont {
-    pub fn new(bytes: &'static [u8]) -> Option<SkrifaFont> {
-        Some(SkrifaFont {
-            font: FontRef::new(bytes).ok()?,
-        })
+    /// The factory of a glyph source; None when the bytes are not a font
+    pub fn load(bytes: &'static [u8]) -> Option<Box<dyn GlyphSource>> {
+        let font = FontRef::new(bytes).ok()?;
+        Some(Box::new(SkrifaFont { font }))
     }
 }
 

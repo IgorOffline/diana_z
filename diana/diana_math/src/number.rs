@@ -1,107 +1,123 @@
-//! What each type of number can do; None is an answer that does not fit in the type
-
 use std::fmt::Display;
 
-use num_traits::Zero;
+use crate::amount::{Amount, Whole};
 
-pub trait Number: Copy + Display + PartialOrd + Zero {
-    fn plus(self, other: Self) -> Option<Self>;
-    fn minus(self, other: Self) -> Option<Self>;
-    fn times(self, other: Self) -> Option<Self>;
-    /// The other one is not zero
-    fn over(self, other: Self) -> Option<Self>;
-    /// What is left after dividing, by one that is not zero
-    fn left_over(self, other: Self) -> Option<Self>;
-    fn size(self) -> Option<Self>;
-    /// Goes around from low up to high, without high itself; low is less than high
-    fn around(self, low: Self, high: Self) -> Option<Self>;
+pub trait Number: Display {
+    fn amount(&self) -> Amount;
+
+    fn factory(&self) -> &'static dyn NumberFactory;
 }
 
-/// f32 and f64, which are calculated as f64
-pub trait Decimal: Number + Into<f64> + num_traits::NumCast {
-    fn fitting(number: f64) -> Option<Self> {
-        num_traits::cast(number).filter(|number: &Self| (*number).into().is_finite())
-    }
+pub trait NumberFactory {
+    fn type_name(&self) -> &'static str;
+
+    /// None when it does not fit in the type;
+    /// a whole number drops what is after the decimal point
+    fn create(&self, amount: Amount) -> Option<Box<dyn Number>>;
+}
+
+pub fn number(number: &dyn Number) -> &dyn Number {
+    number
+}
+
+pub(crate) fn does_not_fit(calculation: &str, type_name: &str) -> ! {
+    panic!("{calculation} does not fit in {type_name}")
+}
+
+macro_rules! number_type {
+    ($number:ident, $factory:ident, $to:ident) => {
+        struct $factory;
+
+        impl NumberFactory for $factory {
+            fn type_name(&self) -> &'static str {
+                stringify!($number)
+            }
+
+            fn create(&self, amount: Amount) -> Option<Box<dyn Number>> {
+                match $factory::fitting(amount) {
+                    Some(number) => Some(Box::new(number)),
+                    None => None,
+                }
+            }
+        }
+
+        impl dyn Number + '_ {
+            /// # Panics
+            ///
+            /// When it does not fit, such as 3_000_000_000_u32 in an i32,
+            /// instead of carrying on with another number
+            pub fn $to(&self) -> $number {
+                $factory::fitting(self.amount())
+                    .unwrap_or_else(|| does_not_fit(&self.to_string(), stringify!($number)))
+            }
+        }
+    };
 }
 
 macro_rules! whole {
-    ($($number:ty)*) => {$(
+    ($($number:ident $factory:ident $to:ident;)*) => {$(
+        number_type!($number, $factory, $to);
+
+        impl $factory {
+            fn fitting(amount: Amount) -> Option<$number> {
+                let whole = amount.whole()?;
+                match whole.below_zero() {
+                    Some(below_zero) => $number::try_from(below_zero).ok(),
+                    None => $number::try_from(whole.zero_or_more()?).ok(),
+                }
+            }
+        }
+
         impl Number for $number {
-            fn plus(self, other: Self) -> Option<Self> {
-                self.checked_add(other)
+            fn amount(&self) -> Amount {
+                let is_negative = i128::try_from(*self).is_ok_and(|number| number < 0);
+                Amount::Whole(Whole::new(is_negative, self.abs_diff(0) as u128))
             }
 
-            fn minus(self, other: Self) -> Option<Self> {
-                self.checked_sub(other)
-            }
-
-            fn times(self, other: Self) -> Option<Self> {
-                self.checked_mul(other)
-            }
-
-            fn over(self, other: Self) -> Option<Self> {
-                self.checked_div(other)
-            }
-
-            fn left_over(self, other: Self) -> Option<Self> {
-                // The lowest number and -1 leave 0, which checked_rem finds too large
-                Some(self.wrapping_rem(other))
-            }
-
-            fn size(self) -> Option<Self> {
-                Self::try_from(self.abs_diff(0)).ok()
-            }
-
-            fn around(self, low: Self, high: Self) -> Option<Self> {
-                // Distances have no sign, so they fit even from the lowest number to the highest
-                let turn = high.abs_diff(low);
-                let past = self.abs_diff(low) % turn;
-                let from_low = if self >= low || past == 0 { past } else { turn - past };
-                Some(low.wrapping_add(from_low as Self))
+            fn factory(&self) -> &'static dyn NumberFactory {
+                &$factory
             }
         }
     )*};
 }
 
 macro_rules! decimal {
-    ($($number:ty)*) => {$(
-        impl Number for $number {
-            fn plus(self, other: Self) -> Option<Self> {
-                Self::fitting(f64::from(self) + f64::from(other))
-            }
+    ($($number:ident $factory:ident $to:ident $from_amount:ident;)*) => {$(
+        number_type!($number, $factory, $to);
 
-            fn minus(self, other: Self) -> Option<Self> {
-                Self::fitting(f64::from(self) - f64::from(other))
-            }
-
-            fn times(self, other: Self) -> Option<Self> {
-                Self::fitting(f64::from(self) * f64::from(other))
-            }
-
-            fn over(self, other: Self) -> Option<Self> {
-                Self::fitting(f64::from(self) / f64::from(other))
-            }
-
-            fn left_over(self, other: Self) -> Option<Self> {
-                Self::fitting(f64::from(self) % f64::from(other))
-            }
-
-            fn size(self) -> Option<Self> {
-                Some(self.abs())
-            }
-
-            fn around(self, low: Self, high: Self) -> Option<Self> {
-                let start = f64::from(low);
-                let turn = f64::from(high) - start;
-                let turned = Self::fitting((f64::from(self) - start).rem_euclid(turn) + start)?;
-                // Rounding can land on high, which is where low starts again
-                Some(if turned >= high { low } else { turned })
+        impl $factory {
+            fn fitting(amount: Amount) -> Option<$number> {
+                Some(amount.$from_amount()).filter(|number| number.is_finite())
             }
         }
 
-        impl Decimal for $number {}
+        impl Number for $number {
+            fn amount(&self) -> Amount {
+                Amount::Decimal(f64::from(*self))
+            }
+
+            fn factory(&self) -> &'static dyn NumberFactory {
+                &$factory
+            }
+        }
     )*};
 }
 
-whole!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize);
-decimal!(f32 f64);
+whole! {
+    i8 I8Factory to_i8;
+    i16 I16Factory to_i16;
+    i32 I32Factory to_i32;
+    i64 I64Factory to_i64;
+    i128 I128Factory to_i128;
+    isize IsizeFactory to_isize;
+    u8 U8Factory to_u8;
+    u16 U16Factory to_u16;
+    u32 U32Factory to_u32;
+    u64 U64Factory to_u64;
+    u128 U128Factory to_u128;
+    usize UsizeFactory to_usize;
+}
+decimal! {
+    f32 F32Factory to_f32 small_decimal;
+    f64 F64Factory to_f64 decimal;
+}

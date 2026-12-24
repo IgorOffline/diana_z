@@ -28,11 +28,7 @@ impl Ui for ZguiUi {
             Screen::Program(program) => {
                 // run takes a closure it may call again, but a program runs once
                 let program = std::cell::Cell::new(Some(program));
-                window.run(move || {
-                    program
-                        .take()
-                        .map(|program| program_view(program).into_view())
-                })
+                window.run(move || program.take().map(program_view))
             }
         };
         shown.map_err(|error| error.to_string())

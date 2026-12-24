@@ -15,7 +15,7 @@ static class Check
     static int count;
     static int failed;
 
-    public static void Equal<T>(string name, T expected, T actual)
+    public static void Equal(string name, object expected, object actual)
     {
         count++;
         if (Equals(expected, actual)) return;

@@ -9,7 +9,8 @@ pub struct MidirOut {
 impl MidirOut {
     const PASS_THROUGH_PORT_NAME: &'static str = "Midi Through";
 
-    pub fn connect(client_name: &str) -> Option<MidirOut> {
+    /// The factory of a sink; None when there is nothing to send MIDI to
+    pub fn connect(client_name: &str) -> Option<Box<dyn MidiSink>> {
         let output: MidiOutput = match MidiOutput::new(client_name) {
             Ok(output) => output,
             Err(error) => {
@@ -29,7 +30,7 @@ impl MidirOut {
         info!("MIDI output: {}", MidirOut::port_name(&output, chosen_port));
 
         match output.connect(chosen_port, "sequencer") {
-            Ok(connection) => Some(MidirOut { connection }),
+            Ok(connection) => Some(Box::new(MidirOut { connection })),
             Err(error) => {
                 error!("Could not connect to the MIDI output: {error}");
                 None

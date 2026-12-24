@@ -174,14 +174,14 @@ InMain(
     """,
     """
     let a = 3u32;
-    let b = diana_math::cast::<f32>(a);
+    let b = diana_math::number(&a).to_f32();
     """,
     """
     val b to as_i32 -2d9_f64
     val c to b_i32
     """,
     """
-    let b = diana_math::cast::<i32>(-2.9f64);
+    let b = diana_math::number(&-2.9f64).to_i32();
     let c = b;
     """,
     "val b to as_i32 3_i32",
@@ -196,13 +196,13 @@ InMain(
 // Operations
 InMain(
     "val a to math_add 1_i32 2_i32 3_i32",
-    "let a = diana_math::add(1i32, &[2i32, 3i32]);",
+    "let a = diana_math::add(&1i32, &[&2i32, &3i32]).to_i32();",
     "val a to math_mod 7d5_f64 2_f64",
-    "let a = diana_math::modulo(7.5f64, &[2.0f64]);",
+    "let a = diana_math::modulo(&7.5f64, &[&2.0f64]).to_f64();",
     "val a to math_abs -5_i32",
-    "let a = diana_math::abs(-5i32);",
+    "let a = diana_math::abs(&-5i32).to_i32();",
     "val a to math_wrap 370_f32 0_f32 360_f32",
-    "let a = diana_math::wrap(370.0f32, 0.0f32, 360.0f32);",
+    "let a = diana_math::wrap(&370.0f32, &0.0f32, &360.0f32).to_f32();",
     """
     val a to 2_u8
     val b to less a_u8 3_u8
@@ -210,11 +210,11 @@ InMain(
     """,
     """
     let a = 2u8;
-    let b = diana_math::less(a, &[3u8]);
+    let b = diana_math::less(&a, &[&3u8]);
     let c = b;
     """,
     "val a to eq true_bool false_bool",
-    "let a = diana_math::eq(true, &[false]);",
+    "let a = diana_math::eq_bool(true, &[false]);",
     "val a to or true_bool false_bool",
     "let a = diana_math::or(true, &[false]);",
     // Each then goes on with the answer so far
@@ -228,7 +228,7 @@ InMain(
     val b to a_bool
     """,
     """
-    let a = diana_math::and(diana_math::less(diana_math::floor(diana_math::div(diana_math::cast::<f64>(7i32), &[2.0f64])), &[4.0f64]), &[true]);
+    let a = diana_math::and(diana_math::less(&diana_math::floor(&diana_math::div(&diana_math::number(&7i32).to_f64(), &[&2.0f64]).to_f64()).to_f64(), &[&4.0f64]), &[true]);
     let b = a;
     """);
 
@@ -278,7 +278,7 @@ InMain(
     """,
     """
     let mut _loop = 1i32;
-    _loop = diana_math::add(_loop, &[1i32]);
+    _loop = diana_math::add(&_loop, &[&1i32]).to_i32();
     """,
     """
     val a to 1_i32
@@ -317,7 +317,7 @@ InMain(
     """,
     "if less 1_i32 2_i32 di do if",
     """
-    if diana_math::less(1i32, &[2i32]) {
+    if diana_math::less(&1i32, &[&2i32]) {
     }
     """,
     """
@@ -326,8 +326,8 @@ InMain(
     """,
     """
     let mut a = 0i32;
-    while diana_math::less(a, &[5i32]) {
-        a = diana_math::add(a, &[1i32]);
+    while diana_math::less(&a, &[&5i32]) {
+        a = diana_math::add(&a, &[&1i32]).to_i32();
     }
     """,
     "for x from 0_u32 to 3_u32 di call print_line with s: x_u32 do for",
@@ -476,7 +476,7 @@ WithFunctions(
     "main di val a to double_fn: 1_i32 then math_add 1_i32 do main",
     """
     pub fn main() {
-        let a = diana_math::add(double_fn(1i32), &[1i32]);
+        let a = diana_math::add(&double_fn(1i32), &[&1i32]).to_i32();
     }
     """,
     // By name they can come in any order
@@ -672,7 +672,7 @@ WholeFile(
     use std::sync::LazyLock;
 
     static A: LazyLock<i32> = LazyLock::new(|| 1i32);
-    static B: LazyLock<i32> = LazyLock::new(|| diana_math::add(*A, &[1i32]));
+    static B: LazyLock<i32> = LazyLock::new(|| diana_math::add(&*A, &[&1i32]).to_i32());
 
     pub fn main() {
         LazyLock::force(&B);
@@ -680,7 +680,7 @@ WholeFile(
         LazyLock::force(&C);
     }
 
-    static C: LazyLock<i32> = LazyLock::new(|| diana_math::add(*B, &[1i32]));
+    static C: LazyLock<i32> = LazyLock::new(|| diana_math::add(&*B, &[&1i32]).to_i32());
 
     """,
     // More than one is calculated once, and what main holds is of main alone
@@ -725,22 +725,22 @@ InMain(
     """
     let a_ara = vec![2i32, 3i32];
     let b_ara = a_ara.clone();
-    let c = diana_math::ara_len(&b_ara);
+    let c = diana_math::ara_len(b_ara.len());
     """,
     """val a_ara to ara_new "CBA6F7"_hex val b to ara_get a_ara_hex 0_u32""",
     """
     let a_ara = vec![diana_program_spi::Color::from_hex(0xCBA6F7)];
-    let b = diana_math::ara_get(&a_ara, 0u32);
+    let b = a_ara[diana_math::ara_place(a_ara.len(), 0u32)];
     """,
     "val a_ara to ara_new 1_i32 val b to ara_get a_ara_i32 0_u32 then math_add 1_i32",
     """
     let a_ara = vec![1i32];
-    let b = diana_math::add(diana_math::ara_get(&a_ara, 0u32), &[1i32]);
+    let b = diana_math::add(&a_ara[diana_math::ara_place(a_ara.len(), 0u32)], &[&1i32]).to_i32();
     """,
     "val a_ara to ara_new 1_i32 val b? to ara_get_so a_ara_i32 0_u32",
     """
     let a_ara = vec![1i32];
-    let b = diana_math::ara_get_so(&a_ara, 0u32);
+    let b = a_ara.get(0u32 as usize).copied();
     """,
     "var a_ara to ara_new 1_i32 set a_ara to ara_new 2_i32 3_i32",
     """
@@ -782,7 +782,7 @@ InMain(
 InMain(
     "val a? to 1_i32 then math_add 2_i32 val b? to a_i32? val c? to no_i32",
     """
-    let a = Some(diana_math::add(1i32, &[2i32]));
+    let a = Some(diana_math::add(&1i32, &[&2i32]).to_i32());
     let b = a;
     let c = None::<i32>;
     """,
@@ -799,7 +799,7 @@ InMain(
     "val a? to 1_i32 val b to a_i32? else 0_i32 then math_add 1_i32",
     """
     let a = Some(1i32);
-    let b = diana_math::add(a.unwrap_or(0i32), &[1i32]);
+    let b = diana_math::add(&a.unwrap_or(0i32), &[&1i32]).to_i32();
     """,
     "var a? to 1_i32 set a? to 2_i32 set a? to no_i32",
     """
@@ -826,7 +826,7 @@ InMain(
     "val a_ara to ara_new 1_i32 while so ara_get_so a_ara_i32 5_u32 to b di do while",
     """
     let a_ara = vec![1i32];
-    while let Some(b) = diana_math::ara_get_so(&a_ara, 5u32) {
+    while let Some(b) = a_ara.get(5u32 as usize).copied() {
     }
     """);
 

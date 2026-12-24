@@ -1,7 +1,8 @@
 use std::rc::Rc;
 
 use diana_music::Symbol;
-use diana_random_spi::{RandomSource, pick_other};
+use diana_random_spi::RandomSource;
+use diana_ui_spi::other_symbol;
 use zgui::prelude::*;
 
 use crate::window::{HEIGHT, WIDTH};
@@ -41,10 +42,10 @@ fn ColorRect(
     symbols: &'static [Symbol],
     shown: RwSignal<Symbol>,
     random: Rc<dyn RandomSource>,
-) -> impl IntoView {
+) -> AnyView {
     let px = |value: f32| Some(format!("{value}px"));
 
-    view! {
+    AnyView::new(view! {
         column(
             class = "color-rect",
             style:left = {px(rect.x)},
@@ -52,9 +53,9 @@ fn ColorRect(
             style:width = {px(rect.width)},
             style:height = {px(rect.height)},
             style:background-color = color,
-            on:click = move |_| shown.update(|symbol| *symbol = pick_other(&*random, symbols, *symbol))
+            on:click = move |_| shown.update(|symbol| *symbol = other_symbol(&*random, symbols, *symbol))
         )
-    }
+    })
 }
 
 #[component]
@@ -63,17 +64,17 @@ pub(crate) fn Corners(
     top_choices: &'static [Symbol],
     bottom_choices: &'static [Symbol],
     random: Rc<dyn RandomSource>,
-) -> impl IntoView {
+) -> AnyView {
     let left = MARGIN;
     let top = MARGIN;
     let right = WIDTH - MARGIN - RECT_WIDTH;
     let bottom = HEIGHT - MARGIN - RECT_HEIGHT;
     let at = |x, y| Rect2::new(x, y, RECT_WIDTH, RECT_HEIGHT);
 
-    view! {
+    AnyView::new(view! {
         ColorRect(rect = at(left, top), color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))
         ColorRect(rect = at(right, top), color = GREEN, symbols = top_choices, shown = shown, random = Rc::clone(&random))
         ColorRect(rect = at(left, bottom), color = BLUE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
         ColorRect(rect = at(right, bottom), color = MAUVE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
-    }
+    })
 }
