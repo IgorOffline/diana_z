@@ -8,12 +8,11 @@ import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
 
 /** How Luna words the characters its lexer cannot use: inside music, and between blocks */
-public final class LunaError {
-
-  private LunaError() {}
+public final class LunaError implements CompileError.LexerErrors {
 
   /** Explains which character the lexer could not use, pointing at that exact character */
-  public static CompileError lexerError(Lexer lexer, int line, int col) {
+  @Override
+  public CompileError explain(Lexer lexer, int line, int col) {
     CharStream in = lexer.getInputStream();
     int start = lexer._tokenStartCharIndex;
     if (lexer._mode != Lexer.DEFAULT_MODE) {

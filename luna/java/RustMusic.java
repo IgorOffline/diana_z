@@ -2,6 +2,7 @@ package luna;
 
 import compiler.RustName;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import luna.Music.Block;
@@ -10,7 +11,6 @@ import luna.Music.Key;
 import luna.Music.Length;
 import luna.Music.Note;
 import luna.Music.Pitch;
-import luna.Music.Rest;
 import luna.Music.Score;
 import luna.Music.Staff;
 import luna.Music.Time;
@@ -29,23 +29,23 @@ public class RustMusic {
     this.imports = imports;
   }
 
-  /** The whole function of a music block, one line per entry */
+  /** The whole function of a music block, as lines of Rust */
   public List<String> function(Block block) {
-    List<String> lines = new ArrayList<>();
-    lines.add("pub fn " + RustName.of(block.name()) + "() -> Vec<Event> {");
-    lines.addAll(eventVec("    ", "", block.events()));
+    List<String> lines = new ArrayList<String>();
+    lines.add("pub fn " + RustName.of(block.name) + "() -> Vec<Event> {");
+    lines.addAll(eventVec("    ", "", block.events));
     lines.add("}");
     return lines;
   }
 
-  /** The whole function of a score, one line per entry */
+  /** The whole function of a score, as lines of Rust */
   public List<String> function(Score score) {
     imports.add("Score");
-    List<String> lines = new ArrayList<>();
-    lines.add("pub fn " + RustName.of(score.name()) + "() -> Score {");
+    List<String> lines = new ArrayList<String>();
+    lines.add("pub fn " + RustName.of(score.name) + "() -> Score {");
     lines.add("    Score {");
     lines.add("        staves: vec![");
-    for (Staff staff : score.staves()) {
+    for (Staff staff : score.staves) {
       lines.addAll(staff(staff, "            "));
     }
     lines.add("        ],");
@@ -56,13 +56,13 @@ public class RustMusic {
 
   /** Staff { clef, key, time, events } */
   private List<String> staff(Staff staff, String indent) {
-    imports.addAll(List.of("Staff", "Clef", "Key", "Letter", "Mode", "Time", "Duration"));
-    List<String> lines = new ArrayList<>();
+    imports.addAll(Arrays.asList("Staff", "Clef", "Key", "Letter", "Mode", "Time", "Duration"));
+    List<String> lines = new ArrayList<String>();
     lines.add(indent + "Staff {");
-    lines.add(indent + "    clef: Clef::" + staff.clef() + ",");
-    lines.add(indent + "    key: " + key(staff.key()) + ",");
-    lines.add(indent + "    time: " + time(staff.time()) + ",");
-    lines.addAll(eventVec(indent + "    ", "events: ", staff.events()));
+    lines.add(indent + "    clef: Clef::" + staff.clef + ",");
+    lines.add(indent + "    key: " + key(staff.key) + ",");
+    lines.add(indent + "    time: " + time(staff.time) + ",");
+    lines.addAll(eventVec(indent + "    ", "events: ", staff.events));
     lines.set(lines.size() - 1, lines.get(lines.size() - 1) + ",");
     lines.add(indent + "},");
     return lines;
@@ -71,7 +71,7 @@ public class RustMusic {
   /** vec![...] of the events */
   private List<String> eventVec(String indent, String field, List<Event> events) {
     imports.add("Event");
-    List<String> lines = new ArrayList<>();
+    List<String> lines = new ArrayList<String>();
     lines.add(indent + field + "vec![");
     for (Event event : events) {
       lines.add(indent + "    " + event(event) + ",");
@@ -82,44 +82,36 @@ public class RustMusic {
 
   /** Event::Note(Pitch::sharp(Letter::F, 4), Length::new(Duration::Quarter, 1)), or a rest */
   private String event(Event event) {
-    return switch (event) {
-      case Note note ->
-          (note.tied() ? "Event::TiedNote(" : "Event::Note(")
-              + pitch(note.pitch())
-              + ", "
-              + length(note.length())
-              + ")";
-      case Rest rest -> "Event::Rest(" + length(rest.length()) + ")";
-    };
+    if (event instanceof Note) {
+      Note note = (Note) event;
+      String kind = note.tied ? "TiedNote" : "Note";
+      return "Event::" + kind + "(" + pitch(note.pitch) + ", " + length(note.length) + ")";
+    }
+    return "Event::Rest(" + length(event.length) + ")";
   }
 
   private String pitch(Pitch pitch) {
-    imports.addAll(List.of("Letter", "Pitch"));
-    return "Pitch::"
-        + (pitch.sharp() ? "sharp" : "natural")
-        + "(Letter::"
-        + pitch.letter()
-        + ", "
-        + pitch.octave()
-        + ")";
+    imports.addAll(Arrays.asList("Letter", "Pitch"));
+    String kind = pitch.sharp ? "sharp" : "natural";
+    return "Pitch::" + kind + "(Letter::" + pitch.letter + ", " + pitch.octave + ")";
   }
 
   private String length(Length length) {
-    imports.addAll(List.of("Length", "Duration"));
-    return "Length::new(Duration::" + length.duration() + ", " + length.dots() + ")";
+    imports.addAll(Arrays.asList("Length", "Duration"));
+    return "Length::new(Duration::" + length.duration + ", " + length.dots + ")";
   }
 
   private static String key(Key key) {
     return "Key { letter: Letter::"
-        + key.letter()
+        + key.letter
         + ", sharp: "
-        + key.sharp()
+        + key.sharp
         + ", mode: Mode::"
-        + key.mode()
+        + key.mode
         + " }";
   }
 
   private static String time(Time time) {
-    return "Time { beats: " + time.beats() + ", beat: Duration::" + time.beatDuration() + " }";
+    return "Time { beats: " + time.beats + ", beat: Duration::" + time.beatDuration() + " }";
   }
 }

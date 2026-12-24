@@ -52,21 +52,42 @@ public class MusicReader {
   private static final Key DEFAULT_KEY = new Key("C", false, "Major");
   private static final Time DEFAULT_TIME = new Time(4, "4");
 
-  /**
-   * One written-out event, or a bar check (event is null) to verify once the music is known; pitch
-   * (like F#3) is set for notes, tie only when the note is tied to the next one
-   */
-  private record Item(Event event, Token barCheck, Token tie) {
+  /** One written-out event, or a bar check to verify once the music is known */
+  private static class Item {
+    /** Null for a bar check */
+    final Event event;
+
+    /** Null for an event */
+    final Token barCheck;
+
+    /** Null unless this is a note that is tied to the next one */
+    final Token tie;
+
+    private Item(Event event, Token barCheck, Token tie) {
+      this.event = event;
+      this.barCheck = barCheck;
+      this.tie = tie;
+    }
+
+    static Item note(Note note, Token tie) {
+      return new Item(note, null, tie);
+    }
+
+    static Item rest(Rest rest) {
+      return new Item(rest, null, null);
+    }
+
     static Item barCheck(Token bar) {
       return new Item(null, bar, null);
     }
 
     int ticks() {
-      return event == null ? 0 : event.length().ticks();
+      return event == null ? 0 : event.length.ticks();
     }
 
+    /** Null when this is not a note */
     Pitch pitch() {
-      return event instanceof Note note ? note.pitch() : null;
+      return event instanceof Note ? ((Note) event).pitch : null;
     }
   }
 
@@ -87,8 +108,8 @@ public class MusicReader {
 
   /** score name << \new Staff { ... } ... >> */
   public Score score(LunaParser.ScoreContext ctx) {
-    List<Staff> staves = new ArrayList<>();
-    for (var staff : ctx.staff()) {
+    List<Staff> staves = new ArrayList<Staff>();
+    for (LunaParser.StaffContext staff : ctx.staff()) {
       staves.add(staff(staff));
     }
     return new Score(ctx.name.getText(), staves);
@@ -102,13 +123,14 @@ public class MusicReader {
     String clef = DEFAULT_CLEF;
     Key key = DEFAULT_KEY;
     Time time = DEFAULT_TIME;
-    Map<String, Integer> given = new HashMap<>();
-    for (var setting : ctx.setting()) {
+    Map<String, Integer> given = new HashMap<String, Integer>();
+    for (LunaParser.SettingContext setting : ctx.setting()) {
       String what = setting.start.getText();
-      Integer first = given.putIfAbsent(what, setting.start.getLine());
-      if (first != null) {
-        throw CompileError.at(setting, what + " given twice in one staff, first on line " + first);
+      if (given.containsKey(what)) {
+        throw CompileError.at(
+            setting, what + " given twice in one staff, first on line " + given.get(what));
       }
+      given.put(what, setting.start.getLine());
       if (setting.clef() != null) {
         clef = clef(setting.clef());
       } else if (setting.keySignature() != null) {
@@ -125,10 +147,10 @@ public class MusicReader {
     List<Item> items = items(events);
     checkBars(items, time);
     checkTies(items);
-    List<Event> checked = new ArrayList<>();
+    List<Event> checked = new ArrayList<Event>();
     for (Item item : items) {
-      if (item.event() != null) {
-        checked.add(item.event());
+      if (item.event != null) {
+        checked.add(item.event);
       }
     }
     return checked;
@@ -136,12 +158,12 @@ public class MusicReader {
 
   /** Every event in playing order, with repeats written out */
   private List<Item> items(List<LunaParser.EventContext> events) {
-    List<Item> items = new ArrayList<>();
-    for (var event : events) {
+    List<Item> items = new ArrayList<Item>();
+    for (LunaParser.EventContext event : events) {
       if (event.note() != null) {
         items.add(note(event.note()));
       } else if (event.rest() != null) {
-        items.add(new Item(new Rest(length(event.rest().length())), null, null));
+        items.add(Item.rest(new Rest(length(event.rest().length()))));
       } else if (event.repeat() != null) {
         items.addAll(repeat(event.repeat()));
       } else if (event.relative() != null) {
@@ -165,7 +187,7 @@ public class MusicReader {
           ctx.times, "a repeat needs 1 to " + MAX_PASSES + " passes, not " + text);
     }
     List<Item> once = items(ctx.event());
-    List<Item> all = new ArrayList<>();
+    List<Item> all = new ArrayList<Item>();
     for (int pass = 0; pass < times; pass++) {
       all.addAll(once);
     }
@@ -179,29 +201,39 @@ public class MusicReader {
     for (Item item : items) {
       position += item.ticks();
       int intoBar = position % bar;
-      if (item.barCheck() != null && intoBar != 0) {
-        String where =
-            intoBar % time.beatTicks() == 0
-                ? intoBar / time.beatTicks() + "/" + time.beat()
-                : intoBar % TICKS_PER_SIXTEENTH == 0
-                    ? intoBar / TICKS_PER_SIXTEENTH + "/16"
-                    : intoBar + "/64";
+      if (item.barCheck != null && intoBar != 0) {
         throw CompileError.at(
-            item.barCheck(),
-            "bar check failed: this | comes " + where + " into a " + time + " bar");
+            item.barCheck,
+            "bar check failed: this | comes "
+                + fraction(intoBar, time)
+                + " into a "
+                + time
+                + " bar");
       }
     }
+  }
+
+  /** In beats when it is a whole number of them, else in sixteenths or in 64ths: 3/4, 3/16, 7/64 */
+  private static String fraction(int ticks, Time time) {
+    if (ticks % time.beatTicks() == 0) {
+      return ticks / time.beatTicks() + "/" + time.beat;
+    }
+    if (ticks % TICKS_PER_SIXTEENTH == 0) {
+      return ticks / TICKS_PER_SIXTEENTH + "/16";
+    }
+    return ticks + "/64";
   }
 
   /** A tied note must be followed by a note of the same pitch; bar checks may sit in between */
   private static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
-      Token tie = items.get(i).tie();
+      Item item = items.get(i);
+      Token tie = item.tie;
       if (tie == null) {
         continue;
       }
       int next = i + 1;
-      while (next < items.size() && items.get(next).barCheck() != null) {
+      while (next < items.size() && items.get(next).barCheck != null) {
         next++;
       }
       if (next == items.size()) {
@@ -211,11 +243,11 @@ public class MusicReader {
       if (after.pitch() == null) {
         throw CompileError.at(tie, "this ~ ties to a rest: a note of the same pitch must follow");
       }
-      if (!after.pitch().equals(items.get(i).pitch())) {
+      if (!after.pitch().isSame(item.pitch())) {
         throw CompileError.at(
             tie,
             "this ~ ties "
-                + items.get(i).pitch()
+                + item.pitch()
                 + " to "
                 + after.pitch()
                 + ": a tie needs the same pitch on both sides");
@@ -232,11 +264,12 @@ public class MusicReader {
     if (previous != null) {
       throw CompileError.at(ctx, "\\relative inside \\relative is not supported");
     }
-    previous =
-        ctx.start == null
-            ? RELATIVE_DEFAULT_START
-            : (OCTAVE_WITHOUT_MARKS + marks(ctx.octave())) * 7
-                + LETTERS.indexOf(ctx.start.getText().charAt(0));
+    if (ctx.start == null) {
+      previous = RELATIVE_DEFAULT_START;
+    } else {
+      int octave = OCTAVE_WITHOUT_MARKS + marks(ctx.octave());
+      previous = octave * 7 + LETTERS.indexOf(ctx.start.getText().charAt(0));
+    }
     List<Item> items = items(ctx.event());
     previous = null;
     return items;
@@ -245,7 +278,7 @@ public class MusicReader {
   /** d'' -> 2, d, -> -1 */
   private static int marks(List<LunaParser.OctaveContext> octave) {
     int marks = 0;
-    for (var mark : octave) {
+    for (LunaParser.OctaveContext mark : octave) {
       marks += mark.OCTAVE_UP() != null ? 1 : -1;
     }
     return marks;
@@ -260,13 +293,17 @@ public class MusicReader {
       octave = OCTAVE_WITHOUT_MARKS + marks(ctx.octave());
     } else {
       int up = Math.floorMod(step - previous, 7);
-      int nearest = previous + (up <= 3 ? up : up - 7);
+      if (up > 3) {
+        // More than a fourth up, so going down is nearer
+        up -= 7;
+      }
+      int nearest = previous + up;
       previous = nearest + 7 * marks(ctx.octave());
       octave = Math.floorDiv(previous, 7);
     }
     Pitch pitch = new Pitch(letter(name), sharp(name), octave);
     Token tie = ctx.TIE() == null ? null : ctx.TIE().getSymbol();
-    return new Item(new Note(pitch, length(ctx.length()), tie != null), null, tie);
+    return Item.note(new Note(pitch, length(ctx.length()), tie != null), tie);
   }
 
   /** 4. -> a dotted quarter; a missing length repeats the previous one */
@@ -291,25 +328,26 @@ public class MusicReader {
   /** \clef bass -> Bass */
   private static String clef(LunaParser.ClefContext ctx) {
     String name = ctx.CLEF_NAME().getText();
-    return switch (name) {
-      case "treble" -> "Treble";
-      case "bass" -> "Bass";
-      default ->
-          throw CompileError.at(
-              ctx.CLEF_NAME().getSymbol(),
-              "'"
-                  + name
-                  + "': only treble and bass clefs for now, diana_music has no "
-                  + name
-                  + " clef yet");
-    };
+    if (name.equals("treble")) {
+      return "Treble";
+    }
+    if (name.equals("bass")) {
+      return "Bass";
+    }
+    throw CompileError.at(
+        ctx.CLEF_NAME().getSymbol(),
+        "'"
+            + name
+            + "': only treble and bass clefs for now, diana_music has no "
+            + name
+            + " clef yet");
   }
 
   /** \key d \major -> D major */
   private static Key key(LunaParser.KeySignatureContext ctx) {
     Token tonic = ctx.NOTE_NAME().getSymbol();
-    return new Key(
-        letter(tonic), sharp(tonic), ctx.scale.getType() == LunaLexer.MAJOR ? "Major" : "Minor");
+    String mode = ctx.scale.getType() == LunaLexer.MAJOR ? "Major" : "Minor";
+    return new Key(letter(tonic), sharp(tonic), mode);
   }
 
   /** \time 7/4 */
@@ -336,16 +374,17 @@ public class MusicReader {
   /** fis -> true, d -> false; flats and double sharps are an error */
   private static boolean sharp(Token name) {
     String accidental = name.getText().substring(1);
-    return switch (accidental) {
-      case "" -> false;
-      case "is" -> true;
-      default ->
-          throw CompileError.at(
-              name,
-              "'"
-                  + name.getText()
-                  + "': only naturals and sharps (like fis) for now, diana_music has no flats"
-                  + " or double sharps yet");
-    };
+    if (accidental.equals("")) {
+      return false;
+    }
+    if (accidental.equals("is")) {
+      return true;
+    }
+    throw CompileError.at(
+        name,
+        "'"
+            + name.getText()
+            + "': only naturals and sharps (like fis) for now, diana_music has no flats"
+            + " or double sharps yet");
   }
 }

@@ -48,7 +48,6 @@ public class CompileError extends RuntimeException {
   }
 
   /** Explains a character the lexer could not use: each language words this its own way */
-  @FunctionalInterface
   public interface LexerErrors {
     CompileError explain(Lexer lexer, int line, int col);
   }
@@ -58,21 +57,30 @@ public class CompileError extends RuntimeException {
    * errors are worded by the language's own `lexerErrors`
    */
   public static BaseErrorListener listener(LexerErrors lexerErrors) {
-    return new BaseErrorListener() {
-      @Override
-      public void syntaxError(
-          Recognizer<?, ?> recognizer,
-          Object offendingSymbol,
-          int line,
-          int col,
-          String msg,
-          RecognitionException e) {
-        if (recognizer instanceof Lexer lexer) {
-          throw lexerErrors.explain(lexer, line, col);
-        }
-        throw new CompileError(line, col, msg);
+    return new FirstErrorListener(lexerErrors);
+  }
+
+  private static class FirstErrorListener extends BaseErrorListener {
+
+    private final LexerErrors lexerErrors;
+
+    FirstErrorListener(LexerErrors lexerErrors) {
+      this.lexerErrors = lexerErrors;
+    }
+
+    @Override
+    public void syntaxError(
+        Recognizer<?, ?> recognizer,
+        Object offendingSymbol,
+        int line,
+        int col,
+        String msg,
+        RecognitionException e) {
+      if (recognizer instanceof Lexer) {
+        throw lexerErrors.explain((Lexer) recognizer, line, col);
       }
-    };
+      throw new CompileError(line, col, msg);
+    }
   }
 
   /** The character at index i of the input */
@@ -83,11 +91,14 @@ public class CompileError extends RuntimeException {
   /** 'x', or U+XXXX for characters you cannot see (spaces, tabs, a BOM, ...) */
   public static String show(String c) {
     int cp = c.codePointAt(0);
-    return Character.isISOControl(cp)
+    boolean isInvisible =
+        Character.isISOControl(cp)
             || Character.isWhitespace(cp)
             || Character.isSpaceChar(cp)
-            || Character.getType(cp) == Character.FORMAT
-        ? String.format("U+%04X", cp)
-        : "'" + c + "'";
+            || Character.getType(cp) == Character.FORMAT;
+    if (isInvisible) {
+      return String.format("U+%04X", cp);
+    }
+    return "'" + c + "'";
   }
 }

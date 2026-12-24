@@ -1,5 +1,6 @@
 package compiler;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -10,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.List;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
@@ -20,7 +20,6 @@ import org.antlr.v4.runtime.Recognizer;
 public class Translator {
 
   /** Turns one source file into Rust: each language does this its own way */
-  @FunctionalInterface
   public interface Language {
     String translate(CharStream input, boolean module);
   }
@@ -28,7 +27,7 @@ public class Translator {
   /** Runs a language's Main; on a mistake in the source it reports it and exits */
   public static void run(String[] args, Language language) throws IOException {
     if (args.length == 2 && args[0].equals("--each")) {
-      each(Path.of(args[1]), language);
+      each(new File(args[1]), language);
       return;
     }
     boolean module = args.length > 0 && args[0].equals("--module");
@@ -68,18 +67,19 @@ public class Translator {
   }
 
   /**
-   * For the tests, which have many small sources: translates every file in the folder as a module.
-   * What a.luna becomes, or the mistake in it, is written to a.luna.out
+   * For the tests, which have many small sources: translates every file in the folder as a module;
+   * what a.luna becomes, or the mistake in it, is written to a.luna.out
    */
-  private static void each(Path folder, Language language) throws IOException {
-    List<Path> sources;
-    try (var files = Files.list(folder)) {
-      sources = files.toList();
+  private static void each(File folder, Language language) throws IOException {
+    File[] sources = folder.listFiles();
+    if (sources == null) {
+      throw new IOException("cannot read the folder " + folder);
     }
-    for (Path source : sources) {
+    for (File source : sources) {
       String result;
       try {
-        result = language.translate(CharStreams.fromString(readUtf8(source)), true);
+        CharStream input = CharStreams.fromString(readUtf8(source.toPath()));
+        result = language.translate(input, true);
       } catch (CompileError e) {
         result = e.getMessage();
       }

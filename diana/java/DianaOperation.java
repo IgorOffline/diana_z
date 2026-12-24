@@ -1,11 +1,13 @@
 package diana;
 
 import compiler.CompileError;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.antlr.v4.runtime.Token;
 
 /** What Diana can calculate, and the function of the diana_math crate that does it */
@@ -13,14 +15,29 @@ final class DianaOperation {
 
   private DianaOperation() {}
 
-  /**
-   * A value and its type, once it is Rust; at is where to point when it is wrong
-   *
-   * @param rust gives the value away, so a str or an array that is read again is a clone
-   * @param place where the value is, to look at it without a clone; a str that is written is a &str
-   * @param isWritten in the program, unlike the answer of an operation
-   */
-  record Typed(String type, String rust, String place, Token at, boolean isWritten) {
+  /** A value and its type, once it is Rust */
+  static class Typed {
+    final String type;
+
+    /** Gives the value away, so a str or an array that is read again is a clone */
+    final String rust;
+
+    /** Where the value is, to look at it without a clone; a str that is written is a &str */
+    final String place;
+
+    /** Where to point when it is wrong */
+    final Token at;
+
+    /** Written in the program, unlike the answer of an operation */
+    final boolean isWritten;
+
+    Typed(String type, String rust, String place, Token at, boolean isWritten) {
+      this.type = type;
+      this.rust = rust;
+      this.place = place;
+      this.at = at;
+      this.isWritten = isWritten;
+    }
 
     static Typed answer(String type, String rust, Token at) {
       return new Typed(type, rust, rust, at, false);
@@ -66,46 +83,76 @@ final class DianaOperation {
     }
 
     boolean allows(String type) {
-      return switch (this) {
-        case NUMBERS -> DianaLiteral.isNumber(type);
-        case DECIMALS -> DianaLiteral.isDecimal(type);
-        case BOOLS -> type.equals("bool");
-        case EXACT -> type.equals("bool") || DianaLiteral.isWhole(type);
-      };
+      switch (this) {
+        case NUMBERS:
+          return DianaLiteral.isNumber(type);
+        case DECIMALS:
+          return DianaLiteral.isDecimal(type);
+        case BOOLS:
+          return type.equals("bool");
+        case EXACT:
+          return type.equals("bool") || DianaLiteral.isWhole(type);
+        default:
+          throw new IllegalStateException("unknown kind of value: " + this);
+      }
     }
   }
 
-  private record Operation(String rust, Count count, Takes takes) {}
+  private static class Operation {
+    /** The name of the function in diana_math */
+    final String rust;
 
-  private static final Map<String, Operation> OPERATIONS = new HashMap<>();
+    final Count count;
+    final Takes takes;
+
+    Operation(String rust, Count count, Takes takes) {
+      this.rust = rust;
+      this.count = count;
+      this.takes = takes;
+    }
+  }
+
+  private static final Map<String, Operation> OPERATIONS = new HashMap<String, Operation>();
+
+  private static void add(String name, String rust, Count count, Takes takes) {
+    OPERATIONS.put(name, new Operation(rust, count, takes));
+  }
 
   static {
-    for (String name : List.of("add", "sub", "mul", "div", "min", "max")) {
-      OPERATIONS.put("math_" + name, new Operation(name, Count.ANY, Takes.NUMBERS));
-    }
-    OPERATIONS.put("math_mod", new Operation("modulo", Count.ANY, Takes.NUMBERS));
-    OPERATIONS.put("math_hypot", new Operation("hypot", Count.ANY, Takes.DECIMALS));
-    OPERATIONS.put("math_abs", new Operation("abs", Count.ONE, Takes.NUMBERS));
-    for (String name : List.of("floor", "ceil", "round", "sin", "cos")) {
-      OPERATIONS.put("math_" + name, new Operation(name, Count.ONE, Takes.DECIMALS));
-    }
-    for (String name : List.of("clamp", "wrap")) {
-      OPERATIONS.put("math_" + name, new Operation(name, Count.THREE, Takes.NUMBERS));
-    }
-    for (String name : List.of("less", "less_eq", "greater", "greater_eq")) {
-      OPERATIONS.put(name, new Operation(name, Count.COMPARED, Takes.NUMBERS));
-    }
-    for (String name : List.of("eq", "not_eq")) {
-      OPERATIONS.put(name, new Operation(name, Count.COMPARED, Takes.EXACT));
-    }
-    for (String name : List.of("and", "or")) {
-      OPERATIONS.put(name, new Operation(name, Count.COMPARED, Takes.BOOLS));
-    }
+    add("math_add", "add", Count.ANY, Takes.NUMBERS);
+    add("math_sub", "sub", Count.ANY, Takes.NUMBERS);
+    add("math_mul", "mul", Count.ANY, Takes.NUMBERS);
+    add("math_div", "div", Count.ANY, Takes.NUMBERS);
+    add("math_mod", "modulo", Count.ANY, Takes.NUMBERS);
+    add("math_min", "min", Count.ANY, Takes.NUMBERS);
+    add("math_max", "max", Count.ANY, Takes.NUMBERS);
+    add("math_hypot", "hypot", Count.ANY, Takes.DECIMALS);
+
+    add("math_abs", "abs", Count.ONE, Takes.NUMBERS);
+    add("math_floor", "floor", Count.ONE, Takes.DECIMALS);
+    add("math_ceil", "ceil", Count.ONE, Takes.DECIMALS);
+    add("math_round", "round", Count.ONE, Takes.DECIMALS);
+    add("math_sin", "sin", Count.ONE, Takes.DECIMALS);
+    add("math_cos", "cos", Count.ONE, Takes.DECIMALS);
+
+    add("math_clamp", "clamp", Count.THREE, Takes.NUMBERS);
+    add("math_wrap", "wrap", Count.THREE, Takes.NUMBERS);
+
+    add("less", "less", Count.COMPARED, Takes.NUMBERS);
+    add("less_eq", "less_eq", Count.COMPARED, Takes.NUMBERS);
+    add("greater", "greater", Count.COMPARED, Takes.NUMBERS);
+    add("greater_eq", "greater_eq", Count.COMPARED, Takes.NUMBERS);
+    add("eq", "eq", Count.COMPARED, Takes.EXACT);
+    add("not_eq", "not_eq", Count.COMPARED, Takes.EXACT);
+    add("and", "and", Count.COMPARED, Takes.BOOLS);
+    add("or", "or", Count.COMPARED, Takes.BOOLS);
   }
 
   /** The ones for arrays, for what may be missing, and for text */
   private static final Set<String> OTHERS =
-      Set.of("ara_new", "ara_get", "ara_get_so", "ara_len", "so", "so_if", "str_add", "str_len");
+      new HashSet<String>(
+          Arrays.asList(
+              "ara_new", "ara_get", "ara_get_so", "ara_len", "so", "so_if", "str_add", "str_len"));
 
   static boolean exists(String name) {
     return OPERATIONS.containsKey(name) || OTHERS.contains(name) || castTo(name) != null;
@@ -136,9 +183,13 @@ final class DianaOperation {
       if (soFar != null && !name.startsWith("str_")) {
         throw CompileError.at(op, name + " cannot come after then, it starts a val of its own");
       }
-      return name.startsWith("str_")
-          ? str(op, first, others)
-          : name.startsWith("ara_") ? ara(op, first, others) : so(op, first, others);
+      if (name.startsWith("str_")) {
+        return str(op, first, others);
+      }
+      if (name.startsWith("ara_")) {
+        return ara(op, first, others);
+      }
+      return so(op, first, others);
     }
 
     Operation operation = OPERATIONS.get(name);
@@ -152,19 +203,27 @@ final class DianaOperation {
 
     boolean isNumber = DianaLiteral.isNumber(first.type);
     String by = isNumber ? "&" : "";
-    String rest = others.stream().map(other -> by + other.rust).collect(Collectors.joining(", "));
-    String values =
-        switch (operation.count) {
-          case ONE -> by + first.rust;
-          case THREE -> by + first.rust + ", " + rest;
-          case ANY, COMPARED -> by + first.rust + ", &[" + rest + "]";
-        };
-    boolean isCompared = operation.count == Count.COMPARED;
-    String function =
-        operation.takes == Takes.EXACT && !isNumber ? operation.rust + "_bool" : operation.rust;
+    List<String> all = new ArrayList<String>();
+    for (Typed other : others) {
+      all.add(by + other.rust);
+    }
+    String rest = String.join(", ", all);
+    String values = by + first.rust;
+    if (operation.count == Count.THREE) {
+      values += ", " + rest;
+    } else if (operation.count != Count.ONE) {
+      values += ", &[" + rest + "]";
+    }
+
+    String function = operation.rust;
+    if (operation.takes == Takes.EXACT && !isNumber) {
+      function += "_bool";
+    }
     String answer = "diana_math::" + function + "(" + values + ")";
-    return Typed.answer(
-        isCompared ? "bool" : first.type, isCompared ? answer : answer + to(first.type), op);
+    if (operation.count == Count.COMPARED) {
+      return Typed.answer("bool", answer, op);
+    }
+    return Typed.answer(first.type, answer + to(first.type), op);
   }
 
   private static String to(String type) {
@@ -181,7 +240,6 @@ final class DianaOperation {
   private static void checkOneType(String name, Typed first, List<Typed> others) {
     for (Typed other : others) {
       if (!other.type.equals(first.type)) {
-        boolean castable = DianaLiteral.isNumber(other.type) && DianaLiteral.isNumber(first.type);
         throw CompileError.at(
             other.at,
             name
@@ -192,11 +250,17 @@ final class DianaOperation {
                 + " '"
                 + other.at.getText()
                 + "'"
-                + (castable
-                    ? " (cast it in a val first, with as_" + first.type + ")"
-                    : hint(other.type)));
+                + wrongTypeHint(other.type, first.type));
       }
     }
+  }
+
+  /** What to do about a value of one type where another one is wanted */
+  static String wrongTypeHint(String given, String wanted) {
+    if (DianaLiteral.isNumber(given) && DianaLiteral.isNumber(wanted)) {
+      return " (cast it in a val first, with as_" + wanted + ")";
+    }
+    return hint(given);
   }
 
   /**
@@ -215,8 +279,12 @@ final class DianaOperation {
                 + hint(first.type));
       }
       checkOneType(name, first, others);
-      String rest = others.stream().map(o -> ", " + o.rust).collect(Collectors.joining());
-      return Typed.answer(DianaType.ara(first.type), "vec![" + first.rust + rest + "]", op);
+      List<String> all = new ArrayList<String>();
+      all.add(first.rust);
+      for (Typed other : others) {
+        all.add(other.rust);
+      }
+      return Typed.answer(DianaType.ara(first.type), "vec![" + String.join(", ", all) + "]", op);
     }
     if (!DianaType.isAra(first.type)) {
       throw CompileError.at(
@@ -280,14 +348,9 @@ final class DianaOperation {
   /** What `else`, `so` and `no` look at has to be something that may be missing */
   static Typed checkOptional(Typed value) {
     if (!DianaType.isOptional(value.type)) {
-      throw CompileError.at(
-          value.at,
-          (value.isWritten
-                  ? "'" + value.at.getText() + "'"
-                  : "what " + value.at.getText() + " gives")
-              + " is "
-              + value.type
-              + ", which is never missing");
+      String text = value.at.getText();
+      String what = value.isWritten ? "'" + text + "'" : "what " + text + " gives";
+      throw CompileError.at(value.at, what + " is " + value.type + ", which is never missing");
     }
     return value;
   }
@@ -307,14 +370,16 @@ final class DianaOperation {
     if (others.isEmpty()) {
       throw CompileError.at(op, "str_add needs something to add to the str");
     }
+    List<String> all = new ArrayList<String>();
     for (Typed other : others) {
       if (!isPrintable(other.type)) {
         throw CompileError.at(
             other.at,
             "str_add adds a str, a number, or true or false, not " + other.type + hint(other.type));
       }
+      all.add("&" + other.place);
     }
-    String rest = others.stream().map(other -> "&" + other.place).collect(Collectors.joining(", "));
+    String rest = String.join(", ", all);
     return Typed.answer("str", "diana_math::str_add(" + first.ref() + ", &[" + rest + "])", op);
   }
 
@@ -325,17 +390,35 @@ final class DianaOperation {
 
   /** others is how many values there are apart from the first */
   private static void checkCount(Token op, Count count, boolean then, int others) {
-    String needed =
-        switch (count) {
-          case ANY -> then && others == 0 ? "a value after it" : null;
-          case ONE -> others != 0 ? (then ? "nothing after it" : "one value") : null;
-          case THREE ->
-              others == 2 ? null : (then ? "" : "a value, and then ") + "a low and a high end";
-          case COMPARED -> others != 0 ? null : then ? "a value after it" : "at least two values";
-        };
+    String needed = needed(count, then, others);
     if (needed != null) {
       throw CompileError.at(
           op, op.getText() + " needs " + needed + ", got " + (then ? others : others + 1));
+    }
+  }
+
+  /** What the operation needs when it got this many other values, or null when that is right */
+  private static String needed(Count count, boolean then, int others) {
+    switch (count) {
+      case ANY:
+        return then && others == 0 ? "a value after it" : null;
+      case ONE:
+        if (others == 0) {
+          return null;
+        }
+        return then ? "nothing after it" : "one value";
+      case THREE:
+        if (others == 2) {
+          return null;
+        }
+        return then ? "a low and a high end" : "a value, and then a low and a high end";
+      case COMPARED:
+        if (others > 0) {
+          return null;
+        }
+        return then ? "a value after it" : "at least two values";
+      default:
+        throw new IllegalStateException("unknown count: " + count);
     }
   }
 
@@ -355,7 +438,10 @@ final class DianaOperation {
 
   /** as_f32 -> f32, and null for anything that is not a cast */
   private static String castTo(String name) {
-    String to = name.startsWith("as_") ? name.substring("as_".length()) : "";
+    if (!name.startsWith("as_")) {
+      return null;
+    }
+    String to = name.substring("as_".length());
     return DianaLiteral.isNumber(to) ? to : null;
   }
 }
