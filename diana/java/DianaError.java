@@ -9,16 +9,15 @@ import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.misc.Interval;
 
 /** How Diana words the characters its lexer cannot use */
-public final class DianaError {
-
-  private DianaError() {}
+public final class DianaError implements CompileError.LexerErrors {
 
   private static final String ALLOWED_CODE =
       "only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in functions and"
           + " calls, '-' right before a number, and '?' at the end of a name";
 
   /** Explains which character the lexer could not use, pointing at that exact character */
-  public static CompileError lexerError(Lexer lexer, int line, int col) {
+  @Override
+  public CompileError explain(Lexer lexer, int line, int col) {
     CharStream in = lexer.getInputStream();
     int start = lexer._tokenStartCharIndex;
     if (charAt(in, start).equals("{") || charAt(in, start).equals("<")) {

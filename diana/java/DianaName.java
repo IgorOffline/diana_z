@@ -1,6 +1,8 @@
 package diana;
 
 import compiler.CompileError;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import org.antlr.v4.runtime.Token;
 
@@ -14,12 +16,13 @@ final class DianaName {
    * free, so programs stay valid when they arrive
    */
   private static final Set<String> RESERVED =
-      Set.of(
-          ("main if else while for from di do def ret expect_fail val var set then to is assert"
-                  + " true false no str empty_str so so_if call as with"
-                  + " i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool hex"
-                  + " ara_new ara_get ara_get_so ara_len str_add str_len")
-              .split(" "));
+      new HashSet<String>(
+          Arrays.asList(
+              ("main if else while for from di do def ret expect_fail val var set then to is assert"
+                      + " true false no str empty_str so so_if call as with"
+                      + " i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool hex"
+                      + " ara_new ara_get ara_get_so ara_len str_add str_len")
+                  .split(" ")));
 
   static void checkFn(Token name) {
     checkStart(name, name.getText());
@@ -30,7 +33,9 @@ final class DianaName {
   }
 
   /**
-   * @param text the name, which can be just the first part of what is at the token
+   * The name of a val, var or parameter
+   *
+   * @param written the name, which can be just the first part of what is at the token
    */
   static void checkVal(Token name, String written) {
     checkStart(name, written);
@@ -54,25 +59,22 @@ final class DianaName {
   static void checkKind(Token at, String name, String type) {
     boolean araName = DianaType.base(name).endsWith("_ara");
     boolean optionalName = name.endsWith("?");
-    String problem = null;
     if (DianaType.isAra(DianaType.inner(type)) != araName) {
-      problem =
-          araName
-              ? "names ending with _ara are kept for arrays, and this is " + type
-              : "'"
-                  + name
-                  + "' is an array, so its name ends with _ara"
-                  + (optionalName ? "?" : "");
-    } else if (DianaType.isOptional(type) != optionalName) {
-      problem =
-          !optionalName
-              ? "'" + name + "' may be missing, so its name ends with ?: " + name + "?"
-              : "names ending with ? are kept for what may be missing, and this "
-                  + type
-                  + " never is";
+      if (araName) {
+        throw CompileError.at(
+            at, "names ending with _ara are kept for arrays, and this is " + type);
+      }
+      throw CompileError.at(
+          at, "'" + name + "' is an array, so its name ends with _ara" + (optionalName ? "?" : ""));
     }
-    if (problem != null) {
-      throw CompileError.at(at, problem);
+    if (DianaType.isOptional(type) != optionalName) {
+      if (optionalName) {
+        throw CompileError.at(
+            at,
+            "names ending with ? are kept for what may be missing, and this " + type + " never is");
+      }
+      throw CompileError.at(
+          at, "'" + name + "' may be missing, so its name ends with ?: " + name + "?");
     }
   }
 

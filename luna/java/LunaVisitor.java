@@ -2,10 +2,12 @@ package luna;
 
 import compiler.CompileError;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.tree.ParseTree;
 
 /**
  * Emits Rust source from a Luna parse tree: one function per music block or score, read and checked
@@ -19,7 +21,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   private final StringBuilder out = new StringBuilder();
 
   /** diana_music names the music uses, imported at the top of the file */
-  private final Set<String> imports = new TreeSet<>();
+  private final Set<String> imports = new TreeSet<String>();
 
   public LunaVisitor(boolean module) {
     this.module = module;
@@ -31,14 +33,16 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
       throw CompileError.at(
           ctx, "a .luna file needs --module: its music builds diana_music values");
     }
-    Map<String, Integer> defined = new HashMap<>();
-    for (var child : ctx.children) {
-      if (child instanceof ParserRuleContext block) {
+    Map<String, Integer> defined = new HashMap<String, Integer>();
+    for (ParseTree child : ctx.children) {
+      if (child instanceof ParserRuleContext) {
+        ParserRuleContext block = (ParserRuleContext) child;
         String name = block.getToken(LunaLexer.ID, 0).getText();
-        Integer first = defined.putIfAbsent(name, block.start.getLine());
-        if (first != null) {
-          throw CompileError.at(block, "'" + name + "' already defined on line " + first);
+        if (defined.containsKey(name)) {
+          throw CompileError.at(
+              block, "'" + name + "' already defined on line " + defined.get(name));
         }
+        defined.put(name, block.start.getLine());
       }
     }
     return visitChildren(ctx);
@@ -47,19 +51,21 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... } */
   @Override
   public Void visitScore(LunaParser.ScoreContext ctx) {
-    emit(new RustMusic(imports).function(new MusicReader().score(ctx)));
+    Music.Score score = new MusicReader().score(ctx);
+    emit(new RustMusic(imports).function(score));
     return null;
   }
 
   /** music name { d4 e fis } -> pub fn name() -> Vec<Event> { vec![...] } */
   @Override
   public Void visitMusic(LunaParser.MusicContext ctx) {
-    emit(new RustMusic(imports).function(new MusicReader().block(ctx)));
+    Music.Block block = new MusicReader().block(ctx);
+    emit(new RustMusic(imports).function(block));
     return null;
   }
 
-  private void emit(Iterable<String> lines) {
-    if (!out.isEmpty()) {
+  private void emit(List<String> lines) {
+    if (out.length() > 0) {
       out.append('\n');
     }
     for (String line : lines) {

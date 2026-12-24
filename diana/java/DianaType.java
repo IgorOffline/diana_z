@@ -1,7 +1,7 @@
 package diana;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * The types of Diana, as the messages write them: i32, str, an array ara_i32, and i32? or ara_i32?
@@ -46,7 +46,15 @@ final class DianaType {
   }
 
   /** A name with its type, as a val is read */
-  record Read(String name, String type) {}
+  static class Read {
+    final String name;
+    final String type;
+
+    Read(String name, String type) {
+      this.name = name;
+      this.type = type;
+    }
+  }
 
   /**
    * number_i32 -> number and i32, primes_ara_i32 -> primes_ara and ara_i32, found_i32? -> found?
@@ -62,7 +70,12 @@ final class DianaType {
     String name = plain.substring(0, split);
     String type = plain.substring(split + 1);
     boolean isAra = name.endsWith("_ara");
-    if (!isSingle(type) && (!type.equals("str") || isAra || !missing.isEmpty())) {
+    if (isAra && !isSingle(type)) {
+      return null;
+    }
+    // A str is never missing
+    boolean isStr = type.equals("str") && missing.isEmpty();
+    if (!isSingle(type) && !isStr) {
       return null;
     }
     return new Read(name + missing, (isAra ? ara(type) : type) + missing);
@@ -79,8 +92,12 @@ final class DianaType {
 
   /** no_i32 -> i32?, no_ara_i32 -> ara_i32?, and null for anything else */
   static String missing(String text) {
-    String type = text.startsWith("no_") ? text.substring("no_".length()) : "";
-    return isSingle(isAra(type) ? element(type) : type) ? type + "?" : null;
+    if (!text.startsWith("no_")) {
+      return null;
+    }
+    String type = text.substring("no_".length());
+    String single = isAra(type) ? element(type) : type;
+    return isSingle(single) ? type + "?" : null;
   }
 
   /** Whether the Rust copies it by itself; a str or an array is cloned to be read again */
@@ -96,17 +113,27 @@ final class DianaType {
     if (isAra(type)) {
       return "Vec<" + rust(element(type)) + ">";
     }
-    return switch (type) {
-      case "str" -> "String";
-      case "hex" -> "diana_program_spi::Color";
-      default -> type;
-    };
+    if (type.equals("str")) {
+      return "String";
+    }
+    if (type.equals("hex")) {
+      return "diana_program_spi::Color";
+    }
+    return type;
   }
 
   /** More than one is a tuple: i32 and str -> (i32, String) */
   static String rust(List<String> types) {
-    String all = types.stream().map(DianaType::rust).collect(Collectors.joining(", "));
-    return types.size() == 1 ? all : "(" + all + ")";
+    List<String> all = new ArrayList<String>();
+    for (String type : types) {
+      all.add(rust(type));
+    }
+    return tuple(all);
+  }
+
+  /** a and b -> (a, b), and one alone stays the same */
+  static String tuple(List<String> parts) {
+    return parts.size() == 1 ? parts.get(0) : "(" + String.join(", ", parts) + ")";
   }
 
   /** Whether a value of this type can go where the other one is wanted: i32 also as an i32? */

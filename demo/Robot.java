@@ -6,8 +6,8 @@ import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputEvent;
-import java.util.Arrays;
-import java.util.List;
+import java.awt.image.BufferedImage;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -41,20 +41,28 @@ class Robot {
   }
 
   /** A press, and how many ms after the one before it; the first counts from when they are found */
-  record Due(Corner corner, int afterMs) {}
+  static class Due {
+    final Corner corner;
+    final int afterMs;
 
-  static final List<Due> PRESSES =
-      List.of(
-          new Due(Corner.TOP_LEFT, 270),
-          new Due(Corner.TOP_LEFT, 130),
-          new Due(Corner.BOTTOM_RIGHT, 270),
-          new Due(Corner.BOTTOM_RIGHT, 130));
+    Due(Corner corner, int afterMs) {
+      this.corner = corner;
+      this.afterMs = afterMs;
+    }
+  }
+
+  static final Due[] PRESSES = {
+    new Due(Corner.TOP_LEFT, 270),
+    new Due(Corner.TOP_LEFT, 130),
+    new Due(Corner.BOTTOM_RIGHT, 270),
+    new Due(Corner.BOTTOM_RIGHT, 130),
+  };
 
   static final int RECT_WIDTH = 60;
   static final int RECT_HEIGHT = 40;
   static final int BUTTON_DOWN_MS = 40;
   static final int LOOK_MS = 60;
-  static final int WINDOW_WITHIN_MS = 20_000;
+  static final int WINDOW_WITHIN_MS = 20000;
 
   public static void main(String[] args) throws InterruptedException {
     java.awt.Robot robot = robot();
@@ -65,8 +73,8 @@ class Robot {
     long last = System.nanoTime();
     say("they are in sight");
     Point pointer = MouseInfo.getPointerInfo().getLocation();
-    for (int i = 0; i < PRESSES.size(); i++) {
-      last = press(robot, red, last, i + 1, PRESSES.get(i));
+    for (int i = 0; i < PRESSES.length; i++) {
+      last = press(robot, red, last, i + 1, PRESSES[i]);
     }
     robot.mouseMove(pointer.x, pointer.y);
   }
@@ -89,22 +97,16 @@ class Robot {
    * window is; so they all have to be in sight, on a display that is not scaled
    */
   static Point findRed(java.awt.Robot robot, long diana) throws InterruptedException {
-    var devices = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
-    Rectangle screen =
-        Arrays.stream(devices)
-            .map(GraphicsDevice::getDefaultConfiguration)
-            .map(configuration -> configuration.getBounds())
-            .reduce(Rectangle::union)
-            .orElseThrow();
+    Rectangle screen = wholeScreen();
     long start = System.nanoTime();
     while (true) {
-      if (!ProcessHandle.of(diana).map(ProcessHandle::isAlive).orElse(false)) {
+      if (!isRunning(diana)) {
         throw fail("the four rectangles were closed");
       }
       if (System.nanoTime() - start > TimeUnit.MILLISECONDS.toNanos(WINDOW_WITHIN_MS)) {
         throw fail("the four rectangles are not in sight");
       }
-      var image = robot.createScreenCapture(screen);
+      BufferedImage image = robot.createScreenCapture(screen);
       int width = image.getWidth();
       int height = image.getHeight();
       int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
@@ -115,6 +117,22 @@ class Robot {
       }
       Thread.sleep(10);
     }
+  }
+
+  /** One rectangle around all the screens */
+  static Rectangle wholeScreen() {
+    Rectangle whole = new Rectangle();
+    GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
+    for (GraphicsDevice device : environment.getScreenDevices()) {
+      Rectangle screen = device.getDefaultConfiguration().getBounds();
+      whole = whole.isEmpty() ? screen : whole.union(screen);
+    }
+    return whole;
+  }
+
+  static boolean isRunning(long processId) {
+    Optional<ProcessHandle> process = ProcessHandle.of(processId);
+    return process.isPresent() && process.get().isAlive();
   }
 
   /** Whether all four are in the picture, when the red one's top left corner is here */
@@ -137,17 +155,17 @@ class Robot {
   /** Presses a rectangle, some ms after the last press; returns when it did */
   static long press(java.awt.Robot robot, Point red, long last, int number, Due due)
       throws InterruptedException {
-    Corner corner = due.corner();
+    Corner corner = due.corner;
     int x = red.x + corner.x + RECT_WIDTH / 2;
     int y = red.y + corner.y + RECT_HEIGHT / 2;
     robot.mouseMove(x, y);
     // Another window may have come in front, and that one must not be pressed;
     // looking takes a moment, so it happens just before the press is due
-    sleepUntil(last, due.afterMs() - LOOK_MS);
+    sleepUntil(last, due.afterMs - LOOK_MS);
     if (!robot.getPixelColor(x, y).equals(new Color(corner.color))) {
       throw fail("the " + corner.words + " rectangle is no longer in sight, so it was not pressed");
     }
-    sleepUntil(last, due.afterMs());
+    sleepUntil(last, due.afterMs);
     long now = System.nanoTime();
     robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
     sleepUntil(now, BUTTON_DOWN_MS);
