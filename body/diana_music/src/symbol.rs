@@ -8,6 +8,7 @@ pub enum Symbol {
 }
 
 impl Symbol {
+    /// What the picker offers
     pub const NOTES: [Symbol; 5] = [
         Symbol::Note(Duration::Whole),
         Symbol::Note(Duration::Half),
@@ -16,6 +17,7 @@ impl Symbol {
         Symbol::Note(Duration::Sixteenth),
     ];
 
+    /// What the picker offers
     pub const RESTS: [Symbol; 5] = [
         Symbol::Rest(Duration::Whole),
         Symbol::Rest(Duration::Half),

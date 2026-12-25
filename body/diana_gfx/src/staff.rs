@@ -50,7 +50,8 @@ const MAX_KEY_ACCIDENTALS: i32 = 7;
 /// Room after a column whose next column is a quarter later, in staff spaces;
 /// twice as long until the next column adds half of this, and half as long takes half away
 const QUARTER_GAP: f32 = 1.5;
-/// The least room after a column, so sixteenths (where the halving reaches nothing) stay apart
+/// The least room after a column, so sixteenths and shorter ones (where the halving
+/// reaches nothing) stay apart
 const MIN_GAP: f32 = 0.6;
 
 /// A drawn score, and the size it should be shown at on the screen
@@ -163,7 +164,7 @@ impl Engraver {
     /// one, in front of the barline if there is one; at the end of a system all changes are already
     /// announced; repeat signs are in place of barlines, or between them
     ///
-    /// Eighths and sixteenths are beamed together as the time signature groups them, all stems
+    /// Eighths and shorter notes are beamed together as the time signature groups them, all stems
     /// one way;
     /// a lone one keeps its flag;
     /// articulations are at the heads, where the stem is not;

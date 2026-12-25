@@ -50,6 +50,8 @@ const HALF_DOWN: char = '\u{E1D4}';
 const QUARTER_DOWN: char = '\u{E1D6}';
 const EIGHTH_DOWN: char = '\u{E1D8}';
 const SIXTEENTH_DOWN: char = '\u{E1DA}';
+const THIRTY_SECOND_DOWN: char = '\u{E1DC}';
+const SIXTY_FOURTH_DOWN: char = '\u{E1DE}';
 const NOTEHEAD_WHOLE: char = '\u{E0A2}';
 const NOTEHEAD_HALF: char = '\u{E0A3}';
 const NOTEHEAD_BLACK: char = '\u{E0A4}';
@@ -59,24 +61,32 @@ const EIGHTH_FLAG_UP: char = '\u{E240}';
 const EIGHTH_FLAG_DOWN: char = '\u{E241}';
 const SIXTEENTH_FLAG_UP: char = '\u{E242}';
 const SIXTEENTH_FLAG_DOWN: char = '\u{E243}';
+const THIRTY_SECOND_FLAG_UP: char = '\u{E244}';
+const THIRTY_SECOND_FLAG_DOWN: char = '\u{E245}';
+const SIXTY_FOURTH_FLAG_UP: char = '\u{E246}';
+const SIXTY_FOURTH_FLAG_DOWN: char = '\u{E247}';
 
 /// Rests on the staff; the picker's whole and half rests, below, carry a ledger line and these
 /// do not
 const STAFF_WHOLE_REST: char = '\u{E4E3}';
 const STAFF_HALF_REST: char = '\u{E4E4}';
 
-/// The notes and rests of the picker, shown without a staff
+/// Notes and rests shown without a staff, as in the picker
 const WHOLE: char = '\u{E1D2}';
 const HALF: char = '\u{E1D3}';
 const QUARTER: char = '\u{E1D5}';
 const EIGHTH: char = '\u{E1D7}';
 const SIXTEENTH: char = '\u{E1D9}';
+const THIRTY_SECOND: char = '\u{E1DB}';
+const SIXTY_FOURTH: char = '\u{E1DD}';
 
 const WHOLE_REST: char = '\u{E4F4}';
 const HALF_REST: char = '\u{E4F5}';
 const QUARTER_REST: char = '\u{E4E5}';
 const EIGHTH_REST: char = '\u{E4E6}';
 const SIXTEENTH_REST: char = '\u{E4E7}';
+const THIRTY_SECOND_REST: char = '\u{E4E8}';
+const SIXTY_FOURTH_REST: char = '\u{E4E9}';
 
 pub const fn code_point(symbol: Symbol) -> char {
     match symbol {
@@ -85,11 +95,15 @@ pub const fn code_point(symbol: Symbol) -> char {
         Symbol::Note(Duration::Quarter) => QUARTER,
         Symbol::Note(Duration::Eighth) => EIGHTH,
         Symbol::Note(Duration::Sixteenth) => SIXTEENTH,
+        Symbol::Note(Duration::ThirtySecond) => THIRTY_SECOND,
+        Symbol::Note(Duration::SixtyFourth) => SIXTY_FOURTH,
         Symbol::Rest(Duration::Whole) => WHOLE_REST,
         Symbol::Rest(Duration::Half) => HALF_REST,
         Symbol::Rest(Duration::Quarter) => QUARTER_REST,
         Symbol::Rest(Duration::Eighth) => EIGHTH_REST,
         Symbol::Rest(Duration::Sixteenth) => SIXTEENTH_REST,
+        Symbol::Rest(Duration::ThirtySecond) => THIRTY_SECOND_REST,
+        Symbol::Rest(Duration::SixtyFourth) => SIXTY_FOURTH_REST,
     }
 }
 
@@ -137,6 +151,8 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
         Duration::Quarter => QUARTER_DOWN,
         Duration::Eighth => EIGHTH_DOWN,
         Duration::Sixteenth => SIXTEENTH_DOWN,
+        Duration::ThirtySecond => THIRTY_SECOND_DOWN,
+        Duration::SixtyFourth => SIXTY_FOURTH_DOWN,
     }
 }
 
@@ -145,7 +161,7 @@ pub const fn notehead(duration: Duration) -> char {
     match duration {
         Duration::Whole => NOTEHEAD_WHOLE,
         Duration::Half => NOTEHEAD_HALF,
-        Duration::Quarter | Duration::Eighth | Duration::Sixteenth => NOTEHEAD_BLACK,
+        _ => NOTEHEAD_BLACK,
     }
 }
 
@@ -157,6 +173,10 @@ pub const fn flag(duration: Duration, stem_up: bool) -> Option<char> {
         Duration::Eighth => Some(EIGHTH_FLAG_DOWN),
         Duration::Sixteenth if stem_up => Some(SIXTEENTH_FLAG_UP),
         Duration::Sixteenth => Some(SIXTEENTH_FLAG_DOWN),
+        Duration::ThirtySecond if stem_up => Some(THIRTY_SECOND_FLAG_UP),
+        Duration::ThirtySecond => Some(THIRTY_SECOND_FLAG_DOWN),
+        Duration::SixtyFourth if stem_up => Some(SIXTY_FOURTH_FLAG_UP),
+        Duration::SixtyFourth => Some(SIXTY_FOURTH_FLAG_DOWN),
     }
 }
 
@@ -167,10 +187,12 @@ pub const fn staff_rest(duration: Duration) -> char {
         Duration::Quarter => QUARTER_REST,
         Duration::Eighth => EIGHTH_REST,
         Duration::Sixteenth => SIXTEENTH_REST,
+        Duration::ThirtySecond => THIRTY_SECOND_REST,
+        Duration::SixtyFourth => SIXTY_FOURTH_REST,
     }
 }
 
-/// The note of a tempo mark
+/// The note of a tempo mark; Leland does not have that of a 64th, so Luna refuses it
 pub const fn tempo_note(duration: Duration) -> char {
     match duration {
         Duration::Whole => '\u{ECA2}',
@@ -178,6 +200,8 @@ pub const fn tempo_note(duration: Duration) -> char {
         Duration::Quarter => '\u{ECA5}',
         Duration::Eighth => '\u{ECA7}',
         Duration::Sixteenth => '\u{ECA9}',
+        Duration::ThirtySecond => '\u{ECAB}',
+        Duration::SixtyFourth => '\u{ECAD}',
     }
 }
 
