@@ -50,7 +50,7 @@ TIE         : '~' ;  // d2~ d4 holds the d on
 SLUR_START  : '(' ;  // c4( d e) joins the three notes with a slur
 SLUR_END    : ')' ;
 DYNAMIC     : '\\' ( 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff' ) ;  // c4\p is soft
-NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16), a repeat count or how many a minute
+NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16 32 64), a repeat count, or beats a minute
 BAR_CHECK   : '|' ;
 CHORD_START : '<' ;  // <c e g>4 is three notes at the same time
 CHORD_END   : '>' ;
