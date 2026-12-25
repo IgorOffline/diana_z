@@ -1,4 +1,5 @@
 use diana_midi_spi::MidiSink;
+use diana_music::Pedal;
 use log::error;
 
 /// Turns notes on and off, on all 16 MIDI channels at once,
@@ -11,6 +12,11 @@ impl MidiPlayer {
     const CHANNEL_COUNT: u8 = 16;
     const STATUS_NOTE_ON: u8 = 0x90;
     const STATUS_NOTE_OFF: u8 = 0x80;
+    const STATUS_CONTROL: u8 = 0xB0;
+    /// The controls that are the pedals of a piano: 127 is down, and 0 up
+    const SUSTAIN: u8 = 64;
+    const SOSTENUTO: u8 = 66;
+    const SOFT: u8 = 67;
     /// How fast a key is let go, which hardly any synthesizer listens to: 64 is the usual one
     const RELEASE_VELOCITY: u8 = 64;
 
@@ -29,14 +35,25 @@ impl MidiPlayer {
         self.send_to_all_channels(MidiPlayer::STATUS_NOTE_OFF, note_number, velocity);
     }
 
-    fn send_to_all_channels(&mut self, status: u8, note_number: u8, velocity: u8) {
+    /// What a pedal does is up to the synthesizer: some have only the sustain pedal
+    pub fn pedal(&mut self, pedal: Pedal, is_down: bool) {
+        let control = match pedal {
+            Pedal::Sustain => MidiPlayer::SUSTAIN,
+            Pedal::Sostenuto => MidiPlayer::SOSTENUTO,
+            Pedal::Soft => MidiPlayer::SOFT,
+        };
+        let value = if is_down { 127 } else { 0 };
+        self.send_to_all_channels(MidiPlayer::STATUS_CONTROL, control, value);
+    }
+
+    fn send_to_all_channels(&mut self, status: u8, first: u8, second: u8) {
         let sink: &mut Box<dyn MidiSink> = match &mut self.sink {
             Some(sink) => sink,
             None => return,
         };
         for channel in 0..MidiPlayer::CHANNEL_COUNT {
             let status_on_channel: u8 = status | channel;
-            let message: [u8; 3] = [status_on_channel, note_number, velocity];
+            let message: [u8; 3] = [status_on_channel, first, second];
             if let Err(error) = sink.send(&message) {
                 error!("Could not send MIDI to channel {}: {error}", channel + 1);
             }

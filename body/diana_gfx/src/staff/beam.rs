@@ -3,7 +3,6 @@
 use diana_music::Duration;
 
 use super::canvas::Canvas;
-use super::line::Lines;
 
 /// Beamed notes are drawn as a notehead and a stem of their own, this thick in staff spaces
 pub(super) const STEM_THICKNESS: f32 = 0.12;
@@ -15,10 +14,20 @@ const STEM_LENGTH: f32 = 3.5;
 const BEAM_THICKNESS: f32 = 0.5;
 /// From the outer edge of one beam to the outer edge of the next one, farther in
 const BEAM_DISTANCE: f32 = 0.75;
+/// Between a rest and the beams over it
+const REST_CLEARANCE: f32 = 0.3;
+/// From the middle of the nearest head to the lines of a tremolo, at least
+pub(super) const TREMOLO_FROM_HEAD: f32 = 0.8;
+/// Between them and the end of the stem or its beams
+const TREMOLO_GAP: f32 = 0.2;
+/// How much longer a stem with a flag is when it has a tremolo
+const FLAG_ROOM: f32 = 0.75;
 /// How many beams or flags have room on a stem of [`STEM_LENGTH`]
 const BEAMS_ON_STEM: u32 = 2;
 /// The most a beam rises or falls from its first note to its last
 const MAX_BEAM_SLANT: f32 = 1.0;
+/// The same for one between two staves
+const MAX_SLANT_BETWEEN_STAVES: f32 = 2.0;
 
 /// How much longer a stem is to have room for so many beams or flags: none up to a sixteenth's two,
 /// and then as much for each as the beams are apart; in staff spaces
@@ -26,24 +35,45 @@ pub(super) fn extra_stem(beams: u32) -> f32 {
     beams.saturating_sub(BEAMS_ON_STEM) as f32 * BEAM_DISTANCE
 }
 
-/// The shortest stem of a beamed note, from its head to the outer edge of the beam,
-/// and the usual one of a chord, from the head nearest its end; in staff spaces
-pub(super) fn stem_length(beams: u32) -> f32 {
-    STEM_LENGTH + extra_stem(beams)
+/// The shortest stem of a beamed note, from the head nearest its end to the outer edge of the beam;
+/// longer when so many lines of a tremolo need more room; in staff spaces
+pub(super) fn stem_length(beams: u32, tremolo_lines: u32) -> f32 {
+    let length = STEM_LENGTH + extra_stem(beams);
+    if tremolo_lines == 0 {
+        return length;
+    }
+    length.max(TREMOLO_FROM_HEAD + tremolo_lines as f32 * BEAM_DISTANCE + tremolo_from_end(beams))
+}
+
+/// The usual stem of a note or chord without a beam: its flags, if it has any, hang down beside it,
+/// so a tremolo needs even more room; in staff spaces
+pub(super) fn own_stem_length(flags: u32, tremolo_lines: u32) -> f32 {
+    let length = stem_length(flags, tremolo_lines);
+    if flags > 0 && tremolo_lines > 0 {
+        length + FLAG_ROOM
+    } else {
+        length
+    }
+}
+
+/// How much of the end of a stem its beams or flags and the gap after them take, so that a tremolo
+/// stays clear of them
+pub(super) fn tremolo_from_end(beams: u32) -> f32 {
+    beams as f32 * BEAM_DISTANCE + TREMOLO_GAP
 }
 
 /// Stems for a beamed group and the beams that join them: the primary beam over every stem,
 /// slanting with the first and last notes but never more than [`MAX_BEAM_SLANT`],
-/// every stem at least [`stem_length`] and reaching the middle line;
-/// a second beam joins neighboring sixteenths, a third one thirty-seconds and a fourth one 64ths,
+/// every stem at least [`stem_length`] and reaching the middle line, which is at `middle`;
+/// where the stems go both ways, the beams are between the notes of two staves instead;
+/// a second beam joins neighboring sixteenths, a third one thirty-seconds and so on,
 /// and a note whose neighbors have fewer gets short ones, on the side that its role says;
 /// returns the height each stem ends at
 pub(super) fn beam_group(
     canvas: &mut Canvas,
-    lines: Lines,
-    staff: f32,
+    space: f32,
+    middle: f32,
     notes: &[BeamedNote],
-    up: bool,
 ) -> Vec<f32> {
     let mut ends: Vec<f32> = Vec::new();
     if notes.is_empty() {
@@ -51,30 +81,41 @@ pub(super) fn beam_group(
     }
     let first = notes[0];
     let last = notes[notes.len() - 1];
-    let stem = STEM_THICKNESS * lines.space;
-    let middle = staff + lines.height() / 2.0;
-    let beam = Beam::over(notes, up, lines.space, middle);
+    let stem = STEM_THICKNESS * space;
+    let mut goes_both_ways = false;
+    for note in notes {
+        goes_both_ways |= note.stem_up != first.stem_up;
+    }
+    let beam = if goes_both_ways {
+        Beam::between(notes, space)
+    } else {
+        Beam::over(notes, space, middle)
+    };
 
     for note in notes {
-        let end = beam.y(note.stem_x);
+        let end = beam.stem_end(note);
+        ends.push(end);
+        if note.is_rest {
+            continue;
+        }
         canvas.rect(
             note.stem_x,
             note.from_y.min(end),
             stem,
             (end - note.from_y).abs(),
         );
-        ends.push(end);
     }
     beam.draw(canvas, first.stem_x, last.stem_x + stem, 0);
 
-    for level in 1..Duration::SixtyFourth.beams() {
+    for level in 1..Duration::HundredTwentyEighth.beams() {
         inner_beams(canvas, &beam, notes, level);
     }
     ends
 }
 
 /// The beams of one level, see [`Beam::draw`]: each run of notes with more beams than `level`
-/// shares one, and a run of a single note gets a short one
+/// shares one, and a run of a single note gets a short one;
+/// rests as short as that are part of a run, but not at its ends
 fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u32) {
     let stem = STEM_THICKNESS * beam.space;
     let short = beam.run / (notes.len() - 1).max(1) as f32 / 2.0;
@@ -88,6 +129,17 @@ fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u3
         while run_end < notes.len() && notes[run_end].beams > level {
             run_end += 1;
         }
+        let next = run_end;
+        while index < run_end && notes[index].is_rest {
+            index += 1;
+        }
+        while index < run_end && notes[run_end - 1].is_rest {
+            run_end -= 1;
+        }
+        if index == run_end {
+            index = next;
+            continue;
+        }
         let from = notes[index].stem_x;
         let to = notes[run_end - 1].stem_x;
         if run_end - index > 1 {
@@ -97,7 +149,7 @@ fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u3
         } else {
             beam.draw(canvas, from, from + short, level);
         }
-        index = run_end;
+        index = next;
     }
 }
 
@@ -115,10 +167,10 @@ struct Beam {
 }
 
 impl Beam {
-    fn over(notes: &[BeamedNote], up: bool, space: f32, middle: f32) -> Beam {
+    fn over(notes: &[BeamedNote], space: f32, middle: f32) -> Beam {
         let first = notes[0];
         let last = notes[notes.len() - 1];
-        let toward = if up { 1.0 } else { -1.0 };
+        let toward = if first.stem_up { 1.0 } else { -1.0 };
         let rise = last.stem_y - first.stem_y;
         let mut beam = Beam {
             toward,
@@ -133,13 +185,61 @@ impl Beam {
         let mut lift = 0.0_f32;
         for note in notes {
             let end = beam.y(note.stem_x);
-            let shortest_end = note.stem_y + toward * stem_length(note.beams) * space;
+            let shortest_end = note.stem_y + toward * note.least_length() * space;
             lift = lift
                 .max(toward * (shortest_end - end))
                 .max(toward * (middle - end));
         }
         beam.lift = lift * toward;
         beam
+    }
+
+    /// One with stems from both sides: about as far from its notes as other beams are, but no stem
+    /// is too short while there is room for all of them, and else all are equally short
+    fn between(notes: &[BeamedNote], space: f32) -> Beam {
+        let first = notes[0];
+        let last = notes[notes.len() - 1];
+        let most = MAX_SLANT_BETWEEN_STAVES * space;
+        let mut beam = Beam {
+            toward: 1.0,
+            space,
+            start_x: first.stem_x,
+            start_y: 0.0,
+            lift: 0.0,
+            slant: (last.from_y - first.from_y).clamp(-most, most),
+            run: (last.stem_x - first.stem_x).max(f32::EPSILON),
+        };
+        let mut lowest = f32::NEG_INFINITY;
+        let mut highest = f32::INFINITY;
+        let mut total = 0.0;
+        for note in notes {
+            let toward = if note.stem_up { 1.0 } else { -1.0 };
+            let wanted = note.stem_y + toward * note.least_length() * space;
+            let lift = wanted - beam.stem_end(note);
+            if note.stem_up {
+                lowest = lowest.max(lift);
+            } else {
+                highest = highest.min(lift);
+            }
+            total += lift;
+        }
+        beam.lift = if lowest <= highest {
+            (total / notes.len() as f32).clamp(lowest, highest)
+        } else {
+            (lowest + highest) / 2.0
+        };
+        beam
+    }
+
+    /// Where the stem of this note ends: at the outer edge of the first beam, but when it comes
+    /// from the other side, at that of its last one
+    fn stem_end(&self, note: &BeamedNote) -> f32 {
+        let end = self.y(note.stem_x);
+        if note.stem_up == (self.toward > 0.0) {
+            return end;
+        }
+        let inner_beams = note.beams.saturating_sub(1) as f32;
+        end - self.toward * (inner_beams * BEAM_DISTANCE + BEAM_THICKNESS) * self.space
     }
 
     fn y(&self, x: f32) -> f32 {
@@ -171,18 +271,37 @@ pub(super) struct BeamRole {
     pub(super) points_back: bool,
 }
 
-/// Where the stem of a beamed note or chord begins, waiting for the rest of its group
+/// Where the stem of a beamed note or chord begins, waiting for the others of its group;
+/// a rest between them has none, but the beam must not touch it
 #[derive(Clone, Copy)]
 pub(super) struct BeamedNote {
     pub(super) stem_x: f32,
+    /// The same for a whole group, unless its beams are between two staves
+    pub(super) stem_up: bool,
     /// At the head farthest from the beam, where the stem begins
     pub(super) from_y: f32,
-    /// At the head nearest to the beam, which is the same one unless it is a chord
+    pub(super) is_rest: bool,
+    /// At the head nearest to the beam, which is the same one unless it is a chord;
+    /// for a rest the end of it that is nearest to the beam
     pub(super) stem_y: f32,
     /// How many beams it has: 1 for an eighth
     pub(super) beams: u32,
+    /// How many lines of a tremolo go through its stem
+    pub(super) tremolo_lines: u32,
     /// See [`BeamRole::points_back`]
     pub(super) points_back: bool,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn
     pub(super) event_box: usize,
+}
+
+impl BeamedNote {
+    /// From `stem_y` to the outer edge of the beam, in staff spaces
+    fn least_length(&self) -> f32 {
+        if self.is_rest {
+            let inner_beams = self.beams.saturating_sub(1) as f32;
+            REST_CLEARANCE + BEAM_THICKNESS + inner_beams * BEAM_DISTANCE
+        } else {
+            stem_length(self.beams, self.tremolo_lines)
+        }
+    }
 }

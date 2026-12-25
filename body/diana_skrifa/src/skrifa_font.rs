@@ -45,6 +45,13 @@ impl GlyphSource for SkrifaFont {
         })
     }
 
+    fn advance(&self, character: char) -> Option<f32> {
+        let glyph = self.font.charmap().map(character)?;
+        self.font
+            .glyph_metrics(Size::unscaled(), LocationRef::default())
+            .advance_width(glyph)
+    }
+
     fn units_per_em(&self) -> f32 {
         self.font
             .metrics(Size::unscaled(), LocationRef::default())

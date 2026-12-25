@@ -1,10 +1,14 @@
 //! The SVG being drawn: glyphs, lines, ties and beams, and the box they fill
 
+use diana_glyph_spi::Outline;
+
 use crate::Engraver;
 
 const TIE_MAX_HEIGHT: f32 = 0.8;
 const TIE_THICKNESS: f32 = 0.12;
 const SLUR_THICKNESS: f32 = 0.2;
+/// The most that a steep slur grows
+const MOST_STEEPNESS: f32 = 3.0;
 /// How many parts a slur is measured in, for the box around it
 const SLUR_STEPS: u32 = 16;
 
@@ -24,6 +28,13 @@ impl Curve {
         let run = (self.to_x - self.from_x).max(f32::EPSILON);
         let t = ((x - self.from_x) / run).clamp(0.0, 1.0);
         self.from_y + t * (self.to_y - self.from_y) + 4.0 * t * (1.0 - t) * self.height
+    }
+
+    /// How many times higher and thicker than others it has to be to look like them: 1 unless it
+    /// rises or falls more than it goes to the right, as from one staff to another
+    pub(super) fn steepness(&self) -> f32 {
+        let run = (self.to_x - self.from_x).max(f32::EPSILON);
+        ((self.to_y - self.from_y).abs() / run).clamp(1.0, MOST_STEEPNESS)
     }
 }
 
@@ -93,14 +104,19 @@ impl Canvas {
         scale: f32,
     ) -> Option<f32> {
         let outline = engraver.outline(character)?;
-        let path = outline.svg_path;
+        self.outline(&outline, x, y, scale);
+        Some(scale * outline.bounds.x_max)
+    }
+
+    /// A glyph of any font, drawn at `scale`
+    pub(super) fn outline(&mut self, outline: &Outline, x: f32, y: f32, scale: f32) {
+        let path = &outline.svg_path;
         let bounds = outline.bounds;
         self.paths.push(format!(
             r#"<path transform="translate({x} {y}) scale({scale})" d="{path}"/>"#
         ));
         self.include(x + scale * bounds.x_min, y + scale * bounds.y_min);
         self.include(x + scale * bounds.x_max, y + scale * bounds.y_max);
-        Some(scale * bounds.x_max)
     }
 
     pub(super) fn rect(&mut self, x: f32, y: f32, width: f32, height: f32) {
@@ -145,7 +161,8 @@ impl Canvas {
         let second_y = to_y - (to_y - from_y) / 3.0;
         // Such a curve gets three quarters of the way to its two control points
         let outer = height * 4.0 / 3.0;
-        let inner = outer - height.signum() * SLUR_THICKNESS * space * 4.0 / 3.0;
+        let inner =
+            outer - height.signum() * SLUR_THICKNESS * space * curve.steepness() * 4.0 / 3.0;
         self.paths.push(format!(
             r#"<path d="M {from_x} {from_y} C {first_x} {} {second_x} {} {to_x} {to_y} C {second_x} {} {first_x} {} {from_x} {from_y} Z"/>"#,
             first_y + outer,
@@ -183,6 +200,45 @@ impl Canvas {
         self.include(to_x, y + half);
     }
 
+    /// A straight line in any direction, from one x and y to another
+    pub(super) fn slide(
+        &mut self,
+        (from_x, from_y): (f32, f32),
+        (to_x, to_y): (f32, f32),
+        thickness: f32,
+    ) {
+        self.paths.push(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {from_y} L {to_x} {to_y}"/>"#
+        ));
+        self.include(from_x, from_y);
+        self.include(to_x, to_y);
+    }
+
+    /// A wavy line up from one y to another, around `x`; `width` is that of all its waves
+    pub(super) fn wave(
+        &mut self,
+        x: f32,
+        (from_y, to_y): (f32, f32),
+        waves: usize,
+        width: f32,
+        thickness: f32,
+    ) {
+        let half = (to_y - from_y) / (2 * waves) as f32;
+        // A curve goes only half as far to the side as the point that bends it
+        let bend = width - thickness;
+        let mut path = format!("M {x} {from_y}");
+        for index in 0..2 * waves {
+            let side = if index % 2 == 0 { bend } else { -bend };
+            let y = from_y + index as f32 * half;
+            path += &format!(" Q {} {} {x} {}", x + side, y + half / 2.0, y + half);
+        }
+        self.paths.push(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="{path}"/>"#
+        ));
+        self.include(x - width / 2.0, from_y);
+        self.include(x + width / 2.0, to_y);
+    }
+
     /// A beam: a band from (from_x, from_y) to (to_x, to_y), `thickness` thick below that edge,
     /// or above it when `thickness` is negative
     pub(super) fn beam(&mut self, from_x: f32, from_y: f32, to_x: f32, to_y: f32, thickness: f32) {
@@ -195,6 +251,15 @@ impl Canvas {
         self.include(to_x, to_y);
         self.include(from_x, inner_from);
         self.include(to_x, inner_to);
+    }
+
+    /// How far it reaches to the right, and up
+    pub(super) fn right(&self) -> f32 {
+        self.max_x
+    }
+
+    pub(super) fn top(&self) -> f32 {
+        self.max_y
     }
 
     pub(super) fn width(&self) -> f32 {

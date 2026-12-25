@@ -4,6 +4,8 @@ use diana_music::{Clef, Pitch};
 
 use super::canvas::Canvas;
 
+const STEPS_PER_OCTAVE: i32 = 7;
+
 /// The lines of one staff, in font units
 #[derive(Clone, Copy)]
 pub(super) struct Lines {
@@ -50,8 +52,17 @@ impl Lines {
     }
 }
 
+/// How the notes of a staff are read
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Reading {
+    pub(super) clef: Clef,
+    /// How many octaves lower than they sound they are written; below 0 they are written higher
+    pub(super) octaves: i32,
+}
+
 /// The staff position of a pitch: how many steps it is above the bottom line,
 /// so in the bass clef G2 on that line is 0 and A2 in the space above it is 1
-pub(super) fn staff_position(clef: Clef, pitch: Pitch) -> i32 {
-    pitch.diatonic_index() - clef.bottom_line().diatonic_index()
+pub(super) fn staff_position(reading: Reading, pitch: Pitch) -> i32 {
+    let written = pitch.diatonic_index() - STEPS_PER_OCTAVE * reading.octaves;
+    written - reading.clef.bottom_line()
 }

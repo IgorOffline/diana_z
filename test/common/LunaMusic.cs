@@ -18,6 +18,15 @@ static class LunaMusic
         return "&" + name + "()";
     }
 
+    /// <summary>The Rust for a score with these staves, such as \new Staff { c1 }, and maybe a
+    /// \header { title = "Waltz" }</summary>
+    public static string Score(string staves, string header = "")
+    {
+        string name = "score_" + musics.Count;
+        musics.Add("score " + name + " " + header + " << " + staves + " >>\n");
+        return "&" + name + "()";
+    }
+
     /// <summary>4/4 -> the Rust for that time signature</summary>
     public static string Time(string time)
     {
@@ -38,7 +47,7 @@ static class LunaMusic
     public static string Key(string key)
     {
         string[] parts = key.Split(" \\");
-        string mode = parts[1] == "major" ? "Mode::Major" : "Mode::Minor";
+        string mode = "Mode::" + char.ToUpperInvariant(parts[1][0]) + parts[1].Substring(1);
         return "Key { letter: " + Letter(parts[0]) + ", accidental: " + Accidental(parts[0])
             + ", mode: " + mode + " }";
     }
@@ -51,6 +60,8 @@ static class LunaMusic
             case "": return "Accidental::Natural";
             case "is": return "Accidental::Sharp";
             case "es": return "Accidental::Flat";
+            case "isis": return "Accidental::DoubleSharp";
+            case "eses": return "Accidental::DoubleFlat";
             default: throw new ArgumentException("no accidental for " + note);
         }
     }
@@ -72,6 +83,7 @@ static class LunaMusic
     {
         switch (number)
         {
+            case "\\breve": return "Duration::DoubleWhole";
             case "1": return "Duration::Whole";
             case "2": return "Duration::Half";
             case "4": return "Duration::Quarter";
@@ -79,6 +91,7 @@ static class LunaMusic
             case "16": return "Duration::Sixteenth";
             case "32": return "Duration::ThirtySecond";
             case "64": return "Duration::SixtyFourth";
+            case "128": return "Duration::HundredTwentyEighth";
             default: throw new ArgumentException("no duration " + number);
         }
     }

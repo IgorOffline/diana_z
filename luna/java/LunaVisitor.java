@@ -2,12 +2,14 @@ package luna;
 
 import compiler.CompileError;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.Trees;
 
 /**
  * Emits Rust source from a Luna parse tree: one function per music block or score, read and checked
@@ -22,6 +24,13 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
 
   /** diana_music names the music uses, imported at the top of the file */
   private final Set<String> imports = new TreeSet<String>();
+
+  /** Every music block by its name */
+  private final Map<String, LunaParser.MusicContext> music =
+      new HashMap<String, LunaParser.MusicContext>();
+
+  /** The names of those that a score or other music uses */
+  private final Set<String> used = new HashSet<String>();
 
   public LunaVisitor(boolean module) {
     this.module = module;
@@ -43,7 +52,13 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
               block, "'" + name + "' already defined on line " + defined.get(name));
         }
         defined.put(name, block.start.getLine());
+        if (block instanceof LunaParser.MusicContext) {
+          music.put(name, (LunaParser.MusicContext) block);
+        }
       }
+    }
+    for (ParseTree use : Trees.findAllRuleNodes(ctx, LunaParser.RULE_named)) {
+      used.add(((LunaParser.NamedContext) use).MUSIC_NAME().getText().substring(1));
     }
     return visitChildren(ctx);
   }
@@ -51,17 +66,47 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... } */
   @Override
   public Void visitScore(LunaParser.ScoreContext ctx) {
-    Music.Score score = new MusicReader().score(ctx);
-    emit(new RustMusic(imports).function(score));
+    try {
+      Music.Score score = new MusicReader(music).score(ctx);
+      emit(new RustMusic(imports).function(score));
+    } catch (CompileError error) {
+      throw withUse(error, ctx, ctx.name.getText());
+    }
     return null;
   }
 
-  /** music name { d4 e fis } -> pub fn name() -> Vec<Event> { vec![...] } */
+  /**
+   * music name { d4 e fis } -> pub fn name() -> Vec<Event> { vec![...] }
+   *
+   * <p>Music may need what is around it where it is used: it has only a \key, for example, or a
+   * slur that ends after it. Then it has no function of its own, and is checked where it is used
+   */
   @Override
   public Void visitMusic(LunaParser.MusicContext ctx) {
-    Music.Block block = new MusicReader().block(ctx);
-    emit(new RustMusic(imports).function(block));
+    try {
+      Music.Block block = new MusicReader(music).block(ctx);
+      emit(new RustMusic(imports).function(block));
+    } catch (CompileError error) {
+      if (used.contains(ctx.name.getText())) {
+        return null;
+      }
+      throw withUse(error, ctx, ctx.name.getText());
+    }
     return null;
+  }
+
+  /**
+   * An error in music that is fine on its own, but not where this score or other music uses it,
+   * also says so
+   */
+  private CompileError withUse(CompileError error, ParserRuleContext user, String name) {
+    for (LunaParser.MusicContext other : music.values()) {
+      if (other != user && error.isBetween(other.start, other.stop)) {
+        return error.withText(
+            error.text() + " (where '" + name + "' uses \\" + other.name.getText() + ")");
+      }
+    }
+    return error;
   }
 
   private void emit(List<String> lines) {

@@ -2,9 +2,14 @@
 
 use diana_audio::{Ensemble, MidiPlayer, Musician};
 use diana_env_logger::EnvLogger;
-use diana_gfx::{Engraver, LELAND_OTF, RASTRAL_II_XML};
+use diana_gfx::{
+    EDWIN_BOLD_OTF, EDWIN_ITALIC_OTF, EDWIN_ROMAN_OTF, Engraver, Fonts, LELAND_OTF, RASTRAL_II_XML,
+};
 use diana_midir::MidirOut;
-use diana_music::{Accidental, Clef, Duration, Event, Key, Letter, Mode, Score, Staff, Time};
+use diana_music::{
+    Accidental, Clef, Duration, Event, InstrumentName, Key, Letter, Mode, Score, Staff, Time,
+    pedal_changes,
+};
 use diana_rastral_spi::{Rastral, RastralReader};
 use diana_roxmltree::RoxmlRastralReader;
 use diana_skrifa::SkrifaFont;
@@ -15,11 +20,23 @@ use luna_generated::rhythm::dotted_and_tied;
 
 fn main() -> Result<(), String> {
     EnvLogger::install();
-    let engraver =
-        Engraver::new(SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?);
+    let music = SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?;
+    let text = SkrifaFont::load(EDWIN_ROMAN_OTF).ok_or("Edwin-Roman.otf is not a valid font")?;
+    let bold_text = SkrifaFont::load(EDWIN_BOLD_OTF).ok_or("Edwin-Bold.otf is not a valid font")?;
+    let italic_text =
+        SkrifaFont::load(EDWIN_ITALIC_OTF).ok_or("Edwin-Italic.otf is not a valid font")?;
+    let engraver = Engraver::new(Fonts {
+        music,
+        text,
+        bold_text,
+        italic_text,
+    });
     let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
     let score = Score {
+        title: None,
+        composer: None,
         staves: vec![bass_staff(dotted_and_tied())],
+        pianos: Vec::new(),
     };
     let played = score.unfolded();
     let staff = &played.staves[0];
@@ -28,6 +45,7 @@ fn main() -> Result<(), String> {
         staff.events.clone(),
         staff.meter(),
         played.tempo_changes(),
+        pedal_changes(&staff.events),
         MidiPlayer::new(MidirOut::connect("diana")),
     );
     let drawing = engraver
@@ -46,7 +64,8 @@ fn main() -> Result<(), String> {
 /// and in 4/4 and C major, as Luna takes them when nothing else is said
 fn bass_staff(events: Vec<Event>) -> Staff {
     Staff {
-        clef: Clef::Bass,
+        name: InstrumentName::default(),
+        clef: Clef::BASS,
         key: Key {
             letter: Letter::C,
             accidental: Accidental::Natural,

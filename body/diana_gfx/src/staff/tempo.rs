@@ -1,11 +1,12 @@
-//! Tempo marks, such as a quarter note = 90, over the top staff
+//! Tempo marks, such as Allegro or a quarter note = 90, over the top staff
 
 use diana_music::Tempo;
 
 use super::Part;
 use super::canvas::Canvas;
-use super::event_box::highest;
+use super::event_box::{ChangeBox, highest};
 use super::line::Lines;
+use super::text::{TextBox, text};
 use crate::{Engraver, smufl};
 
 /// The note of a mark is this much smaller than the font has it
@@ -23,88 +24,131 @@ const EQUALS_WIDTH: f32 = 1.0;
 const EQUALS_OPEN: f32 = 0.45;
 const EQUALS_THICKNESS: f32 = 0.13;
 
-/// A tempo that starts in the system that is being drawn
+/// Between the words and what is in the parentheses after them
+const WORD_GAP: f32 = 0.7;
+
+/// What starts at one place of the system that is being drawn: words, a tempo or both
 struct Mark {
     x: f32,
-    tempo: Tempo,
+    words: Option<String>,
+    tempo: Option<Tempo>,
 }
 
-/// Where a mark is that was drawn already
-struct Drawn {
-    /// Its note, which is the tallest part of it
-    note_right: f32,
-    note_high: f32,
-    /// Its number, and the = in front of it
+/// A part of a mark: its words, its note, or its number and what is around it
+struct Piece {
     right: f32,
-    digits_high: f32,
+    high: f32,
 }
 
-impl Drawn {
-    /// How high it reaches from `x` on; None when it does not get that far
-    fn high_from(&self, x: f32) -> Option<f32> {
-        if self.note_right > x {
-            Some(self.note_high)
-        } else if self.right > x {
-            Some(self.digits_high)
-        } else {
-            None
+impl Piece {
+    fn new(words: TextBox) -> Piece {
+        Piece {
+            right: words.right,
+            high: words.high,
         }
     }
 }
 
 impl Engraver {
-    /// Draws every tempo that starts in this system, whichever staff it is written in, over the
+    /// Draws every tempo mark of this system, whichever staff it is written in, over the
     /// top staff, whose bottom line is at `staff`; `times` is where the time signatures are, as a
     /// tempo that starts together with one is over it; returns how high the marks reach, and None
-    /// when the font has no such glyph
+    /// when a font has no such glyph; adds their room to the changes of the top staff
     pub(super) fn tempos(
         &self,
         canvas: &mut Canvas,
         lines: Lines,
         staff: f32,
-        parts: &[Part],
+        parts: &mut [Part],
         times: &[f32],
     ) -> Option<f32> {
         let space = lines.space;
         let mut reach = staff + lines.height();
-        let mut drawn: Vec<Drawn> = Vec::new();
+        let mut drawn: Vec<Piece> = Vec::new();
+        let mut boxes: Vec<ChangeBox> = Vec::new();
         for mark in marks(parts, times) {
-            let width = self.tempo(&mut Canvas::new(), mark.tempo, mark.x, 0.0, space)? - mark.x;
-            let right = mark.x + width;
+            let mut right = mark.x;
+            for piece in self.tempo(&mut Canvas::new(), &mark, 0.0, space)? {
+                right = right.max(piece.right);
+            }
             let top = &parts[0];
-            let mut under =
-                highest(&top.boxes, &top.changes, mark.x, right).max(staff + lines.height());
+            let mut under = highest(&top.voices[0].boxes, &top.changes, mark.x, right)
+                .max(staff + lines.height());
             for before in &drawn {
-                if let Some(high) = before.high_from(mark.x - GAP * space) {
-                    under = under.max(high);
+                if before.right > mark.x - GAP * space {
+                    under = under.max(before.high);
                 }
             }
-            // The head reaches lower than the digits
-            let note = self
-                .outline(smufl::tempo_note(mark.tempo.beat.duration))?
-                .bounds;
-            let y = under + CLEARANCE * space - NOTE_SCALE * note.y_min;
-            self.tempo(canvas, mark.tempo, mark.x, y, space)?;
-            let digit = self
-                .outline(smufl::small_digits(mark.tempo.per_minute)[0])?
-                .bounds;
-            let digits_high = y - DIGITS_UNDER_HEAD * space + digit.y_max;
-            let note_high = y + NOTE_SCALE * note.y_max;
-            reach = reach.max(note_high).max(digits_high);
-            drawn.push(Drawn {
-                note_right: mark.x + NOTE_SCALE * note.x_max,
-                note_high,
+            let mut low = DIGITS_UNDER_HEAD * space;
+            if let Some(tempo) = mark.tempo {
+                // The head reaches lower than the digits
+                let note = self.outline(smufl::tempo_note(tempo.beat.duration))?;
+                low = low.max(-NOTE_SCALE * note.bounds.y_min);
+            }
+            let y = under + CLEARANCE * space + low;
+            let mut high = y;
+            for piece in self.tempo(canvas, &mark, y, space)? {
+                high = high.max(piece.high);
+                drawn.push(piece);
+            }
+            reach = reach.max(high);
+            boxes.push(ChangeBox {
+                left: mark.x,
                 right,
-                digits_high,
+                low: under,
+                high,
             });
         }
+        parts[0].changes.append(&mut boxes);
         Some(reach)
     }
 
-    /// Draws one mark from `x`, with the head of its note at `y`; returns where it ends
-    fn tempo(&self, canvas: &mut Canvas, tempo: Tempo, x: f32, y: f32, space: f32) -> Option<f32> {
+    /// Draws one mark, with the head of its note at `y`, or where that would be; a tempo after
+    /// words is in parentheses
+    fn tempo(&self, canvas: &mut Canvas, mark: &Mark, y: f32, space: f32) -> Option<Vec<Piece>> {
+        let base = y - DIGITS_UNDER_HEAD * space;
+        let mut pieces: Vec<Piece> = Vec::new();
+        let plain = self.fonts.text.as_ref();
+        let mut x = mark.x;
+        if let Some(words) = &mark.words {
+            let bold = self.fonts.bold_text.as_ref();
+            let size = text(canvas, bold, words, x, base, space)?;
+            x = size.right;
+            pieces.push(Piece::new(size));
+        }
+        let tempo = match mark.tempo {
+            Some(tempo) => tempo,
+            None => return Some(pieces),
+        };
+        if mark.words.is_some() {
+            let open = text(canvas, plain, "(", x + WORD_GAP * space, base, space)?;
+            x = open.right;
+            pieces.push(Piece::new(open));
+        }
+        pieces.extend(self.speed(canvas, tempo, x, y, space)?);
+        if mark.words.is_some() {
+            let x = pieces[pieces.len() - 1].right;
+            pieces.push(Piece::new(text(canvas, plain, ")", x, base, space)?));
+        }
+        Some(pieces)
+    }
+
+    /// Draws a note, a = and a number from `x`, with the head of the note at `y`
+    fn speed(
+        &self,
+        canvas: &mut Canvas,
+        tempo: Tempo,
+        x: f32,
+        y: f32,
+        space: f32,
+    ) -> Option<[Piece; 2]> {
         let note = smufl::tempo_note(tempo.beat.duration);
         let mut end = x + canvas.scaled_glyph(self, note, x, y, NOTE_SCALE)?;
+        // Its dots are lower than the number, so they do not count for its width
+        let note = Piece {
+            right: end,
+            high: y + NOTE_SCALE * self.outline(note)?.bounds.y_max,
+        };
         for _ in 0..tempo.beat.dots {
             let dot_x = end + DOT_GAP * space;
             end = dot_x + canvas.scaled_glyph(self, smufl::TEMPO_DOT, dot_x, y, NOTE_SCALE)?;
@@ -112,7 +156,8 @@ impl Engraver {
 
         let base = y - DIGITS_UNDER_HEAD * space;
         let digits = smufl::small_digits(tempo.per_minute);
-        let middle = base + self.outline(digits[0])?.bounds.y_max / 2.0;
+        let digit_height = self.outline(digits[0])?.bounds.y_max;
+        let middle = base + digit_height / 2.0;
         let equals = end + GAP * space;
         end = equals + EQUALS_WIDTH * space;
         for line in [
@@ -126,26 +171,37 @@ impl Engraver {
         for digit in digits {
             end += canvas.glyph(self, digit, end, base)? + DIGIT_GAP * space;
         }
-        Some(end - DIGIT_GAP * space)
+        let number = Piece {
+            right: end - DIGIT_GAP * space,
+            high: base + digit_height,
+        };
+        Some([note, number])
     }
 }
 
-/// The tempos of all parts from left to right, those at the same place only once
+/// The marks of all parts from left to right, those at the same place only once
 fn marks(parts: &[Part], times: &[f32]) -> Vec<Mark> {
     let mut marks: Vec<Mark> = Vec::new();
     for part in parts {
-        let mut last_left = f32::NEG_INFINITY;
-        for event in &part.boxes {
-            if let Some(tempo) = event.tempo {
-                let mut x = event.left;
-                for &time in times {
-                    if last_left < time && time < event.left {
-                        x = time;
+        for voice in &part.voices {
+            let mut last_column = f32::NEG_INFINITY;
+            for event in &voice.boxes {
+                let column = event.column_x();
+                if event.tempo.is_some() || event.tempo_words.is_some() {
+                    let mut x = column;
+                    for &time in times {
+                        if last_column < time && time < column {
+                            x = time;
+                        }
                     }
+                    marks.push(Mark {
+                        x,
+                        words: event.tempo_words.clone(),
+                        tempo: event.tempo,
+                    });
                 }
-                marks.push(Mark { x, tempo });
+                last_column = column;
             }
-            last_left = event.left;
         }
     }
     marks.sort_by(|mark, other| mark.x.total_cmp(&other.x));

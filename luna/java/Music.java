@@ -1,6 +1,7 @@
 package luna;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,13 +15,27 @@ public final class Music {
   static final Map<String, String> DURATIONS = new HashMap<String, String>();
 
   /**
-   * Lengths in twelfths of a 64th note, so that a double-dotted 64th (12 + 6 + 3) and the notes of
-   * triplets are whole numbers
+   * Lengths in 1260ths of a 64th note, so that a double-dotted 64th (1260 + 630 + 315), a dotted
+   * 128th and the notes of tuplets are whole numbers
    */
   static final Map<String, Integer> TICKS = new HashMap<String, Integer>();
 
   /** Each ending of a note name and the diana_music Accidental it is */
   static final Map<String, String> ACCIDENTALS = new HashMap<String, String>();
+
+  /** The letters in the order of their steps, from the start of an octave */
+  private static final String LETTERS = "CDEFGAB";
+
+  /** How far each letter is above C, without an accidental */
+  private static final int[] SEMITONES = {0, 2, 4, 5, 7, 9, 11};
+
+  /** Each diana_music Accidental from the lowest to the highest, a semitone apart */
+  private static final String[] BY_SEMITONES = {
+    "DoubleFlat", "Flat", "Natural", "Sharp", "DoubleSharp"
+  };
+
+  /** Where Natural is in BY_SEMITONES */
+  private static final int NATURAL = 2;
 
   /** How error messages show each Accidental */
   private static final Map<String, String> SIGNS = new HashMap<String, String>();
@@ -41,6 +56,7 @@ public final class Music {
     SIGNS.put("Flat", "b");
     SIGNS.put("DoubleFlat", "bb");
 
+    DURATIONS.put("\\breve", "DoubleWhole");
     DURATIONS.put("1", "Whole");
     DURATIONS.put("2", "Half");
     DURATIONS.put("4", "Quarter");
@@ -48,14 +64,17 @@ public final class Music {
     DURATIONS.put("16", "Sixteenth");
     DURATIONS.put("32", "ThirtySecond");
     DURATIONS.put("64", "SixtyFourth");
+    DURATIONS.put("128", "HundredTwentyEighth");
 
-    TICKS.put("Whole", 768);
-    TICKS.put("Half", 384);
-    TICKS.put("Quarter", 192);
-    TICKS.put("Eighth", 96);
-    TICKS.put("Sixteenth", 48);
-    TICKS.put("ThirtySecond", 24);
-    TICKS.put("SixtyFourth", 12);
+    TICKS.put("DoubleWhole", 161280);
+    TICKS.put("Whole", 80640);
+    TICKS.put("Half", 40320);
+    TICKS.put("Quarter", 20160);
+    TICKS.put("Eighth", 10080);
+    TICKS.put("Sixteenth", 5040);
+    TICKS.put("ThirtySecond", 2520);
+    TICKS.put("SixtyFourth", 1260);
+    TICKS.put("HundredTwentyEighth", 630);
   }
 
   /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3 */
@@ -73,6 +92,34 @@ public final class Music {
       this.octave = octave;
     }
 
+    /** How many letters it is above C0: C4 is 28, and so are C#4 and Cb4 */
+    int steps() {
+      return octave * 7 + LETTERS.indexOf(letter);
+    }
+
+    /** How high it sounds above C0: C#4 is 49 */
+    int semitones() {
+      return naturalSemitones(steps()) + Arrays.asList(BY_SEMITONES).indexOf(accidental) - NATURAL;
+    }
+
+    /** As high as this without an accidental: 28 steps are 48 semitones */
+    private static int naturalSemitones(int steps) {
+      return Math.floorDiv(steps, 7) * 12 + SEMITONES[Math.floorMod(steps, 7)];
+    }
+
+    /** How many sharps it would have when moved by this, or flats when it is less than 0 */
+    int sharpsAfter(Interval interval) {
+      return semitones() + interval.semitones - naturalSemitones(steps() + interval.steps);
+    }
+
+    /** Moved by this; it must have no more than two sharps or flats there */
+    Pitch movedBy(Interval interval) {
+      int moved = steps() + interval.steps;
+      String letter = LETTERS.substring(Math.floorMod(moved, 7), Math.floorMod(moved, 7) + 1);
+      String accidental = BY_SEMITONES[sharpsAfter(interval) + NATURAL];
+      return new Pitch(letter, accidental, Math.floorDiv(moved, 7));
+    }
+
     boolean isSame(Pitch other) {
       return letter.equals(other.letter)
           && accidental.equals(other.accidental)
@@ -86,6 +133,51 @@ public final class Music {
     }
   }
 
+  /**
+   * How far \transpose moves music, down when it is less than 0. Steps count letters: from c to dis
+   * is 1 step and 3 semitones, and from c to ees 2 steps and 3 semitones
+   */
+  public static class Interval {
+    static final Interval NONE = new Interval(0, 0);
+
+    final int steps;
+    final int semitones;
+
+    private Interval(int steps, int semitones) {
+      this.steps = steps;
+      this.semitones = semitones;
+    }
+
+    static Interval between(Pitch from, Pitch to) {
+      return new Interval(to.steps() - from.steps(), to.semitones() - from.semitones());
+    }
+
+    Interval plus(Interval other) {
+      return new Interval(steps + other.steps, semitones + other.semitones);
+    }
+  }
+
+  /** The tuplet that a note or rest is in */
+  public static class Tuplet {
+    /** How many notes last as long as so many normal ones: 3 and 2 in a triplet */
+    public final int notes;
+
+    public final int normal;
+
+    /** It ends with this note or rest, or this voice does */
+    public final boolean isLast;
+
+    /** This voice has only a part of it, so its number is shown by another one */
+    public final boolean isPart;
+
+    public Tuplet(int notes, int normal, boolean isLast, boolean isPart) {
+      this.notes = notes;
+      this.normal = normal;
+      this.isLast = isLast;
+      this.isPart = isPart;
+    }
+  }
+
   /** A note value with its dots */
   public static class Length {
     /** A diana_music Duration such as Quarter */
@@ -93,30 +185,41 @@ public final class Music {
 
     public final int dots;
 
-    /** Three such lengths last as long as two plain ones */
-    public final boolean isInTriplet;
+    /** Null outside of a tuplet */
+    public final Tuplet tuplet;
 
-    /** The triplet ends with this one */
-    public final boolean isLastInTriplet;
+    /** The one inside of that, or null */
+    public final Tuplet innerTuplet;
 
     public Length(String duration, int dots) {
-      this(duration, dots, false, false);
+      this(duration, dots, null, null);
     }
 
-    private Length(String duration, int dots, boolean isInTriplet, boolean isLastInTriplet) {
+    private Length(String duration, int dots, Tuplet tuplet, Tuplet innerTuplet) {
       this.duration = duration;
       this.dots = dots;
-      this.isInTriplet = isInTriplet;
-      this.isLastInTriplet = isLastInTriplet;
+      this.tuplet = tuplet;
+      this.innerTuplet = innerTuplet;
     }
 
-    Length inTriplet(boolean isLast) {
-      return new Length(duration, dots, true, isLast);
+    /** The same length in a tuplet, which goes around the one that it is in already, if any */
+    Length inTuplet(Tuplet around) {
+      return new Length(duration, dots, around, tuplet);
     }
 
     /** How long it sounds */
     int ticks() {
-      return isInTriplet ? writtenTicks() * 2 / 3 : writtenTicks();
+      return inTuplets(writtenTicks());
+    }
+
+    /** How long something that is written this long sounds in the same tuplets */
+    int inTuplets(int ticks) {
+      for (Tuplet each : new Tuplet[] {innerTuplet, tuplet}) {
+        if (each != null) {
+          ticks = ticks * each.normal / each.notes;
+        }
+      }
+      return ticks;
     }
 
     /** Each dot adds half of what was added before it */
@@ -131,18 +234,66 @@ public final class Music {
     }
   }
 
-  /** \tempo 4. = 60: how many of its beats there are in a minute */
+  /** \tempo "Allegro" 4. = 60: words, how many of its beats there are in a minute, or both */
   public static class Tempo {
+    /** Null without any */
+    public final String words;
+
+    /** Null when it has only words, which leave the music as fast as it was */
     public final Length beat;
+
+    /** 0 when it has only words */
     public final int perMinute;
 
-    public Tempo(Length beat, int perMinute) {
+    public Tempo(String words, Length beat, int perMinute) {
+      this.words = words;
       this.beat = beat;
       this.perMinute = perMinute;
     }
 
     boolean isSame(Tempo other) {
-      return beat.ticks() == other.beat.ticks() && perMinute == other.perMinute;
+      boolean hasSameWords = words == null ? other.words == null : words.equals(other.words);
+      // Without a beat both have 0 a minute
+      return hasSameWords
+          && perMinute == other.perMinute
+          && (beat == null || beat.ticks() == other.beat.ticks());
+    }
+  }
+
+  /** \mark: a rehearsal mark, such as an A over a barline */
+  public static class RehearsalMark {
+    /** Null when it is a number */
+    public final String words;
+
+    /** 1 is A; 0 with words, and for a \mark \default until all staves are read */
+    public int number;
+
+    public RehearsalMark(String words, int number) {
+      this.words = words;
+      this.number = number;
+    }
+
+    boolean isSame(RehearsalMark other) {
+      boolean hasSameWords = words == null ? other.words == null : words.equals(other.words);
+      return hasSameWords && number == other.number;
+    }
+  }
+
+  /** \segnoMark or \codaMark: a sign over a barline that players jump to, or from */
+  public static class JumpSign {
+    /** A diana_music JumpSign: Segno or Coda */
+    public final String kind;
+
+    /** Which one of its kind it is, from 1; 0 for a \default until all staves are read */
+    public int number;
+
+    public JumpSign(String kind, int number) {
+      this.kind = kind;
+      this.number = number;
+    }
+
+    boolean isSame(JumpSign other) {
+      return kind.equals(other.kind) && number == other.number;
     }
   }
 
@@ -161,6 +312,11 @@ public final class Music {
       this.changes = changes;
     }
 
+    /** How long it lasts */
+    int ticks() {
+      return length.ticks();
+    }
+
     /** The same note or rest with another length */
     abstract Event withLength(Length other);
 
@@ -174,25 +330,84 @@ public final class Music {
    */
   public static class Changes {
     public Tempo tempo;
+
+    /** Null without one; staves with one at the same time share it */
+    public RehearsalMark mark;
+
     public Key key;
 
-    /** A diana_music Clef such as Bass */
-    public String clef;
+    /** Null when it stays the same */
+    public Clef clef;
+
+    /** The place in the score of the staff that the notes are on, from 0 */
+    public Integer staff;
+
+    /** How many octaves lower than they sound the notes are written; below 0 it is higher */
+    public Integer ottava;
+
+    /** The sides that its stem, slur and tie are on, by a \stemUp, \slurDown and so on before it */
+    public final List<SignSide> sides = new ArrayList<SignSide>();
 
     /** For every staff of the score */
     public Time time;
 
-    /** Has a repeat sign before it, which a later repeat sign goes back to */
-    public boolean startsRepeat;
+    /**
+     * Whether every time signature from here on is only numbers, or null when it stays as it was
+     */
+    public Boolean numericTimes;
 
-    /** With a repeat sign after it, how many times the repeat is played in all; 0 without one */
-    public int passes;
+    /** What is played just before it, or null */
+    public Grace grace;
+
+    /** The events of each other voice on the same staff that starts here; empty without any */
+    public final List<List<Event>> otherVoices = new ArrayList<List<Event>>();
+
+    /** How many repeats start with it: each has a later repeat sign that goes back to here */
+    public int repeatStarts;
+
+    /** How many times each repeat that ends after it is played in all, the innermost one first */
+    public final List<Integer> passes = new ArrayList<Integer>();
 
     /** The ending of a repeat that starts here, or null */
     public Ending ending;
 
-    /** Whether an ending of a repeat ends after it */
-    public boolean endsEnding;
+    /** How many endings of repeats end after it */
+    public int endingEnds;
+
+    /** Whether a new line of music starts after it */
+    public boolean hasLineBreak;
+
+    /** The sign at the barline after it, or null; staves with one at the same time share it */
+    public JumpSign sign;
+
+    /** The words over the staff that start where it does, or null */
+    public String startWords;
+
+    /** The same that end where it does */
+    public String endWords;
+
+    /** Has a breath mark after it */
+    public boolean hasBreath;
+
+    /** A diana_music Barline such as Double, which is right after it; or null */
+    public String barline;
+  }
+
+  /** Small notes that take no time of their own in the bar, right before the note they belong to */
+  public static class Grace {
+    public final List<Event> notes;
+
+    /** With a line through the flag, if it has one */
+    public final boolean isSlashed;
+
+    /** With a slur from the first of them to the note after them */
+    public final boolean isSlurred;
+
+    Grace(List<Event> notes, boolean isSlashed, boolean isSlurred) {
+      this.notes = notes;
+      this.isSlashed = isSlashed;
+      this.isSlurred = isSlurred;
+    }
   }
 
   /** An ending of a repeat, for the passes from first to last, counted from 1 */
@@ -210,26 +425,135 @@ public final class Music {
     }
   }
 
+  /** The finger of one note of a chord */
+  public static class NoteFinger {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    public final int finger;
+
+    NoteFinger(int note, int finger) {
+      this.note = note;
+      this.finger = finger;
+    }
+  }
+
+  /** A note whose accidental is drawn even where it would not be needed */
+  public static class ShownAccidental {
+    /** Which one of the chord's notes, counted from 0; 0 for a single note */
+    public final int note;
+
+    public final boolean hasParentheses;
+
+    ShownAccidental(int note, boolean hasParentheses) {
+      this.note = note;
+      this.hasParentheses = hasParentheses;
+    }
+  }
+
+  /** The side that a sign has to be on */
+  public static class SignSide {
+    /** A diana_music Sign such as Fermata or Articulation(Articulation::Staccato) */
+    public final String sign;
+
+    public final boolean isAbove;
+
+    SignSide(String sign, boolean isAbove) {
+      this.sign = sign;
+      this.isAbove = isAbove;
+    }
+  }
+
   /** What is written after a note or rest */
   public static class Marks {
     /** Held on into the next note, as far as that one has the same pitches */
     public boolean isTied;
+
+    /** Has a line to the next note */
+    public boolean slides;
+
+    /** Has a short tie to nothing after it, to ring on */
+    public boolean hasOpenTieAfter;
+
+    /** Has a short tie from nothing before it */
+    public boolean hasOpenTieBefore;
+
+    /** Has a wavy line in front of it, for notes played one after another */
+    public boolean hasArpeggio;
 
     public boolean startsSlur;
 
     /** The slur before it ends here; it may start the next one too */
     public boolean endsSlur;
 
+    /** The same for a longer slur, around those */
+    public boolean startsPhrase;
+
+    public boolean endsPhrase;
+
+    /** A trill with a wavy line goes from here to the next note with endsTrillLine */
+    public boolean startsTrillLine;
+
+    public boolean endsTrillLine;
+
+    /** Words such as rit. with a dashed line to the next event with endsWordsLine, or null */
+    public String wordsWithLine;
+
+    public boolean endsWordsLine;
+
+    /** One beam goes from here to the next note with endsBeam */
+    public boolean startsBeam;
+
+    public boolean endsBeam;
+
+    /** Keeps its flag */
+    public boolean hasNoBeam;
+
     /** How loud it is from here on, a diana_music Dynamic such as Mf, or null */
     public String dynamic;
 
-    /** What starts here, a diana_music Hairpin such as Crescendo, or null */
+    /** What starts here as a wedge, a diana_music Hairpin such as Crescendo, or null */
     public String hairpin;
+
+    /** What is written in place of it, a diana_music HairpinWord such as Diminuendo, or null */
+    public String hairpinWord;
 
     /** Has a \!, which ends the hairpin before it */
     public boolean endsHairpin;
 
-    public boolean hasFermata;
+    /** The pedals that go down here, each a diana_music Pedal; one that is in both goes up first */
+    public final List<String> pressedPedals = new ArrayList<String>();
+
+    public final List<String> liftedPedals = new ArrayList<String>();
+
+    /** How long it is held, a diana_music Fermata such as Normal, or null */
+    public String fermata;
+
+    /** Struck again and again, each time for a diana_music Duration such as Sixteenth, or null */
+    public String tremolo;
+
+    /** A diana_music Bow, Down or Up, or null */
+    public String bow;
+
+    /** From 0 to 5, for all of the note or chord, in the order they are written */
+    public final List<Integer> fingers = new ArrayList<Integer>();
+
+    /** The words of ^"pizz.", in the order they are written */
+    public final List<String> textsOver = new ArrayList<String>();
+
+    /** The same for _"dolce" */
+    public final List<String> textsUnder = new ArrayList<String>();
+
+    /** Only for signs with a ^ or _ in front of them */
+    public final List<SignSide> sides = new ArrayList<SignSide>();
+
+    /** Each is a diana_music Technique such as Trill */
+    public final List<String> techniques = new ArrayList<String>();
+
+    /** Those that a chord has inside its < > */
+    public final List<NoteFinger> noteFingers = new ArrayList<NoteFinger>();
+
+    public final List<ShownAccidental> shownAccidentals = new ArrayList<ShownAccidental>();
 
     /** Each a diana_music Articulation such as Staccato, in the order they are written */
     public final List<String> articulations = new ArrayList<String>();
@@ -279,6 +603,62 @@ public final class Music {
     }
   }
 
+  /** s4: a rest that is not drawn */
+  public static class Skip extends Event {
+    public Skip(Length length, Marks marks) {
+      this(length, marks, new Changes());
+    }
+
+    private Skip(Length length, Marks marks, Changes changes) {
+      super(length, marks, changes);
+    }
+
+    @Override
+    Event withLength(Length other) {
+      return new Skip(other, marks, changes);
+    }
+
+    @Override
+    Event withChanges(Changes other) {
+      return new Skip(length, marks, other);
+    }
+  }
+
+  /** R1: a rest for a whole bar */
+  public static class BarRest extends Event {
+    /** The time signature of its bar; null as long as it may be for several bars */
+    public final Time time;
+
+    private final int ticks;
+
+    BarRest(int ticks, Time time, Marks marks) {
+      this(ticks, time, marks, new Changes());
+    }
+
+    private BarRest(int ticks, Time time, Marks marks, Changes changes) {
+      // It looks like a whole rest
+      super(new Length("Whole", 0), marks, changes);
+      this.ticks = ticks;
+      this.time = time;
+    }
+
+    @Override
+    int ticks() {
+      return ticks;
+    }
+
+    /** It is as long as its bar */
+    @Override
+    Event withLength(Length other) {
+      return this;
+    }
+
+    @Override
+    Event withChanges(Changes other) {
+      return new BarRest(ticks, time, marks, other);
+    }
+  }
+
   /** \key d \major */
   public static class Key {
     public final String letter;
@@ -286,7 +666,7 @@ public final class Music {
     /** A diana_music Accidental such as Flat */
     public final String accidental;
 
-    /** Major or Minor */
+    /** A diana_music Mode such as Major */
     public final String mode;
 
     public Key(String letter, String accidental, String mode) {
@@ -299,6 +679,24 @@ public final class Music {
       return letter.equals(other.letter)
           && accidental.equals(other.accidental)
           && mode.equals(other.mode);
+    }
+  }
+
+  /** \clef "treble_8": the treble clef with an 8 under it, for notes an octave lower */
+  public static class Clef {
+    /** A constant of the diana_music Clef such as TREBLE */
+    public final String name;
+
+    /** -1 for an 8 under it, 2 for a 15 over it, and 0 for neither */
+    public final int octaves;
+
+    public Clef(String name, int octaves) {
+      this.name = name;
+      this.octaves = octaves;
+    }
+
+    boolean isSame(Clef other) {
+      return name.equals(other.name) && octaves == other.octaves;
     }
   }
 
@@ -334,10 +732,19 @@ public final class Music {
     }
   }
 
+  /**
+   * \with { instrumentName = "Violin" shortInstrumentName = "Vln." }; null for what is not given
+   */
+  public static class InstrumentName {
+    public String full;
+    public String shortened;
+  }
+
   /** \new Staff { ... } */
   public static class Staff {
-    /** A diana_music Clef such as Bass */
-    public final String clef;
+    public final InstrumentName name;
+
+    public final Clef clef;
 
     public final Key key;
     public final Time time;
@@ -347,7 +754,9 @@ public final class Music {
 
     public final List<Event> events;
 
-    public Staff(String clef, Key key, Time time, Length pickup, List<Event> events) {
+    public Staff(
+        InstrumentName name, Clef clef, Key key, Time time, Length pickup, List<Event> events) {
+      this.name = name;
       this.clef = clef;
       this.key = key;
       this.time = time;
@@ -367,14 +776,37 @@ public final class Music {
     }
   }
 
+  /** \new PianoStaff << ... >>: the places of its top and bottom staff in the score, from 0 */
+  public static class PianoStaff {
+    public final int first;
+    public final int last;
+    public final InstrumentName name;
+
+    public PianoStaff(int first, int last, InstrumentName name) {
+      this.first = first;
+      this.last = last;
+      this.name = name;
+    }
+  }
+
+  /** \header { title = "Little Waltz" composer = "Anna Example" }; null for what is not given */
+  public static class Header {
+    public String title;
+    public String composer;
+  }
+
   /** score name << \new Staff { ... } ... >> */
   public static class Score {
     public final String name;
+    public final Header header;
     public final List<Staff> staves;
+    public final List<PianoStaff> pianos;
 
-    public Score(String name, List<Staff> staves) {
+    public Score(String name, Header header, List<Staff> staves, List<PianoStaff> pianos) {
       this.name = name;
+      this.header = header;
       this.staves = staves;
+      this.pianos = pianos;
     }
   }
 }

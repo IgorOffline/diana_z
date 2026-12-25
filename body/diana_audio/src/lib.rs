@@ -3,6 +3,7 @@ mod ensemble;
 mod loudness;
 mod midi_player;
 mod musician;
+mod pedals;
 mod timeline;
 
 pub use ensemble::Ensemble;

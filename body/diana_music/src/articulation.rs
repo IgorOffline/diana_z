@@ -14,3 +14,10 @@ pub enum Articulation {
     /// Harder than an accent
     Marcato,
 }
+
+impl Articulation {
+    /// Whether it only strikes the note harder, and leaves it as long as it is
+    pub(crate) fn is_harder(self) -> bool {
+        matches!(self, Articulation::Accent | Articulation::Marcato)
+    }
+}

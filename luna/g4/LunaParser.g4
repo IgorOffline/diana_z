@@ -4,35 +4,105 @@ options { tokenVocab = LunaLexer; }
 
 file      : ( music | score )* EOF ;
 
+// It may also be only for other music to use: music common { \key d \major }
 music     : MUSIC name=ID LBRACE event* RBRACE ;  // music d_major_scale { d4 e fis g a b cis' }
-event     : note | chord | rest | barCheck | tempo | keySignature | clef | timeSignature
-          | repeat | endings | relative | triplet ;
+event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | barCheck | barline
+          | tempo | keySignature | clef | timeSignature | repeat | endings | relative | fixed
+          | transpose | tuplet | grace | breath | ottava | lineBreak
+          | timeStyle | rehearsalMark | jumpSign | startWords | endWords
+          | skipLength | voices | staffChange | direction | named
+          | pickup ;
 // A missing length repeats the one before it, so a staff or music block starts with a length
-note      : pitch length? mark* ;
-chord     : CHORD_START pitch+ CHORD_END length? mark* ;  // <c e g>4
+note      : pitch shown* length? mark* ;
+sameNote  : length mark* ;  // c4 8. 16: the last note or chord again, with this length
+chord     : CHORD_START chordNote+ CHORD_END length? mark* ;  // <c e g>4
+sameChord : SAME_CHORD length? mark* ;  // The notes of the last <...>, with marks of its own
+// <c-1 e-3 g!-5>4: each note may have a finger and a ! or ? of its own
+chordNote : pitch shown* FINGER* ;
+shown     : SHOWN | SHOWN_IN_PARENTHESES ;  // cis'!4 or cis'?4
 pitch     : NOTE_NAME octave* ;  // fis'
-length    : duration=NUMBER DOT* ;  // 4, 4. or 4..
+length    : duration=( NUMBER | BREVE ) DOT* ;  // 4, 4., 4.. or \breve
 octave    : OCTAVE_UP | OCTAVE_DOWN ;
-rest      : REST length? mark* ;  // r4\p; slurs, ties and articulations get a clear error
+// r4\p; slurs, ties and the other signs for notes get a clear error
+rest      : REST length? mark* ;
+// s4\p, s1*4 for four of them in a row, or s1*3/4; not even the rest is drawn
+skipRest  : SKIP_REST ( length ( MULTIPLY factor=( NUMBER | FRACTION ) )? )? mark* ;
+skipLength : SKIP_LENGTH length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;  // \skip 1*3/4
+// R1*4: a rest for one or more whole bars, however long they are
+barRest   : BAR_REST ( length ( MULTIPLY factor=( NUMBER | FRACTION ) )? )? mark* ;
 // After the length, in any order
-mark      : TIE | SLUR_START | SLUR_END | DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_END
-          | FERMATA | articulation ;
+mark      : TIE | OPEN_TIE_AFTER | OPEN_TIE_BEFORE | GLISSANDO | ARPEGGIO | SLUR_START
+          | SLUR_END | DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_END | BEAM_START | BEAM_END
+          | NO_BEAM | FERMATA | DOWN_BOW | UP_BOW | FINGER | TECHNIQUE | articulation | text
+          | sided | tremolo | HAIRPIN_WORD | PEDAL_DOWN | PEDAL_UP | PHRASE_START | PHRASE_END
+          | TRILL_START | TRILL_END | wordsWithLine | LINE_END ;
+// c4\tweak bound-details.left.text "rit." \startTextSpan; with only one of the two it gets a clear
+// error
+wordsWithLine : LINE_WORDS STRING LINE_START? | LINE_START ;
+tremolo   : TREMOLO each=NUMBER? ;  // c4:16; without a number it gets a clear error
 articulation : STACCATO | STACCATISSIMO | TENUTO | PORTATO | ACCENT | MARCATO ;
+text      : ( OVER | UNDER ) STRING ;  // c4^"pizz." or c4_"dolce"
+// c4^( has its slur over the notes, and c4_\fermata the sign under it
+sided     : side=( OVER | UNDER ) ( SLUR_START | FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
+          | articulation | PHRASE_START | TRILL_START | wordsWithLine ) ;
 barCheck  : BAR_CHECK ;
-tempo     : TEMPO beat=length EQUALS perMinute=NUMBER ;  // \tempo 4. = 60
-score     : SCORE name=ID SIM_START staff+ SIM_END ;  // staves played at the same time
-staff     : NEW STAFF MUSIC_LBRACE ( setting | tempo )* event* RBRACE ;
+// \ottava 1, \ottava -2, or \ottava 0 to write the notes as they sound again
+ottava    : OTTAVA octaves=( NUMBER | FINGER ) ;
+direction : DIRECTION ;  // \stemUp, also inside a beam
+lineBreak : BREAK ;
+breath    : BREATHE ;  // \breathe, after a note or rest
+barline   : BAR kind=STRING ;  // \bar "||", also inside a bar
+// \tempo 4. = 60, \tempo "Allegro" 4 = 120, or \tempo "Allegro", which is as fast as before
+tempo     : TEMPO ( words=STRING speed? | speed ) ;
+speed     : beat=length EQUALS perMinute=NUMBER ;
+// \mark \default is the next letter, \mark 5 an E, and \mark "Solo" has words of its own
+rehearsalMark : MARK ( DEFAULT | number=NUMBER | words=STRING ) ;
+// \segnoMark \default is the next one, and \segnoMark 2 the second one
+jumpSign  : kind=( SEGNO | CODA ) ( DEFAULT | number=NUMBER ) ;
+startWords : START_WORDS words=STRING ;  // Before a note or rest
+endWords  : END_WORDS words=STRING ;  // After a note or rest
+// \melody plays music melody { ... }; a mark after it gets a clear error
+named     : MUSIC_NAME mark* ;
+score     : SCORE name=ID header? SIM_START scorePart+ SIM_END ;  // staves played at the same time
+header    : HEADER field* RBRACE ;  // \header { title = "Little Waltz" composer = "Anna Example" }
+// Without words between quotes it gets a clear error
+field     : name=FIELD ( EQUALS value=STRING? )? ;
+scorePart : staff | pianoStaff ;
+pianoStaff : NEW PIANO_STAFF with? SIM_START staff+ SIM_END ;  // joined by a brace
+// With a name, such as \new Staff = "left" { ... }, notes of other staves can go to it
+staff     : NEW STAFF ( EQUALS name=STRING )? with? ( named | MUSIC_LBRACE
+            ( setting | tempo | timeStyle | rehearsalMark | startWords )* event* RBRACE ) ;
+// \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, with either or both
+with      : WITH field* RBRACE ;
 setting   : clef | keySignature | timeSignature | pickup ;
-clef      : CLEF CLEF_NAME ;  // \clef bass, also between events
-keySignature : KEY NOTE_NAME scale=( MAJOR | MINOR ) ;  // \key d \major, also between events
+staffChange : CHANGE STAFF EQUALS name=STRING ;  // \change Staff = "left"
+// \clef bass or \clef "treble_8", also between events; a number without quotes gets a clear error
+clef      : CLEF ( CLEF_NAME FINGER? | name=STRING ) ;
+keySignature : KEY NOTE_NAME SCALE ;  // \key d \major, also between events
 timeSignature : TIME FRACTION ;  // \time 4/4, also at the start of a later bar
-pickup    : PARTIAL length ;  // \partial 4
+timeStyle : NUMERIC_TIMES | DEFAULT_TIMES ;  // For every \time after it, in all staves
+pickup    : PARTIAL length ;  // \partial 4, also as the first event
 // Each note in the octave nearest the one before
-relative  : RELATIVE ( start=NOTE_NAME octave* )? MUSIC_LBRACE event* RBRACE ;
-// Played `times` times in a row; unfold writes it out as often, and volta has repeat signs
-repeat    : REPEAT kind=( UNFOLD | VOLTA ) times=NUMBER MUSIC_LBRACE event* RBRACE ;
+relative  : RELATIVE pitch? body ;
+// \fixed c' { c4 }: a note without ' or , is in the octave of this one, so here c is C4
+fixed     : FIXED pitch body ;
+// \transpose c d { ... }: everything, keys too, goes up or down as far as it is from c to d
+transpose : TRANSPOSE from=pitch to=pitch body ;
+// \transpose c d \relative { ... } needs no braces of its own
+body      : MUSIC_LBRACE event* RBRACE | relative | fixed | transpose | named ;
+// << { c'4 d' } \\ { e4 f } >>: two, three or four voices on one staff, played at the same time
+voices    : SIM_START body ( NEXT_VOICE body )* SIM_END ;
+// Played `times` times in a row; unfold writes it out as often, and volta has repeat signs; one may
+// be inside another
+repeat    : REPEAT kind=( UNFOLD | VOLTA ) times=NUMBER
+            ( MUSIC_LBRACE event* RBRACE | named ) ;
 // \alternative { { d4 } { e4 } }: a first and a second ending, right after a repeat or last in it
 endings   : ALTERNATIVE MUSIC_LBRACE ending* RBRACE ;
-ending    : MUSIC_LBRACE event* RBRACE ;
-// Three notes in the time of two; any other fraction gets a clear error
-triplet   : TUPLET FRACTION MUSIC_LBRACE event* RBRACE ;  // \tuplet 3/2 { c8 d e }
+ending    : MUSIC_LBRACE event* RBRACE | named ;
+// \tuplet 3/2 { c8 d e }: three notes in the time of two; \tuplet 5/4 has five in that of four
+// \tuplet 3/2 4 { c8 d e f g a } starts a new one every quarter
+// Another tuplet may be inside, and several voices too
+tuplet    : TUPLET FRACTION span=length? ( MUSIC_LBRACE event* RBRACE | named ) ;
+// \grace d8 c4
+grace     : GRACE ( note | sameNote | chord | sameChord | MUSIC_LBRACE event* RBRACE
+          | named ) ;
