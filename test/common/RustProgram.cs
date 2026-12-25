@@ -20,7 +20,8 @@ static class RustProgram
         """;
 
     /// <summary>The lines it writes, once it is built in target/test; <paramref name="crates"/> are
-    /// the folders of the crates it asks</summary>
+    /// the folders of the crates it asks, or lines for its Cargo.toml such as skrifa = "0.12345"
+    /// </summary>
     public static string[] Run(string name, string[] crates, string source)
     {
         string folder = Path.Combine(Project.Root, "target", "test", name);
@@ -32,7 +33,8 @@ static class RustProgram
         toml.Append(Settings);
         foreach (string crate in crates)
         {
-            toml.Append(Path.GetFileName(crate) + ".path = \"../../../" + crate + "\"\n");
+            string path = Path.GetFileName(crate) + ".path = \"../../../" + crate + "\"";
+            toml.Append((crate.Contains('=') ? crate : path) + "\n");
         }
         string manifest = Path.Combine(folder, "Cargo.toml");
         File.WriteAllText(manifest, toml.ToString());
