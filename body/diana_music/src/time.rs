@@ -8,11 +8,8 @@ pub struct Time {
 }
 
 impl Time {
-    pub const fn bar_sixteenths(self) -> u32 {
-        self.beats * self.beat.sixteenths()
-    }
-
-    pub const fn bar_sixty_fourths(self) -> u32 {
-        self.bar_sixteenths() * 4
+    /// How long a bar lasts, in the ticks of [`Duration::ticks`]: 192 in 4/4
+    pub const fn bar_ticks(self) -> u32 {
+        self.beats * self.beat.ticks()
     }
 }

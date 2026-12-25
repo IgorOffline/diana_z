@@ -19,4 +19,12 @@ impl Duration {
             Duration::Sixteenth => 1,
         }
     }
+
+    /// How many ticks this duration lasts: a quarter is 48
+    ///
+    /// A tick is a third of a 64th note, so that double-dotted sixteenths and the notes of
+    /// triplets all last a whole number of them
+    pub const fn ticks(self) -> u32 {
+        self.sixteenths() * 12
+    }
 }

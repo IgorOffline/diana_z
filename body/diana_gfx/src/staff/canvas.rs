@@ -4,6 +4,36 @@ use crate::Engraver;
 
 const TIE_MAX_HEIGHT: f32 = 0.8;
 const TIE_THICKNESS: f32 = 0.12;
+const SLUR_THICKNESS: f32 = 0.2;
+/// How many parts a slur is measured in, for the box around it
+const SLUR_STEPS: u32 = 16;
+
+/// A curve from (from_x, from_y) to (to_x, to_y); in the middle it is `height` away from the
+/// straight line between them: over it, or under it when negative
+pub(super) struct Curve {
+    pub(super) from_x: f32,
+    pub(super) from_y: f32,
+    pub(super) to_x: f32,
+    pub(super) to_y: f32,
+    pub(super) height: f32,
+}
+
+impl Curve {
+    /// How high it is at `x`, or at the nearer end when it does not reach that far
+    pub(super) fn y(&self, x: f32) -> f32 {
+        let run = (self.to_x - self.from_x).max(f32::EPSILON);
+        let t = ((x - self.from_x) / run).clamp(0.0, 1.0);
+        self.from_y + t * (self.to_y - self.from_y) + 4.0 * t * (1.0 - t) * self.height
+    }
+}
+
+/// Where a hairpin is, and how far its lines are apart at both ends
+pub(super) struct Wedge {
+    pub(super) from_x: f32,
+    pub(super) to_x: f32,
+    pub(super) from_open: f32,
+    pub(super) to_open: f32,
+}
 
 /// The paths drawn so far, in font units with y going up,
 /// and the box around all of them
@@ -53,6 +83,26 @@ impl Canvas {
         Some(bounds.x_max)
     }
 
+    /// The same for a glyph drawn at `scale`: 0.5 is half as large
+    pub(super) fn scaled_glyph(
+        &mut self,
+        engraver: &Engraver,
+        character: char,
+        x: f32,
+        y: f32,
+        scale: f32,
+    ) -> Option<f32> {
+        let outline = engraver.outline(character)?;
+        let path = outline.svg_path;
+        let bounds = outline.bounds;
+        self.paths.push(format!(
+            r#"<path transform="translate({x} {y}) scale({scale})" d="{path}"/>"#
+        ));
+        self.include(x + scale * bounds.x_min, y + scale * bounds.y_min);
+        self.include(x + scale * bounds.x_max, y + scale * bounds.y_max);
+        Some(scale * bounds.x_max)
+    }
+
     pub(super) fn rect(&mut self, x: f32, y: f32, width: f32, height: f32) {
         self.paths.push(format!(
             r#"<rect x="{x}" y="{y}" width="{width}" height="{height}"/>"#
@@ -78,6 +128,59 @@ impl Canvas {
         ));
         self.include(from_x, y);
         self.include(to_x, y + height);
+    }
+
+    /// A slur, thickest in the middle, where its outer edge is this curve
+    pub(super) fn slur(&mut self, curve: &Curve, space: f32) {
+        let Curve {
+            from_x,
+            from_y,
+            to_x,
+            to_y,
+            height,
+        } = *curve;
+        let first_x = from_x + (to_x - from_x) / 3.0;
+        let second_x = to_x - (to_x - from_x) / 3.0;
+        let first_y = from_y + (to_y - from_y) / 3.0;
+        let second_y = to_y - (to_y - from_y) / 3.0;
+        // Such a curve gets three quarters of the way to its two control points
+        let outer = height * 4.0 / 3.0;
+        let inner = outer - height.signum() * SLUR_THICKNESS * space * 4.0 / 3.0;
+        self.paths.push(format!(
+            r#"<path d="M {from_x} {from_y} C {first_x} {} {second_x} {} {to_x} {to_y} C {second_x} {} {first_x} {} {from_x} {from_y} Z"/>"#,
+            first_y + outer,
+            second_y + outer,
+            second_y + inner,
+            first_y + inner,
+        ));
+        // A slanting one is highest or lowest somewhere beside its middle
+        for step in 0..=SLUR_STEPS {
+            let x = from_x + (to_x - from_x) * step as f32 / SLUR_STEPS as f32;
+            self.include(x, curve.y(x));
+        }
+    }
+
+    /// A hairpin, from two lines `from_open` apart to the same two `to_open` apart;
+    /// `y` is in the middle between them
+    pub(super) fn hairpin(&mut self, wedge: &Wedge, y: f32, thickness: f32) {
+        let Wedge {
+            from_x,
+            to_x,
+            from_open,
+            to_open,
+        } = *wedge;
+        let from = from_open / 2.0;
+        let to = to_open / 2.0;
+        self.paths.push(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {} L {to_x} {} M {from_x} {} L {to_x} {}"/>"#,
+            y + from,
+            y + to,
+            y - from,
+            y - to,
+        ));
+        let half = from.max(to) + thickness / 2.0;
+        self.include(from_x, y - half);
+        self.include(to_x, y + half);
     }
 
     /// A beam: a band from (from_x, from_y) to (to_x, to_y), `thickness` thick below that edge,

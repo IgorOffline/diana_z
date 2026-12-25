@@ -8,8 +8,9 @@ pub(super) const STEM_THICKNESS: f32 = 0.12;
 /// How far above or below the middle of its head the stem starts,
 /// at the head's right edge going up and its left edge going down
 pub(super) const STEM_FROM_HEAD: f32 = 0.17;
-/// The shortest stem of a beamed note, from its head to the outer edge of the beam
-const STEM_LENGTH: f32 = 3.5;
+/// The shortest stem of a beamed note, from its head to the outer edge of the beam,
+/// and the usual one of a chord, from the head nearest its end
+pub(super) const STEM_LENGTH: f32 = 3.5;
 const BEAM_THICKNESS: f32 = 0.5;
 /// From the outer edge of one beam to the outer edge of the next one, further in
 const BEAM_DISTANCE: f32 = 0.75;
@@ -20,16 +21,18 @@ const MAX_BEAM_SLANT: f32 = 1.0;
 /// slanting with the first and last notes but never more than [`MAX_BEAM_SLANT`],
 /// every stem at least [`STEM_LENGTH`] and reaching the middle line;
 /// a second beam joins neighboring sixteenths,
-/// and a lone sixteenth gets a short one pointing into the group
+/// and a lone sixteenth gets a short one, on the side that its role says;
+/// returns the height each stem ends at
 pub(super) fn beam_group(
     canvas: &mut Canvas,
     lines: Lines,
     staff: f32,
     notes: &[BeamedNote],
     up: bool,
-) {
+) -> Vec<f32> {
+    let mut ends: Vec<f32> = Vec::new();
     if notes.is_empty() {
-        return;
+        return ends;
     }
     let first = notes[0];
     let last = notes[notes.len() - 1];
@@ -41,15 +44,15 @@ pub(super) fn beam_group(
         let end = beam.y(note.stem_x);
         canvas.rect(
             note.stem_x,
-            note.stem_y.min(end),
+            note.from_y.min(end),
             stem,
-            (end - note.stem_y).abs(),
+            (end - note.from_y).abs(),
         );
+        ends.push(end);
     }
     beam.draw(canvas, first.stem_x, last.stem_x + stem, 0.0);
 
-    // Each run of sixteenths shares one second beam; a run of one gets a short one,
-    // pointing back at the end of the group and on into it elsewhere
+    // Each run of sixteenths shares one second beam, and a run of one gets a short one
     let partial = (last.stem_x - first.stem_x) / (notes.len() - 1).max(1) as f32 / 2.0;
     let mut index = 0;
     while index < notes.len() {
@@ -65,13 +68,14 @@ pub(super) fn beam_group(
         let to = notes[run_end - 1].stem_x;
         if run_end - index > 1 {
             beam.draw(canvas, from, to + stem, 1.0);
-        } else if run_end == notes.len() {
+        } else if notes[index].points_back {
             beam.draw(canvas, from + stem - partial, from + stem, 1.0);
         } else {
             beam.draw(canvas, from, from + partial, 1.0);
         }
         index = run_end;
     }
+    ends
 }
 
 /// The slanting line that the stems of a group end on, which is the outer edge of its first beam
@@ -137,14 +141,25 @@ impl Beam {
 #[derive(Clone, Copy)]
 pub(super) struct BeamRole {
     pub(super) stem_up: bool,
+    /// The group begins here
+    pub(super) first: bool,
     /// The group ends here, so its stems and beams are drawn
     pub(super) last: bool,
+    /// The short second beam of a lone sixteenth is before its stem, not after it
+    pub(super) points_back: bool,
 }
 
-/// Where a beamed note's stem begins, waiting for the rest of its group
+/// Where the stem of a beamed note or chord begins, waiting for the rest of its group
 #[derive(Clone, Copy)]
 pub(super) struct BeamedNote {
     pub(super) stem_x: f32,
+    /// At the head farthest from the beam, where the stem begins
+    pub(super) from_y: f32,
+    /// At the head nearest to the beam, which is the same one unless it is a chord
     pub(super) stem_y: f32,
     pub(super) sixteenth: bool,
+    /// See [`BeamRole::points_back`]
+    pub(super) points_back: bool,
+    /// The index of its box in the part, which reaches the end of the stem once the beam is drawn
+    pub(super) event_box: usize,
 }

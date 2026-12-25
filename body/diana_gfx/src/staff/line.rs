@@ -1,10 +1,8 @@
 //! The staff lines: where each note sits on them, and the barlines across them
 
-use diana_music::{Letter, Pitch};
+use diana_music::{Clef, Pitch};
 
 use super::canvas::Canvas;
-
-pub(super) const BASS_BOTTOM_LINE: Pitch = Pitch::natural(Letter::G, 2);
 
 /// The lines of one staff, in font units
 #[derive(Clone, Copy)]
@@ -32,6 +30,11 @@ impl Lines {
         (self.count - 1) as f32 * self.space
     }
 
+    /// The height of a staff position on the staff whose bottom line is at `staff`
+    pub(super) fn y(&self, staff: f32, position: i32) -> f32 {
+        staff + position as f32 * self.space / 2.0
+    }
+
     /// A line down from the top staff to the bottom one; returns where it ends
     pub(super) fn barline(&self, canvas: &mut Canvas, x: f32, staves: &[f32], width: f32) -> f32 {
         // The first staff is the highest, and the last one the lowest
@@ -47,8 +50,8 @@ impl Lines {
     }
 }
 
-/// The staff position of a pitch: how many steps it is above the bottom line of the bass staff,
-/// so G2 on the bottom line is 0 and A2 in the space above it is 1
-pub(super) fn staff_position(pitch: Pitch) -> i32 {
-    pitch.diatonic_index() - BASS_BOTTOM_LINE.diatonic_index()
+/// The staff position of a pitch: how many steps it is above the bottom line,
+/// so in the bass clef G2 on that line is 0 and A2 in the space above it is 1
+pub(super) fn staff_position(clef: Clef, pitch: Pitch) -> i32 {
+    pitch.diatonic_index() - clef.bottom_line().diatonic_index()
 }
