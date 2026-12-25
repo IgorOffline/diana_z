@@ -1,68 +1,65 @@
 //! The clefs and the key and time signatures at the start of a system, and changes of the clef and
 //! the key
 
-use diana_music::{Clef, Duration, FLATS_IN_ORDER, Key, SHARPS_IN_ORDER, Time};
+use diana_music::{Clef, ClefSign, Duration, FLATS_IN_ORDER, Key, Letter, SHARPS_IN_ORDER, Time};
 
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::{Part, System};
 use crate::smufl::{
-    C_CLEF, F_CLEF, FLAT, G_CLEF, NATURAL, SHARP, SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
+    C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF, NATURAL, SHARP,
+    SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
 };
 use crate::{Engraver, smufl};
 
-/// How a clef looks; all places are in steps above the bottom line
+/// How a clef looks: its sign and, for some, a small number under or over it
 struct ClefLook {
-    glyph: char,
-    /// Where the clef changes
-    small: char,
-    /// The line that the clef names: G, C or F
-    line: i32,
-    /// Where a key signature puts its sharps: F C G D A E B
-    sharps: [i32; 7],
-    /// Where a key signature puts its flats: B E A D G C F
-    flats: [i32; 7],
+    sign: char,
+    number: Option<char>,
+    /// Where the middle of the number is, as a part of the width of the sign
+    number_middle: f32,
 }
 
-const TREBLE: ClefLook = ClefLook {
-    glyph: G_CLEF,
-    small: SMALL_G_CLEF,
-    line: 2,
-    sharps: [8, 5, 9, 6, 3, 7, 4],
-    flats: [4, 7, 3, 6, 2, 5, 1],
-};
-const ALTO: ClefLook = ClefLook {
-    glyph: C_CLEF,
-    small: SMALL_C_CLEF,
-    line: 4,
-    sharps: [7, 4, 8, 5, 2, 6, 3],
-    flats: [3, 6, 2, 5, 1, 4, 0],
-};
-/// Its sharps go up first, as F and G would be above the staff otherwise
-const TENOR: ClefLook = ClefLook {
-    glyph: C_CLEF,
-    small: SMALL_C_CLEF,
-    line: 6,
-    sharps: [2, 6, 3, 7, 4, 8, 5],
-    flats: [5, 8, 4, 7, 3, 6, 2],
-};
-const BASS: ClefLook = ClefLook {
-    glyph: F_CLEF,
-    small: SMALL_F_CLEF,
-    line: 6,
-    sharps: [6, 3, 7, 4, 1, 5, 2],
-    flats: [2, 5, 1, 4, 0, 3, -1],
-};
-
-const fn look(clef: Clef) -> ClefLook {
-    match clef {
-        Clef::Treble => TREBLE,
-        Clef::Alto => ALTO,
-        Clef::Tenor => TENOR,
-        Clef::Bass => BASS,
+/// Where the clef changes, its sign `is_small`
+const fn look(clef: Clef, is_small: bool) -> ClefLook {
+    let is_under = clef.octaves < 0;
+    let (sign, small, number_middle) = match clef.sign {
+        // Next to the hook of the G, and to the end of the F
+        ClefSign::G => (G_CLEF, SMALL_G_CLEF, if is_under { 0.4 } else { 0.55 }),
+        ClefSign::C => (C_CLEF, SMALL_C_CLEF, 0.5),
+        ClefSign::F => (F_CLEF, SMALL_F_CLEF, if is_under { 0.35 } else { 0.4 }),
+    };
+    ClefLook {
+        sign: if is_small { small } else { sign },
+        number: match clef.octaves {
+            0 => None,
+            -1 | 1 => Some(CLEF_8),
+            _ => Some(CLEF_15),
+        },
+        number_middle,
     }
 }
 
+/// The highest place that a key signature puts a sharp at, and the highest one for a flat, in steps
+/// above the bottom line; each sign is on the highest line or space of its letter up to there
+///
+/// They depend on which letter is on the bottom line, so the bass clef and the French one, which
+/// both have a G there, are the same
+const fn highest_signs(clef: Clef) -> (i32, i32) {
+    match clef.bottom_line().rem_euclid(7) {
+        // C, D, E and so on
+        0 => (6, 6),
+        1 => (8, 8),
+        2 => (9, 7),
+        3 => (8, 6),
+        4 => (7, 5),
+        5 => (6, 6),
+        _ => (7, 5),
+    }
+}
+
+/// Between a staff and the small number of a clef that does not reach past it, at least
+const CLEF_NUMBER_FROM_STAFF: f32 = 0.3;
 /// Between the sharps or flats of a key signature
 const KEY_ACCIDENTAL_GAP: f32 = 0.15;
 /// Extra room between a key signature that has accidentals and the first note
@@ -73,37 +70,57 @@ const AFTER_NATURALS: f32 = 0.5;
 /// Between a small clef and the barline, key signature or note after it
 const AFTER_CLEF_CHANGE: f32 = 0.8;
 
-/// A sharp, flat or natural of a key signature
+/// A sharp, flat or natural of a key signature, or a double one
 struct KeySign {
     glyph: char,
+    letter: Letter,
     step: i32,
 }
 
+/// The signs of a key from left to right: the double ones are the first of the usual order, but
+/// come after the plain ones, so D sharp major is G D A E B and then F and C with double sharps
 fn key_signs(clef: Clef, key: Key) -> Vec<KeySign> {
-    let look = look(clef);
-    let fifths = key.fifths();
-    let glyph = if fifths >= 0 { SHARP } else { FLAT };
-    let steps = if fifths >= 0 { look.sharps } else { look.flats };
-    let mut signs: Vec<KeySign> = Vec::new();
-    for &step in &steps[..fifths.unsigned_abs() as usize] {
-        signs.push(KeySign { glyph, step });
-    }
-    signs
-}
-
-/// A natural for each sharp or flat of the old key that the new one does not have
-fn naturals(clef: Clef, from: Key, to: Key) -> Vec<KeySign> {
-    let order = if from.fifths() >= 0 {
+    let is_sharp = key.fifths() >= 0;
+    let (highest_sharp, highest_flat) = highest_signs(clef);
+    let highest = if is_sharp {
+        highest_sharp
+    } else {
+        highest_flat
+    };
+    let letters = if is_sharp {
         SHARPS_IN_ORDER
     } else {
         FLATS_IN_ORDER
     };
+    let plain = if is_sharp { SHARP } else { FLAT };
+    let double = if is_sharp { DOUBLE_SHARP } else { DOUBLE_FLAT };
+
+    let count = key.fifths().unsigned_abs() as usize;
+    let doubles = count.saturating_sub(letters.len());
+    let mut signs: Vec<KeySign> = Vec::new();
+    for index in (doubles..count.min(letters.len())).chain(0..doubles) {
+        let letter = letters[index];
+        let step = letter as i32 - clef.bottom_line();
+        signs.push(KeySign {
+            glyph: if index < doubles { double } else { plain },
+            letter,
+            step: highest - (highest - step).rem_euclid(7),
+        });
+    }
+    signs
+}
+
+/// A natural for each sharp or flat of the old key that the new one does not have; one that only
+/// becomes double needs none, but a double one that becomes plain does
+fn naturals(clef: Clef, from: Key, to: Key) -> Vec<KeySign> {
     let mut naturals: Vec<KeySign> = Vec::new();
-    for (sign, letter) in key_signs(clef, from).iter().zip(order) {
-        if from.alteration(letter) != to.alteration(letter) {
+    for sign in key_signs(clef, from) {
+        let old = from.alteration(sign.letter);
+        let new = to.alteration(sign.letter);
+        if new.signum() != old.signum() || new.abs() < old.abs() {
             naturals.push(KeySign {
                 glyph: NATURAL,
-                step: sign.step,
+                ..sign
             });
         }
     }
@@ -131,11 +148,73 @@ impl Engraver {
     ) -> Option<f32> {
         let mut width = 0.0_f32;
         for (part, &staff) in parts.iter().zip(&system.staves) {
-            let look = look(part.clef);
-            let y = system.lines.y(staff, look.line);
-            width = width.max(canvas.glyph(self, look.glyph, x, y)?);
+            width = width.max(self.clef(canvas, system, part.clef, false, staff, x)?.right - x);
         }
         Some(x + width)
+    }
+
+    /// A clef on the staff whose bottom line is at `staff`, with its small number; returns how much
+    /// room it takes
+    fn clef(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        clef: Clef,
+        is_small: bool,
+        staff: f32,
+        x: f32,
+    ) -> Option<ChangeBox> {
+        let look = look(clef, is_small);
+        let y = system.lines.y(staff, clef.line);
+        let width = canvas.glyph(self, look.sign, x, y)?;
+        let (low, high) = self.clef_reach(system, clef, is_small, staff)?;
+        if let Some(number) = look.number {
+            let bounds = self.outline(number)?.bounds;
+            let middle = (bounds.x_min + bounds.x_max) / 2.0;
+            let number_y = if clef.octaves < 0 {
+                low - bounds.y_min
+            } else {
+                high - bounds.y_max
+            };
+            canvas.glyph(
+                self,
+                number,
+                x + look.number_middle * width - middle,
+                number_y,
+            )?;
+        }
+        Some(ChangeBox {
+            left: x,
+            right: x + width,
+            low,
+            high,
+        })
+    }
+
+    /// Where the lower end of a clef and its small number is, and the upper end
+    pub(super) fn clef_reach(
+        &self,
+        system: &System,
+        clef: Clef,
+        is_small: bool,
+        staff: f32,
+    ) -> Option<(f32, f32)> {
+        let look = look(clef, is_small);
+        let sign = self.outline(look.sign)?.bounds;
+        let y = system.lines.y(staff, clef.line);
+        let mut low = y + sign.y_min;
+        let mut high = y + sign.y_max;
+        if let Some(number) = look.number {
+            let bounds = self.outline(number)?.bounds;
+            let height = bounds.y_max - bounds.y_min;
+            let from_staff = CLEF_NUMBER_FROM_STAFF * system.lines.space;
+            if clef.octaves < 0 {
+                low = low.min(staff - from_staff) - height;
+            } else {
+                high = high.max(staff + system.lines.height() + from_staff) + height;
+            }
+        }
+        Some((low, high))
     }
 
     /// The sharps or flats of every staff's key, from `x`; returns where the longest ones end
@@ -156,6 +235,17 @@ impl Engraver {
             }
         }
         Some(end)
+    }
+
+    /// How high the clef and the key at the start of the top staff reach
+    pub(super) fn start_reach(&self, system: &System, top: &Part) -> Option<f32> {
+        let staff = system.staves[0];
+        let (_, mut reach) = self.clef_reach(system, top.clef, false, staff)?;
+        for sign in key_signs(top.clef, top.key) {
+            let bounds = self.outline(sign.glyph)?.bounds;
+            reach = reach.max(system.lines.y(staff, sign.step) + bounds.y_max);
+        }
+        Some(reach)
     }
 
     /// Draws these from `x` on the staff whose bottom line is at `staff`; returns where one after
@@ -196,17 +286,9 @@ impl Engraver {
                 continue;
             }
             part.clef = clef;
-            let look = look(clef);
-            let y = system.lines.y(staff, look.line);
-            let right = x + canvas.glyph(self, look.small, x, y)?;
-            let bounds = self.outline(look.small)?.bounds;
-            part.changes.push(ChangeBox {
-                left: x,
-                right,
-                low: y + bounds.y_min,
-                high: y + bounds.y_max,
-            });
-            end = end.max(right + AFTER_CLEF_CHANGE * system.lines.space);
+            let change = self.clef(canvas, system, clef, true, staff, x)?;
+            end = end.max(change.right + AFTER_CLEF_CHANGE * system.lines.space);
+            part.changes.push(change);
         }
         Some(end)
     }
@@ -259,19 +341,23 @@ impl Engraver {
         Some(end)
     }
 
-    /// The time signature on every staff, from `x`: the number of beats in the upper half of the
-    /// staff and the beat in the lower half, centered on each other, or a C in the middle for 4/4
-    /// and 2/2; returns where what is after it goes
+    /// The time signature that starts at `tick` on every staff, from `x`: the number of beats in
+    /// the upper half of the staff and the beat in the lower half, centered on each other, or a C
+    /// in the middle for 4/4 and 2/2 unless the music asks for numbers; returns where what is
+    /// after it goes
     pub(super) fn time_signature(
         &self,
         canvas: &mut Canvas,
         system: &System,
         time: Time,
+        tick: u32,
         x: f32,
     ) -> Option<f32> {
         let height = system.lines.height();
         let after = AFTER_TIME_SIGNATURE * system.lines.space;
-        if let Some(sign) = time_sign(time) {
+        if !system.has_numeric_time(tick)
+            && let Some(sign) = time_sign(time)
+        {
             for &staff in &system.staves {
                 canvas.glyph(self, sign, x, staff + 0.5 * height)?;
             }

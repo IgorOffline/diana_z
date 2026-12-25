@@ -1,23 +1,47 @@
 use crate::Duration;
 
-/// How long a note or rest lasts: its duration and up to two dots, and whether it is in a triplet
+/// How long a note or rest lasts: its duration and up to two dots, and whether it is in a tuplet
 ///
 /// Each dot adds half of what the previous one added: 4. is a quarter and an eighth
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Length {
     pub duration: Duration,
     pub dots: u8,
-    /// None outside of a triplet
-    pub triplet: Option<TripletPart>,
+    /// None outside of a tuplet
+    pub tuplet: Option<Tuplet>,
+    /// The one inside of that; None without one
+    pub inner_tuplet: Option<Tuplet>,
 }
 
-/// Where in its triplet a note or rest is
+/// The tuplet that a note or rest is in, such as a triplet
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TripletPart {
-    /// More of the triplet follows
-    Inside,
-    /// The triplet ends with it
-    Last,
+pub struct Tuplet {
+    /// How many notes last as long as `normal` plain ones: 3 in the time of 2 in a triplet
+    pub notes: u32,
+    pub normal: u32,
+    /// Whether the tuplet ends with this one, or the voice does that has only a part of it
+    pub is_last: bool,
+    /// Whether the voice that ends has only a part of it: the first voice shows its number then
+    pub is_part: bool,
+}
+
+impl Tuplet {
+    const fn new(notes: u32, normal: u32, is_last: bool) -> Tuplet {
+        Tuplet {
+            notes,
+            normal,
+            is_last,
+            is_part: false,
+        }
+    }
+
+    /// The same at the end of a voice that has only a part of it
+    const fn part(self) -> Tuplet {
+        Tuplet {
+            is_part: true,
+            ..self
+        }
+    }
 }
 
 impl Length {
@@ -25,30 +49,74 @@ impl Length {
         Length {
             duration,
             dots,
-            triplet: None,
+            tuplet: None,
+            inner_tuplet: None,
         }
     }
 
-    /// The same length in a triplet that goes on after it
-    pub const fn in_triplet(self) -> Length {
-        self.with_triplet(TripletPart::Inside)
-    }
-
-    /// The same length as the last one of a triplet
-    pub const fn ends_triplet(self) -> Length {
-        self.with_triplet(TripletPart::Last)
-    }
-
-    const fn with_triplet(self, part: TripletPart) -> Length {
+    /// The same length in a tuplet that goes on after it: `notes` such lengths last as long as
+    /// `normal` plain ones
+    pub const fn in_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
-            duration: self.duration,
-            dots: self.dots,
-            triplet: Some(part),
+            tuplet: Some(Tuplet::new(notes, normal, false)),
+            ..self
         }
     }
 
-    /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 192, a dotted one
-    /// 288, and one in a triplet 128, as three of them last as long as two plain ones
+    /// The same length as the last one of a tuplet
+    pub const fn ends_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            tuplet: Some(Tuplet::new(notes, normal, true)),
+            ..self
+        }
+    }
+
+    /// The same length as the last one of a voice that has only a part of the tuplet
+    pub const fn ends_part_of_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            tuplet: Some(Tuplet::new(notes, normal, true).part()),
+            ..self
+        }
+    }
+
+    /// The same length in another tuplet inside of its tuplet
+    pub const fn in_inner_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            inner_tuplet: Some(Tuplet::new(notes, normal, false)),
+            ..self
+        }
+    }
+
+    /// The same length as the last one of the inner tuplet
+    pub const fn ends_inner_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            inner_tuplet: Some(Tuplet::new(notes, normal, true)),
+            ..self
+        }
+    }
+
+    /// The same length as the last one of a voice that has only a part of the inner tuplet
+    pub const fn ends_part_of_inner_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            inner_tuplet: Some(Tuplet::new(notes, normal, true).part()),
+            ..self
+        }
+    }
+
+    /// Another duration in the same tuplets, which go on after it
+    pub(crate) fn before_end(self, duration: Duration) -> Length {
+        let mut length = Length::new(duration, 0);
+        if let Some(tuplet) = self.tuplet {
+            length = length.in_tuplet(tuplet.notes, tuplet.normal);
+        }
+        if let Some(inner) = self.inner_tuplet {
+            length = length.in_inner_tuplet(inner.notes, inner.normal);
+        }
+        length
+    }
+
+    /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 20160, a dotted
+    /// one 30240, and one in a triplet 13440, as three of them last as long as two plain ones
     pub const fn ticks(self) -> u32 {
         let base = self.duration.ticks();
         let mut total = base;
@@ -57,8 +125,11 @@ impl Length {
             total += base >> dot;
             dot += 1;
         }
-        if self.triplet.is_some() {
-            total = total * 2 / 3;
+        if let Some(inner) = self.inner_tuplet {
+            total = total * inner.normal / inner.notes;
+        }
+        if let Some(tuplet) = self.tuplet {
+            total = total * tuplet.normal / tuplet.notes;
         }
         total
     }

@@ -5,19 +5,30 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import luna.Music.BarRest;
 import luna.Music.Block;
 import luna.Music.Changes;
+import luna.Music.Clef;
 import luna.Music.Ending;
 import luna.Music.Event;
+import luna.Music.Grace;
+import luna.Music.InstrumentName;
 import luna.Music.Key;
 import luna.Music.Length;
 import luna.Music.Marks;
 import luna.Music.Note;
+import luna.Music.NoteFinger;
+import luna.Music.PianoStaff;
 import luna.Music.Pitch;
+import luna.Music.RehearsalMark;
 import luna.Music.Score;
+import luna.Music.ShownAccidental;
+import luna.Music.SignSide;
+import luna.Music.Skip;
 import luna.Music.Staff;
 import luna.Music.Tempo;
 import luna.Music.Time;
+import luna.Music.Tuplet;
 
 /**
  * Writes checked music as Rust functions, without any checks of its own: music d_major_scale { d4 e
@@ -48,23 +59,61 @@ public class RustMusic {
     List<String> lines = new ArrayList<String>();
     lines.add("pub fn " + RustName.of(score.name) + "() -> Score {");
     lines.add("    Score {");
+    lines.add("        title: " + optional(score.header.title) + ",");
+    lines.add("        composer: " + optional(score.header.composer) + ",");
     lines.add("        staves: vec![");
     for (Staff staff : score.staves) {
       lines.addAll(staff(staff, "            "));
     }
     lines.add("        ],");
+    if (score.pianos.isEmpty()) {
+      lines.add("        pianos: Vec::new(),");
+    } else {
+      imports.add("PianoStaff");
+      lines.add("        pianos: vec![");
+      for (PianoStaff piano : score.pianos) {
+        lines.add(
+            "            PianoStaff { first: "
+                + piano.first
+                + ", last: "
+                + piano.last
+                + ", name: "
+                + instrumentName(piano.name)
+                + " },");
+      }
+      lines.add("        ],");
+    }
     lines.add("    }");
     lines.add("}");
     return lines;
   }
 
-  /** Staff { clef, key, time, pickup, events } */
+  /** InstrumentName { full: Some("Violin".to_string()), short: None } */
+  private String instrumentName(InstrumentName name) {
+    imports.add("InstrumentName");
+    if (name.full == null && name.shortened == null) {
+      return "InstrumentName::default()";
+    }
+    return "InstrumentName { full: "
+        + optional(name.full)
+        + ", short: "
+        + optional(name.shortened)
+        + " }";
+  }
+
+  /** MusicReader refuses the characters that would need a backslash */
+  private static String optional(String words) {
+    return words == null ? "None" : "Some(\"" + words + "\".to_string())";
+  }
+
+  /** Staff { name, clef, key, time, pickup, events } */
   private List<String> staff(Staff staff, String indent) {
     imports.addAll(
         Arrays.asList("Accidental", "Staff", "Clef", "Key", "Letter", "Mode", "Time", "Duration"));
     List<String> lines = new ArrayList<String>();
     lines.add(indent + "Staff {");
-    lines.add(indent + "    clef: Clef::" + staff.clef + ",");
+    lines.add(indent + "    name: " + instrumentName(staff.name) + ",");
+    lines.add(indent + "    clef: " + clef(staff.clef) + ",");
     lines.add(indent + "    key: " + key(staff.key) + ",");
     lines.add(indent + "    time: " + time(staff.time) + ",");
     String pickup = staff.pickup == null ? "None" : "Some(" + length(staff.pickup) + ")";
@@ -89,16 +138,26 @@ public class RustMusic {
 
   /**
    * Event::note(Pitch::new(Letter::F, Accidental::Sharp, 4), Length::new(Duration::Quarter, 1)), or
-   * a rest; Event::chord(vec![Pitch::new(...), ...], Length::new(...)) for more than one pitch;
-   * then its changes and marks
+   * a rest or skip; Event::chord(vec![Pitch::new(...), ...], Length::new(...)) for more than one
+   * pitch; Event::bar_rest(Time { ... }) for a whole bar; then its changes and marks
    */
   private String event(Event event) {
+    if (event instanceof BarRest) {
+      imports.addAll(Arrays.asList("Duration", "Time"));
+      return "Event::bar_rest("
+          + time(((BarRest) event).time)
+          + ")"
+          + changes(event.changes)
+          + marks(event.marks)
+          + sides(event.changes.sides);
+    }
     if (!(event instanceof Note)) {
-      return "Event::rest("
+      return (event instanceof Skip ? "Event::skip(" : "Event::rest(")
           + length(event.length)
           + ")"
           + changes(event.changes)
-          + marks(event.marks);
+          + marks(event.marks)
+          + sides(event.changes.sides);
     }
     Note note = (Note) event;
     List<String> pitches = new ArrayList<String>();
@@ -112,20 +171,27 @@ public class RustMusic {
         + length(note.length)
         + ")"
         + changes(event.changes)
-        + marks(event.marks);
+        + marks(event.marks)
+        + sides(event.changes.sides);
   }
 
   /**
-   * .with_tempo(Tempo::new(Length::new(Duration::Quarter, 0), 90)), .with_key(Key { ... }),
-   * .with_clef(Clef::Bass), .with_time(Time { ... }), .repeat_start(), .repeat_end(2),
-   * .ending_start(Ending { ... }) and .ending_end(), or nothing without them
+   * .with_tempo(Tempo::new(Length::new(Duration::Quarter, 0), 90)), .with_tempo_words("Allegro"),
+   * .with_mark(1), .with_mark_words("Solo"), .with_key(Key { ... }), .with_clef(Clef::BASS),
+   * .with_time(Time { ... }), .with_grace(Grace { ... }), .with_second_voice(vec![ ... ]),
+   * .repeat_start(), .repeat_end(2), .ending_start(Ending { ... }) and .ending_end(), or nothing
+   * without them
    */
   private String changes(Changes changes) {
     String rust = "";
     if (changes.tempo != null) {
       Tempo tempo = changes.tempo;
-      imports.add("Tempo");
-      rust += ".with_tempo(Tempo::new(" + length(tempo.beat) + ", " + tempo.perMinute + "))";
+      if (tempo.beat != null) {
+        imports.add("Tempo");
+        rust += ".with_tempo(Tempo::new(" + length(tempo.beat) + ", " + tempo.perMinute + "))";
+      }
+      // MusicReader refuses the characters that would need a backslash
+      rust += tempo.words == null ? "" : ".with_tempo_words(\"" + tempo.words + "\")";
     }
     if (changes.key != null) {
       imports.addAll(Arrays.asList("Accidental", "Key", "Letter", "Mode"));
@@ -133,14 +199,35 @@ public class RustMusic {
     }
     if (changes.clef != null) {
       imports.add("Clef");
-      rust += ".with_clef(Clef::" + changes.clef + ")";
+      rust += ".with_clef(" + clef(changes.clef) + ")";
     }
     if (changes.time != null) {
       imports.addAll(Arrays.asList("Time", "Duration"));
       rust += ".with_time(" + time(changes.time) + ")";
     }
-    rust += changes.startsRepeat ? ".repeat_start()" : "";
-    rust += changes.passes > 0 ? ".repeat_end(" + changes.passes + ")" : "";
+    rust += changes.startWords == null ? "" : ".with_words_before(\"" + changes.startWords + "\")";
+    if (changes.mark != null) {
+      RehearsalMark mark = changes.mark;
+      rust +=
+          mark.words == null
+              ? ".with_mark(" + mark.number + ")"
+              : ".with_mark_words(\"" + mark.words + "\")";
+    }
+    rust += changes.numericTimes == null ? "" : ".with_numeric_times(" + changes.numericTimes + ")";
+    rust += changes.staff == null ? "" : ".with_staff(" + changes.staff + ")";
+    rust += changes.ottava == null ? "" : ".with_ottava(" + changes.ottava + ")";
+    rust += changes.grace == null ? "" : ".with_grace(" + grace(changes.grace) + ")";
+    for (List<Event> voice : changes.otherVoices) {
+      List<String> events = new ArrayList<String>();
+      for (Event event : voice) {
+        events.add(event(event));
+      }
+      rust += ".with_voice(vec![" + String.join(", ", events) + "])";
+    }
+    rust += ".repeat_start()".repeat(changes.repeatStarts);
+    for (Integer passes : changes.passes) {
+      rust += ".repeat_end(" + passes + ")";
+    }
     if (changes.ending != null) {
       Ending ending = changes.ending;
       imports.add("Ending");
@@ -153,28 +240,118 @@ public class RustMusic {
               + ending.passes
               + " })";
     }
-    rust += changes.endsEnding ? ".ending_end()" : "";
+    rust += ".ending_end()".repeat(changes.endingEnds);
+    rust += changes.hasLineBreak ? ".with_line_break_after()" : "";
+    if (changes.sign != null) {
+      imports.add("JumpSign");
+      rust += ".with_sign_after(JumpSign::" + changes.sign.kind + "(" + changes.sign.number + "))";
+    }
+    rust += changes.endWords == null ? "" : ".with_words_after(\"" + changes.endWords + "\")";
+    rust += changes.hasBreath ? ".with_breath_after()" : "";
+    if (changes.barline != null) {
+      imports.add("Barline");
+      rust += ".with_barline_after(Barline::" + changes.barline + ")";
+    }
     return rust;
+  }
+
+  private String grace(Grace grace) {
+    imports.add("Grace");
+    List<String> notes = new ArrayList<String>();
+    for (Event note : grace.notes) {
+      notes.add(event(note));
+    }
+    return "Grace { notes: vec!["
+        + String.join(", ", notes)
+        + "], is_slashed: "
+        + grace.isSlashed
+        + ", is_slurred: "
+        + grace.isSlurred
+        + " }";
   }
 
   /** .tied().with_dynamic(Dynamic::P) for ~\p, and so on */
   private String marks(Marks marks) {
     String rust = marks.isTied ? ".tied()" : "";
+    rust += marks.hasOpenTieAfter ? ".with_open_tie_after()" : "";
+    rust += marks.hasOpenTieBefore ? ".with_open_tie_before()" : "";
+    rust += marks.hasArpeggio ? ".with_arpeggio()" : "";
+    rust += marks.slides ? ".with_slide()" : "";
     rust += marks.endsSlur ? ".slur_end()" : "";
     rust += marks.startsSlur ? ".slur_start()" : "";
+    rust += marks.endsPhrase ? ".phrase_end()" : "";
+    rust += marks.startsPhrase ? ".phrase_start()" : "";
+    rust += marks.endsTrillLine ? ".trill_line_end()" : "";
+    rust += marks.startsTrillLine ? ".trill_line_start()" : "";
+    rust += marks.endsWordsLine ? ".words_line_end()" : "";
+    rust += marks.wordsWithLine == null ? "" : ".words_line_start(\"" + marks.wordsWithLine + "\")";
+    rust += marks.startsBeam ? ".beam_start()" : "";
+    rust += marks.endsBeam ? ".beam_end()" : "";
+    rust += marks.hasNoBeam ? ".without_beam()" : "";
     rust += marks.endsHairpin ? ".hairpin_end()" : "";
+    for (String pedal : marks.liftedPedals) {
+      imports.add("Pedal");
+      rust += ".pedal_up(Pedal::" + pedal + ")";
+    }
+    for (String pedal : marks.pressedPedals) {
+      imports.add("Pedal");
+      rust += ".pedal_down(Pedal::" + pedal + ")";
+    }
     if (marks.dynamic != null) {
       imports.add("Dynamic");
       rust += ".with_dynamic(Dynamic::" + marks.dynamic + ")";
+    }
+    if (marks.hairpinWord != null) {
+      imports.add("HairpinWord");
+      rust += ".hairpin_word_start(HairpinWord::" + marks.hairpinWord + ")";
     }
     if (marks.hairpin != null) {
       imports.add("Hairpin");
       rust += ".hairpin_start(Hairpin::" + marks.hairpin + ")";
     }
-    rust += marks.hasFermata ? ".with_fermata()" : "";
+    if (marks.fermata != null) {
+      imports.add("Fermata");
+      rust += ".with_fermata(Fermata::" + marks.fermata + ")";
+    }
+    if (marks.bow != null) {
+      imports.add("Bow");
+      rust += ".bowed(Bow::" + marks.bow + ")";
+    }
+    for (int finger : marks.fingers) {
+      rust += ".with_finger(" + finger + ")";
+    }
+    for (NoteFinger one : marks.noteFingers) {
+      rust += ".with_note_finger(" + one.note + ", " + one.finger + ")";
+    }
+    for (ShownAccidental one : marks.shownAccidentals) {
+      rust += ".with_shown_accidental(" + one.note + ", " + one.hasParentheses + ")";
+    }
+    for (String words : marks.textsOver) {
+      rust += ".with_text_over(\"" + words + "\")";
+    }
+    for (String words : marks.textsUnder) {
+      rust += ".with_text_under(\"" + words + "\")";
+    }
+    for (String technique : marks.techniques) {
+      imports.add("Technique");
+      rust += ".with_technique(Technique::" + technique + ")";
+    }
+    if (marks.tremolo != null) {
+      imports.add("Duration");
+      rust += ".with_tremolo(Duration::" + marks.tremolo + ")";
+    }
     for (String articulation : marks.articulations) {
       imports.add("Articulation");
       rust += ".articulated(Articulation::" + articulation + ")";
+    }
+    return rust + sides(marks.sides);
+  }
+
+  private String sides(List<SignSide> sides) {
+    String rust = "";
+    for (SignSide side : sides) {
+      imports.addAll(Arrays.asList("Sign", "Side"));
+      rust += ".on_side(Sign::" + side.sign + ", Side::" + (side.isAbove ? "Above" : "Below") + ")";
     }
     return rust;
   }
@@ -191,15 +368,35 @@ public class RustMusic {
   }
 
   /**
-   * Length::new(Duration::Eighth, 0), with .in_triplet() or .ends_triplet() after it in a triplet
+   * Length::new(Duration::Eighth, 0), with .in_tuplet(3, 2) or .ends_tuplet(3, 2) after it in a
+   * triplet, and then .in_inner_tuplet(5, 4) or .ends_inner_tuplet(5, 4) in another one inside it
    */
   private String length(Length length) {
     imports.addAll(Arrays.asList("Length", "Duration"));
-    String plain = "Length::new(Duration::" + length.duration + ", " + length.dots + ")";
-    if (length.isLastInTriplet) {
-      return plain + ".ends_triplet()";
+    return "Length::new(Duration::"
+        + length.duration
+        + ", "
+        + length.dots
+        + ")"
+        + tuplet(length.tuplet, "tuplet")
+        + tuplet(length.innerTuplet, "inner_tuplet");
+  }
+
+  private static String tuplet(Tuplet tuplet, String name) {
+    if (tuplet == null) {
+      return "";
     }
-    return length.isInTriplet ? plain + ".in_triplet()" : plain;
+    String call = ".in_" + name;
+    if (tuplet.isLast) {
+      call = (tuplet.isPart ? ".ends_part_of_" : ".ends_") + name;
+    }
+    return call + "(" + tuplet.notes + ", " + tuplet.normal + ")";
+  }
+
+  /** Clef::BASS, or Clef::TREBLE.with_octaves(-1) with an 8 under it */
+  private static String clef(Clef clef) {
+    String rust = "Clef::" + clef.name;
+    return clef.octaves == 0 ? rust : rust + ".with_octaves(" + clef.octaves + ")";
   }
 
   private static String key(Key key) {

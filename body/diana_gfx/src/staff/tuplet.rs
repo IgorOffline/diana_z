@@ -1,0 +1,210 @@
+//! The number of a tuplet, such as the 3 of a triplet, in a bracket unless a beam already
+//! shows which notes belong together
+
+use diana_music::{Side, Tuplet};
+
+use super::System;
+use super::canvas::Canvas;
+use super::event_box::{EventBox, is_across};
+use crate::{Engraver, smufl};
+
+/// All in staff spaces: how far the ends of the bracket point to the notes,
+/// and how far everything stays away from the notes and the staff
+const HOOK: f32 = 0.7;
+const CLEARANCE: f32 = 0.4;
+/// Between the number and the bracket on both sides of it
+const NUMBER_GAP: f32 = 0.3;
+const DIGIT_GAP: f32 = 0.08;
+const BRACKET_THICKNESS: f32 = 0.12;
+
+impl Engraver {
+    /// Draws the number of every tuplet in these events, which are those of one voice in the
+    /// system, and makes their boxes reach it, so that one with others inside goes around those;
+    /// None when the font does not have its digits
+    pub(super) fn tuplets(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        events: &mut [EventBox],
+    ) -> Option<()> {
+        for is_inner in [true, false] {
+            let mut start: Option<usize> = None;
+            for index in 0..events.len() {
+                let event = &events[index];
+                let tuplet = if is_inner {
+                    event.inner_tuplet
+                } else {
+                    event.tuplet
+                };
+                let Some(tuplet) = tuplet else {
+                    continue;
+                };
+                let first = *start.get_or_insert(index);
+                if tuplet.is_last {
+                    let notes = &mut events[first..=index];
+                    if !tuplet.is_part && (is_inner || !is_drawn_already(tuplet, notes)) {
+                        self.tuplet(canvas, system, tuplet.notes, notes)?;
+                    }
+                    start = None;
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// The number goes where the stems of most of the notes go, outside of the staves; at a beam
+    /// between two staves it is next to that
+    fn tuplet(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        number: u32,
+        notes: &mut [EventBox],
+    ) -> Option<()> {
+        let lines = system.lines;
+        let space = lines.space;
+        let above = is_above(notes);
+        let mut low = f32::INFINITY;
+        let mut high = f32::NEG_INFINITY;
+        for note in notes.iter() {
+            let staff = system.staves[note.staff];
+            low = low.min(note.low).min(staff);
+            high = high.max(note.high).max(staff + lines.height());
+        }
+        let is_across = is_across(notes);
+        let digits = smufl::small_digits(number);
+        let mut width = -DIGIT_GAP * space;
+        let mut half_digit = 0.0_f32;
+        for &digit in &digits {
+            let bounds = self.outline(digit)?.bounds;
+            width += bounds.x_max - bounds.x_min + DIGIT_GAP * space;
+            half_digit = half_digit.max((bounds.y_max - bounds.y_min) / 2.0);
+        }
+        let away = CLEARANCE * space + half_digit.max(HOOK * space);
+        let mut y = if above { high + away } else { low - away };
+        if is_between_staves(notes) {
+            y = beside_beam(notes, CLEARANCE * space + half_digit);
+        }
+
+        let left = notes[0].left;
+        let right = notes[notes.len() - 1].right;
+        let middle = (left + right) / 2.0;
+        let mut digit_x = middle - width / 2.0;
+        for digit in digits {
+            let bounds = self.outline(digit)?.bounds;
+            let digit_y = y - (bounds.y_min + bounds.y_max) / 2.0;
+            canvas.glyph(self, digit, digit_x - bounds.x_min, digit_y)?;
+            digit_x += bounds.x_max - bounds.x_min + DIGIT_GAP * space;
+        }
+        for note in notes.iter_mut() {
+            if is_across {
+                break;
+            }
+            note.include(if above {
+                y + half_digit
+            } else {
+                y - half_digit
+            });
+        }
+        if has_own_beam(notes) {
+            return Some(());
+        }
+
+        let thickness = BRACKET_THICKNESS * space;
+        let half_gap = width / 2.0 + NUMBER_GAP * space;
+        // Without room for its lines there is no bracket
+        if middle - half_gap <= left {
+            return Some(());
+        }
+        canvas.line(left, middle - half_gap, y, thickness);
+        canvas.line(middle + half_gap, right, y, thickness);
+        let hook = HOOK * space;
+        let hook_y = if above { y - hook } else { y };
+        canvas.rect(left, hook_y, thickness, hook);
+        canvas.rect(right - thickness, hook_y, thickness, hook);
+        Some(())
+    }
+}
+
+/// Whether an equal tuplet inside this one has all of its notes: they show it only once
+fn is_drawn_already(tuplet: Tuplet, notes: &[EventBox]) -> bool {
+    for (index, note) in notes.iter().enumerate() {
+        let is_last = index == notes.len() - 1;
+        if note.inner_tuplet != Some(Tuplet { is_last, ..tuplet }) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether at least half of the notes have their stems up; the rests do not count; where some of
+/// them are in one of several voices it is on the side of that one
+fn is_above(notes: &[EventBox]) -> bool {
+    for note in notes {
+        if let Some(side) = note.side {
+            return side == Side::Above;
+        }
+    }
+    let mut up = 0;
+    let mut down = 0;
+    for note in notes {
+        match note.stem_up {
+            Some(true) => up += 1,
+            Some(false) => down += 1,
+            None => {}
+        }
+    }
+    up >= down
+}
+
+/// Whether they have a beam of their own that their stems reach from two staves
+fn is_between_staves(notes: &[EventBox]) -> bool {
+    let mut up = false;
+    let mut down = false;
+    for note in notes {
+        up |= note.stem_up == Some(true);
+        down |= note.stem_up == Some(false);
+    }
+    up && down && has_own_beam(notes)
+}
+
+/// The height of a number this far from the middle of their beam, on the side where the stem that
+/// is nearest to it is not
+fn beside_beam(notes: &[EventBox], away: f32) -> f32 {
+    let last = &notes[notes.len() - 1];
+    let middle = (notes[0].left + last.right) / 2.0;
+    let mut nearest = &notes[0];
+    for note in notes {
+        if (note.center() - middle).abs() < (nearest.center() - middle).abs() {
+            nearest = note;
+        }
+    }
+    let beam = (beam_end(&notes[0]) + beam_end(last)) / 2.0;
+    if nearest.stem_up == Some(false) {
+        beam - away
+    } else {
+        beam + away
+    }
+}
+
+/// Where its stem ends
+fn beam_end(note: &EventBox) -> f32 {
+    if note.stem_up == Some(false) {
+        note.low
+    } else {
+        note.high
+    }
+}
+
+/// Whether one beam joins all of these notes and no others
+fn has_own_beam(notes: &[EventBox]) -> bool {
+    for (index, note) in notes.iter().enumerate() {
+        let is_first = index == 0;
+        let is_last = index == notes.len() - 1;
+        match note.beam {
+            Some(role) if role.first == is_first && role.last == is_last => {}
+            _ => return false,
+        }
+    }
+    true
+}

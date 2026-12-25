@@ -1,12 +1,16 @@
 //! The room that each note, chord or rest takes, for what goes over or under several of them
 
-use diana_music::{Duration, Dynamic, Hairpin, Tempo, TripletPart};
+use diana_music::{Articulation, Dynamic, Fermata, Pedal, Side, Sign, Tempo, Tuplet};
 
-use super::beam::{BeamRole, stem_length};
+use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
+use super::dynamic::HairpinStyle;
 use super::layout::Layout;
 use super::line::Lines;
 use super::note::Spot;
-use super::placed::Side;
+use super::other_pedals::PedalMove;
+use super::outer_marks::{outer_marks, stem_marks};
+use super::pedal::pedal_glyphs;
+use super::words_line::WordsLine;
 
 /// From the middle of a rest or notehead to its top, or more, in staff spaces
 const HALF_REST_HEIGHT: f32 = 1.5;
@@ -14,7 +18,7 @@ const HALF_HEAD_HEIGHT: f32 = 0.5;
 /// The same with a tie over the head
 const HALF_TIED_HEIGHT: f32 = 1.4;
 
-/// The room of a small clef, or of a change of key
+/// The room of a small clef, of a change of key, of grace notes, or of words
 #[derive(Clone, Copy)]
 pub(super) struct ChangeBox {
     pub(super) left: f32,
@@ -23,9 +27,25 @@ pub(super) struct ChangeBox {
     pub(super) high: f32,
 }
 
+impl ChangeBox {
+    /// Makes it reach this height
+    pub(super) fn include(&mut self, y: f32) {
+        self.low = self.low.min(y);
+        self.high = self.high.max(y);
+    }
+}
+
 /// One event of the system that is being drawn
 #[derive(Clone)]
 pub(super) struct EventBox {
+    /// The place of its staff in the score, from 0
+    pub(super) staff: usize,
+    /// Where its column is: the same as `left`, but for a rest that is in the middle of its bar
+    pub(super) start: f32,
+    /// The same for all of several voices, also where one stands aside for another
+    pub(super) column: f32,
+    /// Where the barline or repeat sign right in front of its column starts; None without one
+    pub(super) barline_before: Option<f32>,
     pub(super) left: f32,
     pub(super) right: f32,
     pub(super) low: f32,
@@ -34,24 +54,60 @@ pub(super) struct EventBox {
     /// at the event and reach no height at all
     pub(super) signs_left: f32,
     pub(super) signs_high: f32,
+    /// Where the grace notes in front of it start; without any it is where the event does
+    pub(super) graces_left: f32,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
+    /// None when no words are over it
+    pub(super) tempo_words: Option<String>,
     /// None for a rest
     pub(super) stem_up: Option<bool>,
     /// None when it is not beamed
     pub(super) beam: Option<BeamRole>,
-    /// None when it is in no triplet
-    pub(super) triplet: Option<TripletPart>,
+    /// Its side in one of several voices; None in a single one
+    pub(super) side: Option<Side>,
+    /// None when it is in no tuplet
+    pub(super) tuplet: Option<Tuplet>,
+    /// The one inside of that
+    pub(super) inner_tuplet: Option<Tuplet>,
     /// The side of the slur that starts here; None when none does
     pub(super) slur: Option<Side>,
     pub(super) ends_slur: bool,
+    /// The same for a longer slur, around others
+    pub(super) phrase: Option<Side>,
+    pub(super) ends_phrase: bool,
+    /// The side of the trill with a wavy line that starts here; None when none does
+    pub(super) trill_line: Option<Side>,
+    pub(super) ends_trill_line: bool,
+    /// The words with a dashed line that start here
+    pub(super) words_line: Option<WordsLine>,
+    pub(super) ends_words_line: bool,
+    /// How many octaves lower than it sounds it is written; below 0 it is written higher
+    pub(super) octaves: i32,
+    /// Whether that starts here, with a bracket of its own
+    pub(super) starts_octaves: bool,
     /// None when it is as loud as what comes before it
     pub(super) dynamic: Option<Dynamic>,
     /// The hairpin that starts here
-    pub(super) hairpin: Option<Hairpin>,
+    pub(super) hairpin: Option<HairpinStyle>,
     /// Whether one that is still open ends here
     pub(super) ends_hairpin: bool,
-    pub(super) has_fermata: bool,
+    pub(super) fermata: Option<Fermata>,
+    /// The glyphs of the right pedal, from left to right; none where it does not move
+    pub(super) pedal: Vec<char>,
+    /// What the middle pedal and the left one do
+    pub(super) sostenuto_pedal: Option<PedalMove>,
+    pub(super) soft_pedal: Option<PedalMove>,
+    /// The articulations at the end of its stem, from the nearest to the farthest
+    pub(super) stem_marks: Vec<Articulation>,
+    /// The glyphs over it, such as fingers, from the nearest to the farthest
+    pub(super) marks_over: Vec<char>,
+    /// The same under it
+    pub(super) marks_under: Vec<char>,
+    /// The words over it, from the nearest to the farthest
+    pub(super) texts_over: Vec<String>,
+    /// The same under it
+    pub(super) texts_under: Vec<String>,
 }
 
 impl EventBox {
@@ -74,33 +130,82 @@ impl EventBox {
             };
         }
         let mut event_box = EventBox {
+            staff: layout.placed.staff,
+            start: at.x,
+            column: at.x - layout.x,
+            barline_before: None,
             left: at.x,
             signs_left: at.x,
             signs_high: f32::NEG_INFINITY,
+            graces_left: match &layout.grace {
+                Some(grace) => at.x - grace.room,
+                None => at.x,
+            },
             right: at.x + width,
             low: lowest - half_height * lines.space,
             high: highest + half_height * lines.space,
             tempo: event.tempo(),
+            tempo_words: event.tempo_words().map(str::to_string),
             stem_up: (!event.is_rest()).then_some(layout.stem_up),
             beam: layout.placed.beam,
-            triplet: event.length().triplet,
+            side: layout.placed.side,
+            tuplet: event.length().tuplet,
+            inner_tuplet: event.length().inner_tuplet,
             slur: layout.placed.slur,
             ends_slur: event.ends_slur(),
+            phrase: layout.placed.phrase,
+            ends_phrase: event.ends_phrase(),
+            trill_line: event
+                .starts_trill_line()
+                .then_some(event.side(Sign::TrillLine).unwrap_or(Side::Above)),
+            ends_trill_line: event.ends_trill_line(),
+            words_line: WordsLine::of(event),
+            ends_words_line: event.ends_words_line(),
+            octaves: layout.placed.reading.octaves,
+            starts_octaves: event.ottava().is_some(),
             dynamic: event.dynamic(),
-            hairpin: event.hairpin(),
+            hairpin: HairpinStyle::of(event),
             ends_hairpin: event.ends_hairpin(),
-            has_fermata: event.has_fermata(),
+            fermata: event.fermata(),
+            pedal: pedal_glyphs(event),
+            sostenuto_pedal: PedalMove::of(event, Pedal::Sostenuto),
+            soft_pedal: PedalMove::of(event, Pedal::Soft),
+            stem_marks: stem_marks(event, layout.stem_up),
+            marks_over: outer_marks(event, Side::Above),
+            marks_under: outer_marks(event, Side::Below),
+            texts_over: event.texts_over().to_vec(),
+            texts_under: event.texts_under().to_vec(),
         };
-        let has_own_stem = !event.is_rest()
-            && event.length().duration != Duration::Whole
-            && layout.placed.beam.is_none();
-        let stem = stem_length(event.length().duration.beams()) * lines.space;
+        let has_own_stem =
+            !event.is_rest() && event.length().duration.has_stem() && layout.placed.beam.is_none();
+        let stem =
+            own_stem_length(event.length().duration.beams(), event.tremolo_lines()) * lines.space;
         if has_own_stem && layout.stem_up {
             event_box.include(highest + stem);
         } else if has_own_stem {
             event_box.include(lowest - stem);
         }
         event_box
+    }
+
+    /// The room that it takes, and that of the accidentals in front of it, for what only has to
+    /// stay away from them
+    pub(super) fn room(&self) -> Vec<ChangeBox> {
+        let mut room = vec![ChangeBox {
+            left: self.left,
+            right: self.right,
+            low: self.low,
+            high: self.high,
+        }];
+        if self.signs_high > f32::NEG_INFINITY {
+            room.push(ChangeBox {
+                left: self.signs_left,
+                right: self.left,
+                low: self.signs_high,
+                high: self.signs_high,
+            });
+        }
+        room
     }
 
     /// Makes it reach this height
@@ -113,9 +218,57 @@ impl EventBox {
         self.stem_up.is_none()
     }
 
+    /// Where its column is, also when it stands aside for another voice or is a rest in the middle
+    /// of its bar
+    pub(super) fn column_x(&self) -> f32 {
+        self.start.min(self.column)
+    }
+
     pub(super) fn center(&self) -> f32 {
         (self.left + self.right) / 2.0
     }
+
+    /// The middle of its stem: at the right of a head when it goes up, and else at the left
+    pub(super) fn stem_x(&self, lines: Lines) -> f32 {
+        let half = STEM_THICKNESS / 2.0 * lines.space;
+        if self.stem_up == Some(true) {
+            self.right - half
+        } else {
+            self.left + half
+        }
+    }
+
+    /// Where the middle of its dynamic is: a loudness starts with its bar, even at a rest that is
+    /// in the middle of it
+    pub(super) fn dynamic_center(&self) -> f32 {
+        self.start + (self.right - self.left) / 2.0
+    }
+}
+
+/// Whether some of these events are on another staff than the others
+pub(super) fn is_across(events: &[EventBox]) -> bool {
+    for event in events {
+        if event.staff != events[0].staff {
+            return true;
+        }
+    }
+    false
+}
+
+/// How low the events and the changes reach between `left` and `right`
+pub(super) fn lowest(events: &[EventBox], changes: &[ChangeBox], left: f32, right: f32) -> f32 {
+    let mut lowest = f32::INFINITY;
+    for event in events {
+        if event.left < right && event.right > left {
+            lowest = lowest.min(event.low);
+        }
+    }
+    for change in changes {
+        if change.left < right && change.right > left {
+            lowest = lowest.min(change.low);
+        }
+    }
+    lowest
 }
 
 /// How high the events, their accidentals and the changes reach between `left` and `right`

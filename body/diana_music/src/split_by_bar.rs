@@ -1,6 +1,7 @@
 use crate::{Duration, Event, Length, Meter};
 
-const LONGEST_FIRST: [Duration; 7] = [
+const LONGEST_FIRST: [Duration; 9] = [
+    Duration::DoubleWhole,
     Duration::Whole,
     Duration::Half,
     Duration::Quarter,
@@ -8,6 +9,7 @@ const LONGEST_FIRST: [Duration; 7] = [
     Duration::Sixteenth,
     Duration::ThirtySecond,
     Duration::SixtyFourth,
+    Duration::HundredTwentyEighth,
 ];
 const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 
@@ -17,25 +19,52 @@ const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 ///
 /// A cut note or chord becomes tied ones and a cut rest becomes rests,
 /// each piece in as few written lengths as possible;
-/// a piece that no written length can fill exactly, such as 1/256, keeps its event whole,
-/// and so does everything in a triplet, which Luna keeps inside one bar
+/// a piece that no written length can fill exactly, such as 1/256, keeps its event whole, and so
+/// does one that is too short for the event's tremolo,
+/// and so does everything in a tuplet, which Luna keeps inside one bar;
+/// a rest that fills its bar is whole already;
+/// the other voices are cut in the same way
 pub fn split_by_bar(events: &[Event], meter: &Meter) -> Vec<Event> {
+    split_from(events, meter.start(), meter)
+}
+
+/// The same for events that start at `start`
+fn split_from(events: &[Event], start: u32, meter: &Meter) -> Vec<Event> {
     let mut split: Vec<Event> = Vec::new();
-    let mut position = meter.start();
+    let mut position = start;
     for event in events {
-        let total = event.length().ticks();
-        if event.length().triplet.is_some() {
-            split.push(event.clone());
+        let mut event = event.clone();
+        let mut others: Vec<Vec<Event>> = Vec::new();
+        for voice in event.other_voices() {
+            others.push(split_from(voice, position, meter));
+        }
+        event = event.with_other_voices(others);
+        let total = event.ticks();
+        if event.length().tuplet.is_some() || event.fills_bar_of().is_some() {
+            split.push(event);
             position += total;
             continue;
         }
         match pieces(position, total, meter) {
-            Some(lengths) => split.extend(event.pieces(&lengths)),
-            None => split.push(event.clone()),
+            Some(lengths) if can_cut(&event, &lengths) => split.extend(event.pieces(&lengths)),
+            _ => split.push(event),
         }
         position += total;
     }
     split
+}
+
+/// Whether each piece is still longer than a stroke of the event's tremolo, if it has one
+fn can_cut(event: &Event, lengths: &[Length]) -> bool {
+    let Some(each) = event.tremolo() else {
+        return true;
+    };
+    for length in lengths {
+        if length.duration.beams() >= each.beams() {
+            return false;
+        }
+    }
+    true
 }
 
 /// The written lengths for something starting at `position` and lasting `total`,

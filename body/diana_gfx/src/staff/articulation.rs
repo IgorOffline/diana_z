@@ -1,6 +1,6 @@
 //! Articulations, such as the dot of a staccato, at the heads of their notes
 
-use diana_music::Articulation;
+use diana_music::{Articulation, Event, Side, Sign};
 
 use super::canvas::Canvas;
 use super::layout::Layout;
@@ -19,8 +19,8 @@ const CLEARANCE: f32 = 0.6;
 const IN_SPACE: f32 = 1.0;
 
 impl Engraver {
-    /// Draws them on the side of the heads where the stem is not: those that fit into a space of
-    /// the staff next to the heads, and the others outside of it;
+    /// Draws those on this side of the heads, where no stem is: those that fit into a space of the
+    /// staff next to the heads, and the others outside of it;
     /// `head` is how wide a head is; returns how high or low they reach, None without any;
     /// the outer None is for a font without such a glyph
     pub(super) fn articulations(
@@ -30,12 +30,14 @@ impl Engraver {
         layout: &Layout,
         at: Spot,
         head: f32,
+        side: Side,
     ) -> Option<Option<f32>> {
         let event = &layout.placed.event;
-        if event.articulations().is_empty() {
+        let articulations = articulations_on(event, layout.stem_up, side);
+        if articulations.is_empty() {
             return Some(None);
         }
-        let above = !layout.stem_up;
+        let above = side == Side::Above;
         let away = if above { 1.0 } else { -1.0 };
         // Counted away from the middle line, so that it is the same above and below
         let middle = lines.middle_position();
@@ -48,7 +50,7 @@ impl Engraver {
         let mut edge = nearest as f32 + if has_tie { TIED_EDGE } else { HEAD_EDGE };
         let half_staff = middle as f32;
 
-        for articulation in from_head(event.articulations()) {
+        for articulation in articulations {
             let glyph = smufl::articulation(articulation, above);
             let bounds = self.outline(glyph)?.bounds;
             let height = 2.0 * (bounds.y_max - bounds.y_min) / lines.space;
@@ -79,6 +81,19 @@ impl Engraver {
 /// the spaces are at the odd positions
 fn space_from(position: f32) -> f32 {
     ((position - 1.0) / 2.0).ceil() * 2.0 + 1.0
+}
+
+/// Those of the event on this side, from the head away; where the music does not say it, they are
+/// where the stem is not
+pub(super) fn articulations_on(event: &Event, stem_up: bool, side: Side) -> Vec<Articulation> {
+    let usual = if stem_up { Side::Below } else { Side::Above };
+    let mut here: Vec<Articulation> = Vec::new();
+    for &each in event.articulations() {
+        if event.side(Sign::Articulation(each)).unwrap_or(usual) == side {
+            here.push(each);
+        }
+    }
+    from_head(&here)
 }
 
 fn is_small(articulation: Articulation) -> bool {

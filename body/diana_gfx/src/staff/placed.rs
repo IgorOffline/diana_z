@@ -1,12 +1,19 @@
 //! Each part's events by the tick they start on, with their ties and beam groups
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::slice;
 
-use diana_music::{Clef, Event, Meter, Pitch, beam_groups};
+use diana_music::{Clef, Duration, Event, Meter, Pitch, Side, Sign, beam_groups_from};
 
+use super::STAFF_DISTANCE;
 use super::beam::BeamRole;
-use super::line::staff_position;
+use super::line::{Reading, staff_position};
+use super::slur::SlurKind;
+
+/// The beams of a group on two staves are between them when its nearest notes there are at least
+/// this many staff positions apart
+const LEAST_GAP: i32 = 14;
 
 /// A part's events by the tick they start on, where 0 is the start of the first bar,
 /// even when only the end of that bar is there, as a pickup
@@ -21,83 +28,332 @@ pub(super) struct Placed {
 #[derive(Clone)]
 pub(super) struct PlacedEvent {
     pub(super) event: Event,
-    /// The one that it is drawn in
-    pub(super) clef: Clef,
+    /// The place in the score of the staff that it is on, which may be another one than its part's
+    pub(super) staff: usize,
+    /// How its notes are written
+    pub(super) reading: Reading,
     /// The pitches that a tie holds on from the event before: they get no accidental again,
-    /// and their ties end here
+    /// except at the start of a line, and their ties end here
     pub(super) tied_in: Vec<Pitch>,
     /// The side of the slur that starts here; None when none does
     pub(super) slur: Option<Side>,
+    /// The same for a longer slur, around others
+    pub(super) phrase: Option<Side>,
     /// None when it is not beamed
     pub(super) beam: Option<BeamRole>,
+    /// In one of several voices, the side that its stems and signs usually are on: above for the
+    /// first and the third voice, and below for the second and the fourth
+    pub(super) side: Option<Side>,
+    /// The place of its voice in the part: 0 for the first one, or where there is only one
+    pub(super) voice: usize,
 }
 
-/// The side of the notes that something is drawn on
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Side {
-    Above,
-    Below,
+/// Neighboring events of one voice, and what is known about each of them
+struct Run {
+    voice: usize,
+    /// Where the first one starts
+    start: u32,
+    events: Vec<Event>,
+    /// The places of the staves that they are on
+    staves: Vec<usize>,
+    readings: Vec<Reading>,
+    sides: Vec<Option<Side>>,
+}
+
+impl Run {
+    /// One without any events yet
+    fn new(voice: usize, start: u32) -> Run {
+        Run {
+            voice,
+            start,
+            events: Vec::new(),
+            staves: Vec::new(),
+            readings: Vec::new(),
+            sides: Vec::new(),
+        }
+    }
+
+    fn stem_up(&self, index: usize, role: Option<BeamRole>, middle: i32) -> bool {
+        match role {
+            Some(role) => role.stem_up,
+            None => has_stems_up(
+                slice::from_ref(&self.events[index]),
+                slice::from_ref(&self.readings[index]),
+                middle,
+            ),
+        }
+    }
+
+    /// The staff positions of its lowest and its highest note, counted from the top staff of the
+    /// score as if all staves were as near to each other as they can be; a rest is at `middle`
+    fn reach(&self, index: usize, middle: i32) -> (i32, i32) {
+        let down = self.staves[index] as i32 * (2.0 * STAFF_DISTANCE) as i32;
+        let mut low = i32::MAX;
+        let mut high = i32::MIN;
+        for &pitch in self.events[index].pitches() {
+            let position = staff_position(self.readings[index], pitch);
+            low = low.min(position);
+            high = high.max(position);
+        }
+        if self.events[index].is_rest() {
+            (low, high) = (middle, middle);
+        }
+        (low - down, high - down)
+    }
 }
 
 impl Placed {
     /// The part's events by start, with the beam groups diana_music finds and the way each
-    /// group's stems go; `clef` holds until an event changes it, and `middle` is the staff position
-    /// of the middle line
-    pub(super) fn new(part: &[Event], clef: Clef, meter: &Meter, middle: i32) -> Placed {
-        let clefs = clefs(part, clef);
-        let roles = beam_roles(part, &clefs, meter, middle);
-        let slurs = slur_sides(part, &roles, &clefs, middle);
-        let mut events: BTreeMap<u32, PlacedEvent> = BTreeMap::new();
+    /// group's stems go; `own_staff` is the place of its staff, `readings` say how the notes of
+    /// every staff are written, `barlines` are the positions of those that the music asks for
+    /// itself, and `middle` is the staff position of the middle line
+    pub(super) fn new(
+        part: &[Event],
+        own_staff: usize,
+        readings: &[Readings],
+        meter: &Meter,
+        barlines: &[u32],
+        middle: i32,
+    ) -> Placed {
+        let sides = first_sides(part);
+        let mut run = Run::new(0, meter.start());
         let mut position = meter.start();
-        for (index, event) in part.iter().enumerate() {
+        let mut staff = own_staff;
+        for (event, &side) in part.iter().zip(&sides) {
+            staff = event.staff().unwrap_or(staff);
+            run.staves.push(staff);
+            run.readings.push(readings[staff].at(position));
+            position += event.ticks();
+            run.sides.push(side);
+            run.events.push(match side {
+                Some(side) => with_signs_on(event, side),
+                None => event.clone(),
+            });
+        }
+        let mut placed = Placed {
+            events: BTreeMap::new(),
+            end: meter.start(),
+        };
+        placed.add(&run, meter, barlines, middle);
+        placed
+    }
+
+    /// What the voice at this place, from 1, plays wherever these events start it; beams and ties
+    /// go on from one of them to another that starts where it ends, but only beams that the music
+    /// asks for itself go on over a repeat sign
+    pub(super) fn other(
+        &self,
+        voice: usize,
+        own_staff: usize,
+        readings: &[Readings],
+        meter: &Meter,
+        barlines: &[u32],
+        middle: i32,
+    ) -> Placed {
+        let mut other = Placed {
+            events: BTreeMap::new(),
+            end: meter.start(),
+        };
+        let side = if voice % 2 == 0 {
+            Side::Above
+        } else {
+            Side::Below
+        };
+        let mut run = Run::new(voice, meter.start());
+        let mut run_end = meter.start();
+        let mut barlines = barlines.to_vec();
+        for (&start, placed) in &self.events {
+            if placed.event.repeat_starts() > 0 {
+                barlines.push(start);
+            }
+            if !placed.event.repeat_passes().is_empty() {
+                barlines.push(start + placed.event.ticks());
+            }
+        }
+        for (&start, placed) in &self.events {
+            if let Some(events) = placed.event.other_voices().get(voice - 1) {
+                if start != run_end {
+                    other.add(&run, meter, &barlines, middle);
+                    run = Run::new(voice, start);
+                    run_end = start;
+                }
+                let mut staff = own_staff;
+                for event in events {
+                    staff = event.staff().unwrap_or(staff);
+                    run.staves.push(staff);
+                    run.events.push(with_signs_on(event, side));
+                    run.readings.push(readings[staff].at(run_end));
+                    run_end += event.ticks();
+                    run.sides.push(Some(side));
+                }
+            }
+        }
+        other.add(&run, meter, &barlines, middle);
+        other
+    }
+
+    /// Moves what the pedals do in another voice to the first one where both start something, so
+    /// that the signs of the two are together
+    pub(super) fn take_pedals(&mut self, other: &mut Placed) {
+        for (start, placed) in &mut other.events {
+            if let Some(first) = self.events.get_mut(start) {
+                first.event.take_pedals(&mut placed.event);
+            }
+        }
+    }
+
+    fn add(&mut self, run: &Run, meter: &Meter, barlines: &[u32], middle: i32) {
+        let roles = beam_roles(run, meter, barlines, middle);
+        let slurs = slur_sides(run, &roles, middle, SlurKind::Slur);
+        let phrases = slur_sides(run, &roles, middle, SlurKind::Phrase);
+        let mut position = run.start;
+        for (index, event) in run.events.iter().enumerate() {
             let tied_in = if index == 0 {
                 Vec::new()
             } else {
-                part[index - 1].held_into(event)
+                run.events[index - 1].held_into(event)
             };
             let placed = PlacedEvent {
                 event: event.clone(),
-                clef: clefs[index],
+                staff: run.staves[index],
+                reading: run.readings[index],
                 tied_in,
                 slur: slurs[index],
+                phrase: phrases[index],
                 beam: roles[index],
+                side: run.sides[index],
+                voice: run.voice,
             };
-            events.insert(position, placed);
-            position += event.length().ticks();
+            self.events.insert(position, placed);
+            position += event.ticks();
         }
-        Placed {
-            events,
-            end: position,
-        }
+        self.end = self.end.max(position);
     }
 }
 
-/// For each event the clef that it is drawn in
-fn clefs(part: &[Event], first: Clef) -> Vec<Clef> {
-    let mut clefs: Vec<Clef> = Vec::new();
-    let mut clef = first;
-    for event in part {
-        clef = event.clef().unwrap_or(clef);
-        clefs.push(clef);
+/// The same event of one of several voices, with its stem, slur, ties and all signs on the side of
+/// that voice, unless the music says where they are; so are the fingers of a chord, which would be
+/// on both sides of it otherwise, in the way of the other voices
+fn with_signs_on(event: &Event, side: Side) -> Event {
+    let mut signs = vec![Sign::Stem, Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
+    signs.extend([Sign::Phrase, Sign::TrillLine]);
+    for &articulation in event.articulations() {
+        signs.push(Sign::Articulation(articulation));
     }
-    clefs
+    for &technique in event.techniques() {
+        signs.push(Sign::Technique(technique));
+    }
+    for index in 0..event.fingers().len() {
+        signs.push(Sign::Finger(index));
+    }
+    for finger in event.note_fingers() {
+        signs.push(Sign::NoteFinger(finger.note));
+    }
+    let mut event = event.clone();
+    for sign in signs {
+        if event.side(sign).is_none() {
+            event = event.on_side(sign, side);
+        }
+    }
+    event
+}
+
+/// For each event of a staff its side as the first of several voices, or None where it is the only
+/// one
+fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
+    let mut sides: Vec<Option<Side>> = Vec::new();
+    let mut position = 0;
+    let mut voices_end = 0;
+    for event in part {
+        if !event.other_voices().is_empty() {
+            voices_end = position + event.other_voices_ticks();
+        }
+        sides.push((position < voices_end).then_some(Side::Above));
+        position += event.ticks();
+    }
+    sides
+}
+
+/// How the notes of a staff are written: by the ticks they start at, its clefs and how many
+/// octaves lower than they sound they are; what any of its voices changes is for the whole staff
+#[derive(Clone)]
+pub(super) struct Readings {
+    clefs: BTreeMap<u32, Clef>,
+    octaves: BTreeMap<u32, i32>,
+}
+
+impl Readings {
+    /// `clef` is before all others
+    pub(super) fn new(part: &[Event], clef: Clef, meter: &Meter) -> Readings {
+        let mut readings = Readings {
+            clefs: BTreeMap::new(),
+            octaves: BTreeMap::new(),
+        };
+        readings.clefs.insert(0, clef);
+        let mut position = meter.start();
+        for event in part {
+            readings.change(position, event);
+            for voice in event.other_voices() {
+                let mut voice_position = position;
+                for each in voice {
+                    readings.change(voice_position, each);
+                    voice_position += each.ticks();
+                }
+            }
+            position += event.ticks();
+        }
+        readings
+    }
+
+    fn change(&mut self, tick: u32, event: &Event) {
+        if let Some(clef) = event.clef() {
+            self.clefs.insert(tick, clef);
+        }
+        if let Some(octaves) = event.ottava() {
+            self.octaves.insert(tick, octaves);
+        }
+    }
+
+    /// What holds at this tick
+    pub(super) fn at(&self, tick: u32) -> Reading {
+        let octaves = match self.octaves.range(..=tick).next_back() {
+            Some((_, &octaves)) => octaves,
+            None => 0,
+        };
+        Reading {
+            clef: *self.clefs.range(..=tick).next_back().unwrap().1,
+            octaves,
+        }
+    }
+
+    /// Whether the octave sign from before this tick goes on
+    pub(super) fn octaves_go_on(&self, tick: u32) -> bool {
+        self.at(tick).octaves != 0 && !self.octaves.contains_key(&tick)
+    }
 }
 
 /// For each event its place in a beamed group, or None when it is in none
-fn beam_roles(part: &[Event], clefs: &[Clef], meter: &Meter, middle: i32) -> Vec<Option<BeamRole>> {
+fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Option<BeamRole>> {
+    let part = &run.events;
     let mut positions: Vec<u32> = Vec::new();
-    let mut position = meter.start();
+    let mut position = run.start;
     for event in part {
         positions.push(position);
-        position += event.length().ticks();
+        position += event.ticks();
     }
     let mut roles: Vec<Option<BeamRole>> = Vec::new();
-    for group in beam_groups(part, meter) {
+    for group in beam_groups_from(part, run.start, meter, barlines) {
         // The events before the group are in none
         roles.resize(group.start, None);
         let notes = group.start..group.end;
-        let stem_up = has_stems_up(&part[notes.clone()], &clefs[notes], middle);
+        let most_go_up = has_stems_up(&part[notes.clone()], &run.readings[notes.clone()], middle);
+        let gap = gap_between_staves(run, notes);
         for index in group.start..group.end {
+            let stem_up = match (part[index].side(Sign::Stem), gap) {
+                (Some(side), _) => side == Side::Above,
+                (None, Some(gap)) => run.reach(index, middle).0 < gap,
+                (None, None) => most_go_up,
+            };
             let first = index == group.start;
             let last = index == group.end - 1;
             roles.push(Some(BeamRole {
@@ -112,51 +368,91 @@ fn beam_roles(part: &[Event], clefs: &[Clef], meter: &Meter, middle: i32) -> Vec
     roles
 }
 
-/// Whether the short beams of a note inside a group are before its stem: they point to the neighbor
-/// that has more beams, and when both have as many, to the one that the note belongs with
+/// The middle of the gap that the beams of this group go into, in staff positions of the top
+/// staff; None when all of it is on one staff, when its notes are too near to each other, or when
+/// the music itself has a stem that goes away from the gap
+fn gap_between_staves(run: &Run, group: Range<usize>) -> Option<i32> {
+    let mut is_across = false;
+    let mut reaches: Vec<(i32, i32)> = Vec::new();
+    for index in group.clone() {
+        is_across |= run.staves[index] != run.staves[group.start];
+        if !run.events[index].is_rest() {
+            reaches.push(run.reach(index, 0));
+        }
+    }
+    if !is_across {
+        return None;
+    }
+    reaches.sort();
+    let mut widest = LEAST_GAP - 1;
+    let mut middle: Option<i32> = None;
+    let mut high = reaches[0].1;
+    for (next_low, next_high) in reaches {
+        if next_low - high > widest {
+            widest = next_low - high;
+            middle = Some((next_low + high) / 2);
+        }
+        high = high.max(next_high);
+    }
+    let gap = middle?;
+    for index in group {
+        let goes_in = run.reach(index, 0).0 < gap;
+        if let Some(side) = run.events[index].side(Sign::Stem)
+            && goes_in != (side == Side::Above)
+        {
+            return None;
+        }
+    }
+    Some(gap)
+}
+
+/// Whether the short beams of a note inside a group are before its stem: they point to the
+/// neighbor that has more beams, and when both have as many, to the one that the note belongs with
 fn points_back(part: &[Event], positions: &[u32], index: usize, meter: &Meter) -> bool {
     let before = part[index - 1].length().duration.beams();
     let after = part[index + 1].length().duration.beams();
     if before != after {
         return before > after;
     }
-    belongs_with_before(positions[index], part[index].length().ticks(), meter)
+    belongs_with_before(positions[index], part[index].ticks(), meter)
 }
 
-/// Whether a note does not start on a stronger part of the beat than it ends on, so that it belongs
-/// with what is before it: the second sixteenth of an eighth does, and the first one does not
+/// Whether a note does not start on a stronger part of the beat than it ends on, so that it
+/// belongs with what is before it: the second sixteenth of an eighth does, and the first one does
+/// not
 fn belongs_with_before(position: u32, ticks: u32, meter: &Meter) -> bool {
     let start = position - meter.bar_at(position).start;
     strength(start + ticks) >= strength(start)
 }
 
 /// How strong a place is that comes so many ticks after the start of its bar: the length of the
-/// longest part of a quarter whose notes, one after another, would start there too
+/// longest part of a quarter whose notes, one after another, would start there too, which is
+/// the greatest common divisor of the two
 fn strength(ticks: u32) -> u32 {
-    for part in [192, 96, 64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2] {
-        if ticks.is_multiple_of(part) {
-            return part;
-        }
+    let mut part = Duration::Quarter.ticks();
+    let mut left = ticks;
+    while left > 0 {
+        let rest = part % left;
+        part = left;
+        left = rest;
     }
-    1
+    part
 }
 
 /// For each event the side of the slur that starts there, or None when none does: below when
-/// all of its notes have their stems up, and above otherwise
+/// all of its notes have their stems up, and above otherwise, unless the music says where it is
 fn slur_sides(
-    part: &[Event],
+    run: &Run,
     roles: &[Option<BeamRole>],
-    clefs: &[Clef],
     middle: i32,
+    kind: SlurKind,
 ) -> Vec<Option<Side>> {
+    let part = &run.events;
     let mut sides: Vec<Option<Side>> = vec![None; part.len()];
     let mut start: Option<usize> = None;
     let mut side = Side::Below;
     for (index, event) in part.iter().enumerate() {
-        let stem_up = match roles[index] {
-            Some(role) => role.stem_up,
-            None => has_stems_up(slice::from_ref(event), &clefs[index..], middle),
-        };
+        let stem_up = run.stem_up(index, roles[index], middle);
         let own_side = if event.is_rest() || stem_up {
             Side::Below
         } else {
@@ -166,33 +462,73 @@ fn slur_sides(
             side = Side::Above;
         }
         if let Some(start) = start {
-            sides[start] = Some(side);
+            sides[start] = Some(part[start].side(kind.sign()).unwrap_or(side));
         }
-        if event.ends_slur() {
+        if kind.ends(event) {
             start = None;
         }
-        if event.starts_slur() {
+        if kind.starts(event) {
             start = Some(index);
             side = own_side;
-            sides[index] = Some(side);
+            sides[index] = Some(event.side(kind.sign()).unwrap_or(side));
         }
     }
     sides
 }
 
-/// Whether the stems of a beamed group, or of one note or chord, go up:
-/// the note farthest from the middle line decides, so that the stems stay on the staff;
-/// `clefs` has the clef of each event
-pub(super) fn has_stems_up(events: &[Event], clefs: &[Clef], middle: i32) -> bool {
-    let mut lowest = i32::MAX;
-    let mut highest = i32::MIN;
-    for (event, &clef) in events.iter().zip(clefs) {
+/// Whether the stems of a beamed group, or of one note or chord, go up: the note farthest from the
+/// middle line decides, so that the stems stay on the staff
+///
+/// When it is as far above as another one is below, most stems go where they would without a beam;
+/// a rest under the beam counts as one that goes down. When that is equal too, the side whose
+/// notes are farther away in all decides, and at last they go down, as for a note on the middle
+/// line; `readings` says how the notes of each event are written
+///
+/// When the music says where some of the stems go, only the last three count, for the others
+pub(super) fn has_stems_up(events: &[Event], readings: &[Reading], middle: i32) -> bool {
+    let mut up = StemSide::default();
+    let mut down = StemSide::default();
+    let mut is_set = false;
+    for (event, &reading) in events.iter().zip(readings) {
+        if event.is_skip() {
+            continue;
+        }
+        let mut below = 0;
+        let mut above = 0;
         for &pitch in event.pitches() {
-            let step = staff_position(clef, pitch) - middle;
-            lowest = lowest.min(step);
-            highest = highest.max(step);
+            let step = staff_position(reading, pitch) - middle;
+            below = below.max(-step);
+            above = above.max(step);
+        }
+        up.farthest = up.farthest.max(below);
+        down.farthest = down.farthest.max(above);
+        let goes_up = match event.side(Sign::Stem) {
+            Some(side) => side == Side::Above,
+            None => below > above,
+        };
+        is_set |= event.side(Sign::Stem).is_some();
+        if goes_up {
+            up.stems += 1;
+            up.distance += below;
+        } else {
+            down.stems += 1;
+            down.distance += above;
         }
     }
-    // Equally far above and below: stems down, as for a note on the middle line
-    -lowest > highest
+    if is_set {
+        up.farthest = 0;
+        down.farthest = 0;
+    }
+    up > down
+}
+
+/// What speaks for stems up or for stems down, the most important first
+#[derive(Default, PartialEq, PartialOrd)]
+struct StemSide {
+    /// How far the farthest note is on the other side of the middle line
+    farthest: i32,
+    /// How many notes and chords would have such a stem without a beam
+    stems: i32,
+    /// How far the farthest notes of those are from the middle line, together
+    distance: i32,
 }

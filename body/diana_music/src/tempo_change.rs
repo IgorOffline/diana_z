@@ -8,15 +8,22 @@ pub struct TempoChange {
     pub tempo: Tempo,
 }
 
-/// Every tempo that starts in one part, in order
+/// Every tempo that starts in any voice of one part, in no order
 pub(crate) fn tempo_changes(events: &[Event]) -> Vec<TempoChange> {
+    changes_from(events, 0)
+}
+
+/// The same for events that start `at` this tick
+fn changes_from(events: &[Event], mut at: u32) -> Vec<TempoChange> {
     let mut changes: Vec<TempoChange> = Vec::new();
-    let mut at = 0;
     for event in events {
+        for voice in event.other_voices() {
+            changes.extend(changes_from(voice, at));
+        }
         if let Some(tempo) = event.tempo() {
             changes.push(TempoChange { at, tempo });
         }
-        at += event.length().ticks();
+        at += event.ticks();
     }
     changes
 }

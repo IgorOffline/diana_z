@@ -1,11 +1,27 @@
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
-use crate::{Meter, Staff, TempoChange};
+use crate::{InstrumentName, Meter, Staff, TempoChange};
+
+/// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
+/// their barlines
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PianoStaff {
+    /// The place of its top staff among those of the score: 0 for the highest one
+    pub first: usize,
+    /// The place of its bottom staff
+    pub last: usize,
+    /// For all of its staves, which may have names of their own
+    pub name: InstrumentName,
+}
 
 /// Staves played at the same time
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Score {
+    pub title: Option<String>,
+    pub composer: Option<String>,
     pub staves: Vec<Staff>,
+    /// From the top down; a staff is in one of them at most
+    pub pianos: Vec<PianoStaff>,
 }
 
 impl Score {
@@ -56,7 +72,10 @@ impl Score {
                 ..staff.clone()
             });
         }
-        Score { staves }
+        Score {
+            staves,
+            ..self.clone()
+        }
     }
 
     /// Every tempo of the score, in order: whichever staff it is written in, it is for all of them

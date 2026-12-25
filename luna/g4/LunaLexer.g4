@@ -6,6 +6,9 @@ SCORE       : 'score' ;
 LBRACE      : '{' -> pushMode(MUSIC_MODE) ;  // music d_major_scale { d4 e fis ... }
 SIM_START   : '<<' -> pushMode(MUSIC_MODE) ;  // score practice << \new Staff { ... } >>
 
+// score waltz \header { title = "Little Waltz" composer = "Anna Example" } << ... >>
+HEADER      : '\\header' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
+
 ID  : [a-z_] [a-z0-9_]* ;
 WS  : [ \t\r\n]+ -> skip ;
 
@@ -17,51 +20,137 @@ fragment LINE       : '%' ( ~[{\r\n] ~[\r\n]* )? ;
 fragment OPEN_BLOCK : '%{' ( ~'%' | '%'+ ~[%}] )* ;  // up to its first %}
 
 // Inside { ... } of a music block: notes, absolute octaves (d = D3, d' = D4) unless \relative
+// or \fixed
 mode MUSIC_MODE;
 
 RBRACE      : '}' -> popMode ;
 SIM_END     : '>>' -> popMode ;
+// << { c'4 } \\ { e4 } >> inside music: two voices on one staff
+VOICES_START : '<<' -> type(SIM_START), pushMode(MUSIC_MODE) ;
+NEXT_VOICE  : '\\\\' ;
 MUSIC_LBRACE: '{' -> pushMode(MUSIC_MODE) ;  // \repeat unfold 12 { ... } nests inside music
 REPEAT      : '\\repeat' ;
 UNFOLD      : 'unfold' ;
 VOLTA       : 'volta' ;
 ALTERNATIVE : '\\alternative' ;
 RELATIVE    : '\\relative' ;
+FIXED       : '\\fixed' ;
+TRANSPOSE   : '\\transpose' ;
 NEW         : '\\new' ;
 STAFF       : 'Staff' ;
+// \new Staff \with { instrumentName = "Violin" } { ... }
+WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
+// \change Staff = "left": the notes from here on are on the staff \new Staff = "left" { ... }
+CHANGE      : '\\change' ;
+PIANO_STAFF : 'PianoStaff' ;  // \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
+BREAK       : '\\break' ;  // \break, at the end of a bar: the next one starts a new line
+BREATHE     : '\\breathe' ;  // c4 \breathe d has a comma between the notes
+BAR         : '\\bar' ;  // \bar "||" is a barline of two lines
 CLEF        : '\\clef' ;
-CLEF_NAME   : 'treble' | 'bass' | 'alto' | 'tenor' ;
+CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
+            | 'baritone' | 'varbaritone' | 'bass' | 'subbass' ;
+OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave lower, under an 8
+// \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on
+DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner' )
+              ( 'Up' | 'Down' | 'Neutral' ) ;
 KEY         : '\\key' ;
-MAJOR       : '\\major' ;
-MINOR       : '\\minor' ;
+SCALE       : '\\' ( 'major' | 'minor' | 'ionian' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian'
+            | 'aeolian' | 'locrian' ) ;
 TIME        : '\\time' ;
+// Writes 4/4 and 2/2 as numbers from here on, and the other one with a C again
+NUMERIC_TIMES : '\\numericTimeSignature' ;
+DEFAULT_TIMES : '\\defaultTimeSignature' ;
 TUPLET      : '\\tuplet' ;
+// Small notes before the beat of the next one: \grace alone, \slashedGrace with a line through the
+// flag, \appoggiatura with a slur, and \acciaccatura with both
+GRACE       : '\\' ( 'grace' | 'slashedGrace' | 'acciaccatura' | 'appoggiatura' ) ;
 FRACTION    : [0-9]+ '/' [0-9]+ ;  // 4/4 or 3/2, without spaces
 PARTIAL     : '\\partial' ;  // \partial 4: a pickup of a quarter comes before the first bar
 TEMPO       : '\\tempo' ;  // \tempo 4 = 90: from here on there are 90 quarters in a minute
+MARK        : '\\mark' ;  // \mark \default: the next of A, B, C and so on, over the barline
+DEFAULT     : '\\default' ;
+// \segnoMark \default and \codaMark \default: signs over a barline, for a jump in the music
+SEGNO       : '\\segnoMark' ;
+CODA        : '\\codaMark' ;
+// \textEndMark "D.S. al Coda": words that end at the barline
+END_WORDS   : '\\textEndMark' ;
+START_WORDS : '\\textMark' ;  // \textMark "Trio": words that start there
 EQUALS      : '=' ;
+// "Allegro", on one line; MusicReader.java refuses what cannot be drawn, such as a backslash
+STRING          : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
+UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuses it
 // d, fis (sharp), bes (flat), fisis and beses (double); es and as are short for ees and aes
 NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ;
 REST        : 'r' ;
+SAME_CHORD  : 'q' ;  // <c e g>4 q8 has the same chord twice
+SKIP_LENGTH : '\\skip' ;  // \skip 4 is s4, but a note without a length does not repeat this one
+SKIP_REST   : 's' ;  // s4 lasts as long as r4, but no rest is drawn
+BAR_REST    : 'R' ;  // R1 is a rest for a whole bar of 4/4, and R2. for one of 3/4
+MULTIPLY    : '*' ;  // R1*4 rests for four such bars, and R1*5/4 for one of 5/4
+SHOWN       : '!' ;  // c!4 has its accidental in any case, here a natural
+SHOWN_IN_PARENTHESES : '?' ;  // The same in parentheses
 OCTAVE_UP   : '\'' ;
 OCTAVE_DOWN : ',' ;
 DOT         : '.' ;  // d4. is a dotted quarter
 TIE         : '~' ;  // d2~ d4 holds the d on
+OPEN_TIE_AFTER  : '\\laissezVibrer' ;  // A tie to nothing: let the note ring on
+OPEN_TIE_BEFORE : '\\repeatTie' ;  // A tie from nothing, such as at the start of a second ending
+GLISSANDO   : '\\glissando' ;  // c4\glissando g slides from c to g
+ARPEGGIO    : '\\arpeggio' ;  // <c e g>4\arpeggio is played from the lowest note up
 SLUR_START  : '(' ;  // c4( d e) joins the three notes with a slur
 SLUR_END    : ')' ;
-DYNAMIC     : '\\' ( 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff' ) ;  // c4\p is soft
-NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16 32 64), a repeat count, or beats a minute
+PHRASE_START : '\\(' ;  // c4\( d( e) f\) joins them all with a longer slur, around the others
+PHRASE_END  : '\\)' ;
+TRILL_START : '\\startTrillSpan' ;  // c4\startTrillSpan d e\stopTrillSpan: a trill up to the e
+TRILL_END   : '\\stopTrillSpan' ;
+// c4\tweak bound-details.left.text "rit." \startTextSpan d e\stopTextSpan: rit. - - - over them
+LINE_WORDS  : '\\tweak' [ \t\r\n]+ 'bound-details.left.text' ;
+LINE_START  : '\\startTextSpan' ;
+LINE_END    : '\\stopTextSpan' ;
+BEAM_START  : '[' ;  // c8[ d e] has one beam, whatever the time signature is
+BEAM_END    : ']' ;
+TREMOLO     : ':' ;  // c4:16 is struck again and again, as four sixteenths
+// The three pedals of a piano: in c4\sustainOn d e\sustainOff c and d ring on until e;
+// in c4\sostenutoOn d e\sostenutoOff only c does; in c4\unaCorda d e\treCorde c and d are softer
+PEDAL_DOWN  : '\\' ( 'sustainOn' | 'sostenutoOn' | 'unaCorda' ) ;
+PEDAL_UP    : '\\' ( 'sustainOff' | 'sostenutoOff' | 'treCorde' ) ;
+// c4\cresc d e\! is the same as c4\< d e\!, but with cresc. written under it
+HAIRPIN_WORD : '\\' ( 'cresc' | 'decresc' | 'dim' ) ;
+NO_BEAM     : '\\noBeam' ;  // c8\noBeam keeps its flag
+// c4\p is soft from there on, and in c4\sfz only the c is suddenly loud
+DYNAMIC     : '\\' ( 'ppppp' | 'pppp' | 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
+            | 'ffff' | 'fffff' | 'sf' | 'sfz' | 'fz' | 'rfz' | 'fp' | 'sfp' ) ;
+BREVE       : '\\breve' ;  // c\breve lasts as long as two whole notes
+NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16 32 64 128), a repeat count, or beats a minute
 BAR_CHECK   : '|' ;
 CHORD_START : '<' ;  // <c e g>4 is three notes at the same time
 CHORD_END   : '>' ;
-// c4-. is short, c4-> is struck harder: each has a short name and a long one
-STACCATO      : '-.' | '\\staccato' ;
-STACCATISSIMO : '-!' | '\\staccatissimo' ;
-TENUTO        : '--' | '\\tenuto' ;
-PORTATO       : '-_' | '\\portato' ;
-ACCENT        : '->' | '\\accent' ;
-MARCATO       : '-^' | '\\marcato' ;
-FERMATA       : '\\fermata' ;  // c4\fermata is held for as long as the musicians like
+// c4-. is short, c4-> is struck harder: each has a short name and a long one; c4^. has it over the
+// note and c4_. under it
+STACCATO      : [-^_] '.' | '\\staccato' ;
+STACCATISSIMO : [-^_] '!' | '\\staccatissimo' ;
+TENUTO        : [-^_] '-' | '\\tenuto' ;
+PORTATO       : [-^_] '_' | '\\portato' ;
+ACCENT        : [-^_] '>' | '\\accent' ;
+MARCATO       : [-^_] '^' | '\\marcato' ;
+// c4\fermata is held for as long as the musicians like, c4\shortfermata not so long, and the others
+// even longer
+FERMATA       : '\\' ( 'fermata' | 'shortfermata' | 'longfermata' | 'verylongfermata' ) ;
+// c4\downbow: string players start this note at the hand's end of the bow, and \upbow at the tip
+DOWN_BOW      : '\\downbow' ;
+UP_BOW        : '\\upbow' ;
+// Ornaments, and what a string player does: a harmonic (\flageolet), an open string, a pluck by the
+// left hand (\stopped) or one that snaps
+TECHNIQUE     : '\\' ( 'trill' | 'prall' | 'mordent' | 'turn' | 'reverseturn'
+              | 'flageolet' | 'open' | 'stopped' | 'snappizzicato' ) ;
+// c4^"pizz." has words over it, and c4_"dolce" or c4-"dolce" under it; so does c4^\fermata, but
+// c4-\fermata is the same as c4\fermata; LunaError.java refuses them in front of anything else
+OVER          : '^' ;
+UNDER         : '_' | '-' ;
+FINGER        : [-^_] [0-9]+ ;  // c4-1 is played with the first finger, and c4-0 with none
+// \melody or \slow_part: the notes of music melody { ... } and music slow_part { ... }, defined
+// before it; LunaError.java refuses a name without such music
+MUSIC_NAME    : '\\' [a-z]+ ( '_' [a-z]+ )* ;
 // Any other word: cd is not c and then d, and \relativec is not \relative c;
 // LunaError.java refuses it
 WORD        : '\\'? [a-zA-Z]+ ;
@@ -73,3 +162,19 @@ MUSIC_WS    : [ \t\r\n]+ -> skip ;
 MUSIC_LINE_COMMENT     : LINE -> skip ;
 MUSIC_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 MUSIC_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside the { ... } of a \header or \with: names, each with words, such as title = "Little Waltz"
+mode FIELDS_MODE;
+
+// Not in quotes, so that errors say '}' and '=' for those of the music
+FIELDS_END      : [}] -> type(RBRACE), popMode ;
+FIELD_EQUALS    : [=] -> type(EQUALS) ;
+FIELD_STRING    : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+FIELD_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
+// Anything else, also with braces of its own, so that Java can say what is wrong with it
+FIELD           : ~[ \t\r\n{}="%]+ ;
+FIELD_LBRACE    : [{] -> type(FIELD), pushMode(FIELDS_MODE) ;
+FIELDS_WS       : [ \t\r\n]+ -> skip ;
+FIELDS_LINE_COMMENT     : LINE -> skip ;
+FIELDS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+FIELDS_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;

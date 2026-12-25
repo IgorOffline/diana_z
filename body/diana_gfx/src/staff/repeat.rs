@@ -29,16 +29,24 @@ pub(super) fn repeat_signs(parts: &[Part], start: u32) -> BTreeMap<u32, RepeatSi
     };
     let mut signs: BTreeMap<u32, RepeatSign> = BTreeMap::new();
     for part in parts {
-        let mut ending: Option<Ending> = None;
-        for (&tick, placed) in &part.placed.events {
+        // Those that are not over yet, the innermost one last
+        let mut endings: Vec<Ending> = Vec::new();
+        for (&tick, placed) in &part.voices[0].placed.events {
             let event = &placed.event;
-            if event.starts_repeat() && tick != start {
+            if event.repeat_starts() > 0 && tick != start {
                 signs.entry(tick).or_insert(none).starts = true;
             }
-            ending = event.ending().or(ending);
-            let goes_back = ending.is_some_and(Ending::goes_back) && event.ends_ending();
-            if goes_back || event.repeat_passes().is_some() {
-                let end = tick + event.length().ticks();
+            if let Some(ending) = event.ending() {
+                endings.push(ending);
+            }
+            let mut ends = !event.repeat_passes().is_empty();
+            for _ in 0..event.ending_ends() {
+                if endings.pop().is_some_and(Ending::goes_back) {
+                    ends = true;
+                }
+            }
+            if ends {
+                let end = tick + event.ticks();
                 signs.entry(end).or_insert(none).ends = true;
             }
         }
@@ -68,8 +76,8 @@ impl Engraver {
         if sign.ends {
             x = self.repeat_dots(canvas, system, x)? + gap;
         }
-        x = lines.barline(canvas, x, &system.staves, first) + THIN_THICK_SEPARATION * lines.space;
-        x = lines.barline(canvas, x, &system.staves, second);
+        x = system.barline(canvas, x, first) + THIN_THICK_SEPARATION * lines.space;
+        x = system.barline(canvas, x, second);
         if sign.starts {
             x = self.repeat_dots(canvas, system, x + gap)?;
         }

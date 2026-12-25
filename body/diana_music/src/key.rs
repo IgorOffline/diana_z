@@ -12,6 +12,12 @@ pub struct Key {
 pub enum Mode {
     Major,
     Minor,
+    /// These five are church modes; the other two, Ionian and Aeolian, are major and minor
+    Dorian,
+    Phrygian,
+    Lydian,
+    Mixolydian,
+    Locrian,
 }
 
 impl Key {
@@ -30,28 +36,37 @@ impl Key {
 
     /// How many sharps (positive) or flats (negative) the key signature has:
     /// D major is 2, F major is -1, A minor is 0;
-    /// a sharp on the tonic adds 7, and a flat takes 7 away, so B flat major is 5 - 7 = -2
+    /// a sharp on the tonic adds 7, and a flat takes 7 away, so B flat major is 5 - 7 = -2;
+    /// the other modes have so many fewer than the major key with the same tonic: D dorian has no
+    /// sharps, as D major has 2, and only lydian has one more
     ///
-    /// Past 7 either way the key needs double sharps or double flats, such as D sharp major
+    /// Past 7 either way the key has double sharps or double flats, such as D sharp major with 9:
+    /// F and C are double, and the other five letters are sharp
     pub const fn fifths(self) -> i32 {
         let major = Key::major_fifths(self.letter) + 7 * self.accidental.semitones();
         match self.mode {
             Mode::Major => major,
-            // A minor key shares its signature with the major key a minor third above it
+            Mode::Lydian => major + 1,
+            Mode::Mixolydian => major - 1,
+            Mode::Dorian => major - 2,
             Mode::Minor => major - 3,
+            Mode::Phrygian => major - 4,
+            Mode::Locrian => major - 5,
         }
     }
 
-    /// What the key signature does to `letter`: 1 for a sharp, -1 for a flat, 0 for neither
+    /// What the key signature does to `letter`, in semitones: 1 for a sharp, 2 for a double sharp,
+    /// -1 and -2 for flats, and 0 for none of them
     pub const fn alteration(self, letter: Letter) -> i32 {
         let fifths = self.fifths();
         let mut index = 0;
         while index < 7 {
+            // The eighth sharp makes the first one double, and so on
             if index < fifths && SHARPS_IN_ORDER[index as usize] as u8 == letter as u8 {
-                return 1;
+                return if index + 7 < fifths { 2 } else { 1 };
             }
             if index < -fifths && FLATS_IN_ORDER[index as usize] as u8 == letter as u8 {
-                return -1;
+                return if index + 7 < -fifths { -2 } else { -1 };
             }
             index += 1;
         }

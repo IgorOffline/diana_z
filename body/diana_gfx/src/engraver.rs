@@ -5,15 +5,27 @@ use diana_music::Symbol;
 
 use crate::smufl;
 
-/// Draws music as SVG with the glyphs of a music font
+/// What an engraver draws with
+pub struct Fonts {
+    /// The music font
+    pub music: Box<dyn GlyphSource>,
+    /// The letters of words at notes, such as pizz.
+    pub text: Box<dyn GlyphSource>,
+    /// Those of a tempo, such as Allegro
+    pub bold_text: Box<dyn GlyphSource>,
+    /// Those of a word in place of a hairpin, such as cresc.
+    pub italic_text: Box<dyn GlyphSource>,
+}
+
+/// Draws music as SVG
 pub struct Engraver {
-    glyphs: Box<dyn GlyphSource>,
+    pub(crate) fonts: Fonts,
 }
 
 /// The methods give None when the font has no such glyph
 impl Engraver {
-    pub fn new(glyphs: Box<dyn GlyphSource>) -> Engraver {
-        Engraver { glyphs }
+    pub fn new(fonts: Fonts) -> Engraver {
+        Engraver { fonts }
     }
 
     /// Each symbol in a square of its own, all drawn at the same scale
@@ -35,7 +47,7 @@ impl Engraver {
     }
 
     pub(crate) fn outline(&self, character: char) -> Option<Outline> {
-        self.glyphs.outline(character)
+        self.fonts.music.outline(character)
     }
 
     /// How far the glyph reaches to the right of where it is drawn
@@ -43,8 +55,13 @@ impl Engraver {
         Some(self.outline(character)?.bounds.x_max)
     }
 
+    /// How far to the right of the glyph the next one goes, when several make one line
+    pub(crate) fn advance(&self, character: char) -> Option<f32> {
+        self.fonts.music.advance(character)
+    }
+
     pub(crate) fn staff_space(&self) -> f32 {
-        self.glyphs.units_per_em() / 4.0
+        self.fonts.music.units_per_em() / 4.0
     }
 }
 
@@ -52,7 +69,7 @@ impl Engraver {
 fn square_svg(outline: &Outline, side: f32) -> String {
     let path = &outline.svg_path;
     let bounds = outline.bounds;
-    // Flip: fonts measure y upwards and SVG measures it downwards
+    // Flip: fonts measure y up and SVG measures it down
     let left = (bounds.x_min + bounds.x_max - side) / 2.0;
     let top = (-bounds.y_min - bounds.y_max - side) / 2.0;
     format!(

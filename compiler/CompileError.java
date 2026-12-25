@@ -15,16 +15,23 @@ public class CompileError extends RuntimeException {
   private final String position;
   private final String text;
 
+  /** Both 0 without a position; the column also starts at 1 */
+  private final int line;
+
+  private final int column;
+
   public CompileError(String message) {
-    this("", message);
+    this(0, 0, "", message);
   }
 
   public CompileError(int line, int col, String message) {
-    this(line + ":" + (col + 1) + ": ", message);
+    this(line, col + 1, line + ":" + (col + 1) + ": ", message);
   }
 
-  private CompileError(String position, String text) {
+  private CompileError(int line, int column, String position, String text) {
     super(position + text);
+    this.line = line;
+    this.column = column;
     this.position = position;
     this.text = text;
   }
@@ -36,7 +43,18 @@ public class CompileError extends RuntimeException {
 
   /** Another message at the same position */
   public CompileError withText(String other) {
-    return new CompileError(position, other);
+    return new CompileError(line, column, position, other);
+  }
+
+  /** Whether it is somewhere from the first token to the last one */
+  public boolean isBetween(Token first, Token last) {
+    boolean isBefore =
+        line < first.getLine()
+            || (line == first.getLine() && column <= first.getCharPositionInLine());
+    boolean isAfter =
+        line > last.getLine()
+            || (line == last.getLine() && column > last.getCharPositionInLine() + 1);
+    return !isBefore && !isAfter;
   }
 
   public static CompileError at(Token token, String message) {
