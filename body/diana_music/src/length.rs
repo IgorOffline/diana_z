@@ -1,27 +1,64 @@
 use crate::Duration;
 
-/// How long a note or rest lasts: its duration and up to two dots
+/// How long a note or rest lasts: its duration and up to two dots, and whether it is in a triplet
 ///
 /// Each dot adds half of what the previous one added: 4. is a quarter and an eighth
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Length {
     pub duration: Duration,
     pub dots: u8,
+    /// None outside of a triplet
+    pub triplet: Option<TripletPart>,
+}
+
+/// Where in its triplet a note or rest is
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TripletPart {
+    /// More of the triplet follows
+    Inside,
+    /// The triplet ends with it
+    Last,
 }
 
 impl Length {
     pub const fn new(duration: Duration, dots: u8) -> Length {
-        Length { duration, dots }
+        Length {
+            duration,
+            dots,
+            triplet: None,
+        }
     }
 
-    /// How many 64th notes this length lasts: a quarter is 16, a dotted quarter 24
-    pub const fn sixty_fourths(self) -> u32 {
-        let base = self.duration.sixteenths() * 4;
+    /// The same length in a triplet that goes on after it
+    pub const fn in_triplet(self) -> Length {
+        self.with_triplet(TripletPart::Inside)
+    }
+
+    /// The same length as the last one of a triplet
+    pub const fn ends_triplet(self) -> Length {
+        self.with_triplet(TripletPart::Last)
+    }
+
+    const fn with_triplet(self, part: TripletPart) -> Length {
+        Length {
+            duration: self.duration,
+            dots: self.dots,
+            triplet: Some(part),
+        }
+    }
+
+    /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 48, a dotted one 72,
+    /// and one in a triplet 32, as three of them last as long as two plain ones
+    pub const fn ticks(self) -> u32 {
+        let base = self.duration.ticks();
         let mut total = base;
         let mut dot = 1;
         while dot <= self.dots as u32 {
             total += base >> dot;
             dot += 1;
+        }
+        if self.triplet.is_some() {
+            total = total * 2 / 3;
         }
         total
     }

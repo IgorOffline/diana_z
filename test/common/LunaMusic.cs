@@ -10,7 +10,7 @@ static class LunaMusic
 {
     static readonly List<string> musics = new List<string>();
 
-    /// <summary>The Rust for some notes: c is C3, and fis' is F#4</summary>
+    /// <summary>The Rust for some notes: c is C3, fis' is F#4 and bes is Bb3</summary>
     public static string Part(string notes)
     {
         string name = "part_" + musics.Count;
@@ -25,13 +25,34 @@ static class LunaMusic
         return "Time { beats: " + parts[0] + ", beat: " + Duration(parts[1]) + " }";
     }
 
+    /// <summary>4/4, or 4/4 \partial 8. -> the Rust for that time signature and pickup</summary>
+    public static string Meter(string meter)
+    {
+        string[] parts = meter.Split(@" \partial ");
+        string pickup = parts.Length == 1 ? "None" : "Some(" + Length(parts[1]) + ")";
+        return "Meter { time: " + Time(parts[0]) + ", pickup: " + pickup
+            + ", changes: Vec::new() }";
+    }
+
     /// <summary>fis \minor -> the Rust for that key</summary>
     public static string Key(string key)
     {
         string[] parts = key.Split(" \\");
-        string sharp = parts[0].EndsWith("is") ? "true" : "false";
         string mode = parts[1] == "major" ? "Mode::Major" : "Mode::Minor";
-        return "Key { letter: " + Letter(parts[0]) + ", sharp: " + sharp + ", mode: " + mode + " }";
+        return "Key { letter: " + Letter(parts[0]) + ", accidental: " + Accidental(parts[0])
+            + ", mode: " + mode + " }";
+    }
+
+    /// <summary>fis -> the Rust for its sharp</summary>
+    static string Accidental(string note)
+    {
+        switch (note.Substring(1))
+        {
+            case "": return "Accidental::Natural";
+            case "is": return "Accidental::Sharp";
+            case "es": return "Accidental::Flat";
+            default: throw new ArgumentException("no accidental for " + note);
+        }
     }
 
     /// <summary>4. -> the Rust for the length of a dotted quarter</summary>

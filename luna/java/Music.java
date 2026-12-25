@@ -1,5 +1,6 @@
 package luna;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,43 +13,72 @@ public final class Music {
   /** Each written duration and the diana_music Duration it is */
   static final Map<String, String> DURATIONS = new HashMap<String, String>();
 
-  /** Lengths in 64th notes, so a double-dotted sixteenth (4 + 2 + 1) is still a whole number */
+  /**
+   * Lengths in thirds of a 64th note, so that a double-dotted sixteenth (12 + 6 + 3) and the notes
+   * of triplets are whole numbers
+   */
   static final Map<String, Integer> TICKS = new HashMap<String, Integer>();
 
+  /** Each ending of a note name and the diana_music Accidental it is */
+  static final Map<String, String> ACCIDENTALS = new HashMap<String, String>();
+
+  /** How error messages show each Accidental */
+  private static final Map<String, String> SIGNS = new HashMap<String, String>();
+
   static {
+    ACCIDENTALS.put("", "Natural");
+    ACCIDENTALS.put("is", "Sharp");
+    ACCIDENTALS.put("isis", "DoubleSharp");
+    ACCIDENTALS.put("es", "Flat");
+    ACCIDENTALS.put("eses", "DoubleFlat");
+    // After a and e, which can drop their second vowel: as is aes, and es is ees
+    ACCIDENTALS.put("s", "Flat");
+    ACCIDENTALS.put("ses", "DoubleFlat");
+
+    SIGNS.put("Natural", "");
+    SIGNS.put("Sharp", "#");
+    SIGNS.put("DoubleSharp", "##");
+    SIGNS.put("Flat", "b");
+    SIGNS.put("DoubleFlat", "bb");
+
     DURATIONS.put("1", "Whole");
     DURATIONS.put("2", "Half");
     DURATIONS.put("4", "Quarter");
     DURATIONS.put("8", "Eighth");
     DURATIONS.put("16", "Sixteenth");
 
-    TICKS.put("Whole", 64);
-    TICKS.put("Half", 32);
-    TICKS.put("Quarter", 16);
-    TICKS.put("Eighth", 8);
-    TICKS.put("Sixteenth", 4);
+    TICKS.put("Whole", 192);
+    TICKS.put("Half", 96);
+    TICKS.put("Quarter", 48);
+    TICKS.put("Eighth", 24);
+    TICKS.put("Sixteenth", 12);
   }
 
-  /** A pitch in absolute octaves: F#3 is letter F, sharp, octave 3 */
+  /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3 */
   public static class Pitch {
     public final String letter;
-    public final boolean sharp;
+
+    /** A diana_music Accidental such as Sharp */
+    public final String accidental;
+
     public final int octave;
 
-    public Pitch(String letter, boolean sharp, int octave) {
+    public Pitch(String letter, String accidental, int octave) {
       this.letter = letter;
-      this.sharp = sharp;
+      this.accidental = accidental;
       this.octave = octave;
     }
 
     boolean isSame(Pitch other) {
-      return letter.equals(other.letter) && sharp == other.sharp && octave == other.octave;
+      return letter.equals(other.letter)
+          && accidental.equals(other.accidental)
+          && octave == other.octave;
     }
 
-    /** D3, F#3: as error messages show it */
+    /** D3, F#3, Bb3: as error messages show it */
     @Override
     public String toString() {
-      return letter + (sharp ? "#" : "") + octave;
+      return letter + SIGNS.get(accidental) + octave;
     }
   }
 
@@ -59,13 +89,34 @@ public final class Music {
 
     public final int dots;
 
+    /** Three such lengths last as long as two plain ones */
+    public final boolean isInTriplet;
+
+    /** The triplet ends with this one */
+    public final boolean isLastInTriplet;
+
     public Length(String duration, int dots) {
+      this(duration, dots, false, false);
+    }
+
+    private Length(String duration, int dots, boolean isInTriplet, boolean isLastInTriplet) {
       this.duration = duration;
       this.dots = dots;
+      this.isInTriplet = isInTriplet;
+      this.isLastInTriplet = isLastInTriplet;
+    }
+
+    Length inTriplet(boolean isLast) {
+      return new Length(duration, dots, true, isLast);
+    }
+
+    /** How long it sounds */
+    int ticks() {
+      return isInTriplet ? writtenTicks() * 2 / 3 : writtenTicks();
     }
 
     /** Each dot adds half of what was added before it */
-    int ticks() {
+    private int writtenTicks() {
       int added = TICKS.get(duration);
       int ticks = added;
       for (int dot = 1; dot <= dots; dot++) {
@@ -76,46 +127,174 @@ public final class Music {
     }
   }
 
-  /** A note or a rest, with its length */
-  public abstract static class Event {
-    public final Length length;
+  /** \tempo 4. = 60: how many of its beats there are in a minute */
+  public static class Tempo {
+    public final Length beat;
+    public final int perMinute;
 
-    Event(Length length) {
-      this.length = length;
+    public Tempo(Length beat, int perMinute) {
+      this.beat = beat;
+      this.perMinute = perMinute;
+    }
+
+    boolean isSame(Tempo other) {
+      return beat.ticks() == other.beat.ticks() && perMinute == other.perMinute;
     }
   }
 
+  /** A note or a rest, with its length and marks */
+  public abstract static class Event {
+    public final Length length;
+
+    /** Those of a rest are only a fermata, a dynamic and hairpins, for what follows it */
+    public final Marks marks;
+
+    public final Changes changes;
+
+    Event(Length length, Marks marks, Changes changes) {
+      this.length = length;
+      this.marks = marks;
+      this.changes = changes;
+    }
+
+    /** The same note or rest with another length */
+    abstract Event withLength(Length other);
+
+    /** The same note or rest with these changes */
+    abstract Event withChanges(Changes other);
+  }
+
+  /**
+   * What starts at a note or rest and holds from there on, null for what stays as before; and the
+   * repeat signs around it
+   */
+  public static class Changes {
+    public Tempo tempo;
+    public Key key;
+
+    /** A diana_music Clef such as Bass */
+    public String clef;
+
+    /** For every staff of the score */
+    public Time time;
+
+    /** Has a repeat sign before it, which a later repeat sign goes back to */
+    public boolean startsRepeat;
+
+    /** With a repeat sign after it, how many times the repeat is played in all; 0 without one */
+    public int passes;
+
+    /** The ending of a repeat that starts here, or null */
+    public Ending ending;
+
+    /** Whether an ending of a repeat ends after it */
+    public boolean endsEnding;
+  }
+
+  /** An ending of a repeat, for the passes from first to last, counted from 1 */
+  public static class Ending {
+    public final int first;
+    public final int last;
+
+    /** How many passes the whole repeat has */
+    public final int passes;
+
+    Ending(int first, int last, int passes) {
+      this.first = first;
+      this.last = last;
+      this.passes = passes;
+    }
+  }
+
+  /** What is written after a note or rest */
+  public static class Marks {
+    /** Held on into the next note, as far as that one has the same pitches */
+    public boolean isTied;
+
+    public boolean startsSlur;
+
+    /** The slur before it ends here; it may start the next one too */
+    public boolean endsSlur;
+
+    /** How loud it is from here on, a diana_music Dynamic such as Mf, or null */
+    public String dynamic;
+
+    /** What starts here, a diana_music Hairpin such as Crescendo, or null */
+    public String hairpin;
+
+    /** Has a \!, which ends the hairpin before it */
+    public boolean endsHairpin;
+
+    public boolean hasFermata;
+
+    /** Each a diana_music Articulation such as Staccato, in the order they are written */
+    public final List<String> articulations = new ArrayList<String>();
+  }
+
+  /** A note, or a chord when it has more than one pitch */
   public static class Note extends Event {
-    public final Pitch pitch;
+    public final List<Pitch> pitches;
 
-    /** Held on into the next note, which has the same pitch */
-    public final boolean tied;
+    public Note(List<Pitch> pitches, Length length, Marks marks) {
+      this(pitches, length, marks, new Changes());
+    }
 
-    public Note(Pitch pitch, Length length, boolean tied) {
-      super(length);
-      this.pitch = pitch;
-      this.tied = tied;
+    private Note(List<Pitch> pitches, Length length, Marks marks, Changes changes) {
+      super(length, marks, changes);
+      this.pitches = pitches;
+    }
+
+    @Override
+    Event withLength(Length other) {
+      return new Note(pitches, other, marks, changes);
+    }
+
+    @Override
+    Event withChanges(Changes other) {
+      return new Note(pitches, length, marks, other);
     }
   }
 
   public static class Rest extends Event {
-    public Rest(Length length) {
-      super(length);
+    public Rest(Length length, Marks marks) {
+      this(length, marks, new Changes());
+    }
+
+    private Rest(Length length, Marks marks, Changes changes) {
+      super(length, marks, changes);
+    }
+
+    @Override
+    Event withLength(Length other) {
+      return new Rest(other, marks, changes);
+    }
+
+    @Override
+    Event withChanges(Changes other) {
+      return new Rest(length, marks, other);
     }
   }
 
   /** \key d \major */
   public static class Key {
     public final String letter;
-    public final boolean sharp;
+
+    /** A diana_music Accidental such as Flat */
+    public final String accidental;
 
     /** Major or Minor */
     public final String mode;
 
-    public Key(String letter, boolean sharp, String mode) {
+    public Key(String letter, String accidental, String mode) {
       this.letter = letter;
-      this.sharp = sharp;
+      this.accidental = accidental;
       this.mode = mode;
+    }
+
+    boolean isSame(Key other) {
+      return letter.equals(other.letter)
+          && accidental.equals(other.accidental)
+          && mode.equals(other.mode);
     }
   }
 
@@ -127,6 +306,10 @@ public final class Music {
     public Time(int beats, String beat) {
       this.beats = beats;
       this.beat = beat;
+    }
+
+    boolean isSame(Time other) {
+      return beats == other.beats && beat.equals(other.beat);
     }
 
     int barTicks() {
@@ -154,12 +337,17 @@ public final class Music {
 
     public final Key key;
     public final Time time;
+
+    /** How long the music before the first barline is, or null when there is none */
+    public final Length pickup;
+
     public final List<Event> events;
 
-    public Staff(String clef, Key key, Time time, List<Event> events) {
+    public Staff(String clef, Key key, Time time, Length pickup, List<Event> events) {
       this.clef = clef;
       this.key = key;
       this.time = time;
+      this.pickup = pickup;
       this.events = events;
     }
   }

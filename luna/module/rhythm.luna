@@ -1,1 +1,1 @@
-music dotted_and_tied { \relative { d4. e8 fis2~ | fis4 g a b | cis1 | } }
+music dotted_and_tied { \tempo 4 = 72 \relative { d4. e8 fis2~ | fis4 g a b | cis1 | } }
