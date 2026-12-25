@@ -2,7 +2,7 @@
 
 use diana_music::{Duration, Dynamic, Hairpin, Tempo, TripletPart};
 
-use super::beam::{BeamRole, STEM_LENGTH};
+use super::beam::{BeamRole, stem_length};
 use super::layout::Layout;
 use super::line::Lines;
 use super::note::Spot;
@@ -94,10 +94,11 @@ impl EventBox {
         let has_own_stem = !event.is_rest()
             && event.length().duration != Duration::Whole
             && layout.placed.beam.is_none();
+        let stem = stem_length(event.length().duration.beams()) * lines.space;
         if has_own_stem && layout.stem_up {
-            event_box.include(highest + STEM_LENGTH * lines.space);
+            event_box.include(highest + stem);
         } else if has_own_stem {
-            event_box.include(lowest - STEM_LENGTH * lines.space);
+            event_box.include(lowest - stem);
         }
         event_box
     }

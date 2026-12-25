@@ -15,6 +15,8 @@ EachMusic(
     "D4 Quarter, D5 Quarter, D2 Quarter, D1 Quarter",
     "c1 c2 c4 c8 c16",
     "C3 Whole, C3 Half, C3 Quarter, C3 Eighth, C3 Sixteenth",
+    "c32 c64 r32. <c e>64..",
+    "C3 ThirtySecond, C3 SixtyFourth, - ThirtySecond., <C3 E3> SixtyFourth..",
     // A missing length repeats the one before, dots included
     "c4. d r e2.. f",
     "C3 Quarter., D3 Quarter., - Quarter., E3 Half.., F3 Half..",
@@ -130,6 +132,9 @@ EachMusic(
     "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3, C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!",
     @"\relative { \tuplet 3/2 { c4 e g } c2 | }",
     "C3 Quarter/3, E3 Quarter/3, G3 Quarter/3!, C4 Half",
+    @"\tuplet 3/2 { c64 d e } \tuplet 3/2 { c32 d64 }",
+    "C3 SixtyFourth/3, D3 SixtyFourth/3, E3 SixtyFourth/3!, C3 ThirtySecond/3,"
+    + " D3 SixtyFourth/3!",
     @"\tuplet 3/2 { c2 d | e }",
     "1:30: bar check failed: this | comes 2/3 into a 4/4 bar",
     @"\tuplet 3/2 { c8 d | e }",
@@ -323,8 +328,22 @@ EachMusic(
     "1:22: a tempo needs 20 to 999 beats a minute, not 19",
     @"\tempo 4 = 1000 c4",
     "1:22: a tempo needs 20 to 999 beats a minute, not 1000",
+    // A short beat needs more of them, as 4 quarters a minute are the slowest
+    @"\tempo 16 = 20 c4 \tempo 32 = 32 d",
+    "C3 Quarter at 20 Sixteenth, D3 Quarter at 32 ThirtySecond",
+    @"\tempo 32 = 31 c4",
+    "1:23: a tempo needs 32 to 999 beats a minute, not 31",
+    @"\tempo 32. = 21 c4",
+    "1:24: a tempo needs 22 to 999 beats a minute, not 21",
+    @"\tempo 32. = 22 c4",
+    "C3 Quarter at 22 ThirtySecond.",
+    // The font has no 64th for a tempo mark, see font.cs
+    @"\tempo 64 = 90 c4",
+    "1:18: a tempo cannot count 64ths: use a beat of 1, 2, 4, 8, 16 or 32",
+    @"\tempo 64. = 90 c4",
+    "1:18: a tempo cannot count 64ths: use a beat of 1, 2, 4, 8, 16 or 32",
     @"\tempo 3 = 90 c4",
-    "1:18: duration 3 is not supported: use 1, 2, 4, 8 or 16",
+    "1:18: duration 3 is not supported: use 1, 2, 4, 8, 16, 32 or 64",
     // Words are not supported yet
     @"\tempo Allegro c4",
     "1:18: 'Allegro'" + NotInMusic);
@@ -403,12 +422,14 @@ EachMusic(
     @"1:27: a \time must come at the start of a bar: this one comes 2/4 into a 3/4 bar",
     @"c1 \time 3/4 d2 \tuplet 3/2 { e4 e e }",
     "1:27: this triplet crosses a barline: it must stay within one 3/4 bar",
+    @"\time 5/32 c8 d32 | \time 3/64 e32. |",
+    "C3 Eighth in 5/32, D3 ThirtySecond, E3 ThirtySecond. in 3/64",
     @"c1 \time 3/4 \time 2/4 d2",
     @"1:24: another \time starts at the same time, on line 1: all staves of a score share one",
     @"c1 \time 3/4",
     @"1:14: nothing is played after this \time: a note or rest must follow",
     @"c1 \time 3/5 d2.",
-    @"1:20: \time 3/5: the beat must be 1, 2, 4, 8 or 16");
+    @"1:20: \time 3/5: the beat must be 1, 2, 4, 8, 16, 32 or 64");
 
 // \repeat volta: what is in it is written once, between two repeat signs
 EachMusic(
@@ -550,7 +571,7 @@ EachMusic(
     "c,'4",
     "1:13: a note goes up with ' or down with , but not both",
     "d3",
-    "1:12: duration 3 is not supported: use 1, 2, 4, 8 or 16",
+    "1:12: duration 3 is not supported: use 1, 2, 4, 8, 16, 32 or 64",
     "d4...",
     "1:15: at most 2 dots, like d4..",
     "d4 e f |",
@@ -558,7 +579,15 @@ EachMusic(
     "d8 |",
     "1:14: bar check failed: this | comes 2/16 into a 4/4 bar",
     "d16. |",
-    "1:16: bar check failed: this | comes 6/64 into a 4/4 bar",
+    "1:16: bar check failed: this | comes 3/32 into a 4/4 bar",
+    "d32 |",
+    "1:15: bar check failed: this | comes 1/32 into a 4/4 bar",
+    "d64 d32 |",
+    "1:19: bar check failed: this | comes 3/64 into a 4/4 bar",
+    "d64. |",
+    "1:16: bar check failed: this | comes 3/128 into a 4/4 bar",
+    "d64.. |",
+    "1:17: bar check failed: this | comes 7/256 into a 4/4 bar",
     "d4~",
     "1:13: this ~ ties to nothing: a note of the same pitch must follow",
     "d4~ r",
@@ -598,7 +627,7 @@ Translator.Each(
     @"\time 0/4 d",
     "1:31: a time signature needs 1 to 64 beats, not 0",
     @"\time 4/3 d",
-    @"1:31: \time 4/3: the beat must be 1, 2, 4, 8 or 16",
+    @"1:31: \time 4/3: the beat must be 1, 2, 4, 8, 16, 32 or 64",
     @"\time 3/4 d4 d d d |",
     "1:44: bar check failed: this | comes 1/4 into a 3/4 bar");
 
@@ -617,7 +646,7 @@ Translator.Each(
     @"\time 3/4 \partial 2. d2.",
     @"1:35: a \partial must be shorter than a bar, which is 3/4 here",
     @"\partial 3 d4",
-    "1:34: duration 3 is not supported: use 1, 2, 4, 8 or 16",
+    "1:34: duration 3 is not supported: use 1, 2, 4, 8, 16, 32 or 64",
     @"\partial 4 \partial 4 d4",
     @"1:36: \partial given twice in one staff, first on line 1");
 
@@ -1003,6 +1032,8 @@ static class LunaRust
             case "Quarter": return "4";
             case "Eighth": return "8";
             case "Sixteenth": return "16";
+            case "ThirtySecond": return "32";
+            case "SixtyFourth": return "64";
             default: throw new ArgumentException(duration);
         }
     }

@@ -26,9 +26,9 @@ Alteration(@"d \major", "f", "1", "c", "1", "g", "0");
 Alteration(@"f \major", "b", "-1", "e", "0");
 Alteration(@"ees \major", "b", "-1", "e", "-1", "a", "-1", "d", "0");
 
-// In ticks, 48 to a quarter: a dot adds half, and a second one a quarter more
-Lasts("4", "48", "4.", "72", "4..", "84", "16..", "21");
-BarLasts("7/4", "336", "6/8", "144");
+// In ticks, 192 to a quarter: a dot adds half, and a second one a quarter more
+Lasts("4", "192", "4.", "288", "4..", "336", "16..", "84", "32", "24", "64..", "21");
+BarLasts("7/4", "1344", "6/8", "576", "3/64", "36");
 
 // Notes inside their bar are left alone
 Split("4/4", "d4 d4 d4 d4 d4 d4 d4 d4", "d4 d4 d4 d4 d4 d4 d4 d4");
@@ -39,10 +39,11 @@ Split("4/4", "r2 d2. r4 r2", "r2 d2~ d4 r4 r2");
 Split("2/4", "d1.", "d2~ d2~ d2");
 // A tied note stays tied on, and rests are cut without ties
 Split("4/4", "r2 d1~ d4 r1", "r2 d2~ d2~ d4 r4 r2.");
-// The tenth note would need a piece of 1/64, which cannot be written, so it stays whole
-Split("4/4",
-    @"\repeat unfold 10 { d16.. } r1",
-    "d16.. d16.. d16.. d16.. d16.. d16.. d16.. d16.. d16.. d16.. r1");
+// Pieces may be as short as a 64th
+Split("1/8", "d16.. d16..", "d16.. d64~ d16.");
+Split("2/8", "d8 d16. d16.", "d8 d16. d32~ d16");
+// The fifth note would need a piece of 3/256, which cannot be written, so it stays whole
+Split("1/8", @"\repeat unfold 5 { d64.. } r8", "d64.. d64.. d64.. d64.. d64.. r8");
 // A slur goes over all the pieces of its notes, but two slurs on one note do not overlap
 Split("4/4", "r2. d2( e2)", "r2. d4~( d4 e4~ e4)");
 Split("4/4", "d2.( d2)( e4)", "d2.( d4~) d4( e4)");
@@ -79,7 +80,7 @@ string afterPickup = "&[(" + LunaMusic.Part("d4") + ")[0].clone(), (" + LunaMusi
 Ask("a pickup and a new time", "split(" + LunaMusic.Meter(@"4/4 \partial 4") + ", " + afterPickup
     + ")", @"d4 \time 3/4 e2.~ e4");
 Ask("bars after a pickup", "bars(" + LunaMusic.Meter(@"4/4 \partial 4") + ", &[" + afterPickup
-    + "])", "0: 0 to 192, 1: 192 to 336, 2: 336 to 480");
+    + "])", "0: 0 to 768, 1: 768 to 1344, 2: 1344 to 1920");
 // A tempo, a key and a clef start at the first piece
 Split("4/4", @"d2. \clef alto e2", @"d2. \clef alto e4~ e4");
 Split("4/4", @"d2. \key g \major e2", @"d2. \key g \major e4~ e4");
@@ -144,6 +145,14 @@ Beams("4/2", "d8 d8 d8 d8 d16 d16 d16 d16 d16 d16 d16 d16 d1",
     "d8[ d8 d8 d8] d16[ d16 d16 d16] d16[ d16 d16 d16] d1");
 Beams("6/4", "d8 d8 d8 d8 d8 d8 d16 d16 d16 d16 d8 d8 d4",
     "d8[ d8 d8 d8 d8 d8] d16[ d16 d16 d16] d8[ d8] d4");
+// Thirty-seconds and 64ths go a quarter at a time, even in 2/2 and 3/2, and in 9/4 and 12/4
+Beams("4/4", "d32 d32 d32 d32 d64 d64 d64 d64 d16 d2.",
+    "d32[ d32 d32 d32 d64 d64 d64 d64 d16] d2.");
+Beams("2/2", "d8 d8 d8 d32 d32 d32 d32 d2", "d8[ d8] d8[ d32 d32 d32 d32] d2");
+Beams("3/2", "d8 d8 d8 d64 d64 d32 d16 d1", "d8[ d8] d8[ d64 d64 d32 d16] d1");
+Beams("9/4", "d8 d8 d8 d32 d32 d16 d4 d1.", "d8[ d8] d8[ d32 d32 d16] d4 d1.");
+Beams("9/4", "d8 d8 d8 d16 d16 d4 d1.", "d8[ d8 d8 d16 d16] d4 d1.");
+Beams("3/8", "d8 d16 d32 d32 d8", "d8[ d16 d32 d32 d8]");
 // A repeat sign ends a beam, also in the middle of a bar
 Beams("4/4", @"d2 \repeat volta 2 { d8 d8 } d8 d8", "d2 |: d8[ d8 :| 2] d8[ d8]");
 Beams("3/4", @"d8 d8 d8 \repeat volta 2 { d8 d8 d8 }", "d8[ d8 d8] |: d8[ d8 d8 :| 2]");
@@ -167,6 +176,10 @@ Beams("4/4", @"\tuplet 3/2 { d16 d d } d8 d2.", "d16t[ d16t d16T d8] d2.");
 // Each moment waited for is in seconds from the start; true lets the musician go on
 Plays("d4. e8 fis2~ fis4 r4", true,
     "6 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1.5, 2, 4, 5, 6");
+// The shortest notes and rests keep their place in time
+Plays("d32 r64 e64 r16 f8", true,
+    "1 seconds: on 50, off 50, on 52, off 52, on 53, off 53;"
+    + " waits for 0.125, 0.1875, 0.25, 0.5, 1");
 // The five kinds of a, and then a c flat and a b sharp on the far side of the octave
 Plays("aeses4 aes a ais aisis ces' bis", true,
     "7 seconds: on 55, off 55, on 56, off 56, on 57, off 57, on 58, off 58, on 59, off 59,"
@@ -246,18 +259,18 @@ PlaysWith(@"r4 \tempo 4 = 120 r2.", "d2 e",
 // A pickup is played right away
 PlaysIn(@"4/4 \partial 4", "d4 e1", true,
     "5 seconds: on 50, off 50, on 52, off 52; waits for 1, 5");
-// A bar of 4/4 has 192 ticks, and one of 3/4 has 144; the last bar may be only begun
-Bars("4/4", "0: 0 to 192, 1: 192 to 384", "d1 d4");
-Bars("4/4", "0: 0 to 192, 1: 192 to 336, 2: 336 to 480", @"d1 \time 3/4 d1.");
-Bars("4/4", "0: 0 to 192, 1: 192 to 336, 2: 336 to 432", @"d1 \time 3/4 d2. \time 2/4 d2");
-Bars("4/4", "0: 0 to 144, 1: 144 to 288", @"\time 3/4 d1.");
+// A bar of 4/4 has 768 ticks, and one of 3/4 has 576; the last bar may be only begun
+Bars("4/4", "0: 0 to 768, 1: 768 to 1536", "d1 d4");
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344, 2: 1344 to 1920", @"d1 \time 3/4 d1.");
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344, 2: 1344 to 1728", @"d1 \time 3/4 d2. \time 2/4 d2");
+Bars("4/4", "0: 0 to 576, 1: 576 to 1152", @"\time 3/4 d1.");
 // Whichever staff a change is in, also when it is in both, but not when they do not agree
-Bars("4/4", "0: 0 to 192, 1: 192 to 336", "d1 d2.", @"d1 \time 3/4 d2.");
-Bars("4/4", "0: 0 to 192, 1: 192 to 336", @"d1 \time 3/4 d2.", @"d1 \time 3/4 d2.");
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344", "d1 d2.", @"d1 \time 3/4 d2.");
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344", @"d1 \time 3/4 d2.", @"d1 \time 3/4 d2.");
 // An ending may stop inside a bar, but the next one starts a bar, in every staff
-Bars("4/4", "0: 0 to 192, 1: 192 to 336, 2: 336 to 528, 3: 528 to 720",
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344, 2: 1344 to 2112, 3: 2112 to 2880",
     @"\repeat volta 2 { d1 } \alternative { { d2. } { d2. } } d4 d1");
-Bars("4/4", "0: 0 to 192, 1: 192 to 336, 2: 336 to 480, 3: 480 to 624",
+Bars("4/4", "0: 0 to 768, 1: 768 to 1344, 2: 1344 to 1920, 3: 1920 to 2496",
     @"\repeat volta 2 { d1 } \alternative { { d2. } { d2. } } d2.",
     @"\repeat volta 2 { d1 } \alternative { { d2. } { \time 3/4 d2. } } d2.");
 Bars("4/4", "no meter", @"d1 \time 2/4 d2", @"d1 \time 3/4 d2.");
@@ -389,7 +402,7 @@ const string Rust = """
             Some(TripletPart::Last) => "T",
         };
         let dots = ".".repeat(length.dots as usize);
-        format!("{}{dots}{triplet}", 16 / length.duration.sixteenths())
+        format!("{}{dots}{triplet}", length.duration.number())
     }
 
     /// Keeps what is sent on MIDI channel 1

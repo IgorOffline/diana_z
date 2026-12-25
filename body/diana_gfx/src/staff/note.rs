@@ -2,7 +2,9 @@
 
 use diana_music::{Duration, Length, Pitch};
 
-use super::beam::{BeamedNote, STEM_FROM_HEAD, STEM_LENGTH, STEM_THICKNESS, beam_group};
+use super::beam::{
+    BeamedNote, STEM_FROM_HEAD, STEM_THICKNESS, beam_group, extra_stem, stem_length,
+};
 use super::canvas::Canvas;
 use super::event_box::EventBox;
 use super::layout::{Head, Layout};
@@ -66,8 +68,11 @@ impl Engraver {
         if layout.heads.is_empty() {
             let length = layout.placed.event.length();
             let width = self.rest(canvas, system.lines, length, at)?;
-            let rest = self.width(smufl::staff_rest(length.duration))?;
-            let event_box = EventBox::new(system.lines, layout, at, rest);
+            let rest = self.outline(smufl::staff_rest(length.duration))?;
+            let mut event_box = EventBox::new(system.lines, layout, at, rest.bounds.x_max);
+            let y = rest_y(system.lines, length, at);
+            event_box.include(y + rest.bounds.y_min);
+            event_box.include(y + rest.bounds.y_max);
             part.boxes.push(event_box);
             return Some(width);
         }
@@ -223,10 +228,11 @@ impl Engraver {
     ) -> Option<f32> {
         // Like a beamed one, it reaches the middle line at least
         let middle = at.staff + lines.height() / 2.0;
+        let length = stem_length(stem.beams) * lines.space;
         let end = if layout.stem_up {
-            (stem.stem_y + STEM_LENGTH * lines.space).max(middle)
+            (stem.stem_y + length).max(middle)
         } else {
-            (stem.stem_y - STEM_LENGTH * lines.space).min(middle)
+            (stem.stem_y - length).min(middle)
         };
         let thickness = STEM_THICKNESS * lines.space;
         canvas.rect(
@@ -238,26 +244,34 @@ impl Engraver {
         let mut reach = thickness;
         let duration = layout.placed.event.length().duration;
         if let Some(flag) = smufl::flag(duration, layout.stem_up) {
-            reach = canvas.glyph(self, flag, stem.stem_x, end)?;
+            // The font has the flags where a sixteenth's stem ends, and the third and fourth beyond
+            let extra = extra_stem(stem.beams) * lines.space;
+            let flag_y = if layout.stem_up {
+                end - extra
+            } else {
+                end + extra
+            };
+            reach = canvas.glyph(self, flag, stem.stem_x, flag_y)?;
         }
         Some(stem.stem_x + reach - at.x)
     }
 
     fn rest(&self, canvas: &mut Canvas, lines: Lines, length: Length, at: Spot) -> Option<f32> {
         let space = lines.space;
-        let middle = at.staff + lines.height() / 2.0;
-        // A whole rest hangs from the line above the middle; the others are centered on it
-        let y = if length.duration == Duration::Whole {
-            middle + space
-        } else {
-            middle
-        };
+        let y = rest_y(lines, length, at);
         let width = canvas.glyph(self, smufl::staff_rest(length.duration), at.x, y)?;
         if length.dots == 0 {
             return Some(width);
         }
         let dot_x = at.x + width + DOT_GAP * space;
-        let end = self.dots(canvas, length, dot_x, middle + space / 2.0, space)?;
+        // Next to the highest hook, which a thirty-second and a 64th have a space higher
+        let dot_space = if length.duration.beams() > 2 {
+            1.5
+        } else {
+            0.5
+        };
+        let dot_y = at.staff + lines.height() / 2.0 + dot_space * space;
+        let end = self.dots(canvas, length, dot_x, dot_y, space)?;
         Some(width.max(end - at.x))
     }
 
@@ -272,13 +286,24 @@ impl Engraver {
     }
 }
 
+/// The height that a rest is drawn at: a whole one hangs from the line above the middle, and the
+/// others are centered on it
+fn rest_y(lines: Lines, length: Length, at: Spot) -> f32 {
+    let middle = at.staff + lines.height() / 2.0;
+    if length.duration == Duration::Whole {
+        middle + lines.space
+    } else {
+        middle
+    }
+}
+
 /// Where the stem of a beamed note or a chord starts; `head` is how wide its heads are,
 /// and `event_box` the index of its box in the part
 fn stem(lines: Lines, layout: &Layout, at: Spot, head: f32, event_box: usize) -> BeamedNote {
     let lowest = lines.y(at.staff, layout.heads[0].position);
     let highest = lines.y(at.staff, layout.heads[layout.heads.len() - 1].position);
     let from_head = STEM_FROM_HEAD * lines.space;
-    let sixteenth = layout.placed.event.length().duration == Duration::Sixteenth;
+    let beams = layout.placed.event.length().duration.beams();
     let points_back = match layout.placed.beam {
         Some(role) => role.points_back,
         None => false,
@@ -288,7 +313,7 @@ fn stem(lines: Lines, layout: &Layout, at: Spot, head: f32, event_box: usize) ->
             stem_x: at.x + head - STEM_THICKNESS * lines.space,
             from_y: lowest + from_head,
             stem_y: highest + from_head,
-            sixteenth,
+            beams,
             points_back,
             event_box,
         }
@@ -297,7 +322,7 @@ fn stem(lines: Lines, layout: &Layout, at: Spot, head: f32, event_box: usize) ->
             stem_x: at.x,
             from_y: highest - from_head,
             stem_y: lowest - from_head,
-            sixteenth,
+            beams,
             points_back,
             event_box,
         }

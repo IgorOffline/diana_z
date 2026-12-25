@@ -77,6 +77,8 @@ static class LunaMusic
             case "4": return "Duration::Quarter";
             case "8": return "Duration::Eighth";
             case "16": return "Duration::Sixteenth";
+            case "32": return "Duration::ThirtySecond";
+            case "64": return "Duration::SixtyFourth";
             default: throw new ArgumentException("no duration " + number);
         }
     }

@@ -14,8 +14,8 @@ public final class Music {
   static final Map<String, String> DURATIONS = new HashMap<String, String>();
 
   /**
-   * Lengths in thirds of a 64th note, so that a double-dotted sixteenth (12 + 6 + 3) and the notes
-   * of triplets are whole numbers
+   * Lengths in twelfths of a 64th note, so that a double-dotted 64th (12 + 6 + 3) and the notes of
+   * triplets are whole numbers
    */
   static final Map<String, Integer> TICKS = new HashMap<String, Integer>();
 
@@ -46,12 +46,16 @@ public final class Music {
     DURATIONS.put("4", "Quarter");
     DURATIONS.put("8", "Eighth");
     DURATIONS.put("16", "Sixteenth");
+    DURATIONS.put("32", "ThirtySecond");
+    DURATIONS.put("64", "SixtyFourth");
 
-    TICKS.put("Whole", 192);
-    TICKS.put("Half", 96);
-    TICKS.put("Quarter", 48);
-    TICKS.put("Eighth", 24);
-    TICKS.put("Sixteenth", 12);
+    TICKS.put("Whole", 768);
+    TICKS.put("Half", 384);
+    TICKS.put("Quarter", 192);
+    TICKS.put("Eighth", 96);
+    TICKS.put("Sixteenth", 48);
+    TICKS.put("ThirtySecond", 24);
+    TICKS.put("SixtyFourth", 12);
   }
 
   /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3 */

@@ -47,8 +47,8 @@ impl Length {
         }
     }
 
-    /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 48, a dotted one 72,
-    /// and one in a triplet 32, as three of them last as long as two plain ones
+    /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 192, a dotted one
+    /// 288, and one in a triplet 128, as three of them last as long as two plain ones
     pub const fn ticks(self) -> u32 {
         let base = self.duration.ticks();
         let mut total = base;

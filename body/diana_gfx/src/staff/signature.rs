@@ -110,12 +110,6 @@ fn naturals(clef: Clef, from: Key, to: Key) -> Vec<KeySign> {
     naturals
 }
 
-/// The lower number of a time signature for a beat `sixteenths` long:
-/// a quarter, which is 4 sixteenths, is 4, and an eighth, which is 2, is 8
-fn beat_number(sixteenths: u32) -> u32 {
-    16 / sixteenths.max(1)
-}
-
 /// The sign that is drawn instead of the digits of this time signature: only 4/4 and 2/2 have
 /// one, and others that are as long, such as 8/8, do not
 fn time_sign(time: Time) -> Option<char> {
@@ -285,7 +279,7 @@ impl Engraver {
         }
 
         let beats = smufl::time_signature_digits(time.beats);
-        let beat = smufl::time_signature_digits(beat_number(time.beat.sixteenths()));
+        let beat = smufl::time_signature_digits(time.beat.number());
         let widest = self.digits_width(&beats)?.max(self.digits_width(&beat)?);
         for &staff in &system.staves {
             self.centered_digits(canvas, &beats, x, widest, staff + 0.75 * height)?;

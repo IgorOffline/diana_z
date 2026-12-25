@@ -100,12 +100,11 @@ fn beam_roles(part: &[Event], clefs: &[Clef], meter: &Meter, middle: i32) -> Vec
         for index in group.start..group.end {
             let first = index == group.start;
             let last = index == group.end - 1;
-            let ticks = part[index].length().ticks();
             roles.push(Some(BeamRole {
                 stem_up,
                 first,
                 last,
-                points_back: last || (!first && ends_stronger(positions[index], ticks, meter)),
+                points_back: last || (!first && points_back(part, &positions, index, meter)),
             }));
         }
     }
@@ -113,17 +112,28 @@ fn beam_roles(part: &[Event], clefs: &[Clef], meter: &Meter, middle: i32) -> Vec
     roles
 }
 
-/// Whether a note ends on a stronger part of the beat than it starts on, so that it belongs with
-/// what is before it: the second sixteenth of an eighth does, and the first one does not
-fn ends_stronger(position: u32, ticks: u32, meter: &Meter) -> bool {
+/// Whether the short beams of a note inside a group are before its stem: they point to the neighbor
+/// that has more beams, and when both have as many, to the one that the note belongs with
+fn points_back(part: &[Event], positions: &[u32], index: usize, meter: &Meter) -> bool {
+    let before = part[index - 1].length().duration.beams();
+    let after = part[index + 1].length().duration.beams();
+    if before != after {
+        return before > after;
+    }
+    belongs_with_before(positions[index], part[index].length().ticks(), meter)
+}
+
+/// Whether a note does not start on a stronger part of the beat than it ends on, so that it belongs
+/// with what is before it: the second sixteenth of an eighth does, and the first one does not
+fn belongs_with_before(position: u32, ticks: u32, meter: &Meter) -> bool {
     let start = position - meter.bar_at(position).start;
-    strength(start + ticks) > strength(start)
+    strength(start + ticks) >= strength(start)
 }
 
 /// How strong a place is that comes so many ticks after the start of its bar: the length of the
 /// longest part of a quarter whose notes, one after another, would start there too
 fn strength(ticks: u32) -> u32 {
-    for part in [48, 24, 16, 12, 8, 6, 4, 3, 2] {
+    for part in [192, 96, 64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2] {
         if ticks.is_multiple_of(part) {
             return part;
         }

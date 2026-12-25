@@ -1,11 +1,13 @@
 use crate::{Duration, Event, Length, Meter};
 
-const LONGEST_FIRST: [Duration; 5] = [
+const LONGEST_FIRST: [Duration; 7] = [
     Duration::Whole,
     Duration::Half,
     Duration::Quarter,
     Duration::Eighth,
     Duration::Sixteenth,
+    Duration::ThirtySecond,
+    Duration::SixtyFourth,
 ];
 const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 
@@ -15,7 +17,7 @@ const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 ///
 /// A cut note or chord becomes tied ones and a cut rest becomes rests,
 /// each piece in as few written lengths as possible;
-/// a piece that no written length can fill exactly, such as 1/64, keeps its event whole,
+/// a piece that no written length can fill exactly, such as 1/256, keeps its event whole,
 /// and so does everything in a triplet, which Luna keeps inside one bar
 pub fn split_by_bar(events: &[Event], meter: &Meter) -> Vec<Event> {
     let mut split: Vec<Event> = Vec::new();

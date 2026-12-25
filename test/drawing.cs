@@ -235,6 +235,41 @@ Draw("last sixteenth", new ShortBeamReader(), CMajor, "4/4", "before its stem", 
 Draw("first sixteenth", new ShortBeamReader(), CMajor, "4/4", "after its stem", "d16 d8.");
 Draw("on the beat", new ShortBeamReader(), CMajor, "6/8", "after its stem", "d8 d16 d8.");
 Draw("before the beat", new ShortBeamReader(), CMajor, "6/8", "before its stem", "d8. d16 d8");
+// Thirty-seconds have three beams and 64ths four, as far as their neighbors have them too
+Has(CMajor, "4/4", "3 beam, 2 head", "d32 d32 r16 r8 r2.");
+Has(CMajor, "4/4", "4 beam, 2 head", "d64 d64 r32 r16 r8 r2.");
+Has(CMajor, "4/4", "4 beam", "d16 d64 d64 d32 d8 r2.");
+// The short ones are on the side of the neighbor with more beams, even off the beat
+Draw("before a sixteenth", new ShortBeamReader(), CMajor, "4/4", "after its stem",
+    "d8 d32 d16. r2.");
+Draw("after a sixteenth", new ShortBeamReader(), CMajor, "4/4", "before its stem",
+    "d16. d32 d8 r2.");
+// A note that starts and ends in equally weak places belongs with what is before it
+Draw("off the beat", new ShortBeamReader(), CMajor, "4/4", "before its stem",
+    "d64 d16 d32 d16 d64 r16 r2.");
+// Stems are longer for more than two beams or flags, here also by the space inside the chord
+Draw("beamed thirty-seconds", new LongestStemReader(), CMajor, "4/4", "4.25 spaces",
+    "d32 d32 r16 r8 r2.");
+Draw("beamed 64ths", new LongestStemReader(), CMajor, "4/4", "5 spaces", "d64 d64 r32 r16 r8 r2.");
+Draw("chord of thirty-seconds", new LongestStemReader(), CMajor, "4/4", "5.25 spaces",
+    "<b, d>32 r r16 r8 r2.");
+Draw("chord of 64ths", new LongestStemReader(), CMajor, "4/4", "6 spaces",
+    "<e g>64 r r32 r16 r8 r2.");
+// A lone one has all of its flags in its glyph
+Has(CMajor, "4/4", "1 thirty-second stem up, 2 thirty-second rest, 1 64th stem down, 1 64th rest",
+    "c32 r r16 r8 e64 r r32 r16 r8 r2");
+Has(CMajor, "4/4", "1 thirty-second flag up, 1 64th flag down",
+    "<b, d>32 r r16 r8 <e g>64 r r32 r16 r8 r2");
+// The flags of a chord are where those of a sixteenth would be, and reach past that by themselves
+Draw("flags of thirty-seconds", new FlagReader("thirty-second flag up"), CMajor, "4/4",
+    "3.5 spaces over the head", "<b, d>32 r r16 r8 r2.");
+Draw("flags of 64ths", new FlagReader("64th flag up"), CMajor, "4/4",
+    "3.5 spaces over the head", "<b, d>64 r r32 r16 r8 r2.");
+// The dot of a rest is next to its highest hook
+Draw("dot of a sixteenth rest", new RestDotReader("sixteenth rest"), CMajor, "4/4",
+    "0.5 spaces up", "r16. d32 r8 r2.");
+Draw("dot of a 64th rest", new RestDotReader("64th rest"), CMajor, "4/4",
+    "1.5 spaces up", "r64. d32 d r2.");
 // Four eighths that fill half a bar share a beam, and those that start on beat 2 one for each beat
 Has(CMajor, "4/4", "2 beam", "d8 d8 d8 d8 d8 d8 d8 d8");
 Has(CMajor, "2/4", "2 beam", "d8 d8 d8 d8");
@@ -362,6 +397,7 @@ Draw("two fermatas", new OverReader("fermata"), CMajor, "4/4", "over all",
 Has(CMajor, "4/4", "1 tempo quarter, 1 small 9, 1 small 0", @"\tempo 4 = 90 c4 d e f");
 Has(CMajor, "4/4", "1 tempo eighth, 2 tempo dot, 1 small 1, 2 small 0",
     @"c4 \tempo 8.. = 100 d e f");
+Has(CMajor, "4/4", "1 tempo thirty-second, 1 small 2, 2 small 0", @"\tempo 32 = 200 c1");
 Has(CMajor, "4/4", "2 tempo quarter", @"\tempo 4 = 90 c2 d", @"\tempo 4 = 90 c4 \tempo 4 = 80 r2.");
 Draw("tempo", new OverReader("tempo quarter"), CMajor, "4/4", "over all", @"c4 \tempo 4 = 90 d r2");
 Draw("tempo over a high note", new OverReader("tempo quarter"), CMajor, "4/4", "over all",
@@ -1007,6 +1043,53 @@ class ShortBeamReader : IDrawingReader
     }
 }
 
+/// <summary>How long the longest upright box is: a stem, when it is longer than a barline</summary>
+class LongestStemReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        return Drawing.Spaces(drawing.LongestBox()) + " spaces";
+    }
+}
+
+/// <summary>How far a flag is over the highest head, counted from where the stem starts beside
+/// that head</summary>
+class FlagReader : IDrawingReader
+{
+    const double StemFromHead = 0.17 * Drawing.StaffSpace;
+
+    readonly string flag;
+
+    public FlagReader(string flag)
+    {
+        this.flag = flag;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> heads = drawing.Glyphs("head");
+        double stem = drawing.Glyphs(flag)[0].Y - heads[heads.Count - 1].Y - StemFromHead;
+        return Drawing.Spaces(stem) + " spaces over the head";
+    }
+}
+
+/// <summary>How far the dot of a rest is over the middle of the staff, where the rest is</summary>
+class RestDotReader : IDrawingReader
+{
+    readonly string rest;
+
+    public RestDotReader(string rest)
+    {
+        this.rest = rest;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        double up = drawing.Glyphs("dot")[0].Y - drawing.Glyphs(rest)[0].Y;
+        return Drawing.Spaces(up) + " spaces up";
+    }
+}
+
 /// <summary>Some music to draw, and what should be in the drawing</summary>
 class DrawingCase
 {
@@ -1202,6 +1285,19 @@ class Drawing
         return false;
     }
 
+    public double LongestBox()
+    {
+        double longest = 0;
+        foreach (double height in boxHeights) longest = Math.Max(longest, height);
+        return longest;
+    }
+
+    /// <summary>1062.5 -> 4.25, a height in staff spaces</summary>
+    public static string Spaces(double height)
+    {
+        return (height / StaffSpace).ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
     public int Count(string thing)
     {
         if (thing == "tie") return Ties.Count;
@@ -1234,11 +1330,16 @@ class Drawing
             case "half head": return "E0A3";
             case "eighth flag up": return "E240";
             case "eighth flag down": return "E241";
+            case "thirty-second flag up": return "E244";
+            case "64th flag up": return "E246";
+            case "64th flag down": return "E247";
             case "whole": return "E1D2";
             case "half stem down": return "E1D4";
             case "quarter stem up": return "E1D5";
             case "quarter stem down": return "E1D6";
             case "eighth stem down": return "E1D8";
+            case "thirty-second stem up": return "E1DB";
+            case "64th stem down": return "E1DE";
             case "dot": return "E1E7";
             case "flat": return "E260";
             case "natural": return "E261";
@@ -1248,6 +1349,9 @@ class Drawing
             case "natural flat": return "E267";
             case "natural sharp": return "E268";
             case "eighth rest": return "E4E6";
+            case "sixteenth rest": return "E4E7";
+            case "thirty-second rest": return "E4E8";
+            case "64th rest": return "E4E9";
             case "triplet": return "E883";
             case "small 0": return "E880";
             case "small 1": return "E881";
@@ -1259,6 +1363,7 @@ class Drawing
             case "tempo whole": return "ECA2";
             case "tempo sixteenth": return "ECA9";
             case "tempo eighth": return "ECA7";
+            case "tempo thirty-second": return "ECAB";
             case "tempo dot": return "ECB7";
             case "accent above": return "E4A0";
             case "accent below": return "E4A1";

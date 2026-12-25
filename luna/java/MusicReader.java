@@ -73,8 +73,14 @@ public class MusicReader {
   private static final int MAX_BEATS = 64;
   private static final int MAX_DOTS = 2;
 
-  /** The slowest \tempo, as even 20 sixteenths a minute fit in a MIDI file */
+  /** The fewest beats a minute that any \tempo may have */
   private static final int MIN_PER_MINUTE = 20;
+
+  /**
+   * A short beat needs more of them, so that the music still fits in a MIDI file, which holds no
+   * tempo slower than about 3.6 quarters a minute
+   */
+  private static final int MIN_QUARTERS_PER_MINUTE = 4;
 
   private static final int MAX_PER_MINUTE = 999;
   private static final String LETTERS = "cdefgab";
@@ -85,9 +91,9 @@ public class MusicReader {
    */
   private static final int RELATIVE_DEFAULT_START = OCTAVE_WITHOUT_MARKS * 7 + LETTERS.indexOf('f');
 
-  private static final int TICKS_PER_SIXTEENTH = 12;
-  private static final int TICKS_PER_SIXTY_FOURTH = 3;
-  private static final int TICKS_PER_WHOLE = 192;
+  private static final int TICKS_PER_SIXTY_FOURTH = 12;
+  private static final int TICKS_PER_QUARTER = 192;
+  private static final int TICKS_PER_WHOLE = 768;
 
   private static final String TRIPLET = "3/2";
 
@@ -1119,23 +1125,28 @@ public class MusicReader {
   }
 
   /**
-   * In beats when it is a whole number of them, else in sixteenths or in 64ths: 3/4, 3/16, 7/64; in
-   * the middle of a triplet none of them fits, so it is as short as it can be: 1/12
+   * In beats when it is a whole number of them, else in sixteenths, thirty-seconds or 64ths: 3/4,
+   * 3/16, 3/32, 7/64; after a dotted 64th or in the middle of a triplet none of them fits, so it is
+   * as short as it can be: 3/128, 1/12
    */
   private static String fraction(int ticks, Time time) {
     if (ticks % time.beatTicks() == 0) {
       return ticks / time.beatTicks() + "/" + time.beat;
     }
-    if (ticks % TICKS_PER_SIXTEENTH == 0) {
-      return ticks / TICKS_PER_SIXTEENTH + "/16";
-    }
-    if (ticks % TICKS_PER_SIXTY_FOURTH == 0) {
-      return ticks / TICKS_PER_SIXTY_FOURTH + "/64";
+    for (int part = 16; part <= 64; part *= 2) {
+      int ticksPerPart = TICKS_PER_WHOLE / part;
+      if (ticks % ticksPerPart == 0) {
+        return ticks / ticksPerPart + "/" + part;
+      }
     }
     int parts = TICKS_PER_WHOLE;
     while (ticks % 2 == 0 && parts % 2 == 0) {
       ticks /= 2;
       parts /= 2;
+    }
+    if (ticks % 3 == 0) {
+      ticks /= 3;
+      parts /= 3;
     }
     return ticks + "/" + parts;
   }
@@ -1522,7 +1533,7 @@ public class MusicReader {
     String duration = Music.DURATIONS.get(number);
     if (duration == null) {
       throw CompileError.at(
-          ctx.duration, "duration " + number + " is not supported: use 1, 2, 4, 8 or 16");
+          ctx.duration, "duration " + number + " is not supported: use 1, 2, 4, 8, 16, 32 or 64");
     }
     if (ctx.DOT().size() > MAX_DOTS) {
       throw CompileError.at(
@@ -1533,19 +1544,22 @@ public class MusicReader {
 
   /** \tempo 4. = 60 -> 60 dotted quarters a minute; it is not a length for the notes after it */
   private static Item tempo(LunaParser.TempoContext ctx) {
+    Length beat = written(ctx.beat);
+    if (beat.duration.equals("SixtyFourth")) {
+      throw CompileError.at(
+          ctx.beat, "a tempo cannot count 64ths: use a beat of 1, 2, 4, 8, 16 or 32");
+    }
+    // How many of these beats a minute are as fast as those quarters, rounded up
+    int slowest = (MIN_QUARTERS_PER_MINUTE * TICKS_PER_QUARTER + beat.ticks() - 1) / beat.ticks();
+    int least = Math.max(MIN_PER_MINUTE, slowest);
     String text = ctx.perMinute.getText();
     int perMinute = text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
-    if (perMinute < MIN_PER_MINUTE || perMinute > MAX_PER_MINUTE) {
+    if (perMinute < least || perMinute > MAX_PER_MINUTE) {
       throw CompileError.at(
           ctx.perMinute,
-          "a tempo needs "
-              + MIN_PER_MINUTE
-              + " to "
-              + MAX_PER_MINUTE
-              + " beats a minute, not "
-              + text);
+          "a tempo needs " + least + " to " + MAX_PER_MINUTE + " beats a minute, not " + text);
     }
-    return Item.tempo(new TempoMark(new Tempo(written(ctx.beat), perMinute), ctx.start));
+    return Item.tempo(new TempoMark(new Tempo(beat, perMinute), ctx.start));
   }
 
   /** \clef bass -> Bass */
@@ -1572,7 +1586,7 @@ public class MusicReader {
     }
     if (!Music.DURATIONS.containsKey(parts[1])) {
       throw CompileError.at(
-          fraction, "\\time " + fraction.getText() + ": the beat must be 1, 2, 4, 8 or 16");
+          fraction, "\\time " + fraction.getText() + ": the beat must be 1, 2, 4, 8, 16, 32 or 64");
     }
     return new Time(beats, parts[1]);
   }
