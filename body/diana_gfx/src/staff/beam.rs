@@ -12,7 +12,7 @@ pub(super) const STEM_FROM_HEAD: f32 = 0.17;
 /// and the usual one of a chord, from the head nearest its end
 pub(super) const STEM_LENGTH: f32 = 3.5;
 const BEAM_THICKNESS: f32 = 0.5;
-/// From the outer edge of one beam to the outer edge of the next one, further in
+/// From the outer edge of one beam to the outer edge of the next one, farther in
 const BEAM_DISTANCE: f32 = 0.75;
 /// The most a beam rises or falls from its first note to its last
 const MAX_BEAM_SLANT: f32 = 1.0;
@@ -124,7 +124,7 @@ impl Beam {
         self.start_y + self.lift + self.slant * (x - self.start_x) / self.run
     }
 
-    /// Level 0 is the beam at the ends of the stems, and level 1 the next one further in
+    /// Level 0 is the beam at the ends of the stems, and level 1 the next one farther in
     fn draw(&self, canvas: &mut Canvas, from_x: f32, to_x: f32, level: f32) {
         let inward = -self.toward * level * BEAM_DISTANCE * self.space;
         canvas.beam(

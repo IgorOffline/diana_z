@@ -86,10 +86,10 @@ impl Musician {
         self.timeline.at(f64::from(ticks))
     }
 
-    /// How much of its length the event sounds, which starts `start` ticks after the music does:
+    /// How much of its length an event sounds that starts `start` ticks after the music does:
     /// 1 is all of it
     ///
-    /// The tempo at its start decides, as in LilyPond, even when another one begins during it
+    /// The tempo at its start decides, even when another one begins during it
     fn sounding_part(&self, event: &Event, start: u32) -> f64 {
         let ticks = f64::from(event.length().ticks());
         let tempo = self.timeline.tempo(start);
@@ -99,8 +99,8 @@ impl Musician {
 
     /// Plays every event at its place in time: a note or chord sounds until the next event starts,
     /// a tied note is held on into the next one instead of being struck again, a rest is silent;
-    /// dynamics, hairpins and accents say how hard each note is struck, and a staccato, say,
-    /// ends it sooner
+    /// dynamics, hairpins and accents say how hard each note is struck, and a staccato, for
+    /// example, ends it sooner
     pub fn play(&mut self, waiter: &mut dyn Waiter) {
         let start = self.meter.start();
         // As musicians count them: bar 1 is the first whole one, after the pickup

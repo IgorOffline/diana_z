@@ -1,4 +1,4 @@
-/// How a note is played: shorter, or struck harder
+/// How a note is played: shorter, held for all of its length, or struck harder
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Articulation {
     /// Short: half as long

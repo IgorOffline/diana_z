@@ -1,4 +1,4 @@
-//! How hard each note is struck, the same as in LilyPond's MIDI files
+//! How hard each note is struck
 //!
 //! Loudness is counted as MIDI does, in velocities up to 127, but with fractions
 
@@ -9,8 +9,9 @@ use crate::articulation::extra_velocity;
 const MAX_VELOCITY: u8 = 127;
 /// Before the first dynamic
 const DEFAULT: f64 = 90.0;
-/// How loud and how soft a hairpin can get
+/// The loudest a hairpin can get
 const LOUDEST: f64 = 127.0;
+/// The softest a hairpin can get
 const SOFTEST: f64 = 0.1 * 127.0;
 /// How far a hairpin goes when no dynamic says where to
 const HAIRPIN_STEP: f64 = 0.225 * 127.0;
@@ -59,7 +60,7 @@ pub(crate) fn velocities(events: &[Event]) -> Vec<u8> {
         } else {
             ramps[started - 1].at(position)
         };
-        // LilyPond drops the fraction; a tiny bit more keeps 94.9999999 from becoming 94
+        // The fraction is dropped; a tiny bit more keeps 94.9999999 from becoming 94
         let velocity = (loudness + 1e-6) as u8;
         velocities.push((velocity + extra_velocity(event.articulations())).min(MAX_VELOCITY));
         position += event.length().ticks();

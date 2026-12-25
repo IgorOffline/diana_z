@@ -208,7 +208,7 @@ impl Canvas {
     pub(super) fn svg(&self) -> String {
         let width = self.width();
         let height = self.height();
-        // Flip: fonts measure y upwards and SVG measures it downwards
+        // Flip: fonts measure y up and SVG measures it down
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {width} {height}"><g transform="scale(1 -1)" fill="currentColor">{}</g></svg>"#,
             self.min_x,

@@ -42,8 +42,8 @@ fn main() -> Result<(), String> {
     }))
 }
 
-/// A music block has only notes: they are low, so the staff starts in the bass clef,
-/// and it starts in 4/4 and C major, as Luna takes it
+/// A music block gives only its events: they are low, so the staff starts in the bass clef,
+/// and in 4/4 and C major, as Luna takes them when nothing else is said
 fn bass_staff(events: Vec<Event>) -> Staff {
     Staff {
         clef: Clef::Bass,

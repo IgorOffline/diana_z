@@ -30,7 +30,7 @@ Has(DMajor, "4/4", "8 sharp", "r1 r1 r1 r1 r1", "r1 r1 r1 r1 r1");
 Has(@"f \major", "4/4", "1 flat", "d1");
 // The time is on every staff of the first line only
 Has(CMajor, "4/4", "2 common time", "r1 r1 r1 r1 r1", "r1 r1 r1 r1 r1");
-// 4/4 is a C and 2/2 one with a line through it, but no other time is, as in LilyPond
+// 4/4 is a C and 2/2 one with a line through it, but no other time is
 Has(CMajor, "4/4", "1 common time, 0 cut time, 0 digit 4", "r1");
 Has(CMajor, "2/2", "1 cut time, 0 common time, 0 digit 2", "r1");
 Has(CMajor, "8/8", "2 digit 8, 0 common time", "r1");
@@ -47,7 +47,7 @@ Has(DMajor, @"4/4 \partial 4", "4 sharp, 7 barline", "r4 r1 r1 r1 r1 r1");
 Has(CMajor, @"4/4 \partial 4", "2 sharp", "fis4 fis4 r2.");
 Has(CMajor, @"4/4 \partial 4", "1 whole, 1 quarter stem down, 0 tie", "d4 d1");
 
-// Each clef on its line, middle C where it belongs, and the sharps and flats as LilyPond has them
+// Each clef on its line, middle C where it belongs, and the sharps and flats of the keys
 Clef("Treble", "G clef: 2", "-2", "8 5 9 6 3 7 4", "4 7 3 6 2 5 1");
 Clef("Alto", "C clef: 4", "4", "7 4 8 5 2 6 3", "3 6 2 5 1 4 0");
 Clef("Tenor", "C clef: 6", "6", "2 6 3 7 4 8 5", "5 8 4 7 3 6 2");
@@ -66,7 +66,7 @@ Has(@"bes \major", "4/4", "2 flat", "bes4 ees4 bes4 ees4");
 // Each accidental holds until the next one, and one octave does not change another
 Has(CMajor, "4/4", "2 flat, 1 natural", "bes4 bes4 b4 bes,4");
 Has(CMajor, "4/4", "1 double sharp, 1 double flat", "fisis4 fisis4 beses4 beses4");
-// Back from two sharps or flats to one: a natural takes the other away, as LilyPond does it
+// Back from two sharps or flats to one: a natural takes the other away
 Has(CMajor, "4/4", "1 double sharp, 1 natural sharp, 0 sharp", "fisis4 fis4 fis4 r4");
 Has(@"f \major", "4/4", "1 flat, 1 double flat, 1 natural flat", "beses4 bes4 bes4 r4");
 // Not from flats to sharps
@@ -235,7 +235,7 @@ Draw("last sixteenth", new ShortBeamReader(), CMajor, "4/4", "before its stem", 
 Draw("first sixteenth", new ShortBeamReader(), CMajor, "4/4", "after its stem", "d16 d8.");
 Draw("on the beat", new ShortBeamReader(), CMajor, "6/8", "after its stem", "d8 d16 d8.");
 Draw("before the beat", new ShortBeamReader(), CMajor, "6/8", "before its stem", "d8. d16 d8");
-// Four eighths that fill half a bar share a beam, and from beat 2 they have one for each beat
+// Four eighths that fill half a bar share a beam, and those that start on beat 2 one for each beat
 Has(CMajor, "4/4", "2 beam", "d8 d8 d8 d8 d8 d8 d8 d8");
 Has(CMajor, "2/4", "2 beam", "d8 d8 d8 d8");
 Has(CMajor, "4/4", "2 beam", "d4 d8 d8 d8 d8 d4");
@@ -1279,7 +1279,7 @@ class Drawing
 
     static double Number(Match match, int group)
     {
-        // With a point, whatever the language of the computer is
+        // With a decimal point, whatever country the computer is set to
         return double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
     }
 }

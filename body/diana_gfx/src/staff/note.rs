@@ -367,7 +367,7 @@ fn draw_tie(canvas: &mut Canvas, system: &System, start: TieStart, end: TieEnd) 
     let above = match (start.above, end.above) {
         (Some(above), _) => above,
         (None, Some(above)) => above,
-        // The clef changes in between: it curves away from the first stem, as in LilyPond
+        // The clef changes in between: it curves away from the first stem
         (None, None) if start.position != end.position => !start.stem_up,
         // It curves away from the stems: below when both notes' stems are up, above otherwise
         (None, None) => !(start.stem_up && end.stem_up),

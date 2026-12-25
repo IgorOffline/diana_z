@@ -82,7 +82,8 @@ impl Event {
         self
     }
 
-    /// The same, with a repeat sign before it, which the next one after an event goes back to
+    /// The same, with a repeat sign before it: the next repeat sign that ends a repeat goes back
+    /// to here
     pub fn repeat_start(mut self) -> Event {
         self.starts_repeat = true;
         self
@@ -96,7 +97,7 @@ impl Event {
     }
 
     /// The same, as the first event of an ending: the repeat it belongs to started before it, and
-    /// all of its endings follow each other
+    /// the endings of one repeat follow each other
     ///
     /// Each of them starts a bar, even when the one before it is shorter than its bars
     pub fn ending_start(mut self, ending: Ending) -> Event {
@@ -157,7 +158,7 @@ impl Event {
     }
 
     /// The same, held for as long as the musicians like; it is only drawn: when played it is not
-    /// longer, as in LilyPond's MIDI files
+    /// longer
     pub fn with_fermata(mut self) -> Event {
         self.has_fermata = true;
         self

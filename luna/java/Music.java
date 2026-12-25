@@ -146,7 +146,7 @@ public final class Music {
   public abstract static class Event {
     public final Length length;
 
-    /** Those of a rest are only a fermata and how loud what follows it is */
+    /** Those of a rest are only a fermata, a dynamic and hairpins, for what follows it */
     public final Marks marks;
 
     public final Changes changes;
@@ -178,7 +178,7 @@ public final class Music {
     /** For every staff of the score */
     public Time time;
 
-    /** What a repeat sign after a later note or rest goes back to */
+    /** Has a repeat sign before it, which a later repeat sign goes back to */
     public boolean startsRepeat;
 
     /** With a repeat sign after it, how many times the repeat is played in all; 0 without one */
@@ -338,7 +338,7 @@ public final class Music {
     public final Key key;
     public final Time time;
 
-    /** How long the music before the first bar is, or null when there is none */
+    /** How long the music before the first barline is, or null when there is none */
     public final Length pickup;
 
     public final List<Event> events;

@@ -33,13 +33,13 @@ import org.antlr.v4.runtime.tree.ParseTree;
  *
  * <p><c e g>4 is a chord: its notes start and end together
  *
- * <p>c4( d e) is a slur over three notes. LilyPond only warns when a slur never ends, or when
- * another one starts before that; here both are errors
+ * <p>c4( d e) is a slur over three notes. A slur that never ends, or one that starts before the one
+ * before it ends, is an error
  *
  * <p>\repeat unfold 12 { ... } writes its events out 12 times
  *
- * <p>\repeat volta 2 { ... } puts repeat signs around its events, which are played twice, as after
- * LilyPond's unfoldRepeats. All staves of a score have the same ones, and none is inside another
+ * <p>\repeat volta 2 { ... } puts repeat signs around its events, which are played twice. All
+ * staves of a score have the same ones, and none is inside another
  *
  * <p>\repeat volta 2 { c1 } \alternative { { d1 } { e1 } } ends in d the first time and in e the
  * second one. The endings start with a bar, and a first one may stop before the end of its last bar
@@ -51,10 +51,9 @@ import org.antlr.v4.runtime.tree.ParseTree;
  * parts and stay within one bar
  *
  * <p>\partial 4 starts the music with a pickup, a quarter before the first bar. A \time or \partial
- * in one staff holds for every staff of its score, as in LilyPond
+ * in one staff holds for every staff of its score
  *
- * <p>\time 3/4 between two notes starts another time there, which must be the start of a bar;
- * LilyPond only warns when it is not
+ * <p>\time 3/4 between two notes starts another time there, which must be the start of a bar
  *
  * <p>\tempo 4 = 90 plays what follows it at 90 quarters a minute, in every staff of its score
  *
@@ -62,8 +61,7 @@ import org.antlr.v4.runtime.tree.ParseTree;
  * treble its clef
  *
  * <p>A missing length repeats the one before it, so the first note or rest of every staff and music
- * block needs one; LilyPond would carry the length over from the staff or block before, so music
- * that leaves it out could have another rhythm there
+ * block needs one; then its rhythm never depends on the staff or block before it
  *
  * <p>d4. and d4.. are dotted, d2~ d4 is tied (the same pitch must follow), and \relative { ... }
  * puts each note in the octave nearest the note before it
@@ -75,7 +73,7 @@ public class MusicReader {
   private static final int MAX_BEATS = 64;
   private static final int MAX_DOTS = 2;
 
-  /** Even 20 sixteenths a minute are fast enough for a MIDI file, which LilyPond writes */
+  /** The slowest \tempo, as even 20 sixteenths a minute fit in a MIDI file */
   private static final int MIN_PER_MINUTE = 20;
 
   private static final int MAX_PER_MINUTE = 999;
@@ -153,7 +151,7 @@ public class MusicReader {
     /** An ending ends here */
     private boolean isEndingEnd;
 
-    /** None for anything that is between events */
+    /** Null for anything that is between events */
     final MarkTokens marks;
 
     /** The \tuplet that this note or rest is in, or null */
@@ -646,7 +644,7 @@ public class MusicReader {
     return all;
   }
 
-  /** How many times a \repeat is played; with volta once would be no repeat */
+  /** How many times a \repeat is played; with volta, once would be no repeat at all */
   private static int passes(LunaParser.RepeatContext ctx) {
     boolean isVolta = ctx.kind.getType() == LunaLexer.VOLTA;
     int least = isVolta ? 2 : 1;
@@ -727,7 +725,7 @@ public class MusicReader {
     return index >= 0 && index < parent.children.size() ? parent.children.get(index) : null;
   }
 
-  /** The first ending is for all passes that the others leave, as in LilyPond */
+  /** The first ending is for all passes that the others leave */
   private static Ending ending(int index, int count, int passes) {
     int last = passes - count + 1 + index;
     return new Ending(index == 0 ? 1 : last, last, passes);
@@ -803,7 +801,10 @@ public class MusicReader {
     return false;
   }
 
-  /** One there would be for the next pass too in LilyPond, and not only for what is written next */
+  /**
+   * No \tempo at the very end: it would be unclear whether it holds for the next pass too, or only
+   * for what is written after it
+   */
   private static void checkNoTempoAtEnd(List<Item> items, String message) {
     TempoMark last = null;
     for (Item item : items) {
@@ -818,7 +819,10 @@ public class MusicReader {
     }
   }
 
-  /** LilyPond goes back to the time from before the endings without a sign for it */
+  /**
+   * No \time in an ending but the last: the next ending would go back to the \time from before the
+   * endings without a sign for it
+   */
   private static void checkNoTime(List<Item> ending) {
     for (Item item : ending) {
       if (item.time != null) {
@@ -856,9 +860,8 @@ public class MusicReader {
   }
 
   /**
-   * The staves go back together, so each one that is still playing has the same repeats; in
-   * LilyPond a repeat sign is drawn on every staff, but only the staves that have the repeat play
-   * it again
+   * The staves go back together, so each one that is still playing has the same repeats: a repeat
+   * sign is drawn on every staff, so every staff that is still playing must have it
    */
   private static void checkSameRepeats(List<List<Item>> music) {
     for (List<Item> staff : music) {
@@ -878,8 +881,8 @@ public class MusicReader {
   }
 
   /**
-   * At the start of each ending after the first one LilyPond goes back to the \time from before the
-   * endings, once for every staff; so a new \time there only holds when no staff leaves it out
+   * Each ending after the first one goes back to the \time from before the endings, in every staff;
+   * so a new \time at its start must be in every staff, or it would hold for only some of them
    *
    * @param times every \time of the score, by how many ticks after the start of the music it is
    */
@@ -914,8 +917,8 @@ public class MusicReader {
   }
 
   /**
-   * A \tempo right before a \repeat volta is over the repeat sign, but in LilyPond it only holds
-   * for the first pass; so when the tempo changes during the repeat it must say which one is meant
+   * A \tempo right before a \repeat volta is over the repeat sign, so it could be meant for the
+   * first pass or for all of them; when the tempo changes during the repeat it must say which
    */
   private void checkTemposBeforeRepeats(List<Item> items) {
     List<Volta> voltas = voltas(items);
@@ -1277,7 +1280,7 @@ public class MusicReader {
     return items;
   }
 
-  /** d'' -> 2, d, -> -1; d,' is an error, as in LilyPond */
+  /** d'' -> 2, d, -> -1; d,' is an error */
   private static int marks(List<LunaParser.OctaveContext> octave) {
     int marks = 0;
     for (LunaParser.OctaveContext mark : octave) {
@@ -1443,7 +1446,7 @@ public class MusicReader {
     return marks;
   }
 
-  /** r4 -> a quarter rest; r4\p -> and what follows it is soft */
+  /** r4 -> a quarter rest; r4\p -> the same, and what follows it is soft */
   private Item rest(LunaParser.RestContext ctx) {
     Length length = length(ctx.length(), ctx, ctx.REST().getText());
     for (LunaParser.MarkContext mark : ctx.mark()) {

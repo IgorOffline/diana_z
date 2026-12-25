@@ -30,8 +30,8 @@ pub(super) struct EventBox {
     pub(super) right: f32,
     pub(super) low: f32,
     pub(super) high: f32,
-    /// Where the accidentals in front of it start, and how high they reach; without any they are
-    /// nowhere
+    /// Where the accidentals in front of it start, and how high they reach; without any they start
+    /// at the event and reach no height at all
     pub(super) signs_left: f32,
     pub(super) signs_high: f32,
     /// None when it is as fast as what comes before it

@@ -9,7 +9,7 @@ pub struct BeamGroup {
 }
 
 /// Which events are beamed together: two or more eighth or sixteenth notes or chords in a row,
-/// grouped as LilyPond does it
+/// grouped by the time signature
 ///
 /// A rest, a longer note, a repeat sign or a barline ends a group, and so does a note that starts
 /// where the time signature begins a new stretch of the bar; how long the stretches are depends on
@@ -112,8 +112,14 @@ fn starts_stretch(position: u32, bar: Bar, shortest: u32) -> bool {
     (position - bar.start).is_multiple_of(stretch_ticks(bar.time, shortest))
 }
 
-/// How much of a bar one beam may span when its shortest note lasts `shortest` ticks:
-/// what LilyPond's time-signature-settings.scm says for notes down to a sixteenth
+/// How much of a bar one beam may span when its shortest note lasts `shortest` ticks, for notes
+/// down to a sixteenth, by the usual engraving conventions:
+///
+/// - most times go one beat at a time
+/// - plain eighths share a beam for all of a 3/4 bar, and for half of a 4/4 bar
+/// - times such as 6/8, 9/8 and 6/4 go three beats at a time
+/// - 3/8, 5/8 and 8/8 go in groups of three eighths, so 5/8 is 3 + 2 and 8/8 is 3 + 3 + 2
+/// - 2/8 and 4/8 go a quarter at a time, and so do 4/2 and 6/4 when there are sixteenths
 fn stretch_ticks(time: Time, shortest: u32) -> u32 {
     let quarter = Duration::Quarter.ticks();
     let eighth = Duration::Eighth.ticks();
@@ -125,9 +131,7 @@ fn stretch_ticks(time: Time, shortest: u32) -> u32 {
         (4, Duration::Quarter) if is_plain_eighth => 2 * quarter,
         (4, Duration::Half) | (6, Duration::Quarter) if shortest <= sixteenth => quarter,
         (2, Duration::Eighth) | (4, Duration::Eighth) => quarter,
-        // 5/8 is 3 + 2, and 8/8 is 3 + 3 + 2
         (3, Duration::Eighth) | (5, Duration::Eighth) | (8, Duration::Eighth) => 3 * eighth,
-        // Such as 6/8, 9/8 and 12/8, but also 6/4
         (beats, beat) if beats > 3 && beats.is_multiple_of(3) => 3 * beat.ticks(),
         (_, beat) => beat.ticks(),
     }

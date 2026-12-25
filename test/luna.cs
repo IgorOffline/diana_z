@@ -56,7 +56,7 @@ EachMusic(
     "Cb4 Quarter, B#3 Quarter",
     "ees4~ es",
     "Eb3 Quarter~, Eb3 Quarter",
-    // They sound the same, but a tie needs the same note, as in LilyPond
+    // They sound the same, but a tie needs the same note
     "cis4~ des",
     "1:15: this ~ ties C#3 to Db3: a tie needs the same pitch on both sides");
 
@@ -182,7 +182,7 @@ EachMusic(
     "c4( r)",
     "1:16: a rest cannot have a ), only a note can");
 
-// What every word that music does not know is told
+// The message for every word that music does not know
 const string NotInMusic =
     " is not allowed in music: write notes like d4 fis8. bes'2~, slurs like d4( e),"
     + @" dynamics like d4\p or d4\< e\!, articulations like d4-. or d4->,"
@@ -212,7 +212,7 @@ EachMusic(
     @"1:15: a rest has at most one dynamic, and this one has \p already",
     @"r4\p-.",
     "1:15: a rest cannot have a -., only a note can",
-    // LilyPond wants a space after it too
+    // It needs a space after it too
     @"c4\pd",
     @"1:13: '\pd'" + NotInMusic,
     @"c4\sfz",
@@ -288,7 +288,7 @@ EachMusic(
     @"c4\shortfermata",
     @"1:13: '\shortfermata'" + NotInMusic);
 
-// Tempos: how many of its beats a minute has from the next note or rest on
+// Tempos: how many beats there are in a minute, from the next note or rest on
 const string NothingPlayed =
     @": nothing is played at this \tempo: a note or rest must follow";
 EachMusic(
@@ -310,7 +310,7 @@ EachMusic(
     "C3 Quarter at 90 Quarter",
     @"\tempo 4 = 90 \tempo 4 = 60 c4",
     @"1:25: another \tempo starts at the same time, on line 1: all staves of a score share one",
-    // It is not a length for the notes, as in LilyPond
+    // It is not a length for the notes
     @"c2 \tempo 8 = 90 d",
     "C3 Half, D3 Half at 90 Eighth",
     @"\tempo 4 = 90 c",
@@ -333,7 +333,7 @@ EachMusic(
 EachMusic(
     @"c4 \key g \major d \key bes \minor r <c e>",
     "C3 Quarter, D3 Quarter in G major, - Quarter in Bb minor, <C3 E3> Quarter",
-    // Between any two events, with a tempo in any order, and without a say in what comes next
+    // Between any two events, with a tempo in any order; ties and slurs go on over it
     @"c1~ \key d \major | c2( \tempo 4 = 90 \key c \major d) | \key f \major \tempo 4 = 80 e",
     "C3 Whole~, C3 Half( in D major, D3 Half) at 90 Quarter in C major,"
     + " E3 Half at 80 Quarter in F major",
@@ -343,7 +343,7 @@ EachMusic(
     "C3 Quarter, G2 Quarter in B major",
     @"\repeat unfold 2 { \key g \major c4 d }",
     "C3 Quarter in G major, D3 Quarter, C3 Quarter in G major, D3 Quarter",
-    // The key does not change the notes: f is F, as in LilyPond
+    // The key does not change the notes: f is F
     @"\key g \major f4",
     "F3 Quarter in G major",
     // The same one twice is one
@@ -538,7 +538,7 @@ EachMusic(
     // Only a and e can drop a vowel
     "cs4",
     "1:11: 'cs'" + NotInMusic,
-    // Not c and then d: LilyPond wants a space between them too
+    // Not c and then d: they need a space between them
     "c4 cd",
     "1:14: 'cd'" + NotInMusic,
     @"\relativec' { c4 }",
@@ -611,7 +611,7 @@ Translator.Each(
     + " pickup: Some(Length::new(Duration::Eighth, 1)),",
     @"\partial 4 d4 d |",
     "1:41: bar check failed: this | comes 1/4 into a 4/4 bar",
-    // It is not a length for the notes, as in LilyPond
+    // It is not a length for the notes
     @"\partial 4 d | d1",
     "1:36: 'd' needs a length, like d4" + NoLength,
     @"\time 3/4 \partial 2. d2.",
@@ -712,7 +712,7 @@ Translator.Each(
         + @" \new Staff { \repeat volta 2 { c1 } \alternative { { d1 } { e2. } } }",
     @"1:72: a \time at the start of an ending must be in every staff: staff 2 has none there");
 
-// A fraction has no spaces in it, as in LilyPond
+// A fraction has no spaces in it
 Translator.Each(
     "luna", new StaffKind(),
     @"\time 3 / 4 d4",

@@ -1,4 +1,4 @@
-//! What articulations do to a note, the same as in LilyPond's MIDI files
+//! What articulations do to a note when it is played
 
 use std::time::Duration;
 

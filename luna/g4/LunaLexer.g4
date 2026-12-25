@@ -54,7 +54,7 @@ NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16), a repeat count or how many a
 BAR_CHECK   : '|' ;
 CHORD_START : '<' ;  // <c e g>4 is three notes at the same time
 CHORD_END   : '>' ;
-// c4-. is short, c4-> is struck harder: each has a short name and a long one, as in LilyPond
+// c4-. is short, c4-> is struck harder: each has a short name and a long one
 STACCATO      : '-.' | '\\staccato' ;
 STACCATISSIMO : '-!' | '\\staccatissimo' ;
 TENUTO        : '--' | '\\tenuto' ;

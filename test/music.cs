@@ -192,11 +192,11 @@ Strikes(@"d4 d\ppp d\pp d\p d\mp d\mf d\f d\ff d\fff d", "90 53 62 69 77 86 95 1
 Strikes(@"<d f>4\f r d d\p", "95 95 95 69");
 // The note that is held on stays as loud as it was struck
 Strikes(@"d4\f~ d\p d", "95 69");
-// These are what LilyPond's MIDI files have: a hairpin leads evenly to the dynamic at its end
+// A hairpin leads evenly to the dynamic at its end
 Strikes(@"d4\p\< d d d\f d", "69 78 86 95 95");
 // A longer note gets more of it
 Strikes(@"d4\p\< d2 d8 d d4\ff", "69 77 93 97 101");
-// Without one, or when that one is on the other side, it goes a fixed way
+// Without a dynamic at its end, or when that one is the other way, it goes a fixed step
 Strikes(@"d4\< d d d\! d", "90 99 109 118 118");
 Strikes(@"d4\f\< d d d\p", "95 104 114 69");
 Strikes(@"d4\p\> d d d\!", "69 60 50 41");

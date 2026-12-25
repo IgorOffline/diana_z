@@ -116,8 +116,8 @@ fn beat_number(sixteenths: u32) -> u32 {
     16 / sixteenths.max(1)
 }
 
-/// The sign that is drawn instead of the digits of this time signature, as in LilyPond: only 4/4
-/// and 2/2 have one, and others that are as long, such as 8/8, do not
+/// The sign that is drawn instead of the digits of this time signature: only 4/4 and 2/2 have
+/// one, and others that are as long, such as 8/8, do not
 fn time_sign(time: Time) -> Option<char> {
     match (time.beats, time.beat) {
         (4, Duration::Quarter) => Some(smufl::COMMON_TIME),

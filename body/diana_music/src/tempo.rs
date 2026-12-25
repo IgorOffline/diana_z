@@ -10,7 +10,7 @@ pub struct Tempo {
 }
 
 impl Tempo {
-    /// Until the music says how fast it is, the same as in LilyPond's MIDI files
+    /// Until the music says how fast it is: 60 quarters a minute
     pub const DEFAULT: Tempo = Tempo::new(Length::new(Duration::Quarter, 0), 60);
 
     pub const fn new(beat: Length, per_minute: u32) -> Tempo {

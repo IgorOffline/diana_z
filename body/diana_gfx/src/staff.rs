@@ -97,7 +97,8 @@ struct System {
     /// The height of each staff's bottom line, from the top staff down
     staves: Vec<f32>,
     bars: Vec<Bar>,
-    /// The tick that its music starts at, which is later than its first bar with a pickup
+    /// The tick that its music starts at, which is later than the start of its first bar when
+    /// that bar is a pickup
     start: u32,
     /// The tick after its last bar
     end: u32,
@@ -105,7 +106,7 @@ struct System {
     music_end: u32,
     /// Every time signature of the score where it starts
     new_times: Vec<TimeChange>,
-    /// Those of the whole score
+    /// The repeat signs of the whole score, by their ticks
     repeat_signs: BTreeMap<u32, RepeatSign>,
     /// By their first ticks
     endings: BTreeMap<u32, EndingSpan>,
@@ -162,7 +163,8 @@ impl Engraver {
     /// one, in front of the barline if there is one; at the end of a system all changes are already
     /// announced; repeat signs are in place of barlines, or between them
     ///
-    /// Eighths and sixteenths in the same beat are beamed together, all stems one way;
+    /// Eighths and sixteenths are beamed together as the time signature groups them, all stems
+    /// one way;
     /// a lone one keeps its flag;
     /// articulations are at the heads, where the stem is not;
     /// a slur is above its notes, or below them when all of their stems go up;

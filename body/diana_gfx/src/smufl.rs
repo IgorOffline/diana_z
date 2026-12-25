@@ -3,7 +3,7 @@ use diana_music::{Articulation, Duration, Dynamic, Symbol};
 pub const G_CLEF: char = '\u{E050}';
 pub const C_CLEF: char = '\u{E05C}';
 pub const F_CLEF: char = '\u{E062}';
-/// The same, smaller, for where the clef changes
+/// The same three clefs, smaller, for where the clef changes
 pub const SMALL_G_CLEF: char = '\u{E07A}';
 pub const SMALL_C_CLEF: char = '\u{E07B}';
 pub const SMALL_F_CLEF: char = '\u{E07C}';
@@ -12,7 +12,8 @@ pub const NATURAL: char = '\u{E261}';
 pub const SHARP: char = '\u{E262}';
 pub const DOUBLE_SHARP: char = '\u{E263}';
 pub const DOUBLE_FLAT: char = '\u{E264}';
-/// A natural and then a flat or sharp: only one of the two flats or sharps before is left
+/// A natural and then a flat, and below a natural and then a sharp: after a double flat or
+/// double sharp, only one of its two is left
 pub const NATURAL_FLAT: char = '\u{E267}';
 pub const NATURAL_SHARP: char = '\u{E268}';
 pub const AUGMENTATION_DOT: char = '\u{E1E7}';

@@ -13,7 +13,7 @@ pub(super) struct BarAccidentals {
     written: HashMap<i32, Pitch>,
     /// The diatonic indices where a reader can no longer be sure what holds, as a tie brought in a
     /// note without writing its accidental, or the clef moved the one that is written:
-    /// the next note there has one written, whichever it is, as LilyPond does it
+    /// the next note there has one written, whichever it is
     unsure: HashSet<i32>,
 }
 
@@ -27,8 +27,7 @@ impl BarAccidentals {
     }
 
     /// From here on the key is this one, which cancels what is written so far, as a barline does;
-    /// only from C major to A minor, say, where no signature is seen, all of it still holds, as in
-    /// LilyPond
+    /// only from C major to A minor, say, where no signature is seen, all of it still holds
     pub(super) fn change_key(&mut self, key: Key) {
         if key.fifths() != 0 || self.key.fifths() != 0 {
             *self = BarAccidentals::new(key);

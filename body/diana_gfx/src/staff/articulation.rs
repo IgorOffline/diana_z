@@ -85,7 +85,7 @@ fn is_small(articulation: Articulation) -> bool {
     matches!(articulation, Articulation::Staccato | Articulation::Tenuto)
 }
 
-/// In the order they are drawn, from the head away, as LilyPond does it:
+/// In the order they are drawn, from the head away:
 /// a staccato, a tenuto, and then the others as they are written
 fn from_head(articulations: &[Articulation]) -> Vec<Articulation> {
     let mut ordered: Vec<Articulation> = Vec::new();

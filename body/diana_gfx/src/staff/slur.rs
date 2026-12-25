@@ -61,7 +61,7 @@ pub(super) fn slurs(
     open
 }
 
-/// Where the slur is at each of the events it joins, with their indexes, which start at `first`
+/// Where the slur is at each of the events it joins, with their indices, which start at `first`
 fn reach(lines: Lines, joined: &[EventBox], first: usize, curve: &Curve) -> Vec<(usize, f32)> {
     let mut heights: Vec<(usize, f32)> = Vec::new();
     for (index, event) in joined.iter().enumerate() {

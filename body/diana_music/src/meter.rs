@@ -22,7 +22,7 @@ pub struct Meter {
 pub struct TimeChange {
     pub position: u32,
     pub time: Time,
-    /// False when there is no new time signature, only an ending of a repeat: that starts a
+    /// False when there is no new time signature, only an ending of a repeat, which starts a
     /// bar too, even when the ending before it stopped inside one
     pub is_written: bool,
 }
