@@ -75,10 +75,12 @@ import org.antlr.v4.runtime.tree.ParseTree;
  * ties and bar checks
  *
  * <p>\grace d8 c4 plays d just before c, which stays on its beat. The grace note takes no time of
- * its own in the bar
+ * its own in the bar. \afterGrace c2 { d16 e } plays d and e at the end of c, before what follows;
+ * a slur may start or end at those
  *
- * <p>\partial 4 starts the music with a pickup, a quarter before the first bar. A \time or \partial
- * in one staff holds for every staff of its score
+ * <p>\partial 4 starts the music with a pickup, a quarter before the first bar; later in the music
+ * the bar that it is in ends a quarter after it. A \time or \partial in one staff holds for every
+ * staff of its score
  *
  * <p>\numericTimeSignature writes 4/4 and 2/2 as numbers from there on, and \defaultTimeSignature
  * with a C again
@@ -363,7 +365,8 @@ public class MusicReader {
 
   /**
    * One written-out event, or something between events: a bar check, \tempo, \key, \clef, \time,
-   * grace notes, or the start or end of several voices, of a \repeat volta or of one of its endings
+   * grace notes, the small notes of an \afterGrace, or the start or end of several voices, of a
+   * \repeat volta or of one of its endings
    */
   private static class Item {
     /** Null for anything that is between events */
@@ -384,13 +387,16 @@ public class MusicReader {
     /** Null for anything but a \numericTimeSignature or \defaultTimeSignature */
     private LunaParser.TimeStyleContext timeStyle;
 
+    /** Null for anything but a \cadenzaOn or \cadenzaOff */
+    private Token cadenza;
+
     /** Null for anything but a \partial */
     private LunaParser.PickupContext pickup;
 
-    /** Null for anything but a \break */
+    /** Null for anything but a \break or \pageBreak */
     private Token lineBreak;
 
-    /** Null for anything but a \breathe */
+    /** Null for anything but a \breathe or \caesura */
     private Token breath;
 
     /** Null for anything but a \bar */
@@ -428,6 +434,12 @@ public class MusicReader {
 
     /** Null for anything but grace notes */
     private GraceMark grace;
+
+    /** Null for anything but the small notes of an \afterGrace, which are at the event before */
+    private Grace afterGrace;
+
+    /** Those small notes as they were read, for their slurs; null for anything else */
+    private List<Item> smallNotes;
 
     /** The voices after the first one, where that one starts; empty for anything else */
     private List<List<Item>> otherVoices = new ArrayList<List<Item>>();
@@ -495,6 +507,12 @@ public class MusicReader {
     static Item timeStyle(LunaParser.TimeStyleContext timeStyle) {
       Item item = new Item(null, new MarkTokens(), null);
       item.timeStyle = timeStyle;
+      return item;
+    }
+
+    static Item cadenza(Token cadenza) {
+      Item item = new Item(null, new MarkTokens(), null);
+      item.cadenza = cadenza;
       return item;
     }
 
@@ -583,10 +601,19 @@ public class MusicReader {
       return repeatStart != null || repeatEnd != null || endingStart != null || isEndingEnd;
     }
 
+    boolean startsCadenza() {
+      return cadenza != null && cadenza.getText().endsWith("On");
+    }
+
+    boolean endsCadenza() {
+      return cadenza != null && !startsCadenza();
+    }
+
     /** Whether it belongs to the note or rest before it, or to the barline after that one */
     boolean isAfterNote() {
       boolean isAtBarline = barCheck != null || barline != null || lineBreak != null;
-      return isAtBarline || breath != null || jumpSign != null || endWords != null;
+      boolean isAtNote = afterGrace != null || breath != null || endsCadenza();
+      return isAtBarline || isAtNote || jumpSign != null || endWords != null;
     }
 
     static Item staffChange(LunaParser.StaffChangeContext staffChange) {
@@ -604,6 +631,13 @@ public class MusicReader {
     static Item grace(GraceMark grace) {
       Item item = new Item(null, new MarkTokens(), null);
       item.grace = grace;
+      return item;
+    }
+
+    static Item afterGrace(Grace afterGrace, List<Item> smallNotes) {
+      Item item = new Item(null, new MarkTokens(), null);
+      item.afterGrace = afterGrace;
+      item.smallNotes = smallNotes;
       return item;
     }
 
@@ -732,6 +766,20 @@ public class MusicReader {
       this.grace = grace;
       this.start = start;
       this.slurStart = slurStart;
+    }
+  }
+
+  /** From a \cadenzaOn to its \cadenzaOff, in ticks after the start of the music */
+  private static class Cadenza {
+    final Token token;
+    final int start;
+
+    /** Bars.OPEN_END when it goes on until the music ends */
+    int end = Bars.OPEN_END;
+
+    Cadenza(Token token, int start) {
+      this.token = token;
+      this.start = start;
     }
   }
 
@@ -1028,6 +1076,9 @@ public class MusicReader {
 
   private boolean isInGrace = false;
 
+  /** Whether these grace notes are those of an \afterGrace */
+  private boolean isInAfterGrace = false;
+
   /** Every \tempo so far by the tick it starts at, as those of all staves must agree */
   private final Map<Integer, TempoMark> tempos = new HashMap<Integer, TempoMark>();
 
@@ -1067,33 +1118,81 @@ public class MusicReader {
     List<Settings> all = new ArrayList<Settings>();
     all.add(settings);
     Length pickup = sharedPickup(all, firstTime(times));
-    List<Event> events = events(items, bars(times, endings, pickup), settings);
+    Bars bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
+    List<Event> events = events(items, bars, settings);
     checkTemposBeforeRepeats(items);
     numberMarks();
     numberSigns();
     return new Block(ctx.name.getText(), events);
   }
 
-  /** Adds a \partial among these items to the settings; it must be before all notes and rests */
+  /**
+   * Adds a \partial before all notes and rests to the settings; every other one needs a note or
+   * rest after it, and there is only one at a time
+   */
   private static void findPickup(List<Item> items, Settings settings) {
     boolean isAtStart = true;
+    LunaParser.PickupContext last = settings.pickup;
     for (Item item : items) {
       if (item.event != null) {
         isAtStart = false;
+        last = null;
       }
       if (item.pickup == null) {
         continue;
       }
-      if (!isAtStart) {
-        throw CompileError.at(
-            item.pickup, "a \\partial is only supported at the start, before all notes and rests");
-      }
-      if (settings.pickup != null) {
+      if (last != null) {
         throw CompileError.at(
             item.pickup,
-            "\\partial given twice in one staff, first on line " + settings.pickup.start.getLine());
+            "\\partial given twice in one staff, first on line " + last.start.getLine());
       }
-      settings.pickup = item.pickup;
+      last = item.pickup;
+      if (isAtStart) {
+        settings.pickup = item.pickup;
+      }
+    }
+    if (last != null && !isAtStart) {
+      throw nothingFollows(last);
+    }
+  }
+
+  /**
+   * Every \partial after the start of the music, by how many ticks after it is; all staves share
+   * them
+   */
+  private static TreeMap<Integer, LunaParser.PickupContext> partials(List<List<Item>> music) {
+    TreeMap<Integer, LunaParser.PickupContext> partials =
+        new TreeMap<Integer, LunaParser.PickupContext>();
+    for (List<Item> staff : music) {
+      int position = 0;
+      for (Item item : staff) {
+        position += item.ticks();
+        if (item.pickup == null || position == 0) {
+          continue;
+        }
+        LunaParser.PickupContext other = partials.get(position);
+        if (other != null && ticks(other) != ticks(item.pickup)) {
+          throw anotherPartial(item.pickup);
+        }
+        partials.put(position, item.pickup);
+      }
+    }
+    return partials;
+  }
+
+  private static int ticks(LunaParser.PickupContext partial) {
+    return written(partial.length()).ticks();
+  }
+
+  private static CompileError anotherPartial(LunaParser.PickupContext partial) {
+    return CompileError.at(
+        partial, "another staff has another \\partial: all staves of a score share one");
+  }
+
+  private static void checkShorterThanBar(LunaParser.PickupContext partial, Time time) {
+    if (ticks(partial) >= time.barTicks()) {
+      throw CompileError.at(
+          partial, "a \\partial must be shorter than a bar, which is " + time + " here");
     }
   }
 
@@ -1159,7 +1258,7 @@ public class MusicReader {
     checkTimesOfEndings(music, times);
     checkBarlines(music);
     Length pickup = sharedPickup(settings, firstTime(times));
-    Bars bars = bars(times, endings, pickup);
+    Bars bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
     List<Staff> staves = new ArrayList<Staff>();
     for (int i = 0; i < settings.size(); i++) {
       Settings staff = settings.get(i);
@@ -1365,6 +1464,71 @@ public class MusicReader {
     }
   }
 
+  /** The cadenzas of all staves: each of them is for the whole score, whichever staff it is in */
+  private static List<Cadenza> sharedCadenzas(List<List<Item>> music) {
+    List<Cadenza> shared = new ArrayList<Cadenza>();
+    for (List<Item> staff : music) {
+      for (Cadenza cadenza : cadenzas(staff)) {
+        boolean isNew = true;
+        for (Cadenza other : shared) {
+          if (cadenza.start == other.start && cadenza.end == other.end) {
+            isNew = false;
+          } else if (cadenza.start < other.end && other.start < cadenza.end) {
+            throw CompileError.at(
+                cadenza.token,
+                "another cadenza is at the same time, from line "
+                    + other.token.getLine()
+                    + ": all staves of a score share one, so write it in only one of them, or as"
+                    + " long in each");
+          }
+        }
+        if (isNew) {
+          shared.add(cadenza);
+        }
+      }
+    }
+    return shared;
+  }
+
+  private static List<Cadenza> cadenzas(List<Item> items) {
+    List<Cadenza> cadenzas = new ArrayList<Cadenza>();
+    Cadenza open = null;
+    int position = 0;
+    for (Item item : items) {
+      position += item.ticks();
+      if (item.startsCadenza()) {
+        if (open != null) {
+          throw CompileError.at(
+              item.cadenza,
+              "this \\cadenzaOn is inside the cadenza from line "
+                  + open.token.getLine()
+                  + ": that one must end with a \\cadenzaOff first");
+        }
+        open = new Cadenza(item.cadenza, position);
+        cadenzas.add(open);
+      } else if (item.endsCadenza()) {
+        if (open == null) {
+          throw CompileError.at(
+              item.cadenza, "this \\cadenzaOff ends nothing: a \\cadenzaOn must be before it");
+        }
+        if (position == open.start) {
+          throw emptyCadenza(open);
+        }
+        open.end = position;
+        open = null;
+      }
+    }
+    if (open != null && position == open.start) {
+      throw emptyCadenza(open);
+    }
+    return cadenzas;
+  }
+
+  private static CompileError emptyCadenza(Cadenza cadenza) {
+    return CompileError.at(
+        cadenza.token, "nothing is played in this cadenza: a note or rest must follow");
+  }
+
   /** The \time at the start of the music, 4/4 when there is none */
   private static Time firstTime(TreeMap<Integer, LunaParser.TimeSignatureContext> times) {
     return times.containsKey(0) ? time(times.get(0)) : DEFAULT_TIME;
@@ -1379,10 +1543,18 @@ public class MusicReader {
   private static Bars bars(
       TreeMap<Integer, LunaParser.TimeSignatureContext> times,
       TreeMap<Integer, Item> endings,
+      List<Cadenza> cadenzas,
+      TreeMap<Integer, LunaParser.PickupContext> partials,
       Length pickup) {
     Bars bars = new Bars(firstTime(times), pickup);
+    for (Cadenza cadenza : cadenzas) {
+      boolean isOpen = cadenza.end == Bars.OPEN_END;
+      bars.addCadenza(
+          bars.start + cadenza.start, isOpen ? Bars.OPEN_END : bars.start + cadenza.end);
+    }
     TreeSet<Integer> places = new TreeSet<Integer>(times.keySet());
     places.addAll(endings.keySet());
+    places.addAll(partials.keySet());
     for (Integer ticks : places) {
       int position = bars.start + ticks;
       if (endings.containsKey(ticks)) {
@@ -1390,6 +1562,11 @@ public class MusicReader {
       }
       if (ticks > 0 && times.containsKey(ticks)) {
         addTime(bars, position, times.get(ticks));
+      }
+      if (partials.containsKey(ticks)) {
+        LunaParser.PickupContext partial = partials.get(ticks);
+        checkShorterThanBar(partial, bars.time(position));
+        bars.addPartial(position, ticks(partial));
       }
     }
     return bars;
@@ -1445,13 +1622,9 @@ public class MusicReader {
       }
       Length pickup = written(staff.pickup.length());
       if (shared != null && pickup.ticks() != shared.ticks()) {
-        throw CompileError.at(
-            staff.pickup, "another staff has another \\partial: all staves of a score share one");
+        throw anotherPartial(staff.pickup);
       }
-      if (pickup.ticks() >= time.barTicks()) {
-        throw CompileError.at(
-            staff.pickup, "a \\partial must be shorter than a bar, which is " + time + " here");
-      }
+      checkShorterThanBar(staff.pickup, time);
       shared = pickup;
     }
     return shared;
@@ -1534,6 +1707,8 @@ public class MusicReader {
         changes.staff = staff;
       } else if (item.time != null) {
         changes.time = time(item.time);
+      } else if (item.pickup != null && position > 0) {
+        changes.partial = written(item.pickup.length());
       } else if (item.grace != null) {
         directions.checkBefore(item.grace);
         changes.grace = item.grace.grace;
@@ -1569,12 +1744,16 @@ public class MusicReader {
       } else if (item.ottava != null) {
         // Of two in a row only the last one counts
         changes.ottava = octaves(item.ottava);
+      } else if (item.startsCadenza()) {
+        changes.startsCadenza = true;
+      } else if (item.endsCadenza()) {
+        checked.get(checked.size() - 1).changes.endsCadenza = true;
       } else if (item.timeStyle != null) {
         // The same with these
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
       } else if (item.lineBreak != null) {
         // checkBars has seen that there is music before it
-        checked.get(checked.size() - 1).changes.hasLineBreak = true;
+        addLineBreak(item.lineBreak, checked);
       } else if (item.jumpSign != null) {
         lastSign = item.jumpSign.start;
         checkSignPlace(item.jumpSign, position, bars);
@@ -1587,6 +1766,8 @@ public class MusicReader {
         addEndWords(item.endWords, position, checked);
       } else if (item.breath != null) {
         addBreath(item.breath, checked);
+      } else if (item.afterGrace != null) {
+        checked.get(checked.size() - 1).changes.afterGrace = item.afterGrace;
       } else if (item.barline != null) {
         checked.get(checked.size() - 1).changes.barline = barline(item.barline);
       } else if (item.direction != null) {
@@ -1674,11 +1855,13 @@ public class MusicReader {
       } else if (item.ottava != null) {
         changes.ottava = octaves(item.ottava);
       } else if (item.lineBreak != null) {
-        events.get(events.size() - 1).changes.hasLineBreak = true;
+        addLineBreak(item.lineBreak, events);
       } else if (item.barline != null) {
         events.get(events.size() - 1).changes.barline = barline(item.barline);
       } else if (item.breath != null) {
         addBreath(item.breath, events);
+      } else if (item.afterGrace != null) {
+        events.get(events.size() - 1).changes.afterGrace = item.afterGrace;
       } else if (item.direction != null) {
         directions.change(item.direction, item.goesOn);
       } else if (item.event != null) {
@@ -1880,16 +2063,35 @@ public class MusicReader {
     }
   }
 
-  /** A \breathe belongs to the last one of these events */
+  /** A \breathe or \caesura belongs to the last one of these events */
   private static void addBreath(Token breath, List<Event> events) {
     if (events.isEmpty()) {
-      throw CompileError.at(breath, "a \\breathe comes after a note or rest, not at the start");
+      throw CompileError.at(
+          breath, "a " + breath.getText() + " comes after a note or rest, not at the start");
     }
     Changes last = events.get(events.size() - 1).changes;
-    if (last.hasBreath) {
-      throw CompileError.at(breath, "there is a \\breathe here already: one is enough");
+    if (last.breath != null) {
+      String before = last.breath.equals("Comma") ? "\\breathe" : "\\caesura";
+      throw CompileError.at(breath, "there is a " + before + " here already: one is enough");
     }
-    last.hasBreath = true;
+    last.breath = breath.getType() == LunaLexer.BREATHE ? "Comma" : "Caesura";
+  }
+
+  private static Item breath(LunaParser.BreathContext ctx) {
+    if (!ctx.mark().isEmpty()) {
+      LunaParser.MarkContext mark = ctx.mark(0);
+      throw CompileError.at(
+          mark,
+          "a "
+              + ctx.kind.getText()
+              + " cannot have a "
+              + mark.getText()
+              + ": write it at the note before, like c4"
+              + mark.getText()
+              + " "
+              + ctx.kind.getText());
+    }
+    return Item.breath(ctx.kind);
   }
 
   /** Every event in the order it is written, with what \repeat unfold repeats written out */
@@ -1934,16 +2136,20 @@ public class MusicReader {
         items.addAll(voices(event.voices()));
       } else if (event.grace() != null) {
         items.add(grace(event.grace()));
+      } else if (event.afterGrace() != null) {
+        items.addAll(afterGrace(event.afterGrace()));
       } else if (event.barCheck() != null) {
         items.add(Item.barCheck(event.barCheck().BAR_CHECK().getSymbol()));
       } else if (event.ottava() != null) {
         items.add(Item.ottava(event.ottava()));
       } else if (event.timeStyle() != null) {
         items.add(Item.timeStyle(event.timeStyle()));
+      } else if (event.cadenza() != null) {
+        items.add(Item.cadenza(event.cadenza().start));
       } else if (event.lineBreak() != null) {
         items.add(Item.lineBreak(event.lineBreak().start));
       } else if (event.breath() != null) {
-        items.add(Item.breath(event.breath().start));
+        items.add(breath(event.breath()));
       } else if (event.barline() != null) {
         items.add(Item.barline(event.barline()));
       } else if (event.tempo() != null) {
@@ -2786,8 +2992,8 @@ public class MusicReader {
   }
 
   /**
-   * Takes every \bar, \break, \segnoMark, \codaMark and \textEndMark before the first note or rest
-   * out of a voice: they belong to what is before all voices
+   * Takes every \bar, \break, \pageBreak, \segnoMark, \codaMark and \textEndMark before the first
+   * note or rest out of a voice: they belong to what is before all voices
    */
   private static List<Item> takeSignsAtStart(List<Item> voice) {
     List<Item> signs = new ArrayList<Item>();
@@ -2878,6 +3084,12 @@ public class MusicReader {
       throw CompileError.at(
           (LunaParser.VoicesContext) tree, "voices inside one of several voices are not supported");
     }
+    if (tree instanceof LunaParser.CadenzaContext) {
+      LunaParser.CadenzaContext cadenza = (LunaParser.CadenzaContext) tree;
+      throw CompileError.at(
+          cadenza,
+          "a " + cadenza.getText() + " goes before or after the << >> of the voices, not inside");
+    }
     if (tree instanceof LunaParser.PickupContext) {
       throw CompileError.at(
           (LunaParser.PickupContext) tree, "a \\partial goes before the << of the voices");
@@ -2896,6 +3108,30 @@ public class MusicReader {
   private Item grace(LunaParser.GraceContext ctx) {
     Token kind = ctx.GRACE().getSymbol();
     String name = kind.getText();
+    List<Item> items = graceNotes(kind, ctx.graceNotes());
+    checkGraceRepeats(items);
+    Token slurStart = items.get(0).marks.slurStart;
+    List<Event> notes = new ArrayList<Event>();
+    for (Item item : items) {
+      if (item.marks.slurStart != null && item != items.get(0)) {
+        throw CompileError.at(
+            item.marks.slurStart, "only the first grace note can start a slur: it goes over all");
+      }
+      // The Grace has it
+      item.event.marks.startsSlur = false;
+      notes.add(item.event);
+    }
+    boolean isSlashed = name.equals("\\slashedGrace") || name.equals("\\acciaccatura");
+    boolean hasSlur = name.equals("\\acciaccatura") || name.equals("\\appoggiatura");
+    if (hasSlur && slurStart != null) {
+      throw CompileError.at(slurStart, name + " has a slur already: leave out this (");
+    }
+    Grace grace = new Grace(notes, isSlashed, hasSlur || slurStart != null);
+    return Item.grace(new GraceMark(grace, kind, slurStart));
+  }
+
+  /** The notes and chords after a \grace, for example, of which there is at least one */
+  private List<Item> graceNotes(Token kind, LunaParser.GraceNotesContext ctx) {
     boolean wasInGrace = isInGrace;
     isInGrace = true;
     List<Item> items = new ArrayList<Item>();
@@ -2911,33 +3147,59 @@ public class MusicReader {
       items.addAll(items(ctx.event(), ctx.named()));
     }
     isInGrace = wasInGrace;
-    checkGraceRepeats(items);
-
     if (items.isEmpty()) {
-      throw CompileError.at(kind, "this " + name + " has no notes in its { }");
+      throw CompileError.at(kind, "this " + kind.getText() + " has no notes in its { }");
     }
-    Token slurStart = items.get(0).marks.slurStart;
-    List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {
       if (!(item.event instanceof Note) || item.tuplet != null) {
-        throw CompileError.at(kind, name + " can only have plain notes and chords in its { }");
-      }
-      if (item.marks.slurStart != null && item != items.get(0)) {
         throw CompileError.at(
-            item.marks.slurStart, "only the first grace note can start a slur: it goes over all");
+            kind, kind.getText() + " can only have plain notes and chords in its { }");
       }
-      // The Grace has it
-      item.event.marks.startsSlur = false;
-      notes.add(item.event);
     }
     checkBeams(items, null, 0);
-    boolean isSlashed = name.equals("\\slashedGrace") || name.equals("\\acciaccatura");
-    boolean hasSlur = name.equals("\\acciaccatura") || name.equals("\\appoggiatura");
-    if (hasSlur && slurStart != null) {
-      throw CompileError.at(slurStart, name + " has a slur already: leave out this (");
+    return items;
+  }
+
+  /**
+   * \afterGrace c2 { d16 e } -> c, and then the two that belong to it; they are read in this order,
+   * so a length or octave carries over from c to d, and from e to what follows
+   */
+  private List<Item> afterGrace(LunaParser.AfterGraceContext ctx) {
+    Token kind = ctx.AFTER_GRACE().getSymbol();
+    if (ctx.FRACTION() != null) {
+      throw CompileError.at(
+          ctx.FRACTION().getSymbol(),
+          "leave out this "
+              + ctx.FRACTION().getText()
+              + ": the small notes of an \\afterGrace always come right before what follows them");
     }
-    Grace grace = new Grace(notes, isSlashed, hasSlur || slurStart != null);
-    return Item.grace(new GraceMark(grace, kind, slurStart));
+    if (ctx.graceNotes().sameNote() != null) {
+      throw CompileError.at(
+          ctx.graceNotes(),
+          "an \\afterGrace needs small notes after its note, like \\afterGrace c2 { d16 e }; a"
+              + " length alone can only be inside the { }");
+    }
+    Item main;
+    if (ctx.note() != null) {
+      main = note(ctx.note());
+    } else if (ctx.chord() != null) {
+      main = chord(ctx.chord());
+    } else if (ctx.sameChord() != null) {
+      main = sameChord(ctx.sameChord());
+    } else {
+      throw CompileError.at(
+          kind,
+          "an \\afterGrace starts with the note or chord that its small notes belong to, like"
+              + " \\afterGrace c2 { d16 e }");
+    }
+    isInAfterGrace = true;
+    List<Item> items = graceNotes(kind, ctx.graceNotes());
+    isInAfterGrace = false;
+    List<Event> notes = new ArrayList<Event>();
+    for (Item item : items) {
+      notes.add(item.event);
+    }
+    return Arrays.asList(main, Item.afterGrace(new Grace(notes, false, false), items));
   }
 
   /**
@@ -3002,9 +3264,18 @@ public class MusicReader {
     while (position < end) {
       Time time = bars.time(position);
       int next = position + time.barTicks();
-      // An ending of a repeat starts a bar even inside the one before it
+      if (bars.hasCadenza(position, next)) {
+        throw CompileError.at(
+            item.marks.barRest,
+            "an R rests for whole bars, and there are none in a cadenza or right after it: write"
+                + " r or s here");
+      }
+      // An ending of a repeat starts a bar even inside the one before it, and with a \partial a bar
+      // may be shorter or longer
       boolean isWholeBar =
-          bars.intoBar(position) == 0 && bars.intoBar(next - 1) == next - 1 - position;
+          bars.intoBar(position) == 0
+              && bars.intoBar(next - 1) == next - 1 - position
+              && bars.intoBar(next) == 0;
       if (!isWholeBar || next > end) {
         throw CompileError.at(
             item.marks.barRest,
@@ -3038,8 +3309,8 @@ public class MusicReader {
   }
 
   /**
-   * Every | and \break must come where a bar starts, and every tuplet must end in the bar it starts
-   * in; the first bar starts after the pickup, if any
+   * Every |, \break and \pageBreak must come where a bar starts, and every tuplet must end in the
+   * bar it starts in; the first bar starts after the pickup, if any
    *
    * @param start the position of the first item
    */
@@ -3053,7 +3324,7 @@ public class MusicReader {
       position += item.ticks();
       if (item.tuplet != null && item.event.length.tuplet.isLast) {
         int last = position - 1;
-        if (tupletStart - bars.intoBar(tupletStart) != last - bars.intoBar(last)) {
+        if (!bars.isSameBar(tupletStart, last)) {
           throw CompileError.at(
               item.tuplet,
               "this tuplet crosses a barline: it must stay within one "
@@ -3064,6 +3335,13 @@ public class MusicReader {
       }
       int intoBar = bars.intoBar(position);
       Time time = bars.time(position);
+      boolean isAfterCadenza = bars.isAfterCadenza(position);
+      if (item.barCheck != null && isAfterCadenza) {
+        throw CompileError.at(
+            item.barCheck,
+            "no bar starts in a cadenza or right after it: leave out this |, or write \\bar \"|\""
+                + " for a barline");
+      }
       if (item.barCheck != null && intoBar != 0) {
         throw CompileError.at(
             item.barCheck,
@@ -3075,12 +3353,19 @@ public class MusicReader {
       }
       if (item.lineBreak != null && position == bars.start) {
         throw CompileError.at(
-            item.lineBreak, "a \\break comes after a bar of music, not at the start");
+            item.lineBreak,
+            "a " + item.lineBreak.getText() + " comes after a bar of music, not at the start");
       }
-      if (item.lineBreak != null && intoBar != 0) {
+      if (item.lineBreak != null && isAfterCadenza && tupletStart >= 0) {
+        throw CompileError.at(
+            item.lineBreak, "a " + item.lineBreak.getText() + " cannot be inside a tuplet");
+      }
+      if (item.lineBreak != null && intoBar != 0 && !isAfterCadenza) {
         throw CompileError.at(
             item.lineBreak,
-            "a \\break must be at the end of a bar: this one comes "
+            "a "
+                + item.lineBreak.getText()
+                + " must be at the end of a bar: this one comes "
                 + fraction(intoBar, time)
                 + " into a "
                 + time
@@ -3474,7 +3759,7 @@ public class MusicReader {
         throw CompileError.at(slide, "this \\glissando slides to a rest: a note must follow");
       }
       for (Item between : items.subList(i, next)) {
-        if (between.grace != null) {
+        if (between.grace != null || between.afterGrace != null) {
           throw CompileError.at(slide, "a \\glissando to grace notes is not supported");
         }
       }
@@ -3505,14 +3790,17 @@ public class MusicReader {
             + ": write a \\clef, for example, before it, and all its notes in one { }");
   }
 
-  /** Every ( needs a ) on a later note of the same voice, before the next ( */
+  /**
+   * Every ( needs a ) on a later note of the same voice, before the next (; the small notes of an
+   * \afterGrace can have them too
+   */
   private static void checkSlurs(List<Item> items) {
     Token open = null;
     Token graceSlur = null;
     // Now, and where the open slur started
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
-    for (Item item : items) {
+    for (Item item : withSmallNotes(items)) {
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
         if (open != null && isOpenInVoices) {
@@ -3557,6 +3845,18 @@ public class MusicReader {
     if (open != null) {
       throw CompileError.at(open, "this slur never ends: a later note needs a ), like d4( e)");
     }
+  }
+
+  /** The same items, with the small notes of each \afterGrace after it */
+  private static List<Item> withSmallNotes(List<Item> items) {
+    List<Item> all = new ArrayList<Item>();
+    for (Item item : items) {
+      all.add(item);
+      if (item.smallNotes != null) {
+        all.addAll(item.smallNotes);
+      }
+    }
+    return all;
   }
 
   /** Every \( needs a \) on a later note of the same voice, before the next \(, and so on */
@@ -3652,6 +3952,10 @@ public class MusicReader {
       if (open != null && item.isOuterEdge()) {
         throw CompileError.at(open, "a beam cannot go into or out of the voices of a << >>");
       }
+      if (open != null && item.lineBreak != null) {
+        throw CompileError.at(
+            item.lineBreak, "a " + item.lineBreak.getText() + " cannot be under a beam");
+      }
       Token end = item.marks.beamEnd;
       Token next = item.marks.beamStart;
       if (end != null && open == null) {
@@ -3679,7 +3983,7 @@ public class MusicReader {
       position += item.ticks();
       if (end != null) {
         int last = position - 1;
-        if (bars != null && start - bars.intoBar(start) != last - bars.intoBar(last)) {
+        if (bars != null && !bars.isSameBar(start, last)) {
           throw CompileError.at(
               open,
               "this beam crosses a barline: it must stay within one " + bars.time(start) + " bar");
@@ -4058,8 +4362,10 @@ public class MusicReader {
   }
 
   /** Whether a grace note can have this mark */
-  private static boolean isForGraceNotes(Token mark) {
+  private boolean isForGraceNotes(Token mark) {
     switch (mark.getType()) {
+      case LunaLexer.SLUR_END:
+        return isInAfterGrace;
       case LunaLexer.SLUR_START:
       case LunaLexer.BEAM_START:
       case LunaLexer.BEAM_END:
@@ -4070,7 +4376,14 @@ public class MusicReader {
     }
   }
 
-  private static CompileError noGraceMark(Token mark, String text) {
+  private CompileError noGraceMark(Token mark, String text) {
+    if (isInAfterGrace) {
+      return CompileError.at(
+          mark,
+          "a small note of an \\afterGrace cannot have a "
+              + text
+              + ", only slurs like d16( e) or beams like d16[ e]");
+    }
     return CompileError.at(
         mark, "a grace note cannot have a " + text + ", only a ( or beams like d16[ e]");
   }
@@ -4220,6 +4533,15 @@ public class MusicReader {
     }
   }
 
+  /** At the end of the last of these events */
+  private static void addLineBreak(Token lineBreak, List<Event> events) {
+    Changes changes = events.get(events.size() - 1).changes;
+    changes.hasLineBreak = true;
+    if (lineBreak.getType() == LunaParser.PAGE_BREAK) {
+      changes.hasPageBreak = true;
+    }
+  }
+
   /** \longfermata -> Long */
   private static String fermata(Token token) {
     switch (token.getText()) {
@@ -4247,6 +4569,28 @@ public class MusicReader {
         return "Turn";
       case "\\reverseturn":
         return "InvertedTurn";
+      case "\\prallprall":
+        return "LongerTrill";
+      case "\\prallmordent":
+        return "TrillAndMordent";
+      case "\\upprall":
+        return "TrillFromBelow";
+      case "\\downprall":
+        return "TrillFromAbove";
+      case "\\prallup":
+        return "TrillThenUp";
+      case "\\pralldown":
+        return "TrillThenDown";
+      case "\\lineprall":
+        return "TrillAfterLongNote";
+      case "\\upmordent":
+        return "MordentFromBelow";
+      case "\\downmordent":
+        return "MordentFromAbove";
+      case "\\slashturn":
+        return "SlashedTurn";
+      case "\\haydnturn":
+        return "HaydnTurn";
       case "\\flageolet":
         return "Harmonic";
       case "\\open":

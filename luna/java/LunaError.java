@@ -38,13 +38,15 @@ public final class LunaError implements CompileError.LexerErrors {
           + " \\startTextSpan e\\stopTextSpan, chords like <c e g>4 or <c e g>4\\arpeggio, q for"
           + " the last chord again, 8 for the last note or chord again, rests like r4 or R1, s4 or"
           + " \\skip 4 for silence without a rest, bar checks |, barlines like \\bar \"||\","
-          + " \\breathe, \\break, \\tempo \"Allegro\" 4 = 90, \\mark \\default, \\segnoMark"
-          + " \\default, \\codaMark \\default, \\textMark \"Trio\", \\textEndMark \"Fine\", \\key d"
-          + " \\major, \\clef bass, \\ottava 1, directions like \\stemUp, \\slurDown or"
-          + " \\tieNeutral, \\time 3/4, \\partial 4, \\numericTimeSignature, \\repeat unfold 2 { },"
-          + " \\repeat volta 2 { } \\alternative { { } { } }, \\tuplet 3/2 { }, \\grace d8 c4, << {"
-          + " c'4 } \\\\ { e4 } >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\change"
-          + " Staff = \"left\", or \\melody for what is in music melody { }, and close with }";
+          + " \\breathe, \\caesura, \\break, \\pageBreak, \\tempo \"Allegro\" 4 = 90,"
+          + " \\mark \\default,"
+          + " \\segnoMark \\default, \\codaMark \\default, \\textMark \"Trio\", \\textEndMark"
+          + " \"Fine\", \\key d \\major, \\clef bass, \\ottava 1, directions like \\stemUp,"
+          + " \\slurDown or \\tieNeutral, \\time 3/4, \\partial 4, \\numericTimeSignature,"
+          + " \\cadenzaOn, \\repeat unfold 2 { }, \\repeat volta 2 { } \\alternative { { } { } },"
+          + " \\tuplet 3/2 { }, \\grace d8 c4, \\afterGrace c2 { d16 e }, << { c'4 } \\\\ { e4 }"
+          + " >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\","
+          + " or \\melody for what is in music melody { }, and close with }";
 
   /**
    * Stops at the first word that Luna does not know, or at a comment that never ends, before the

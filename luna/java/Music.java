@@ -356,6 +356,15 @@ public final class Music {
      */
     public Boolean numericTimes;
 
+    /** How long after its start the bar that it is in ends, by a \partial before it; or null */
+    public Length partial;
+
+    /** Whether free music without bars starts with it */
+    public boolean startsCadenza;
+
+    /** Whether that ends after it */
+    public boolean endsCadenza;
+
     /** What is played just before it, or null */
     public Grace grace;
 
@@ -377,6 +386,9 @@ public final class Music {
     /** Whether a new line of music starts after it */
     public boolean hasLineBreak;
 
+    /** Whether that line is on a new page */
+    public boolean hasPageBreak;
+
     /** The sign at the barline after it, or null; staves with one at the same time share it */
     public JumpSign sign;
 
@@ -386,14 +398,20 @@ public final class Music {
     /** The same that end where it does */
     public String endWords;
 
-    /** Has a breath mark after it */
-    public boolean hasBreath;
+    /** What is played at its end, or null */
+    public Grace afterGrace;
+
+    /** The diana_music BreathMark after it, such as Comma, or null */
+    public String breath;
 
     /** A diana_music Barline such as Double, which is right after it; or null */
     public String barline;
   }
 
-  /** Small notes that take no time of their own in the bar, right before the note they belong to */
+  /**
+   * Small notes that take no time of their own in the bar, right before the note they belong to or
+   * at its end
+   */
   public static class Grace {
     public final List<Event> notes;
 
