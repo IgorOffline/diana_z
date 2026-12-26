@@ -44,7 +44,9 @@ WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
 CHANGE      : '\\change' ;
 PIANO_STAFF : 'PianoStaff' ;  // \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
 BREAK       : '\\break' ;  // \break, at the end of a bar: the next one starts a new line
+PAGE_BREAK  : '\\pageBreak' ;  // the same, but it starts a new page too
 BREATHE     : '\\breathe' ;  // c4 \breathe d has a comma between the notes
+CAESURA     : '\\caesura' ;  // c4 \caesura d has two strokes there, for a sudden pause
 BAR         : '\\bar' ;  // \bar "||" is a barline of two lines
 CLEF        : '\\clef' ;
 CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
@@ -57,6 +59,8 @@ KEY         : '\\key' ;
 SCALE       : '\\' ( 'major' | 'minor' | 'ionian' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian'
             | 'aeolian' | 'locrian' ) ;
 TIME        : '\\time' ;
+// Free music without bars, from \cadenzaOn to \cadenzaOff
+CADENZA     : '\\cadenza' ( 'On' | 'Off' ) ;
 // Writes 4/4 and 2/2 as numbers from here on, and the other one with a C again
 NUMERIC_TIMES : '\\numericTimeSignature' ;
 DEFAULT_TIMES : '\\defaultTimeSignature' ;
@@ -64,8 +68,10 @@ TUPLET      : '\\tuplet' ;
 // Small notes before the beat of the next one: \grace alone, \slashedGrace with a line through the
 // flag, \appoggiatura with a slur, and \acciaccatura with both
 GRACE       : '\\' ( 'grace' | 'slashedGrace' | 'acciaccatura' | 'appoggiatura' ) ;
+// Small notes at the end of a note, such as after its trill: \afterGrace c2\trill { b,16 c } d2
+AFTER_GRACE : '\\afterGrace' ;
 FRACTION    : [0-9]+ '/' [0-9]+ ;  // 4/4 or 3/2, without spaces
-PARTIAL     : '\\partial' ;  // \partial 4: a pickup of a quarter comes before the first bar
+PARTIAL     : '\\partial' ;  // \partial 4: a barline comes a quarter later
 TEMPO       : '\\tempo' ;  // \tempo 4 = 90: from here on there are 90 quarters in a minute
 MARK        : '\\mark' ;  // \mark \default: the next of A, B, C and so on, over the barline
 DEFAULT     : '\\default' ;
@@ -141,7 +147,9 @@ DOWN_BOW      : '\\downbow' ;
 UP_BOW        : '\\upbow' ;
 // Ornaments, and what a string player does: a harmonic (\flageolet), an open string, a pluck by the
 // left hand (\stopped) or one that snaps
-TECHNIQUE     : '\\' ( 'trill' | 'prall' | 'mordent' | 'turn' | 'reverseturn'
+TECHNIQUE     : '\\' ( 'trill' | 'prall' | 'prallprall' | 'prallmordent' | 'upprall' | 'downprall'
+              | 'prallup' | 'pralldown' | 'lineprall' | 'mordent' | 'upmordent' | 'downmordent'
+              | 'turn' | 'reverseturn' | 'slashturn' | 'haydnturn'
               | 'flageolet' | 'open' | 'stopped' | 'snappizzicato' ) ;
 // c4^"pizz." has words over it, and c4_"dolce" or c4-"dolce" under it; so does c4^\fermata, but
 // c4-\fermata is the same as c4\fermata; LunaError.java refuses them in front of anything else

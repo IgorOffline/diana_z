@@ -1,0 +1,31 @@
+score minuet \header { title = "Minuet in G major" composer = "Christian Petzold" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key g \major \time 3/4 \tempo 4 = 120
+      \repeat volta 2 {
+        d''4 g'8 a' b' c'' | d''4 g' g' | e''\mordent c''8 d'' e'' fis'' | g''4 g' g' |
+        c''\prall d''8 c'' b' a' | b'4 c''8 b' a' g' | fis'4 g'8 a' b' g' | a'2.\mordent | \break
+        d''4 g'8 a' b' c'' | d''4 g' g' | e''\mordent c''8 d'' e'' fis'' | g''4 g' g' |
+        c''\prall d''8 c'' b' a' | b'4 c''8 b' a' g' | a'4 b'8 a' g' fis' | g'2. | \break
+      }
+      \repeat volta 2 {
+        b''4 g''8 a'' b'' g'' | a''4 d''8 e'' fis'' d'' | g''4 e''8 fis'' g'' d'' |
+        cis''4 b'8 cis'' a'4 | a'8 b' cis'' d'' e'' fis'' | g''4 fis'' e'' |
+        fis'' a' cis''\trill | d''2. | \pageBreak
+        d''4 g'8 fis' g'4 | e'' g'8 fis' g'4 | d'' c'' b' | a'8 g' fis' g' a'4 |
+        d'8 e' fis' g' a' b' | c''4 b' a' | b'8 d'' g'4 fis'\trill | g'2. |
+      }
+    }
+    \new Staff {
+      \clef bass \key g \major \time 3/4
+      \repeat volta 2 {
+        <g b d'>2 a4 | b2. | c' | b | a | g | d'4 b g | d' d8 c' b a |
+        b2 a4 | g b g | c'2. | b4 c'8 b a g | a2 fis4 | g2 b4 | c' d' d | g2 g,4 |
+      }
+      \repeat volta 2 {
+        g2. | fis | e4 g e | a2 a,4 | a2. | b4 d' cis' | d' fis a | d' d c' |
+        b2 b4 | c'2 c'4 | b a g | d'2 r4 | d2. | e4 g fis | g b, d | g d g, |
+      }
+    }
+  >>
+>>
