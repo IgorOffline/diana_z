@@ -1,7 +1,7 @@
 #:property LangVersion=11
 #:property PublishAot=false
 #:property NoWarn=$(NoWarn);CA2266
-#:include ../test/common/Project.cs
+#:include ../test/test_common/Project.cs
 
 // Builds Diana from scratch and shows it, run by demo.cs once the tools are checked:
 // 1. Formats the Java, the Rust, the TOML and the C#
@@ -40,9 +40,9 @@ static class Core
     static readonly string javaBuild = Rooted("target/java");
     static readonly string classes = Path.Combine(javaBuild, "classes");
 
-    // The C# tests, all of them in test.slnx: silver needs no Rust programs of its own, gold
-    // builds and runs some, and platinum looks at the finished picture; what they share is in
-    // test/common
+    // The C# tests in the test folder, all of them in test.slnx: silver needs no Rust programs
+    // of its own, gold builds and runs some, and platinum looks at the finished picture; what
+    // they share is in test/test_common
     static readonly string[] testProjects = { "test_silver", "test_gold", "test_platinum" };
 
     // The small Rust programs of the C# tests, and what cargo has compiled for them
@@ -261,7 +261,6 @@ static class Core
         // Spaces, indentation and braces; it does not break up long lines
         ProcessStartInfo csharp = Command(Project.Dotnet, "format", "whitespace", Project.Root,
             "--folder", "--include", "demo.cs", "demo/", "test/");
-        foreach (string project in testProjects) csharp.ArgumentList.Add(project + "/");
         Finish(csharp);
     }
 

@@ -4,7 +4,7 @@ using NUnit.Framework;
 /// <summary>How music is counted, cut at the barlines, grouped under beams and played over MIDI
 /// </summary>
 [TestFixture]
-public class MusicTests : BatchedTests
+public class MusicTest : BatchedTest
 {
     private readonly LunaMusic music = new LunaMusic();
 

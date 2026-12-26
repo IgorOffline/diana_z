@@ -4,7 +4,7 @@ using NUnit.Framework;
 /// the program because there is no right answer; each of these is a small program of its
 /// own</summary>
 [TestFixture]
-public class MathTests : BatchedTests
+public class MathTest : BatchedTest
 {
     private const string LargestF32 = "340_282_346_638_528_859_811_704_183_484_516_925_440";
 
@@ -352,6 +352,6 @@ public class MathTests : BatchedTests
 
     protected override string[] AnswerAll(string[] questions)
     {
-        return DianaPrograms.Run("math", questions);
+        return DianaProgram.Run("math", questions);
     }
 }

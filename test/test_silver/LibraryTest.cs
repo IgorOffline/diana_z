@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 /// <summary>Each outside library may be used by exactly one of Diana's crates</summary>
 [TestFixture]
-public class LibraryTests
+public class LibraryTest
 {
     // The exceptions, and why they are allowed
     private static readonly Dictionary<string, string> shared = new Dictionary<string, string>

@@ -43,8 +43,8 @@ tool/dotnet-sdk-11.0.101/dotnet test test.slnx
 Individual
 
 ```
-tool/dotnet-sdk-11.0.101/dotnet test test_gold
-tool/dotnet-sdk-11.0.101/dotnet test test_gold --filter Name~NextGoesToTheFollowingPage
+tool/dotnet-sdk-11.0.101/dotnet test test/test_gold
+tool/dotnet-sdk-11.0.101/dotnet test test/test_gold --filter Name~NextGoesToTheFollowingPage
 ```
 
 ## *Old*
