@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 const string CMajor = @"c \major";
 const string DMajor = @"d \major";
 List<DrawingCase> cases = new List<DrawingCase>();
+List<WindowCase> windows = new List<WindowCase>();
 
 // A dotted note has its dots and its own glyph
 Has(CMajor, "4/4", "2 dot, 1 half stem down, 1 eighth rest", "d2.. r8");
@@ -454,6 +455,48 @@ Has(CMajor, "4/4", "5 head, 2 beam", @"\grace { d8 e d4 d8 e } e1");
 Has(CMajor, "4/4", "3 head, 1 beam, 1 eighth flag up", @"\grace { d8 e d\noBeam } e1");
 Has(CMajor, "4/4", "4 head, 2 beam", @"\grace { d8[ e] d[ e] } e1");
 Has(CMajor, "4/4", "3 head, 1 dot", @"\grace { d8. e16 f8 } e1");
+// Those at the end of a note are in front of what comes next, whatever other staves have there
+Has(CMajor, "4/4", "2 head, 2 beam, 0 slur", @"\afterGrace d1 { e16 f }", "r4 r r r");
+Has(CMajor, "4/4", "2 head, 1 sixteenth flag up, 1 eighth flag up",
+    @"\afterGrace d2 { e16 } \grace f8 e2");
+// Its own stem is one of the four
+Draw("small notes and a barline", new BarlineReader("head"), CMajor, "4/4",
+    "barlines after it: 4", @"\afterGrace d1 d8 r1");
+Draw("small notes and a breath mark", new LeftReader("head", "breath"), CMajor, "4/4",
+    "farther left", @"\afterGrace d2 e8 \breathe r2");
+Draw("small notes and later ones of another staff", new LeftReader("head", "quarter stem down"),
+    CMajor, "4/4", "farther left", @"\afterGrace d2 e8 r2", "r2 d4 d");
+Draw("small notes and earlier ones of another staff", new LeftReader("head", "quarter stem down"),
+    CMajor, "4/4", "farther right", @"\afterGrace d1 e8", "r2. d4");
+Draw("small notes where nothing starts", new LeftReader("head", "half stem down"),
+    CMajor, "4/4", "farther right", @"\afterGrace d2 e8", "r1");
+// Slurs that start or end at them: one that starts there is below, or on the side of its voice, and
+// the one to the next note goes to its head, also where the stem is
+Has(CMajor, "4/4", "1 slur", @"\afterGrace d2( { e16 f) } g2");
+Has(CMajor, "4/4", "2 slur", @"\afterGrace d2( { e16) f( } g2)");
+Has(CMajor, "4/4", "2 slur", @"d4( \afterGrace d) { e16( f) } g2");
+// The reader leaves out a small note that a slur ends at, as its middle is farther to the left
+Draw("slur to small notes", new SlurReader("head"), CMajor, "4/4", "below all 1",
+    @"\afterGrace b,2( { b,16 c) } d2");
+Draw("slur up to small notes", new SlurReader("head"), CMajor, "4/4", "above all 1",
+    @"\afterGrace f2( { b,16 c) } b,2");
+Draw("slur from small notes", new SlurReader("head"), CMajor, "4/4", "below all 2",
+    @"\slurUp \afterGrace f2 { e16( f } b,2)");
+Draw("slur among small notes", new SlurReader("head"), CMajor, "4/4", "below all 1",
+    @"\afterGrace f2 { e16( f) } f2");
+Draw("slur from small notes of a voice", new SlurReader("head"), CMajor, "4/4", "above all 2",
+    @"<< { \afterGrace f2 { e16( f } f2) } \\ { b,2 b, } >>");
+Draw("slur to a stem that goes down", new SmallSlurReader("half stem down"), CMajor, "4/4",
+    "ends beside the head", @"\afterGrace f2 { e16( f } f2)");
+Draw("slur over a line break", new CountReader("2 slur"), CMajor, "4/4", "2 slur",
+    @"\afterGrace f1 { e16( f } \break f1)");
+// A beam goes on over them
+Has(CMajor, "4/4", "1 beam, 5 head", @"d8 \afterGrace d { e8 } d d r2");
+Has(CMajor, "4/4", "1 sharp, 0 natural", @"\afterGrace d2 fis8 fis2");
+Has(CMajor, "4/4", "1 tie, 1 head", @"r2. \afterGrace d2 e8 r2.");
+// Two voices share their columns
+Has(CMajor, "4/4", "1 eighth flag up, 1 eighth flag down",
+    @"<< { \afterGrace f2 g8 } \\ { \afterGrace d2 c8 } >> r2");
 // An accidental of theirs holds for the notes after them
 Has(CMajor, "4/4", "1 sharp, 0 natural", @"\grace fis8 fis1");
 Has(CMajor, "4/4", "1 sharp, 1 natural", @"\grace fis8 f1");
@@ -673,6 +716,39 @@ Has(CMajor, "4/4", "1 breath, 2 F clef", @"r1 r1 r1 r1 \breathe r1");
 // It ends a beam of its own staff, but not one set by hand
 Has(CMajor, "4/4", "3 beam", @"d8 d \breathe d d r2", "d8 d d d r2");
 Has(CMajor, "4/4", "1 beam", @"d8[ d \breathe d d] r2");
+// A partial bar ends early, where accidentals end too, and notes are cut as in a pickup
+Has(CMajor, "4/4", "5 barline", @"r1 \partial 4 r4 r1 r1");
+Has(CMajor, "4/4", "2 sharp", @"r2 \partial 4 fis4 fis1");
+Has(CMajor, "4/4", "1 half stem down, 0 tie",
+    @"r1 \partial 2. d2. r1");
+Has(CMajor, "4/4", "1 tie", @"r1 \partial 4 r4 r1", "r1 d1 r4");
+// A cadenza is in no bars and has no beams, but for those that it asks for
+Has(CMajor, "4/4", "3 barline", @"\cadenzaOn r1 r1 \cadenzaOff r1 r1");
+Has(CMajor, "4/4", "4 barline", @"\cadenzaOn r1 \bar ""|"" r1 \cadenzaOff r1 r1");
+Has(CMajor, "4/4", "1 beam", @"\cadenzaOn d8 d d[ d] \cadenzaOff r1");
+// An accidental holds until its end, also after a barline of its own and in the next line
+Has(CMajor, "4/4", "1 sharp, 1 natural", @"\cadenzaOn fis4 fis \bar ""|"" fis \cadenzaOff f1");
+Has(CMajor, "4/4", "1 sharp, 2 F clef", @"\cadenzaOn fis4 \bar ""|"" \break fis \cadenzaOff r1");
+// A long one goes on in the next line, after four of its barlines or where the music asks for it
+Has(CMajor, "4/4", "2 F clef",
+    @"\cadenzaOn r1 \bar ""|"" r1 \bar ""|"" r1 \bar ""|"" r1 \bar ""|"" r1");
+Has(CMajor, "4/4", "2 F clef, 2 barline", @"\cadenzaOn r1 r1 \break r1 r1");
+Has(CMajor, "4/4", "2 F clef", @"\cadenzaOn r1 \cadenzaOff \break r1");
+// But not in the middle of a beam of another staff
+Has(CMajor, "4/4", "2 F clef, 1 beam", @"\cadenzaOn r8 \break r8 \cadenzaOff r1", "d8[ d] r1");
+
+// The two strokes of a caesura are in the same places, but do not end a beam
+Has(CMajor, "4/4", "1 beam, 1 caesura, 0 breath", @"d8 d \caesura d d r2");
+Draw("caesura and note", new LeftReader("caesura", "sharp"), CMajor, "4/4", "farther left",
+    @"d4 \caesura fis r2");
+Draw("caesura and barline", new BarlineReader("caesura"), CMajor, "4/4", "barlines after it: 3",
+    @"r1 \caesura r1");
+Has(CMajor, "4/4", "1 caesura, 1 tie", @"r2 d1 \caesura r2");
+Has(CMajor, "4/4", "2 caesura", @"r2 \caesura r2", @"r1 \caesura");
+// Two voices share it, but one of each kind are side by side
+Has(CMajor, "4/4", "1 caesura", @"<< { f2 \caesura } \\ { d2 \caesura } >> r2");
+Draw("caesura and breath", new LeftReader("breath", "caesura"), CMajor, "4/4", "farther left",
+    @"<< { f2 \caesura } \\ { d2 \breathe } >> r2");
 
 // An arpeggio goes from the lowest head to the highest one, and half a space past both
 Has(CMajor, "4/4", "1 arpeggio", @"<c e g>4\arpeggio <c e g> r2");
@@ -1215,6 +1291,15 @@ DrawScore("no bar number for the first bar", new WordsReader(), "",
     @"\new Staff { \partial 4 c'4 \break c'1 }");
 DrawScore("bar numbers after endings", new WordsReader(), "3 at -5.78",
     @"\new Staff { \repeat volta 2 { c'1 } \alternative { { c'2 } { c'1 \break } } c'1 }");
+// Unlike a pickup, a partial bar later on has a number
+DrawScore("bar numbers after a partial bar", new WordsReader(), "3 at -5.78",
+    @"\new Staff { c'1 \partial 4 c'4 \break c'1 }");
+DrawScore("bar numbers after a \\partial in a bar", new WordsReader(), "2 at -5.78",
+    @"\new Staff { c'2 \partial 4 c'4 \break c'1 }");
+DrawScore("bar numbers after a cadenza", new WordsReader(), "3 at -5.78",
+    @"\new Staff { c'1 \cadenzaOn c' \cadenzaOff c' \break c' }");
+DrawScore("no bar number where a bar goes on", new WordsReader(), "",
+    @"\new Staff { c'1 \cadenzaOn c' \break c' \cadenzaOff c' }");
 DrawScore("bar numbers of two digits", new WordsReader(), "5 at -5.78, 9 at -16.78, 10 at -27.78",
     @"\new Staff { \repeat unfold 9 { c'1 } \break c'1 }");
 DrawScore("one bar number for all staves", new WordsReader(), "2 at -14.78",
@@ -1652,6 +1737,53 @@ Draw("beam with a rest", new BeamReader(), CMajor, "4/4", "below 4 heads",
     "c8[ r <b, f> c] r2");
 Draw("beam with an s", new BeamReader(), CMajor, "4/4", "above 4 heads", "c8[ s <b, f> c] r2");
 
+// On pages every line but the last one goes from margin to margin, with as many bars as fit; the
+// paper of these tests has room for two systems of one staff
+const string TwelveBars = @"\new Staff { \clef bass \repeat unfold 12 { d4 d d d } }";
+DrawPage("the first page", new PageReader(), "2 lines, 0 from the margin", 0, TwelveBars);
+DrawPage("the last page", new PageReader(), "1 lines, -8 from the margin", 1, TwelveBars);
+DrawPage("no more pages", new PageReader(), "no page", 9, TwelveBars);
+DrawPage("a \\pageBreak", new PageReader(), "1 lines, 0 from the margin", 0,
+    @"\new Staff { d1 d \pageBreak d d }");
+DrawPage("after a \\pageBreak", new CountReader("2 whole"), "2 whole", 1,
+    @"\new Staff { d1 d \pageBreak d d }");
+// Without pages it is only a new line
+DrawScore("a \\pageBreak without pages", new CountReader("2 F clef"), "2 F clef",
+    @"\new Staff { \clef bass d1 d \pageBreak d d }");
+// Lines are as long with a name in front of them, and one that a \break ends after one bar is
+// spread out too
+DrawPage("a page with a name", new PageReader(), "2 lines, 0 from the margin", 0,
+    @"\new Staff " + Violin + @"{ d1 \break \repeat unfold 30 { d1 } }");
+// A bar that is too wide is squeezed
+DrawPage("a wide bar", new PageReader(), "2 lines, -49 and 0 from the margin", 0,
+    @"\new Staff { \repeat unfold 32 { d32 } d1 }");
+// The title is on the first page, and the others have a number, on the outer side of a book
+const string Header = @"\header { title = ""Sonata"" composer = ""Nobody"" }";
+DrawPage("words on the first page", new WordsReader(),
+    "Sonata over the middle, Nobody up to the right end, 5 at -5.78", 0, TwelveBars, Header);
+DrawPage("the number of the second page", new PageNumberReader(), "2 at the left", 1, TwelveBars,
+    Header);
+DrawPage("the number of the third page", new PageNumberReader(), "3 at the right", 2,
+    @"\new Staff { d1 \pageBreak d1 \pageBreak d1 }");
+// A system that is taller than the page still gets a page of its own
+DrawPage("a high system", new PageReader(), "4 lines, -49 from the margin", 1,
+    @"\new Staff { d1 \break d1 } \new Staff { d1 d1 }"
+    + @" \new Staff { d1 d1 } \new Staff { d1 d1 }");
+
+// In a window, music that fits is one drawing of its own size, and any other has pages that are as
+// large as the window; this one is 600 by 300 pixels
+Window("short music", "1, smaller", @"\new Staff { d1 d d d d }");
+Window("long music", "5, as large", @"\new Staff { \repeat unfold 80 { d4 d d d } }");
+Window("a \\pageBreak in short music", "2, as large", @"\new Staff { d1 \pageBreak d }");
+Window("a \\pageBreak in a second voice", "2, as large",
+    @"\new Staff { << { d1 } \\ { b,1 \pageBreak } >> d1 }");
+
+// Where each page starts, in quarters after the first note, also when that is in a pickup
+PageStarts("0, 8, 12", @"\new Staff { d1 d \pageBreak d \pageBreak d }");
+PageStarts("0, 5", @"\new Staff { \partial 4 d4 d1 \pageBreak d }");
+PageStarts("0, 4", @"\new Staff { d1 \pageBreak d } \new Staff { R1*2 }");
+PageStarts("0", @"\new Staff { \partial 4 d4 d1 }");
+
 string[] crates = { "body/diana_gfx", "body/diana_glyph_spi", "body/diana_rastral_spi" };
 const string Rust = """
     use diana_glyph_spi::{Bounds, GlyphSource, Outline};
@@ -1709,30 +1841,75 @@ const string Rust = """
         svg_of(&score)
     }
 
-    fn svg_of(score: &Score) -> String {
-        let rastral = diana_rastral_spi::Rastral {
-            staff_height_mm: 7.0,
-            line_count: 5,
-            line_thickness_mm: 0.15,
-        };
+    const RASTRAL: diana_rastral_spi::Rastral = diana_rastral_spi::Rastral {
+        staff_height_mm: 7.0,
+        line_count: 5,
+        line_thickness_mm: 0.15,
+    };
+
+    fn engraver() -> diana_gfx::Engraver {
         diana_gfx::Engraver::new(diana_gfx::Fonts {
             music: Box::new(NamedBoxes),
             text: Box::new(NamedBoxes),
             bold_text: Box::new(NamedBoxes),
             italic_text: Box::new(NamedBoxes),
         })
-            .score(&rastral, score)
-            .map(|drawing| drawing.svg)
-            .unwrap_or_default()
+    }
+
+    fn svg_of(score: &Score) -> String {
+        engraver().score(&RASTRAL, score).map(|drawing| drawing.svg).unwrap_or_default()
+    }
+
+    /// Where its pages in a window start, in quarters after its first note
+    fn page_starts(score: &Score) -> String {
+        let pages = engraver().window_pages(&RASTRAL, score, 600.0, 300.0).unwrap_or_default();
+        let mut starts: Vec<String> = Vec::new();
+        for page in &pages {
+            starts.push((page.start / Duration::Quarter.ticks()).to_string());
+        }
+        starts.join(", ")
+    }
+
+    /// How many drawings the score has in a window, and whether they are as large as it
+    fn in_window(score: &Score) -> String {
+        let pages = engraver().window_pages(&RASTRAL, score, 600.0, 300.0).unwrap_or_default();
+        let mut size = "as large";
+        for page in &pages {
+            if (page.width_px - 600.0).abs() > 0.1 || (page.height_px - 300.0).abs() > 0.1 {
+                size = if page.width_px <= 600.0 && page.height_px <= 300.0 {
+                    "smaller"
+                } else {
+                    "larger"
+                };
+            }
+        }
+        format!("{}, {size}", pages.len())
+    }
+
+    /// The page at this place, from 0, on paper that is small enough for short music
+    fn page_of(score: &Score, page: usize) -> String {
+        let paper = diana_gfx::Paper {
+            width_mm: 120.0,
+            height_mm: 50.0,
+            side_margin_mm: 10.0,
+            end_margin_mm: 5.0,
+        };
+        let pages = engraver().pages(&RASTRAL, score, paper).unwrap_or_default();
+        pages.get(page).map(|page| page.svg.clone()).unwrap_or_default()
     }
     """;
-string[] questions = new string[cases.Count];
-for (int i = 0; i < questions.Length; i++) questions[i] = cases[i].Question;
-string[] svgs = LunaMusic.Ask("drawing", crates, Rust, questions);
-for (int i = 0; i < svgs.Length; i++)
+List<string> questions = new List<string>();
+foreach (DrawingCase drawingCase in cases) questions.Add(drawingCase.Question);
+foreach (WindowCase window in windows) questions.Add(window.Question);
+string[] svgs = LunaMusic.Ask("drawing", crates, Rust, questions.ToArray());
+for (int i = 0; i < cases.Count; i++)
 {
     string actual = cases[i].Reader.Read(new Drawing(svgs[i]));
     Check.Equal(cases[i].Name, cases[i].Expected, actual);
+}
+for (int i = 0; i < windows.Count; i++)
+{
+    Check.Equal(windows[i].Name, windows[i].Expected, svgs[cases.Count + i]);
 }
 
 return Check.Result();
@@ -1827,6 +2004,28 @@ void DrawScore(
 {
     string question = "svg_of(" + LunaMusic.Score(staves, header) + ")";
     cases.Add(new DrawingCase(name, question, expected, reader));
+}
+
+// The same for one of its pages, counted from 0
+void DrawPage(
+    string name, IDrawingReader reader, string expected, int page, string staves,
+    string header = "")
+{
+    string question = "page_of(" + LunaMusic.Score(staves, header) + ", " + page + ")";
+    cases.Add(new DrawingCase(name, question, expected, reader));
+}
+
+void PageStarts(string expected, string staves)
+{
+    string question = "page_starts(" + LunaMusic.Score(staves) + ")";
+    windows.Add(new WindowCase("where the pages of " + staves + " start", question, expected));
+}
+
+// How many drawings a window has for the music, and how large they are
+void Window(string name, string expected, string staves)
+{
+    string question = "in_window(" + LunaMusic.Score(staves) + ")";
+    windows.Add(new WindowCase("in a window: " + name, question, expected));
 }
 
 // Two staves, where the note of the first one is on the staff at this place
@@ -2784,6 +2983,59 @@ class BarlineReader : IDrawingReader
     }
 }
 
+/// <summary>What to ask about music in a window, whose answer is no drawing</summary>
+class WindowCase
+{
+    public readonly string Name;
+    public readonly string Question;
+    public readonly string Expected;
+
+    public WindowCase(string name, string question, string expected)
+    {
+        Name = name;
+        Question = question;
+        Expected = expected;
+    }
+}
+
+/// <summary>How many staves a page has, which it calls lines, and how far in front of its right
+/// margin or behind it, in staff spaces, they end</summary>
+class PageReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        if (drawing.LineEnds.Count == 0) return "no page";
+        SortedSet<double> ends = new SortedSet<double>();
+        foreach (double end in drawing.LineEnds)
+        {
+            double fromMargin = (end - drawing.RightMargin) / Drawing.StaffSpace;
+            // A line that ends within a tenth of a space is at the margin
+            ends.Add(Math.Abs(fromMargin) < 0.1 ? 0 : Math.Round(fromMargin));
+        }
+        // Each staff has five lines
+        return drawing.LineEnds.Count / 5 + " lines, " + string.Join(" and ", ends)
+            + " from the margin";
+    }
+}
+
+/// <summary>The number of a page, which is the highest letter on it, and which side of the page
+/// it is on</summary>
+class PageNumberReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> letters = drawing.Letters();
+        if (letters.Count == 0) return "no number";
+        Glyph highest = letters[0];
+        foreach (Glyph letter in letters)
+        {
+            if (letter.Y > highest.Y) highest = letter;
+        }
+        string number = ((char)Convert.ToInt32(highest.Code, 16)).ToString();
+        return number + " at the " + (highest.X < drawing.RightMargin / 2 ? "left" : "right");
+    }
+}
+
 /// <summary>All words made of letters and digits, from the top down: in front of the staves, with
 /// the height of their middle over the bottom line of the first staff in staff spaces, or over the
 /// music, and whether they are over its middle or up to its right end</summary>
@@ -3118,6 +3370,28 @@ class GraceSlurReader : IDrawingReader
     }
 }
 
+/// <summary>Whether the first slur ends next to the head of the last such note, and not at the end
+/// of its stem</summary>
+class SmallSlurReader : IDrawingReader
+{
+    readonly string name;
+
+    public SmallSlurReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> notes = drawing.Glyphs(name);
+        Glyph note = notes[notes.Count - 1];
+        Slur slur = drawing.Slurs[0];
+        bool isBefore = slur.ToX < note.X;
+        bool isNear = Math.Abs(slur.HeightAt(slur.ToX) - note.Y) < 2 * Drawing.StaffSpace;
+        return isBefore && isNear ? "ends beside the head" : "ends elsewhere";
+    }
+}
+
 /// <summary>Whether two beams on one side of the first sixteenth rest leave room for it</summary>
 class RestBeamReader : IDrawingReader
 {
@@ -3385,6 +3659,9 @@ class Drawing
         new Regex(@"<path transform=""translate\((\S+) (\S+)\)(?: scale\((\S+)\))?[^""]*"""
             + @" [^>]*glyph-(\w+)");
     static readonly Regex tiePath = new Regex(@"<path d=""M (\S+) (\S+) Q \S+ (\S+) (\S+) ");
+    static readonly Regex viewBoxSides = new Regex(@"viewBox=""(\S+) \S+ (\S+) ");
+    // The first group is how far a system on a page is moved to the right
+    const string SystemStart = @"<g transform=""(?:translate\((\S+) 0\)|scale)";
     static readonly Regex viewBox = new Regex(@"viewBox=""\S+ (\S+) ");
     static readonly Regex slurPath =
         new Regex(@"<path d=""M (\S+) (\S+) C \S+ (\S+) \S+ (\S+) (\S+) (\S+) C ");
@@ -3427,6 +3704,13 @@ class Drawing
     /// <summary>The upper edge of the picture; the SVG measures down, and the glyphs up</summary>
     public readonly double Top;
 
+    /// <summary>Where the music of a page ends when it fills its line: as far from the edge as
+    /// where it starts</summary>
+    public readonly double RightMargin;
+
+    /// <summary>Where each line of the staves ends</summary>
+    public readonly List<double> LineEnds = new List<double>();
+
     /// <summary>Where the upright boxes are; beamed notes and chords have upright stems too, so
     /// these are the barlines only in music without them</summary>
     public readonly List<double> Barlines = new List<double>();
@@ -3448,6 +3732,18 @@ class Drawing
         // There is none when the score cannot be drawn
         if (svg == "") return;
         Top = -Number(viewBox.Match(svg), 1);
+        Match sides = viewBoxSides.Match(svg);
+        RightMargin = Number(sides, 2) + 2 * Number(sides, 1);
+        foreach (Match system in Regex.Matches(svg, SystemStart + @"(?:(?!<g ).)*"))
+        {
+            double right = system.Groups[1].Success ? Number(system, 1) : 0;
+            foreach (Match line in box.Matches(system.Value))
+            {
+                // Nothing else is so wide and so low
+                bool isLine = Number(line, 2) > 5 * StaffSpace && Number(line, 3) < 40;
+                if (isLine) LineEnds.Add(right + Number(line, 1) + Number(line, 2));
+            }
+        }
         foreach (Match match in glyphPath.Matches(svg))
         {
             double scale = match.Groups[3].Success ? Number(match, 3) : 1;
@@ -3602,6 +3898,7 @@ class Drawing
             case "half head": return "E0A3";
             case "eighth flag up": return "E240";
             case "eighth flag down": return "E241";
+            case "sixteenth flag up": return "E242";
             case "thirty-second flag up": return "E244";
             case "64th flag up": return "E246";
             case "64th flag down": return "E247";
@@ -3695,6 +3992,7 @@ class Drawing
             case "15": return "E514";
             case "22": return "E517";
             case "breath": return "E4CE";
+            case "caesura": return "E4D1";
             case "repeat dot": return "E044";
             case "p": return "E520";
             case "mf": return "E52D";

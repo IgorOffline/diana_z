@@ -89,6 +89,8 @@ Split("4/4", "r2. d2->", "r2. d4~-> d4");
 // A fermata is at its end
 Split("4/4", @"r2. d2\fermata r2 r2\fermata",
     @"r2. d4~ d4\fermata r4 r4 r4 r4\fermata");
+// So are the small notes there
+Split("4/4", @"r2. \afterGrace d2 { e16 fis } r2.", "r2. d4~ d4{e16 fis16} r4 r2");
 // So are its ornaments
 Split("4/4", @"r2. d2\trill\open", "r2. d4~TrillOpen d4");
 // A rest that fills its bar stays whole, however long the bar is
@@ -215,6 +217,15 @@ Beams("4/4", "d8 d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8 d8] d8[ d8 d8 d8]");
 Beams("4/4", "d4 d8 d8 d8 d8 r8 d8", "d4 d8[ d8] d8[ d8] r8 d8");
 Beams("4/4", "r8 d8 d8 d8 d2", "r8 d8[ d8 d8] d2");
 Beams("2/4", "d8 d8 d8 d8", "d8[ d8] d8[ d8]");
+// A partial bar has the beats at the end of a whole one, and no beam goes on from before it
+Beams("4/4", @"d2 d4 d8 d8 \partial 4. d8 d8 d8 d1", "d2 d4 d8[ d8] d8[ d8 d8] d1");
+Beams("4/4", @"d4 \partial 4 d8 d8 d8 d8 d2", "d4 d8[ d8] d8[ d8] d2");
+// Before one, the notes are on the beats where they were
+Beams("4/4", @"d16 d8 \partial 4 d8 d16 d16 d1", "d16[ d8 d8 d16 d16] d1");
+// A cadenza only has the beams that it asks for, and the beats after it go on where they were
+Beams("4/4", @"\cadenzaOn d8 d8 d8[ d8] \cadenzaOff d8 d8 d4 d2",
+    "d8 d8 d8[ d8] d8[ d8] d4 d2");
+Beams("4/4", @"d4 \cadenzaOn d8 \cadenzaOff d8 d8 d2", "d4 d8 d8[ d8] d2");
 Beams("5/4", "d8 d8 d8 d8 d2.", "d8[ d8] d8[ d8] d2.");
 // Where there are sixteenths they go by the beat, also the eighths before them
 Beams("4/4", "d8. d16 d16 d16 d8", "d8.[ d16] d16[ d16 d8]");
@@ -376,6 +387,27 @@ Strikes(@"d4\p\< d d\> d d\! d", "69 84 98 84 69 69");
 Strikes(@"d4\f\< d d\> d d\pp", "95 99 103 82 62");
 // Two in a row that go the same way share it
 Strikes(@"d4\p\< d d\< d d\f", "69 76 82 88 95");
+// Those of an \afterGrace sound at the end of their own note, before the grace notes of the next
+// one
+Plays(@"\afterGrace d2 { e16 fis } g4", true,
+    "3 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 55, off 55;"
+    + " waits for 1.8875, 1.94375, 2, 3");
+Plays(@"\afterGrace d4 e16 \grace fis8 g4", true,
+    "2 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 55, off 55;"
+    + " waits for 0.83125, 0.8875, 1, 2");
+Plays(@"d4 \afterGrace e4 fis8", true,
+    "2 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1, 1.8875, 2");
+Plays(@"\afterGrace d4~ e8 d4", true,
+    "2 seconds: on 50, on 52, off 52, off 50; waits for 0.8875, 1, 2");
+Plays(@"\afterGrace d4-. e8 fis4", true,
+    "2 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 0.5, 0.8875, 1, 2");
+// After a tremolo they come once, at the end of its last stroke
+Plays(@"\afterGrace d4:8 e8 fis4", true,
+    "2 seconds: on 50, off 50, on 50, off 50, on 52, off 52, on 54, off 54;"
+    + " waits for 0.5, 0.8875, 1, 2");
+// They are as loud as it is there, also at the very end
+Strikes(@"\afterGrace d4\p e8 d4\f", "69 69 95");
+Strikes(@"\afterGrace d2\p\< e8 d4\f \afterGrace d2-> e8", "69 95 95 115 95");
 // Grace notes are as loud as what is before them, without the accent of the note after them
 Strikes(@"d4\p \grace e8 d4\f \grace e8 d4->", "69 69 95 95 115");
 // No louder than MIDI can
@@ -474,6 +506,33 @@ Bars("4/4", "0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 221760, 3: 221760 t
 Bars("4/4", "0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600, 3: 201600 to 262080",
     @"\repeat volta 2 { d1 } \alternative { { d2. } { d2. } } d2.",
     @"\repeat volta 2 { d1 } \alternative { { d2. } { \time 3/4 d2. } } d2.");
+// A bar ends as much later as its \partial says, sooner or later than its time would, in all staves
+Bars("4/4", "0: 0 to 80640, 1: 80640 to 100800, 2: 100800 to 181440", @"d1 \partial 4 d4 d1");
+Bars("4/4", "0: 0 to 60480, 1: 60480 to 141120", @"d2 \partial 4 d4 d1", "d2. d1");
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 181440, 2: 181440 to 262080",
+    @"d2. \partial 2 d2 d1 d");
+Bars("4/4", "0: 0 to 80640, 1: 80640 to 100800, 2: 100800 to 161280",
+    @"d1 \time 3/4 \partial 4 d4 d2.");
+Bars("4/4", "0: 0 to 60480, 1: 60480 to 120960", @"d2 \partial 4 d4 \time 3/4 d2.");
+Bars("4/4", "0: 0 to 60480, 1: 60480 to 80640, 2: 80640 to 161280",
+    @"d2 \partial 4 d4 \partial 4 d4 d1");
+Bars("4/4", "0: 0 to 80640, 1: 80640 to 120960, 2: 120960 to 201600",
+    @"d1 \cadenzaOn d4 \cadenzaOff \partial 4 d4 d1");
+Bars("4/4", "no meter", @"d1 \partial 4 d4", @"d1 \partial 2 d2");
+// The time in a cadenza is not counted, so the bar that it interrupts goes on after it
+Bars("4/4", "0: 0 to 80640, 1: 80640 to 201600, 2: 201600 to 282240",
+    @"d1 \cadenzaOn d4 d \cadenzaOff d1 d");
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 181440", @"d2 \cadenzaOn d4 \cadenzaOff d2 d1");
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 201600",
+    @"\cadenzaOn d4 \cadenzaOff d1 \cadenzaOn d4 \cadenzaOff d1");
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 161280",
+    @"\cadenzaOn d4 \time 3/4 d \cadenzaOff d2. d2.");
+// It is for all staves, but two of them at the same time must be the same
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 181440",
+    "d1 d4 d1", @"d2 \cadenzaOn d4 \cadenzaOff d2 d1");
+Bars("4/4", "0: 0 to 100800, 1: 100800 to 181440",
+    @"d2 \cadenzaOn d4 \cadenzaOff d2 d1", @"d2 \cadenzaOn d4 \cadenzaOff d2 d1");
+Bars("4/4", "no meter", @"d2 \cadenzaOn d2 \cadenzaOff d", @"d2 \cadenzaOn d4 \cadenzaOff d2.");
 Bars("4/4", "no meter", @"d1 \time 2/4 d2", @"d1 \time 3/4 d2.");
 // One in the second of two voices is for all of them too, also at the start
 Bars("4/4", "0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600",
@@ -541,8 +600,17 @@ Plays("d4 s e", true, "3 seconds: on 50, off 50, on 52, off 52; waits for 1, 2, 
 // A new line of music is only seen
 Plays(@"d1 \break", true, "4 seconds: on 50, off 50; waits for 4");
 
-// A breath mark does not shorten its note
+// A breath mark does not shorten its note, and neither does a caesura
+Plays(@"d4 \caesura e4", true, "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2");
 Plays(@"d4 \breathe e4", true, "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2");
+
+// A cadenza is played like all other music
+Plays(@"d4 \cadenzaOn e4 \cadenzaOff fis4", true,
+    "3 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1, 2, 3");
+
+// So is a partial bar
+Plays(@"d1 \partial 4 e4 fis4", true,
+    "6 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 4, 5, 6");
 
 // Ties to nothing and from nothing change nothing that is played
 Plays(@"d4\laissezVibrer d\repeatTie", true,
@@ -554,8 +622,68 @@ Plays(@"<d e>4\arpeggio", true, "1 seconds: on 50, on 52, off 50, off 52; waits 
 // A barline takes no time, wherever it is
 Plays(@"d4 \bar ""||"" e4", true, "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2");
 
-// An ornament is only drawn
-Plays(@"d4\trill e4\stopped", true, "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2");
+// Signs that are not ornaments are only drawn
+Plays(@"d4\open e4\stopped", true, "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2");
+
+// Each note of an ornament ends when the next one starts, and takes a tenth of a second
+Plays(@"d4\mordent e", true,
+    "2 seconds: on 50, off 50, on 48, off 48, on 50, off 50, on 52, off 52; waits for 0.1, 0.2, 1,"
+    + " 2");
+Ornament(@"d4\prall", "50 at 0, 52 at 0.1, 50 at 0.2");
+Ornament(@"d4\turn", "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3");
+Ornament(@"d4\haydnturn", "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3");
+Ornament(@"d4\reverseturn", "48 at 0, 50 at 0.1, 52 at 0.2, 50 at 0.3");
+Ornament(@"d4\slashturn", "48 at 0, 50 at 0.1, 52 at 0.2, 50 at 0.3");
+Ornament(@"d4\prallprall", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4");
+Ornament(@"d4\prallmordent",
+    "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4, 48 at 0.5, 50 at 0.6");
+Ornament(@"d4\upprall", "48 at 0, 50 at 0.1, 52 at 0.2, 50 at 0.3, 52 at 0.4, 50 at 0.5");
+Ornament(@"d4\downprall",
+    "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3, 52 at 0.4, 50 at 0.5, 52 at 0.6, 50 at 0.7");
+Ornament(@"d2\upmordent",
+    "48 at 0, 50 at 0.1, 52 at 0.2, 50 at 0.3, 52 at 0.4, 50 at 0.5, 48 at 0.6, 50 at 0.7");
+Ornament(@"d2\downmordent",
+    "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3, 52 at 0.4, 50 at 0.5, 52 at 0.6, 50 at 0.7,"
+    + " 48 at 0.8, 50 at 0.9");
+Ornament(@"d4\prallup", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4, 52 at 0.9");
+Ornament(@"d4\pralldown", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4, 48 at 0.9");
+// Nothing comes at the end of a note that a tie holds on
+Ornament(@"d4~\pralldown d", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4");
+Ornament(@"d4\lineprall", "52 at 0, 50 at 0.3, 52 at 0.4, 50 at 0.5, 52 at 0.6, 50 at 0.7");
+// They are as fast in any tempo, but shorter notes have faster ones
+Ornament(@"\tempo 4 = 120 d4\prall", "50 at 0, 52 at 0.1, 50 at 0.2");
+Ornament(@"d16\turn", "52 at 0, 50 at 0.0625, 48 at 0.125, 50 at 0.1875");
+Ornament(@"d8\staccato\turn", "52 at 0, 50 at 0.0625, 48 at 0.125, 50 at 0.1875");
+// A trill fills its note, up to the grace notes at its end, and ends with the note itself
+Ornament(@"d8\trill", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4");
+Ornament(@"d16\trill", "50 at 0, 52 at 0.08333, 50 at 0.16667");
+Ornament(@"\tempo 4 = 480 d8\trill", "50 at 0, 52 at 0.02083, 50 at 0.04167");
+Ornament(@"\afterGrace d8\trill { c16 }",
+    "50 at 0, 52 at 0.14792, 50 at 0.29583, 48 at 0.44375");
+// It goes on through a tie, and with a wavy line up to the end of that
+Ornament(@"d16~\trill d16 e", "50 at 0, 52 at 0.08333, 50 at 0.16667, 52 at 0.33333, 50 at 0.41667,"
+    + " 52 at 0.5");
+Ornament(@"d16\startTrillSpan e f\stopTrillSpan", "50 at 0, 52 at 0.08333, 50 at 0.16667, 52 at"
+    + " 0.25, 53 at 0.33333, 52 at 0.41667, 53 at 0.5");
+// The notes next to it are those of the key, unless the bar has had them otherwise
+Ornament(@"\key d \major e4\prall", "52 at 0, 54 at 0.1, 52 at 0.2");
+Ornament(@"\key c \minor d4\prall", "50 at 0, 51 at 0.1, 50 at 0.2");
+Ornament(@"c4 \key d \major e\prall", "48 at 0, 52 at 1, 54 at 1.1, 52 at 1.2");
+Ornament(@"fis4 e\prall", "54 at 0, 52 at 1, 54 at 1.1, 52 at 1.2");
+Ornament(@"fis1 e4\prall", "54 at 0, 52 at 4, 53 at 4.1, 52 at 4.2");
+Ornament(@"b4\prall", "59 at 0, 60 at 0.1, 59 at 0.2");
+Ornament(@"c'4\mordent", "60 at 0, 59 at 0.1, 60 at 0.2");
+// Only the highest note of a chord has it, and what it shares with the chord is not struck again
+Plays(@"<d a>4\prall", true,
+    "1 seconds: on 50, on 57, off 57, on 59, off 59, on 57, off 50, off 57; waits for 0.1, 0.2, 1");
+Plays(@"<c d>4\mordent", true,
+    "1 seconds: on 48, on 50, off 50, on 50, off 48, off 50; waits for 0.1, 0.2, 1");
+// A turn over a note that a tie holds on starts with the note above it anyway
+Plays(@"d4~ d\turn", true,
+    "2 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 48, off 48, on 50, off 50;"
+    + " waits for 1, 1.1, 1.2, 1.3, 2");
+// Stopped in the middle of an ornament, it still ends the note that sounds
+Plays(@"d4\mordent", false, "1 seconds: on 50, off 50; waits for 0.1");
 
 // The pedal goes down before its note is struck, and up after the note before it ends
 Plays(@"d4\sustainOn e f\sustainOff\sustainOn g\sustainOff", true,
@@ -608,6 +736,11 @@ VoicesOfScore(@"\new Staff { r4 \change Staff = ""low"" d2. }" + low, "r4 d2. on
 VoicesOfScore(
     @"\new Staff { << { c2 } \\ { e4 \change Staff = ""low"" f } >> << { d2 } \\ { g2 } >> }" + low,
     "c2 with (e4 f4) d2 with (g2) on 0", "e4 r4 g2 on 0", "r4 f4 r2 on 1", "c1 on 1");
+// A trill that ends on the other staff ends on its own one too, and does not go on after it
+VoicesOfScore(
+    @"\new Staff = ""high"" { c4\startTrillSpan \change Staff = ""low"" d\stopTrillSpan"
+    + @" \change Staff = ""high"" e2 }" + low,
+    @"c4\startTrillSpan r4\stopTrillSpan e2 on 0", @"r4 d4\stopTrillSpan r2 on 1", "c1 on 1");
 
 // Both press the pedals of their staff, also in the middle of a note of their own
 PlaysSecond(@"<< { d4\sustainOn e f\sustainOff e } \\ { c1 } >>",
@@ -647,6 +780,28 @@ PlaysSecond(@"\tuplet 3/2 { d2 << { e2 d } \\ { c4 d e2 } >> }",
 
 // A musician stopped in the middle of a note still ends it
 Plays("d4 e4", false, "2 seconds: on 50, off 50; waits for 1");
+
+// Pages that start at these bars turn half a second before their first note; without a tempo there
+// are 60 quarters a minute
+const string NoTurns = "";
+Turns("0, 2", @"c1 d e f", "1 at 7.5");
+Turns("0", @"\repeat volta 2 { c1 } d", NoTurns);
+// Back at a repeat, and on again
+Turns("0, 1", @"\repeat volta 2 { c1 d } e", "1 at 3.5, 0 at 7.5, 1 at 11.5");
+Turns("0, 1", @"c1 \repeat volta 2 { d } e", "1 at 3.5");
+Turns("0, 1, 2, 3", @"c1 \repeat volta 2 { d e } f",
+    "1 at 3.5, 2 at 7.5, 1 at 11.5, 2 at 15.5, 3 at 19.5");
+// The second time the first ending is skipped, and here a whole page with it
+Turns("0, 1, 2", @"\repeat volta 2 { c1 } \alternative { { d } { e } }",
+    "1 at 3.5, 0 at 7.5, 2 at 11.5");
+// A repeat that starts in the middle of a page
+Turns("0, 2", @"c1 \repeat volta 2 { d e }", "1 at 7.5, 0 at 11.5, 1 at 15.5");
+// A page may start during a rest of several bars, and in another tempo
+Turns("0, 2", @"R1*4", "1 at 7.5");
+Turns("0, 2", @"c1 \tempo 4 = 120 d e", "1 at 5.5");
+Turns("0, 1", @"\repeat volta 2 { c1 \tempo 4 = 120 d }", "1 at 3.5, 0 at 5.5, 1 at 7.5");
+// Not before the music starts
+Turns("0, 1", @"\tempo 4 = 960 c1 d", "1 at 0");
 
 string[] crates = { "body/diana_audio", "body/diana_clock_spi", "body/diana_midi_spi" };
 const string Rust = """
@@ -763,7 +918,11 @@ const string Rust = """
                 None => "",
             };
             let marks = format!("{tie}{end}{start}{stop}{loud}{wedge}{accent}{fermata}{bow}");
-            let marks = marks + &up + &down;
+            let small = match event.after_grace() {
+                Some(grace) => format!("{{{}}}", written(&grace.notes).join(" ")),
+                None => String::new(),
+            };
+            let marks = small + &marks + &up + &down;
             let mut lines = String::new();
             lines += if event.ends_phrase() { "\\)" } else { "" };
             lines += if event.starts_phrase() { "\\(" } else { "" };
@@ -954,13 +1113,26 @@ const string Rust = """
         written(&score(meter, staves).unfolded().staves[0].events).join(" ")
     }
 
+    /// When the pages that start at these bars of 4/4 are turned
+    fn turns(meter: Meter, staves: &[&[Event]], bars: &[u32]) -> String {
+        let mut starts: Vec<u32> = Vec::new();
+        for bar in bars {
+            starts.push(bar * 4 * Duration::Quarter.ticks());
+        }
+        let mut turns: Vec<String> = Vec::new();
+        for time in diana_audio::page_times(&score(meter, staves), &starts) {
+            turns.push(format!("{} at {}", time.page, seconds(time.after)));
+        }
+        turns.join(", ")
+    }
+
     /// How hard the notes of one voice of this staff are struck
     fn strikes(meter: Meter, part: &[Event], voice: usize) -> String {
         let strikes = Strikes::default();
         let player = diana_audio::MidiPlayer::new(Some(Box::new(strikes.clone())));
         let mut clock = Clock { moments: Vec::new(), goes_on: true };
         let part = voices(part, 0)[voice].events.clone();
-        diana_audio::Musician::new("test", part, meter, Vec::new(), Vec::new(), player)
+        diana_audio::Musician::new("test", part, meter, Vec::new(), Vec::new(), Vec::new(), player)
             .play(&mut clock);
         strikes.0.lock().unwrap().join(" ")
     }
@@ -976,6 +1148,47 @@ const string Rust = """
             self.moments.push(seconds(since_start));
             self.goes_on
         }
+    }
+
+    /// The moment that the music has got to, in seconds
+    #[derive(Clone)]
+    struct Now(Arc<Mutex<String>>);
+
+    impl diana_clock_spi::Waiter for Now {
+        fn wait_until(&mut self, since_start: std::time::Duration) -> bool {
+            *self.0.lock().unwrap() = seconds(since_start);
+            true
+        }
+    }
+
+    /// Keeps which notes are struck, and when
+    struct TimedNotes {
+        now: Now,
+        notes: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl diana_midi_spi::MidiSink for TimedNotes {
+        fn send(&mut self, message: &[u8]) -> Result<(), String> {
+            if message[0] == 0x90 {
+                let now = self.now.0.lock().unwrap();
+                self.notes.lock().unwrap().push(format!("{} at {now}", message[1]));
+            }
+            Ok(())
+        }
+    }
+
+    fn struck_at(meter: Meter, part: &[Event]) -> String {
+        let played = score(meter, &[part]);
+        let meter = played.meter().expect("one staff agrees with itself");
+        let mut now = Now(Arc::new(Mutex::new("0".to_string())));
+        let notes = Arc::new(Mutex::new(Vec::new()));
+        let timed = TimedNotes { now: now.clone(), notes: notes.clone() };
+        let player = diana_audio::MidiPlayer::new(Some(Box::new(timed)));
+        let tempos = played.tempo_changes();
+        let keys = played.staves[0].key_changes();
+        diana_audio::Musician::new("test", part.to_vec(), meter, tempos, Vec::new(), keys, player)
+            .play(&mut now);
+        notes.lock().unwrap().join(", ")
     }
 
     /// Rounded to a hundred thousandth
@@ -996,8 +1209,9 @@ const string Rust = """
         let tempos = played.tempo_changes();
         let part = voices(&played.staves[0].events, 0)[voice].events.clone();
         let pedals = diana_music::pedal_changes(&played.staves[0].events);
+        let keys = played.staves[0].key_changes();
         let mut musician =
-            diana_audio::Musician::new("test", part, meter, tempos, pedals, player);
+            diana_audio::Musician::new("test", part, meter, tempos, pedals, keys, player);
         let lasts = seconds(musician.duration());
         let mut clock = Clock { moments: Vec::new(), goes_on };
         musician.play(&mut clock);
@@ -1082,6 +1296,13 @@ void Unfolded(string notes, string expected)
     Ask(notes + " as played", question, expected);
 }
 
+void Turns(string pageStarts, string notes, string expected)
+{
+    string question = "turns(" + LunaMusic.Meter("4/4") + ", &[" + LunaMusic.Part(notes) + "], &["
+        + pageStarts + "])";
+    Ask("pages at the bars " + pageStarts + " of " + notes, question, expected);
+}
+
 void Beams(string meter, string notes, string expected)
 {
     string question = "beams(" + LunaMusic.Meter(meter) + ", " + LunaMusic.Part(notes) + ")";
@@ -1091,6 +1312,13 @@ void Beams(string meter, string notes, string expected)
 void Plays(string notes, bool goesOn, string expected)
 {
     PlaysIn("4/4", notes, goesOn, expected);
+}
+
+// Every note that is struck, and when
+void Ornament(string notes, string expected)
+{
+    string question = "struck_at(" + LunaMusic.Meter("4/4") + ", " + LunaMusic.Part(notes) + ")";
+    Ask("ornament of " + notes, question, expected);
 }
 
 // What is played of the notes, with another staff that is not played
