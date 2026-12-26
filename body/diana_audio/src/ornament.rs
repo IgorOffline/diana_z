@@ -1,0 +1,232 @@
+//! Which notes the ornaments play
+//!
+//! They start on the beat, and with the written note unless their sign says otherwise, as a turn
+//! starts on the note above it
+
+use diana_music::{Event, KeyChange, Meter, Pitch, Technique};
+
+/// How long each fast note of an ornament is, in seconds, when there is time enough: a short note
+/// has faster ones
+const FAST_NOTE: f64 = 0.1;
+/// A trill has at least so many notes, also on a short note
+const SHORTEST_TRILL: u32 = 3;
+
+/// What an ornament does, in steps of the scale from the written note: 0 is that note, 1 the one
+/// above it and -1 the one below it; the same step again makes a note longer
+#[derive(Clone, Copy)]
+enum Figure {
+    /// The note and the one above it in turns until the end
+    Trill,
+    /// These fast notes, and then the written one for the rest of its time
+    Start(&'static [i32]),
+    /// The same with this fast note at the very end
+    StartAndEnd(&'static [i32], i32),
+}
+
+/// An ornament on one note, or on the highest note of a chord
+pub(crate) struct Ornament {
+    figure: Figure,
+    /// As MIDI note numbers
+    pub(crate) note: u8,
+    above: u8,
+    below: u8,
+}
+
+/// The ornament sounds this note from this tick on
+#[derive(Clone, Copy)]
+pub(crate) struct OrnamentNote {
+    pub(crate) at: f64,
+    pub(crate) number: u8,
+}
+
+impl Ornament {
+    /// Its notes when it has the time from one tick to another, and a second has so many ticks
+    ///
+    /// A note that a tie holds on ends as itself, without anything at its end
+    pub(crate) fn notes(
+        &self,
+        from: f64,
+        to: f64,
+        ticks_per_second: f64,
+        is_held_on: bool,
+    ) -> Vec<OrnamentNote> {
+        let time = to - from;
+        let fast = FAST_NOTE * ticks_per_second;
+        let mut notes: Vec<OrnamentNote> = Vec::new();
+        let (start, end) = match self.figure {
+            Figure::Trill => {
+                let mut count = ((time / fast) as u32).max(SHORTEST_TRILL);
+                if count.is_multiple_of(2) {
+                    // It ends with the note itself
+                    count -= 1;
+                }
+                for index in 0..count {
+                    let at = from + time * f64::from(index) / f64::from(count);
+                    self.add(&mut notes, at, index as i32 % 2);
+                }
+                return notes;
+            }
+            Figure::Start(start) => (start, None),
+            Figure::StartAndEnd(start, _) if is_held_on => (start, None),
+            Figure::StartAndEnd(start, end) => (start, Some(end)),
+        };
+        // The written note is at least as long as a fast one
+        let least = start.len() + if end.is_some() { 2 } else { 1 };
+        let fast = fast.min(time / least as f64);
+        let mut at = from;
+        for &step in start {
+            self.add(&mut notes, at, step);
+            at += fast;
+        }
+        self.add(&mut notes, at, 0);
+        if let Some(end) = end {
+            self.add(&mut notes, to - fast, end);
+        }
+        notes
+    }
+
+    fn add(&self, notes: &mut Vec<OrnamentNote>, at: f64, step: i32) {
+        let number = match step {
+            0 => self.note,
+            1 => self.above,
+            _ => self.below,
+        };
+        if let Some(last) = notes.last()
+            && last.number == number
+        {
+            return;
+        }
+        notes.push(OrnamentNote { at, number });
+    }
+}
+
+/// The ornament of each of these events of one voice, or None
+///
+/// A trill goes on through the notes that are tied to its own, and one with a wavy line up to the
+/// event where that ends
+pub(crate) fn ornaments(
+    events: &[Event],
+    meter: &Meter,
+    keys: &[KeyChange],
+) -> Vec<Option<Ornament>> {
+    let mut starts: Vec<u32> = Vec::new();
+    let mut end = 0;
+    for event in events {
+        starts.push(end);
+        end += event.ticks();
+    }
+    let mut ornaments: Vec<Option<Ornament>> = Vec::new();
+    let mut is_in_line = false;
+    let mut last_trill: Option<Pitch> = None;
+    for (index, event) in events.iter().enumerate() {
+        if event.ends_trill_line() {
+            is_in_line = false;
+        }
+        if event.starts_trill_line() {
+            is_in_line = true;
+        }
+        let Some(note) = highest(event) else {
+            ornaments.push(None);
+            last_trill = None;
+            continue;
+        };
+        let mut figure = own_figure(event);
+        if figure.is_none() && (is_in_line || is_trill_held(events, index, last_trill)) {
+            figure = Some(Figure::Trill);
+        }
+        last_trill = match figure {
+            Some(Figure::Trill) => Some(note),
+            _ => None,
+        };
+        ornaments.push(figure.map(|figure| Ornament {
+            figure,
+            note: note.midi_note_number(),
+            above: neighbor(events, &starts, index, meter, keys, note.natural_step(1)),
+            below: neighbor(events, &starts, index, meter, keys, note.natural_step(-1)),
+        }));
+    }
+    ornaments
+}
+
+/// Whether the event before this one trills on this note, and is tied to it
+fn is_trill_held(events: &[Event], index: usize, last_trill: Option<Pitch>) -> bool {
+    match last_trill {
+        Some(note) => events[index - 1].held_into(&events[index]).contains(&note),
+        None => false,
+    }
+}
+
+fn highest(event: &Event) -> Option<Pitch> {
+    let mut highest: Option<Pitch> = None;
+    for &pitch in event.pitches() {
+        if highest.is_none_or(|other| pitch.diatonic_index() > other.diatonic_index()) {
+            highest = Some(pitch);
+        }
+    }
+    highest
+}
+
+/// What the first ornament over the event does; None without any
+fn own_figure(event: &Event) -> Option<Figure> {
+    for &technique in event.techniques() {
+        let figure = figure(technique);
+        if figure.is_some() {
+            return figure;
+        }
+    }
+    None
+}
+
+fn figure(technique: Technique) -> Option<Figure> {
+    Some(match technique {
+        Technique::Trill => Figure::Trill,
+        Technique::ShortTrill => Figure::Start(&[0, 1]),
+        Technique::Mordent => Figure::Start(&[0, -1]),
+        // The turn suits both of what Haydn used his sign for
+        Technique::Turn | Technique::HaydnTurn => Figure::Start(&[1, 0, -1]),
+        Technique::InvertedTurn | Technique::SlashedTurn => Figure::Start(&[-1, 0, 1]),
+        Technique::LongerTrill => Figure::Start(&[0, 1, 0, 1]),
+        Technique::TrillAndMordent => Figure::Start(&[0, 1, 0, 1, 0, -1]),
+        Technique::TrillFromBelow => Figure::Start(&[-1, 0, 1, 0, 1]),
+        Technique::TrillFromAbove => Figure::Start(&[1, 0, -1, 0, 1, 0, 1]),
+        Technique::MordentFromBelow => Figure::Start(&[-1, 0, 1, 0, 1, 0, -1]),
+        Technique::MordentFromAbove => Figure::Start(&[1, 0, -1, 0, 1, 0, 1, 0, -1]),
+        Technique::TrillThenUp => Figure::StartAndEnd(&[0, 1, 0, 1], 1),
+        Technique::TrillThenDown => Figure::StartAndEnd(&[0, 1, 0, 1], -1),
+        Technique::TrillAfterLongNote => Figure::Start(&[1, 1, 1, 0, 1, 0, 1]),
+        Technique::Harmonic
+        | Technique::Open
+        | Technique::LeftHandPizzicato
+        | Technique::SnapPizzicato => return None,
+    })
+}
+
+/// The MIDI note number of a note next to that of the event at `index`: as the last one of its
+/// voice on the same line or space in the same bar, or else as the key has it
+fn neighbor(
+    events: &[Event],
+    starts: &[u32],
+    index: usize,
+    meter: &Meter,
+    keys: &[KeyChange],
+    natural: Pitch,
+) -> u8 {
+    let bar_start = meter.bar_at(meter.start() + starts[index]).start;
+    for before in (0..index).rev() {
+        if meter.start() + starts[before] < bar_start {
+            break;
+        }
+        for pitch in events[before].pitches() {
+            if pitch.diatonic_index() == natural.diatonic_index() {
+                return pitch.midi_note_number();
+            }
+        }
+    }
+    let mut alteration = 0;
+    for change in keys {
+        if change.at <= starts[index] {
+            alteration = change.key.alteration(natural.letter);
+        }
+    }
+    (i32::from(natural.midi_note_number()) + alteration).clamp(0, 127) as u8
+}

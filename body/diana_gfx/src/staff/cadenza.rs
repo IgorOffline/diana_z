@@ -1,0 +1,58 @@
+//! Free music without bars: only its own barlines and line breaks divide it, so that a long one can
+//! go on in the next system
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use diana_music::{Bar, Barline, Meter};
+
+use super::{Part, all_events};
+
+/// The bars, with those that have a cadenza cut where the cadenza has a barline or a line break,
+/// but not under a beam or inside a tuplet; the last one ends with the music when it has one
+pub(super) fn bar_parts(
+    meter: &Meter,
+    parts: &[Part],
+    barlines: &BTreeMap<u32, Barline>,
+    line_breaks: &BTreeSet<u32>,
+    music_end: u32,
+) -> Vec<Bar> {
+    let mut cuts: BTreeSet<u32> = BTreeSet::new();
+    for &tick in barlines.keys().chain(line_breaks) {
+        for cadenza in &meter.cadenzas {
+            let is_inside = tick > cadenza.start && tick <= cadenza.end;
+            if is_inside && tick < music_end && !is_joined(parts, tick) {
+                cuts.insert(tick);
+            }
+        }
+    }
+    let mut cut_bars: Vec<Bar> = Vec::new();
+    for mut bar in meter.bars(music_end) {
+        let has_cadenza = meter.counted_ticks(&bar) < bar.end - bar.start;
+        if has_cadenza {
+            bar.end = bar.end.min(music_end);
+        }
+        for &cut in cuts.range(bar.start + 1..bar.end) {
+            cut_bars.push(Bar { end: cut, ..bar });
+            bar.start = cut;
+        }
+        cut_bars.push(bar);
+    }
+    cut_bars
+}
+
+/// Whether a beam or a tuplet goes on over this tick
+fn is_joined(parts: &[Part], tick: u32) -> bool {
+    for (start, placed) in all_events(parts) {
+        let end = start + placed.event.ticks();
+        if start >= tick || end < tick {
+            continue;
+        }
+        let ends_beam = placed.beam.is_none_or(|beam| beam.last && end == tick);
+        let tuplet = placed.event.length().tuplet;
+        let ends_tuplet = tuplet.is_none_or(|tuplet| tuplet.is_last && end == tick);
+        if !ends_beam || !ends_tuplet {
+            return true;
+        }
+    }
+    false
+}
