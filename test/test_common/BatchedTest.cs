@@ -15,7 +15,7 @@ using NUnit.Framework.Internal;
 /// A test calls Answer once, and compares what it returns: while the questions are collected, the
 /// first call stops the test, so a second question would never be asked.
 /// </summary>
-public abstract class BatchedTests
+public abstract class BatchedTest
 {
     private readonly List<string> questions = new List<string>();
     private readonly Dictionary<string, string> answers = new Dictionary<string, string>();

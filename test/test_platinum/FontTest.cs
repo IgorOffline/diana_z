@@ -11,7 +11,7 @@ using NUnit.Framework;
 /// box.
 /// </summary>
 [TestFixture]
-public class FontTests : BatchedTests
+public class FontTest : BatchedTest
 {
     private readonly LunaMusic music = new LunaMusic();
 

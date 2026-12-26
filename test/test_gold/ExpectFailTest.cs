@@ -6,7 +6,7 @@ using NUnit.Framework;
 /// <summary>Every expect_fail in Diana's modules becomes a test in Rust; each one has to stop with
 /// the message it expects</summary>
 [TestFixture]
-public class ExpectFailTests
+public class ExpectFailTest
 {
     [Test]
     public void EveryExpectFailStopsWithItsMessage()

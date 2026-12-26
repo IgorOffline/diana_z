@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 /// <summary>What Luna music becomes in Rust, and the mistakes the translator finds in it</summary>
 [TestFixture]
-public class LunaTranslatorTests : BatchedTests
+public class LunaTranslatorTest : BatchedTest
 {
     // The notes, their lengths and ties
     [TestCase("d4 fis", "D3 Quarter, F#3 Quarter")]
@@ -1418,7 +1418,7 @@ public class LunaTranslatorTests : BatchedTests
     [TestCase(@"\tempo 32. = 21 c4", "1:24: a tempo needs 22 to 999 beats a minute, not 21")]
     [TestCase(@"\tempo 32. = 22 c4", "C3 Quarter at 22 ThirtySecond.")]
     [TestCase(@"\tempo \breve = 30 c4", "C3 Quarter at 30 DoubleWhole")]
-    // The font has neither of these for a tempo mark, see FontTests
+    // The font has neither of these for a tempo mark, see FontTest
     [TestCase(
         @"\tempo 128 = 90 c4",
         @"1:18: a tempo cannot count 128ths: use a beat of \breve, 1, 2, 4, 8, 16 or 32")]

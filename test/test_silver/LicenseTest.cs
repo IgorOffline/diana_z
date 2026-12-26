@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 /// <summary>Diana may only depend on permissively licensed crates</summary>
 [TestFixture]
-public class LicenseTests
+public class LicenseTest
 {
     // MPL-2.0: copyleft covers only the MPL files themselves, and Diana does not alter any of them
     // (zgui needs them, through stylo); changing an MPL file would mean sharing that change under

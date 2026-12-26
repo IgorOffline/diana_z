@@ -1,6 +1,6 @@
 <Solution>
-  <Project Path="test/common/test_common.csproj" />
-  <Project Path="test_silver/test_silver.csproj" />
-  <Project Path="test_gold/test_gold.csproj" />
-  <Project Path="test_platinum/test_platinum.csproj" />
+  <Project Path="test/test_common/test_common.csproj" />
+  <Project Path="test/test_silver/test_silver.csproj" />
+  <Project Path="test/test_gold/test_gold.csproj" />
+  <Project Path="test/test_platinum/test_platinum.csproj" />
 </Solution>

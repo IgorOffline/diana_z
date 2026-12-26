@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 
 /// <summary>Runs Diana programs, all built together as one Rust program in target/test</summary>
-public static class DianaPrograms
+public static class DianaProgram
 {
     /// <summary>Writes a line for each program, a colon and the message it stopped with; thanks to
     /// the colon, a program that stopped with no message still has a line</summary>

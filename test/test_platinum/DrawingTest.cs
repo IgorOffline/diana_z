@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 /// <summary>What is in the picture of some music, and where</summary>
 [TestFixture]
-public class DrawingTests : BatchedTests
+public class DrawingTest : BatchedTest
 {
     private readonly LunaMusic music = new LunaMusic();
 

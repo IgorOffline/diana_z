@@ -1,7 +1,7 @@
 #:property LangVersion=11
 #:property PublishAot=false
 #:property NoWarn=$(NoWarn);CA2266
-#:include test/common/Project.cs
+#:include test/test_common/Project.cs
 
 // Checks the tools against tool/tool.sha256, then runs demo/core.cs,
 // which builds Diana from scratch and shows it:

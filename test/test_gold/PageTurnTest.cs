@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 /// <summary>Which page of the music a window shows after a key turns it, counted from 0</summary>
 [TestFixture]
-public class PageTurnTests : BatchedTests
+public class PageTurnTest : BatchedTest
 {
     [Test]
     public void NextGoesToTheFollowingPage()

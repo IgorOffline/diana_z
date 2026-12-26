@@ -5,7 +5,7 @@ using NUnit.Framework;
 /// <summary>What Diana programs become in Rust, and the mistakes the translator finds in
 /// them</summary>
 [TestFixture]
-public class DianaTranslatorTests : BatchedTests
+public class DianaTranslatorTest : BatchedTest
 {
     private const string Words =
         "is not allowed: only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in"
