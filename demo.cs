@@ -68,10 +68,10 @@ static class Demo
         foreach (string file in expected.Keys)
         {
             // tool.sha256 lists the taplo of every system, but only this system's is here,
-            // so only a missing .jar is a problem
+            // so only a missing .jar or .nupkg is a problem
             if (!File.Exists(file))
             {
-                if (file.EndsWith(".jar"))
+                if (file.EndsWith(".jar") || file.EndsWith(".nupkg"))
                 {
                     problems.Add("missing " + file + " (it is git-ignored; download it first)");
                 }
@@ -82,15 +82,17 @@ static class Demo
             }
         }
 
+        List<string> found = new List<string>();
         foreach (string folder in Directory.GetDirectories(Project.Tool, "taplo*"))
         {
-            foreach (string file in Directory.GetFiles(folder, "taplo*"))
-            {
-                if (!expected.ContainsKey(file))
-                {
-                    problems.Add(file + " is not listed in tool.sha256");
-                }
-            }
+            found.AddRange(Directory.GetFiles(folder, "taplo*"));
+        }
+        // NUnit, and the packages it needs
+        string packages = Path.Combine(Project.Tool, "nuget");
+        if (Directory.Exists(packages)) found.AddRange(Directory.GetFiles(packages, "*.nupkg"));
+        foreach (string file in found)
+        {
+            if (!expected.ContainsKey(file)) problems.Add(file + " is not listed in tool.sha256");
         }
         return problems;
     }

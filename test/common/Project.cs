@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 
 /// <summary>What a command left behind: its exit code, and what it wrote to standard output
 /// </summary>
-class CommandResult
+public class CommandResult
 {
     public readonly int ExitCode;
     public readonly string Output;
@@ -19,7 +19,7 @@ class CommandResult
 }
 
 /// <summary>Where Diana is, and running its tools</summary>
-static class Project
+public static class Project
 {
     public static readonly string Root =
         Path.GetFullPath(Path.Combine(ThisFolder(), "..", ".."));

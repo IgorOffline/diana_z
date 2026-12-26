@@ -1,3 +1,7 @@
 .idea
 target
+
+/test*/**/bin
+/test*/**/obj
+
 report_*.txt

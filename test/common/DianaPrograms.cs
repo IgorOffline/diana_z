@@ -1,11 +1,9 @@
-#:include RustProgram.cs
-
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 /// <summary>Runs Diana programs, all built together as one Rust program in target/test</summary>
-static class DianaPrograms
+public static class DianaPrograms
 {
     /// <summary>Writes a line for each program: : and the message it stopped with</summary>
     const string Main = """

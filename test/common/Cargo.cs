@@ -1,12 +1,10 @@
-#:include Project.cs
-
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
 /// <summary>One of Diana's own crates</summary>
-class Member
+public class Member
 {
     public readonly string Name;
     public readonly string Folder;
@@ -30,7 +28,7 @@ class Member
 }
 
 /// <summary>An outside crate Diana needs, directly or not</summary>
-class Dependency
+public class Dependency
 {
     public readonly string Name;
     public readonly string Version;
@@ -48,7 +46,7 @@ class Dependency
 
 /// <summary>What cargo knows about the workspace: every crate in its dependency graph, on every
 /// platform and with every feature</summary>
-static class Cargo
+public static class Cargo
 {
     public static readonly List<Member> Members = new List<Member>();
     public static readonly List<Dependency> Dependencies = new List<Dependency>();

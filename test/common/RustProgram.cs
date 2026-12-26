@@ -1,12 +1,10 @@
-#:include Translator.cs
-
 using System;
 using System.IO;
 using System.Text;
 
 /// <summary>A small Rust program of a test, which asks Diana's crates and writes the answers
 /// </summary>
-static class RustProgram
+public static class RustProgram
 {
     /// <summary>What comes before the crates in its Cargo.toml, below its name</summary>
     const string Settings = """
