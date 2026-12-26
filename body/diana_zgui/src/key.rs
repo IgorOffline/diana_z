@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use diana_program_spi::{Key, Keyboard};
-use zgui::prelude::{KeyCode, PhysicalKey};
+use diana_ui_spi::PageTurn;
+use zgui::prelude::*;
+use zgui::reactive::RenderEffect;
 
 /// The keys held down in a window, kept up to date by its key listeners
 ///
@@ -35,6 +37,32 @@ impl HeldKeys {
 impl Keyboard for HeldKeys {
     fn is_down(&self, key: Key) -> bool {
         self.keys.borrow().contains(&key)
+    }
+}
+
+/// Nothing in these windows takes focus, so their root hears the keys of the whole window
+pub(crate) fn hear_all_keys(root: NodeRef) {
+    let shortcut = RenderEffect::new(move |previous: Option<Option<WindowShortcut>>| {
+        drop(previous);
+        root.get();
+        root.window_shortcut()
+    });
+    on_cleanup_local(move || drop(shortcut));
+}
+
+/// How a key turns the pages of music; None for all other keys
+pub(crate) fn page_turn(physical: PhysicalKey) -> Option<PageTurn> {
+    let PhysicalKey::Code(code) = physical else {
+        return None;
+    };
+    match code {
+        KeyCode::ArrowRight | KeyCode::ArrowDown | KeyCode::PageDown | KeyCode::Space => {
+            Some(PageTurn::Next)
+        }
+        KeyCode::ArrowLeft | KeyCode::ArrowUp | KeyCode::PageUp => Some(PageTurn::Previous),
+        KeyCode::Home => Some(PageTurn::First),
+        KeyCode::End => Some(PageTurn::Last),
+        _ => None,
     }
 }
 

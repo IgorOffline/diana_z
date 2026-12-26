@@ -1,4 +1,6 @@
-use diana_music::{Articulation, Bow, Duration, Dynamic, Fermata, Symbol, Technique, Time};
+use diana_music::{
+    Articulation, Bow, BreathMark, Duration, Dynamic, Fermata, Symbol, Technique, Time,
+};
 
 /// In front of the staves of a piano, and as high as they are
 pub const BRACE: char = '\u{E000}';
@@ -157,6 +159,17 @@ pub const fn technique(technique: Technique) -> char {
         Technique::Mordent => '\u{E56D}',
         Technique::Turn => '\u{E567}',
         Technique::InvertedTurn => '\u{E568}',
+        Technique::LongerTrill => '\u{E56E}',
+        Technique::TrillAndMordent => '\u{E5BD}',
+        Technique::TrillFromBelow => '\u{E5B5}',
+        Technique::TrillFromAbove => '\u{E5C6}',
+        Technique::TrillThenUp => '\u{E5BB}',
+        Technique::TrillThenDown => '\u{E5C8}',
+        Technique::TrillAfterLongNote => '\u{E5B2}',
+        Technique::MordentFromBelow => '\u{E5B8}',
+        Technique::MordentFromAbove => '\u{E5C7}',
+        Technique::SlashedTurn => '\u{E569}',
+        Technique::HaydnTurn => '\u{E56F}',
         Technique::Harmonic => '\u{E614}',
         Technique::Open => '\u{E5E7}',
         Technique::LeftHandPizzicato => '\u{E5E5}',
@@ -185,11 +198,16 @@ pub const fn ottava(octaves: i32) -> Option<char> {
     }
 }
 
-/// A comma, for a breath after a note
 /// One wave of the line after a trill
 pub const TRILL_WAVE: char = '\u{EAA4}';
 
-pub const BREATH_MARK: char = '\u{E4CE}';
+/// Between a note and the next one
+pub const fn breath_mark(breath: BreathMark) -> char {
+    match breath {
+        BreathMark::Comma => '\u{E4CE}',
+        BreathMark::Caesura => '\u{E4D1}',
+    }
+}
 
 /// Over a note or rest, or under it
 pub const fn fermata(fermata: Fermata, above: bool) -> char {

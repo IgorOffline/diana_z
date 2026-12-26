@@ -1,7 +1,7 @@
 use crate::{
-    Articulation, Barline, Bow, Clef, Duration, Dynamic, Ending, Fermata, Grace, Hairpin,
-    HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, Pitch, ShownAccidental, Side,
-    Sign, Technique, Tempo, Time,
+    Articulation, Barline, Bow, BreathMark, Clef, Duration, Dynamic, Ending, Fermata, Grace,
+    Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, Pitch, ShownAccidental,
+    Side, Sign, Technique, Tempo, Time,
 };
 
 /// One thing a musician plays: a note, a chord or a rest, with its length
@@ -25,13 +25,18 @@ pub struct Event {
     grace: Option<Grace>,
     other_voices: Vec<Vec<Event>>,
     is_in_voices: bool,
+    partial: Option<Length>,
+    starts_cadenza: bool,
+    ends_cadenza: bool,
     repeat_starts: u32,
     repeat_passes: Vec<u32>,
     ending: Option<Ending>,
     ending_ends: u32,
     barline: Option<Barline>,
-    has_breath: bool,
+    after_grace: Option<Grace>,
+    breath: Option<BreathMark>,
     has_line_break: bool,
+    has_page_break: bool,
     sign_after: Option<JumpSign>,
     words_after: Option<String>,
     is_tied: bool,
@@ -95,13 +100,18 @@ impl Event {
             grace: None,
             other_voices: Vec::new(),
             is_in_voices: false,
+            partial: None,
+            starts_cadenza: false,
+            ends_cadenza: false,
             repeat_starts: 0,
             repeat_passes: Vec::new(),
             ending: None,
             ending_ends: 0,
             barline: None,
-            has_breath: false,
+            after_grace: None,
+            breath: None,
             has_line_break: false,
+            has_page_break: false,
             sign_after: None,
             words_after: None,
             is_tied: false,
@@ -250,6 +260,25 @@ impl Event {
         self
     }
 
+    /// The same, where the bar that it is in ends so long after its start, in all staves; at the
+    /// start of the music this is the pickup of its staff instead
+    pub fn with_partial(mut self, length: Length) -> Event {
+        self.partial = Some(length);
+        self
+    }
+
+    /// The same, as the first event of a cadenza: free music without bars, in all staves
+    pub fn cadenza_start(mut self) -> Event {
+        self.starts_cadenza = true;
+        self
+    }
+
+    /// The same, as the last event of a cadenza
+    pub fn cadenza_end(mut self) -> Event {
+        self.ends_cadenza = true;
+        self
+    }
+
     /// The same, with a repeat sign before it: the next repeat sign that ends a repeat goes back
     /// to here
     ///
@@ -294,8 +323,8 @@ impl Event {
         plain
     }
 
-    /// A rest as long as this event, with the dynamic and hairpins that it has: these are for all
-    /// voices of a staff
+    /// A rest as long as this event, with the dynamic and hairpins that it has, as these are for
+    /// all voices of a staff, and the end of a trill, which may have started on this staff
     pub(crate) fn silent(&self) -> Event {
         let mut silent = Event::rest(self.length);
         silent.bar_rest = self.bar_rest;
@@ -304,6 +333,7 @@ impl Event {
         silent.hairpin_word = self.hairpin_word;
         silent.has_hairpin_end = self.has_hairpin_end;
         silent.is_in_voices = self.is_in_voices;
+        silent.ends_trill_line = self.ends_trill_line;
         silent
     }
 
@@ -315,10 +345,15 @@ impl Event {
         self
     }
 
-    /// The same, with a breath mark after it, for a singer or a wind player; it is only drawn: when
-    /// played it lasts as long
-    pub fn with_breath_after(mut self) -> Event {
-        self.has_breath = true;
+    /// The same, with these small notes at its end, such as after a trill; it is a note or chord
+    pub fn with_after_grace(mut self, after_grace: Grace) -> Event {
+        self.after_grace = Some(after_grace);
+        self
+    }
+
+    /// The same, with this breath mark after it
+    pub fn with_breath_after(mut self, breath: BreathMark) -> Event {
+        self.breath = Some(breath);
         self
     }
 
@@ -327,6 +362,12 @@ impl Event {
     pub fn with_line_break_after(mut self) -> Event {
         self.has_line_break = true;
         self
+    }
+
+    /// The same, but the next line is on a new page too, where there are pages
+    pub fn with_page_break_after(mut self) -> Event {
+        self.has_page_break = true;
+        self.with_line_break_after()
     }
 
     /// The same, with this sign at the barline after it
@@ -658,6 +699,19 @@ impl Event {
         longest
     }
 
+    /// How long after its start the bar that it is in ends; None when the time signature says so
+    pub fn partial(&self) -> Option<Length> {
+        self.partial
+    }
+
+    pub fn starts_cadenza(&self) -> bool {
+        self.starts_cadenza
+    }
+
+    pub fn ends_cadenza(&self) -> bool {
+        self.ends_cadenza
+    }
+
     /// How many repeats start with it, one inside another
     pub fn repeat_starts(&self) -> u32 {
         self.repeat_starts
@@ -689,14 +743,24 @@ impl Event {
         self.ottava
     }
 
-    /// Whether there is a breath mark after it
-    pub fn has_breath(&self) -> bool {
-        self.has_breath
+    /// What is played at its end, taking its time from it
+    pub fn after_grace(&self) -> Option<&Grace> {
+        self.after_grace.as_ref()
+    }
+
+    /// The breath mark after it; None without one
+    pub fn breath(&self) -> Option<BreathMark> {
+        self.breath
     }
 
     /// Whether a new line of music starts after it
     pub fn has_line_break(&self) -> bool {
         self.has_line_break
+    }
+
+    /// Whether that line is on a new page
+    pub fn has_page_break(&self) -> bool {
+        self.has_page_break
     }
 
     pub fn sign_after(&self) -> Option<JumpSign> {
@@ -966,7 +1030,7 @@ impl Event {
     /// has its other voices, grace notes, tempo, mark, key, clef, staff, octave sign, time
     /// signature, dynamic, hairpins, pedals, bow stroke, fingers, shown accidentals, techniques,
     /// arpeggio, open tie before it and articulations, and the last one its fermata, slide, open
-    /// tie after it, breath mark, line break and barline;
+    /// tie after it, small notes at its end, breath mark, line break and barline;
     /// repeat signs and endings stay around all of them, and each has its tremolo
     ///
     /// A slur goes over all of them, but where one slur ends and another starts they do not
@@ -1013,6 +1077,9 @@ impl Event {
                     Vec::new()
                 },
                 is_in_voices: self.is_in_voices,
+                partial: if is_first { self.partial } else { None },
+                starts_cadenza: self.starts_cadenza && is_first,
+                ends_cadenza: self.ends_cadenza && is_last,
                 repeat_starts: if is_first { self.repeat_starts } else { 0 },
                 repeat_passes: if is_last {
                     self.repeat_passes.clone()
@@ -1021,8 +1088,14 @@ impl Event {
                 },
                 ending: if is_first { self.ending } else { None },
                 ending_ends: if is_last { self.ending_ends } else { 0 },
-                has_breath: self.has_breath && is_last,
+                after_grace: if is_last {
+                    self.after_grace.clone()
+                } else {
+                    None
+                },
+                breath: if is_last { self.breath } else { None },
                 has_line_break: self.has_line_break && is_last,
+                has_page_break: self.has_page_break && is_last,
                 sign_after: if is_last { self.sign_after } else { None },
                 words_after: if is_last {
                     self.words_after.clone()

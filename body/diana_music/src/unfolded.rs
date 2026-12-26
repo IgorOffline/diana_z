@@ -4,8 +4,8 @@ use crate::{Ending, Event};
 struct Repeat {
     /// Where it starts among the events that are played
     start: usize,
-    /// What is played before each of its endings
-    body: Vec<Event>,
+    /// What is played before each of its endings, as places in the written events
+    body: Vec<usize>,
     /// The ending that it is in now, and where that starts
     ending: Option<Ending>,
     ending_start: usize,
@@ -31,10 +31,19 @@ impl Repeat {
 /// start of the music
 pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
     let mut played: Vec<Event> = Vec::new();
+    for index in played_order(events) {
+        played.push(events[index].without_repeat());
+    }
+    played
+}
+
+/// The same as the place of each of them in `events`, so one that is repeated is there more often
+pub(crate) fn played_order(events: &[Event]) -> Vec<usize> {
+    let mut played: Vec<usize> = Vec::new();
     // The innermost one is the last
     let mut repeats: Vec<Repeat> = Vec::new();
     let mut last_end = 0;
-    for event in events {
+    for (index, event) in events.iter().enumerate() {
         if let Some(ending) = event.ending() {
             let mut repeat = repeats.pop().unwrap_or(Repeat::new(last_end));
             if ending.first == 1 {
@@ -50,7 +59,7 @@ pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
         for _ in 0..event.repeat_starts() {
             repeats.push(Repeat::new(played.len()));
         }
-        played.push(event.without_repeat());
+        played.push(index);
 
         // What ends here ends from the inside out
         let mut passes = event.repeat_passes().iter();

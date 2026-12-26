@@ -2,9 +2,8 @@ use std::time::Duration;
 
 use diana_program_spi::{Keyboard, Painter, Program};
 use zgui::prelude::*;
-use zgui::reactive::RenderEffect;
 
-use crate::key::HeldKeys;
+use crate::key::{HeldKeys, hear_all_keys};
 use crate::zgui_painter::ZguiPainter;
 
 /// How often gfx_key_down runs: about once a frame on a 60 Hz display
@@ -85,16 +84,6 @@ fn release_when_unfocused(held: HeldKeys) {
         }
     });
     on_cleanup_local(move || drop(listener));
-}
-
-/// Nothing in the program takes focus, so its root hears the keys of the whole window
-fn hear_all_keys(root: NodeRef) {
-    let shortcut = RenderEffect::new(move |previous: Option<Option<WindowShortcut>>| {
-        drop(previous);
-        root.get();
-        root.window_shortcut()
-    });
-    on_cleanup_local(move || drop(shortcut));
 }
 
 fn slide_canvas(slides: &'static [fn(&mut dyn Painter)], shown: RwSignal<usize>) -> AnyView {

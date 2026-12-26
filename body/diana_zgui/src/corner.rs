@@ -2,10 +2,10 @@ use std::rc::Rc;
 
 use diana_music::Symbol;
 use diana_random_spi::RandomSource;
-use diana_ui_spi::other_symbol;
+use diana_ui_spi::{WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX, other_symbol};
 use zgui::prelude::*;
 
-use crate::window::{HEIGHT, WIDTH, pixels};
+use crate::window::pixels;
 
 const RECT_WIDTH: f32 = 60.0;
 const RECT_HEIGHT: f32 = 40.0;
@@ -48,8 +48,8 @@ pub(crate) fn Corners(
 ) -> AnyView {
     let left = MARGIN;
     let top = MARGIN;
-    let right = WIDTH - MARGIN - RECT_WIDTH;
-    let bottom = HEIGHT - MARGIN - RECT_HEIGHT;
+    let right = WINDOW_WIDTH_PX - MARGIN - RECT_WIDTH;
+    let bottom = WINDOW_HEIGHT_PX - MARGIN - RECT_HEIGHT;
 
     AnyView::new(view! {
         ColorRect(x = left, y = top, color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))

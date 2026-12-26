@@ -2,7 +2,7 @@
 //! the names of the instruments and the numbers of the bars
 
 use diana_glyph_spi::GlyphSource;
-use diana_music::{Bar, InstrumentName, Score};
+use diana_music::{Bar, InstrumentName, Meter, Score};
 
 use super::System;
 use super::canvas::Canvas;
@@ -77,14 +77,11 @@ fn words_in(name: &InstrumentName, system: usize) -> Option<&str> {
     }
 }
 
-/// How many bars are counted among these; a pickup is not, and neither is one that the next ending
-/// of a repeat cuts off
-pub(super) fn count_bars(bars: &[Bar], has_pickup: bool) -> usize {
+/// How many of these bars of this meter have a number
+pub(super) fn count_bars(bars: &[Bar], meter: &Meter) -> usize {
     let mut count = 0;
     for bar in bars {
-        let is_pickup = has_pickup && bar.index == 0;
-        let is_whole = bar.end - bar.start == bar.time.bar_ticks();
-        if is_whole && !is_pickup {
+        if meter.is_numbered(bar) {
             count += 1;
         }
     }
@@ -94,8 +91,15 @@ pub(super) fn count_bars(bars: &[Bar], has_pickup: bool) -> usize {
 impl Engraver {
     /// Draws the title over the middle of the music and the composer at its right end, over all
     /// that is drawn already; None when a font does not have one of their letters
-    pub(super) fn heading(&self, canvas: &mut Canvas, score: &Score, space: f32) -> Option<()> {
-        let music_right = canvas.right();
+    ///
+    /// `music_right` is where the music ends, or the page does
+    pub(super) fn heading(
+        &self,
+        canvas: &mut Canvas,
+        score: &Score,
+        space: f32,
+        music_right: f32,
+    ) -> Option<()> {
         if let Some(composer) = &score.composer {
             let font = self.fonts.text.as_ref();
             let size = size_of(font, composer, space)?;
@@ -121,10 +125,32 @@ impl Engraver {
         Some(())
     }
 
+    /// Draws the number of a page over all that is drawn already, on the outer side when the pages
+    /// are bound as a book: at the left of even pages, and at the right of odd ones
+    pub(super) fn page_number(
+        &self,
+        canvas: &mut Canvas,
+        number: usize,
+        space: f32,
+        page_right: f32,
+    ) -> Option<()> {
+        let font = self.fonts.text.as_ref();
+        let digits = number.to_string();
+        let size = size_of(font, &digits, space)?;
+        let left = if number.is_multiple_of(2) {
+            0.0
+        } else {
+            page_right - size.right
+        };
+        let base = canvas.top() + TITLE_GAP * space - size.low;
+        text(canvas, font, &digits, left, base, space)?;
+        Some(())
+    }
+
     /// Draws the number of the first bar of this system over the start of its top staff; the 1 is
-    /// left out
+    /// left out, and so is one that started in the system before
     pub(super) fn bar_number(&self, canvas: &mut Canvas, system: &System) -> Option<()> {
-        if system.bar_number <= 1 {
+        if system.bar_number <= 1 || system.bars_go_on.contains(&system.start) {
             return Some(());
         }
         let font = self.fonts.text.as_ref();

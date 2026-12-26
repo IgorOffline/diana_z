@@ -97,7 +97,7 @@ fn brackets(events: &[EventBox], open_end: Option<f32>) -> Vec<Bracket> {
         for event in column {
             starts = starts || event.starts_octaves;
             left = left.min(event.graces_left);
-            right = right.max(event.right);
+            right = right.max(event.graces_right);
         }
         if is_open
             && !starts
