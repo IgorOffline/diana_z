@@ -4,7 +4,8 @@ use std::time::Instant;
 
 use diana_audio::{Ensemble, MidiPlayer, Musician, page_times};
 use diana_gfx::{
-    EDWIN_BOLD_OTF, EDWIN_ITALIC_OTF, EDWIN_ROMAN_OTF, Engraver, Fonts, LELAND_OTF, RASTRAL_II_XML,
+    EDWIN_BOLD_OTF, EDWIN_ITALIC_OTF, EDWIN_ROMAN_OTF, Engraver, FontGroup, LELAND_OTF,
+    RASTRAL_II_XML,
 };
 use diana_midir::MidirOut;
 use diana_music::{Score, pedal_changes, voices};
@@ -59,7 +60,7 @@ pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
 
 /// Draws with the fonts and symbols that Diana brings along
 pub fn engraver() -> Result<Engraver, String> {
-    Ok(Engraver::new(Fonts {
+    Ok(Engraver::new(FontGroup {
         music: SkrifaFont::load(LELAND_OTF).ok_or("Leland.otf is not a valid font")?,
         text: SkrifaFont::load(EDWIN_ROMAN_OTF).ok_or("Edwin-Roman.otf is not a valid font")?,
         bold_text: SkrifaFont::load(EDWIN_BOLD_OTF).ok_or("Edwin-Bold.otf is not a valid font")?,

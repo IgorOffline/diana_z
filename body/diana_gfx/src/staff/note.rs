@@ -10,7 +10,7 @@ use super::beam::{
 use super::canvas::Canvas;
 use super::event_box::{EventBox, is_across};
 use super::layout::{Head, Layout};
-use super::line::Lines;
+use super::line::LineGroup;
 use super::placed::PlacedEvent;
 use super::slide::{SlideEnd, slides};
 use super::{System, Voice};
@@ -340,7 +340,7 @@ impl Engraver {
     fn chord_stem(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         at: Spot,
         stem: BeamedNote,
@@ -408,7 +408,7 @@ impl Engraver {
     fn tremolo_without_stem(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         at: Spot,
         voice: &mut Voice,
@@ -466,7 +466,13 @@ impl Engraver {
     }
 
     /// One that is not drawn takes as much room as another one
-    fn rest(&self, canvas: &mut Canvas, lines: Lines, layout: &Layout, at: Spot) -> Option<f32> {
+    fn rest(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        layout: &Layout,
+        at: Spot,
+    ) -> Option<f32> {
         let event = &layout.placed.event;
         let space = lines.space;
         let length = event.length();
@@ -533,13 +539,13 @@ pub(super) fn rest_position(placed: &PlacedEvent) -> i32 {
 }
 
 /// The height that a rest is drawn at
-fn rest_y(lines: Lines, layout: &Layout, at: Spot) -> f32 {
+fn rest_y(lines: LineGroup, layout: &Layout, at: Spot) -> f32 {
     lines.y(at.staff, lines.middle_position() + layout.rest_position)
 }
 
 /// Where the stem of a beamed note or a chord starts; `head` is how wide its heads are,
 /// and `event_box` the index of its box in the part
-fn stem(lines: Lines, layout: &Layout, at: Spot, head: f32, event_box: usize) -> BeamedNote {
+fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize) -> BeamedNote {
     let lowest = lines.y(at.staff, layout.heads[0].position);
     let highest = lines.y(at.staff, layout.heads[layout.heads.len() - 1].position);
     let from_head = STEM_FROM_HEAD * lines.space;
@@ -601,7 +607,7 @@ pub(super) fn dot_positions(heads: &[Head]) -> Vec<i32> {
 /// and `scale` how large it is: they reach out as much less on both sides
 pub(super) fn ledger_lines(
     canvas: &mut Canvas,
-    lines: Lines,
+    lines: LineGroup,
     x: f32,
     staff: f32,
     position: i32,
@@ -650,7 +656,7 @@ fn chord_tie_above(layout: &Layout, index: usize) -> Option<bool> {
 
 /// A short tie at each head, all from this x, that has no other note at its other end; returns the
 /// highest that one reaches
-fn open_ties(canvas: &mut Canvas, lines: Lines, layout: &Layout, at: Spot, from_x: f32) -> f32 {
+fn open_ties(canvas: &mut Canvas, lines: LineGroup, layout: &Layout, at: Spot, from_x: f32) -> f32 {
     let space = lines.space;
     let mut high = f32::NEG_INFINITY;
     for (index, head) in layout.heads.iter().enumerate() {

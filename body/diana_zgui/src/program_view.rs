@@ -3,7 +3,7 @@ use std::time::Duration;
 use diana_program_spi::{Keyboard, Painter, Program};
 use zgui::prelude::*;
 
-use crate::key::{HeldKeys, hear_all_keys};
+use crate::key::{KeyboardState, hear_all_keys};
 use crate::zgui_painter::ZguiPainter;
 
 /// How often gfx_key_down runs: about once a frame on a 60 Hz display
@@ -14,7 +14,7 @@ const FRAME: Duration = Duration::from_micros(16_667);
 ///
 /// zgui calls back into the program through closures; each function below hands it one or two
 pub(crate) fn program_view(program: Program) -> AnyView {
-    let held = HeldKeys::default();
+    let held = KeyboardState::default();
     let shown: RwSignal<usize> = RwSignal::new(0);
 
     let next_slide_after = Duration::from_millis(program.next_slide_after_ms.into());
@@ -72,12 +72,12 @@ fn close_later(after: Duration, on_close: Box<dyn FnOnce()>) {
     on_cleanup_local(move || drop(timer));
 }
 
-fn run_every_frame(key_down: fn(&dyn Keyboard), held: HeldKeys) {
+fn run_every_frame(key_down: fn(&dyn Keyboard), held: KeyboardState) {
     let timer = set_interval(FRAME, move || key_down(&held));
     on_cleanup_local(move || drop(timer));
 }
 
-fn release_when_unfocused(held: HeldKeys) {
+fn release_when_unfocused(held: KeyboardState) {
     let listener = use_window().on_focus_change(move |focused| {
         if !focused {
             held.release_all();

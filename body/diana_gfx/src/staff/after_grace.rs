@@ -1,7 +1,7 @@
 //! Small notes at the end of a note, such as after its trill: they are drawn like grace notes,
 //! right in front of what comes next, also of a barline
 
-use super::accidental::BarAccidentals;
+use super::accidental::AccidentalMemory;
 use super::canvas::Canvas;
 use super::grace::{GraceLayout, GracePlace};
 use super::note::Spot;
@@ -20,7 +20,7 @@ impl Engraver {
         canvas: &mut Canvas,
         system: &System,
         parts: &mut [Part],
-        written: &mut [BarAccidentals],
+        written: &mut [AccidentalMemory],
         tick: u32,
         x: f32,
     ) -> Option<f32> {

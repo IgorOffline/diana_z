@@ -4,12 +4,12 @@
 use diana_music::{Pitch, Side};
 
 use super::Part;
-use super::accidental::BarAccidentals;
+use super::accidental::AccidentalMemory;
 use super::arpeggio::ARPEGGIO_ROOM;
 use super::beam::own_stem_length;
 use super::grace::GracePlace;
 use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign};
-use super::line::Lines;
+use super::line::LineGroup;
 use super::note::{OPEN_TIE_ROOM, rest_glyph};
 use super::placed::PlacedEvent;
 use crate::{Engraver, smufl};
@@ -39,10 +39,10 @@ impl Engraver {
     /// The outer None is for a font without such glyphs
     pub(super) fn part_layouts(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         part: &Part,
         tick: u32,
-        written: &mut [BarAccidentals],
+        written: &mut [AccidentalMemory],
     ) -> Option<Vec<Option<Layout>>> {
         let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
         for voice in &part.voices {
@@ -72,9 +72,9 @@ impl Engraver {
     /// The same for those that are on one staff
     fn layouts(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
-        written: &mut BarAccidentals,
+        written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
         let mut graces = self.graces(lines, placed, GracePlace::InFront, written)?;
         let mut layouts = self.layouts_without_graces(lines, placed, written)?;
@@ -97,9 +97,9 @@ impl Engraver {
     /// The accidentals of the grace notes are in `written` already
     fn layouts_without_graces(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
-        written: &mut BarAccidentals,
+        written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
         // All voices go by the same accidentals: those from before this tick
         let before = written.clone();
@@ -119,7 +119,7 @@ impl Engraver {
         Some(layouts)
     }
 
-    fn make_room(&self, lines: Lines, layouts: &mut [Option<Layout>]) -> Option<()> {
+    fn make_room(&self, lines: LineGroup, layouts: &mut [Option<Layout>]) -> Option<()> {
         let mut notes: Vec<&mut Layout> = Vec::new();
         let mut rests: Vec<&mut Layout> = Vec::new();
         for layout in layouts.iter_mut().flatten() {
@@ -214,7 +214,7 @@ impl Engraver {
 
     /// Moves a rest away from the notes of the other voices, by whole spaces while it is on the
     /// staff
-    fn move_rest(&self, lines: Lines, rest: &mut Layout, notes: &[&mut Layout]) -> Option<()> {
+    fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&mut Layout]) -> Option<()> {
         let bounds = self.outline(rest_glyph(&rest.placed.event))?.bounds;
         let middle = lines.middle_position();
         // Counted away from the middle line, so that it is the same above and below
@@ -248,7 +248,7 @@ impl Engraver {
     }
 
     /// Where all voices rest, puts the first one over the third, and the second under the fourth
-    fn stack_rests(&self, lines: Lines, rests: &mut [&mut Layout]) -> Option<()> {
+    fn stack_rests(&self, lines: LineGroup, rests: &mut [&mut Layout]) -> Option<()> {
         for index in 0..rests.len() {
             for inner in index + 1..rests.len() {
                 if rests[index].placed.side != rests[inner].placed.side {
@@ -271,7 +271,7 @@ impl Engraver {
     }
 
     /// Puts the accidentals of all voices in front of the heads of all of them
-    fn place_shared_signs(&self, lines: Lines, notes: &mut [&mut Layout]) -> Option<()> {
+    fn place_shared_signs(&self, lines: LineGroup, notes: &mut [&mut Layout]) -> Option<()> {
         let mut left = 0.0_f32;
         let mut signs: Vec<Vec<Sign>> = Vec::new();
         for note in notes.iter_mut() {
@@ -298,7 +298,7 @@ impl Engraver {
     /// left; one that several have at the same height is written once; returns how far they reach
     pub(super) fn share_signs(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         voices: &mut [Vec<Sign>],
         left: f32,
     ) -> Option<f32> {

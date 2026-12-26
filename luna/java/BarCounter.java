@@ -10,7 +10,7 @@ import luna.Music.Time;
  * <p>The time in a cadenza is not counted: a bar that it interrupts goes on after it. A \partial
  * says how much later its bar ends
  */
-final class Bars {
+final class BarCounter {
 
   /** Until the end of the music */
   static final int OPEN_END = Integer.MAX_VALUE;
@@ -30,7 +30,7 @@ final class Bars {
   /** Where the music starts: 0, or later in the first bar when it has a pickup */
   final int start;
 
-  Bars(Time first, Length pickup) {
+  BarCounter(Time first, Length pickup) {
     times.put(0, first);
     start = pickup == null ? 0 : first.barTicks() - pickup.ticks();
   }

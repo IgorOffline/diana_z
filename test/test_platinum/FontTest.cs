@@ -538,7 +538,7 @@ public class FontTest : BatchedTest
         }
 
         fn engraver() -> diana_gfx::Engraver {
-            diana_gfx::Engraver::new(diana_gfx::Fonts {
+            diana_gfx::Engraver::new(diana_gfx::FontGroup {
                 music: named(diana_gfx::LELAND_OTF),
                 text: named(diana_gfx::EDWIN_ROMAN_OTF),
                 bold_text: named(diana_gfx::EDWIN_BOLD_OTF),

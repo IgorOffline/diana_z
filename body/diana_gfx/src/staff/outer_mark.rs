@@ -6,7 +6,7 @@ use diana_music::{Articulation, Event, Fermata, Side, Sign, Technique};
 use super::articulation::articulations_on;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
-use super::line::Lines;
+use super::line::LineGroup;
 use super::note::has_stem_on;
 use crate::{Engraver, smufl};
 
@@ -17,7 +17,7 @@ const GAP: f32 = 0.2;
 
 /// Which of them are drawn
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Marks {
+pub(super) enum MarkChoice {
     /// The articulations at the ends of the stems
     AtStem,
     /// All others
@@ -60,17 +60,17 @@ impl Engraver {
     pub(super) fn outer_marks(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &mut [EventBox],
         changes: &[ChangeBox],
-        which: Marks,
+        which: MarkChoice,
     ) -> Option<()> {
         let mut drawn: Vec<Place> = Vec::new();
         for index in 0..events.len() {
             let mut center = events[index].center();
             let mut marks: Vec<(char, Side)> = Vec::new();
-            if which == Marks::Beyond {
+            if which == MarkChoice::Beyond {
                 for &glyph in &events[index].marks_over {
                     marks.push((glyph, Side::Above));
                 }
@@ -233,7 +233,7 @@ fn fingers(event: &Event, side: Side) -> Vec<u8> {
 }
 
 /// The place nearest to the staff, from `wanted` outward, that touches none of these
-pub(super) fn free_place(drawn: &[Place], lines: Lines, wanted: Place) -> Place {
+pub(super) fn free_place(drawn: &[Place], lines: LineGroup, wanted: Place) -> Place {
     let gap = GAP * lines.space;
     let mut place = wanted;
     while let Some(other) = drawn.iter().find(|other| {

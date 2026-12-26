@@ -8,7 +8,7 @@ use crate::smufl::{DOUBLE_FLAT, DOUBLE_SHARP, FLAT, NATURAL, NATURAL_FLAT, NATUR
 
 /// The accidentals written so far in one bar of one staff: a barline cancels them
 #[derive(Clone)]
-pub(super) struct BarAccidentals {
+pub(super) struct AccidentalMemory {
     key: Key,
     /// The last note that has one, by its line or space as a diatonic index
     written: HashMap<i32, Pitch>,
@@ -20,9 +20,9 @@ pub(super) struct BarAccidentals {
     starts_line: bool,
 }
 
-impl BarAccidentals {
-    pub(super) fn new(key: Key) -> BarAccidentals {
-        BarAccidentals {
+impl AccidentalMemory {
+    pub(super) fn new(key: Key) -> AccidentalMemory {
+        AccidentalMemory {
             key,
             written: HashMap::new(),
             unsure: HashSet::new(),
@@ -43,7 +43,7 @@ impl BarAccidentals {
     /// only from C major to A minor, say, where no signature is seen, all of it still holds
     pub(super) fn change_key(&mut self, key: Key) {
         if key.fifths() != 0 || self.key.fifths() != 0 {
-            *self = BarAccidentals::new(key);
+            *self = AccidentalMemory::new(key);
         }
     }
 
@@ -90,7 +90,12 @@ impl BarAccidentals {
     /// Adds what these notes of one voice leave behind, in `voice`, where the voices before it have
     /// the notes `others` at the same time; where they have one on the same line or space, they
     /// decide what holds from here on
-    pub(super) fn add_voice(&mut self, voice: &BarAccidentals, notes: &[Pitch], others: &[Pitch]) {
+    pub(super) fn add_voice(
+        &mut self,
+        voice: &AccidentalMemory,
+        notes: &[Pitch],
+        others: &[Pitch],
+    ) {
         for pitch in notes {
             let line = pitch.diatonic_index();
             if others.iter().any(|other| other.diatonic_index() == line) {

@@ -9,7 +9,7 @@ import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.misc.Interval;
 
 /** How Diana words the characters its lexer cannot use */
-public final class DianaError implements CompileError.LexerErrors {
+public final class DianaError implements CompileError.LexerErrorWording {
 
   private static final String ALLOWED_CODE =
       "only lowercase a-z, digits 0-9 and '_' are allowed, plus ':' and ',' in functions and"

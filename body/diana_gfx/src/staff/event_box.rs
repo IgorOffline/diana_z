@@ -5,10 +5,10 @@ use diana_music::{Articulation, Dynamic, Fermata, Pedal, Side, Sign, Tempo, Tupl
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
 use super::dynamic::HairpinStyle;
 use super::layout::Layout;
-use super::line::Lines;
+use super::line::LineGroup;
 use super::note::Spot;
-use super::other_pedals::PedalMove;
-use super::outer_marks::{outer_marks, stem_marks};
+use super::other_pedal::PedalMove;
+use super::outer_mark::{outer_marks, stem_marks};
 use super::pedal::pedal_glyphs;
 use super::words_line::WordsLine;
 
@@ -128,7 +128,7 @@ pub(super) struct EventBox {
 impl EventBox {
     /// A rest is `width` wide without its dots, and so is a head of a note or chord;
     /// its stem is in the box unless it waits for a beam
-    pub(super) fn new(lines: Lines, layout: &Layout, at: Spot, width: f32) -> EventBox {
+    pub(super) fn new(lines: LineGroup, layout: &Layout, at: Spot, width: f32) -> EventBox {
         let event = &layout.placed.event;
         let middle = at.staff + lines.height() / 2.0;
         let mut lowest = middle;
@@ -248,7 +248,7 @@ impl EventBox {
     }
 
     /// The middle of its stem: at the right of a head when it goes up, and else at the left
-    pub(super) fn stem_x(&self, lines: Lines) -> f32 {
+    pub(super) fn stem_x(&self, lines: LineGroup) -> f32 {
         let half = STEM_THICKNESS / 2.0 * lines.space;
         if self.stem_up == Some(true) {
             self.right - half

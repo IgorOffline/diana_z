@@ -5,7 +5,7 @@ use diana_music::Tempo;
 use super::Part;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
-use super::line::Lines;
+use super::line::LineGroup;
 use super::text::{TextBox, text};
 use crate::{Engraver, smufl};
 
@@ -57,7 +57,7 @@ impl Engraver {
     pub(super) fn tempos(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         parts: &mut [Part],
         times: &[f32],

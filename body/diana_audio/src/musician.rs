@@ -8,7 +8,7 @@ use crate::MidiPlayer;
 use crate::articulation::sounding_time;
 use crate::loudness::velocities;
 use crate::ornament::{OrnamentNote, ornaments};
-use crate::pedals::Pedals;
+use crate::pedal::PedalState;
 use crate::timeline::Timeline;
 
 /// How much of its written length a grace note sounds
@@ -155,7 +155,7 @@ impl Musician {
         info!("{}: playing {} notes", self.name, self.note_count());
 
         let mut sounding: Vec<u8> = Vec::new();
-        let mut pedals = Pedals::new(self.pedals.clone());
+        let mut pedals = PedalState::new(self.pedals.clone());
         let velocities = velocities(&self.events);
         let ornaments = ornaments(&self.events, &self.meter, &self.keys);
         let mut position = start;
@@ -180,7 +180,7 @@ impl Musician {
                 let times = (0.0, grace_ticks(&grace.notes, event));
                 let velocity = velocities[0].grace_velocity;
                 // Those of this event come with its own notes, after these
-                let mut no_pedals = Pedals::new(Vec::new());
+                let mut no_pedals = PedalState::new(Vec::new());
                 if !play_grace(
                     &mut self.player,
                     waiter,
@@ -345,7 +345,7 @@ fn play_grace(
     player: &mut MidiPlayer,
     waiter: &mut dyn Waiter,
     timeline: &Timeline,
-    pedals: &mut Pedals,
+    pedals: &mut PedalState,
     notes: &[Event],
     (from, to): (f64, f64),
     velocity: u8,

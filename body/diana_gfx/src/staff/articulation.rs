@@ -4,7 +4,7 @@ use diana_music::{Articulation, Event, Side, Sign};
 
 use super::canvas::Canvas;
 use super::layout::Layout;
-use super::line::Lines;
+use super::line::LineGroup;
 use super::note::Spot;
 use crate::{Engraver, smufl};
 
@@ -26,7 +26,7 @@ impl Engraver {
     pub(super) fn articulations(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         at: Spot,
         head: f32,

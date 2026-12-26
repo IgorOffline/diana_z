@@ -5327,9 +5327,9 @@ public class DrawingTest : BatchedTest
 
         /// Every glyph is a small box whose path names its code point, so the SVG says what was
         /// drawn
-        struct NamedBoxes;
+        struct NamedBoxFont;
 
-        impl GlyphSource for NamedBoxes {
+        impl GlyphSource for NamedBoxFont {
             fn outline(&self, character: char) -> Option<Outline> {
                 Some(Outline {
                     svg_path: format!("M0 0 H300 V250 H0 Z glyph-{:X}", character as u32),
@@ -5386,11 +5386,11 @@ public class DrawingTest : BatchedTest
         };
 
         fn engraver() -> diana_gfx::Engraver {
-            diana_gfx::Engraver::new(diana_gfx::Fonts {
-                music: Box::new(NamedBoxes),
-                text: Box::new(NamedBoxes),
-                bold_text: Box::new(NamedBoxes),
-                italic_text: Box::new(NamedBoxes),
+            diana_gfx::Engraver::new(diana_gfx::FontGroup {
+                music: Box::new(NamedBoxFont),
+                text: Box::new(NamedBoxFont),
+                bold_text: Box::new(NamedBoxFont),
+                italic_text: Box::new(NamedBoxFont),
             })
         }
 

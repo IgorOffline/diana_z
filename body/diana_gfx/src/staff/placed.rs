@@ -118,7 +118,7 @@ impl Placed {
     pub(super) fn new(
         part: &[Event],
         own_staff: usize,
-        readings: &[Readings],
+        readings: &[ReadingGroup],
         meter: &Meter,
         barlines: &[u32],
         middle: i32,
@@ -153,7 +153,7 @@ impl Placed {
         &self,
         voice: usize,
         own_staff: usize,
-        readings: &[Readings],
+        readings: &[ReadingGroup],
         meter: &Meter,
         barlines: &[u32],
         middle: i32,
@@ -285,15 +285,15 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
 /// How the notes of a staff are written: by the ticks they start at, its clefs and how many
 /// octaves lower than they sound they are; what any of its voices changes is for the whole staff
 #[derive(Clone)]
-pub(super) struct Readings {
+pub(super) struct ReadingGroup {
     clefs: BTreeMap<u32, Clef>,
     octaves: BTreeMap<u32, i32>,
 }
 
-impl Readings {
+impl ReadingGroup {
     /// `clef` is before all others
-    pub(super) fn new(part: &[Event], clef: Clef, meter: &Meter) -> Readings {
-        let mut readings = Readings {
+    pub(super) fn new(part: &[Event], clef: Clef, meter: &Meter) -> ReadingGroup {
+        let mut readings = ReadingGroup {
             clefs: BTreeMap::new(),
             octaves: BTreeMap::new(),
         };

@@ -4,22 +4,22 @@ use std::slice;
 
 use diana_music::{Event, Pedal, Pitch, ShownAccidental, Side};
 
-use super::accidental::BarAccidentals;
+use super::accidental::AccidentalMemory;
 use super::arpeggio::ARPEGGIO_ROOM;
 use super::beam::STEM_THICKNESS;
 use super::canvas::Canvas;
 use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
-use super::line::{Lines, Reading, staff_position};
+use super::line::{LineGroup, Reading, staff_position};
 use super::note::{
     DOT_ADVANCE, DOT_GAP, OPEN_TIE_ROOM, Spot, dot_positions, rest_glyph, rest_position,
 };
-use super::other_pedals::{PedalMove, PedalReach};
-use super::outer_marks::fermata_reach;
+use super::other_pedal::{PedalMove, PedalReach};
+use super::outer_mark::fermata_reach;
 use super::pedal::pedal_glyphs;
 use super::placed::{PlacedEvent, has_stems_up};
 use super::slide::SLIDE_ROOM;
-use super::voices::lower_voice_dots;
+use super::voice::lower_voice_dots;
 use crate::{Engraver, smufl};
 
 /// Between an accidental and what is to the right of it, in staff spaces
@@ -86,9 +86,9 @@ impl Engraver {
     /// for it too; None when the font has no such glyph
     pub(super) fn layout(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         placed: PlacedEvent,
-        written: &mut BarAccidentals,
+        written: &mut AccidentalMemory,
     ) -> Option<Layout> {
         let reading = placed.reading;
         let stem_up = match placed.beam {
@@ -221,12 +221,12 @@ impl Engraver {
     /// reach to the left of its column; `tied_in` are the pitches that a tie holds on
     pub(super) fn heads_and_signs(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         event: &Event,
         reading: Reading,
         stem_up: bool,
         tied_in: &[Pitch],
-        written: &mut BarAccidentals,
+        written: &mut AccidentalMemory,
     ) -> Option<(Vec<Head>, Vec<Sign>, f32)> {
         let mut pitches: Vec<Pitch> = event.pitches().to_vec();
         pitches.sort_by_key(|pitch| {
@@ -266,7 +266,12 @@ impl Engraver {
     /// Puts the accidentals in columns to the left of the heads, which reach `left` that way:
     /// each one, from the highest down, in the nearest column where it does not touch another;
     /// returns how far they reach
-    pub(super) fn place_signs(&self, lines: Lines, signs: &mut [Sign], left: f32) -> Option<f32> {
+    pub(super) fn place_signs(
+        &self,
+        lines: LineGroup,
+        signs: &mut [Sign],
+        left: f32,
+    ) -> Option<f32> {
         let gap = ACCIDENTAL_GAP * lines.space;
         let mut reach = left;
         let mut waiting: Vec<usize> = (0..signs.len()).rev().collect();
@@ -297,7 +302,7 @@ impl Engraver {
         Some(reach)
     }
 
-    fn sign_width(&self, lines: Lines, sign: &Sign) -> Option<f32> {
+    fn sign_width(&self, lines: LineGroup, sign: &Sign) -> Option<f32> {
         let mut width = self.width(sign.glyph)?;
         if sign.has_parentheses {
             width += self.width(smufl::LEFT_PARENTHESIS)? + self.width(smufl::RIGHT_PARENTHESIS)?;
@@ -310,7 +315,7 @@ impl Engraver {
     pub(super) fn draw_sign(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         sign: &Sign,
         at: Spot,
         scale: f32,

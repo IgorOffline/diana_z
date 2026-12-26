@@ -4,7 +4,7 @@ use diana_music::{Event, Pedal};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, lowest};
-use super::line::Lines;
+use super::line::LineGroup;
 use crate::{Engraver, smufl};
 
 /// Between the signs and the staff or what is above them, in staff spaces
@@ -34,7 +34,7 @@ pub(super) fn pedal_glyphs(event: &Event) -> Vec<char> {
 /// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// How wide these glyphs are together; 0 without any
-    pub(super) fn pedal_width(&self, lines: Lines, glyphs: &[char]) -> Option<f32> {
+    pub(super) fn pedal_width(&self, lines: LineGroup, glyphs: &[char]) -> Option<f32> {
         let mut width = 0.0;
         for (index, &glyph) in glyphs.iter().enumerate() {
             if index > 0 {
@@ -51,7 +51,7 @@ impl Engraver {
     pub(super) fn pedals(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,

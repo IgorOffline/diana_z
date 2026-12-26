@@ -5,7 +5,7 @@ use diana_music::{Event, Score};
 use diana_rastral_spi::Rastral;
 
 use super::canvas::Canvas;
-use super::heading::Names;
+use super::heading::NameColumn;
 use super::{PX_PER_MM, Part, STAFF_DISTANCE, Staff, System};
 use crate::Engraver;
 
@@ -119,7 +119,7 @@ impl Engraver {
     }
 
     /// How much room the names and the braces need in front of this system
-    pub(super) fn indent(&self, system: &System, names: &Names) -> Option<f32> {
+    pub(super) fn indent(&self, system: &System, names: &NameColumn) -> Option<f32> {
         let mut trial = system.clone();
         for (index, staff) in trial.staves.iter_mut().enumerate() {
             *staff = -(index as f32) * STAFF_DISTANCE * system.lines.space;

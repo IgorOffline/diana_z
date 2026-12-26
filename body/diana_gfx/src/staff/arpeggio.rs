@@ -2,7 +2,7 @@
 
 use super::canvas::Canvas;
 use super::layout::Layout;
-use super::line::Lines;
+use super::line::LineGroup;
 use super::note::Spot;
 
 /// All in staff spaces: from the line to what is to the right of it
@@ -21,7 +21,7 @@ pub(super) const ARPEGGIO_ROOM: f32 = GAP + WIDTH;
 /// returns its left end and its top
 pub(super) fn arpeggio(
     canvas: &mut Canvas,
-    lines: Lines,
+    lines: LineGroup,
     layout: &Layout,
     at: Spot,
     right: f32,

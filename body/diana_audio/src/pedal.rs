@@ -7,7 +7,7 @@ use crate::MidiPlayer;
 use crate::timeline::Timeline;
 
 /// The pedals of a staff, which each of its musicians presses for the notes of their own voice
-pub(crate) struct Pedals {
+pub(crate) struct PedalState {
     /// In order
     changes: Vec<PedalChange>,
     /// The index of the next change
@@ -15,9 +15,9 @@ pub(crate) struct Pedals {
     down: Vec<Pedal>,
 }
 
-impl Pedals {
-    pub(crate) fn new(changes: Vec<PedalChange>) -> Pedals {
-        Pedals {
+impl PedalState {
+    pub(crate) fn new(changes: Vec<PedalChange>) -> PedalState {
+        PedalState {
             changes,
             next: 0,
             down: Vec::new(),

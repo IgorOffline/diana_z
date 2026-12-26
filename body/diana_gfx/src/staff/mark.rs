@@ -7,7 +7,7 @@ use diana_music::Mark;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
 use super::text::text;
-use super::{Part, Places, System, all_events};
+use super::{Part, PlaceMap, System, all_events};
 use crate::Engraver;
 
 /// They are this much larger than other words
@@ -25,7 +25,7 @@ impl Engraver {
         canvas: &mut Canvas,
         system: &System,
         parts: &mut [Part],
-        places: &Places,
+        places: &PlaceMap,
     ) -> Option<f32> {
         let lines = system.lines;
         let size = SCALE * lines.space;
@@ -55,7 +55,7 @@ impl Engraver {
 
 /// Where something this wide starts, so that it is in the middle of the barline or the start of the
 /// note at this tick, but not in front of the staff
-pub(super) fn centered(system: &System, places: &Places, tick: u32, width: f32) -> f32 {
+pub(super) fn centered(system: &System, places: &PlaceMap, tick: u32, width: f32) -> f32 {
     match places.edges.get(&tick) {
         Some(edge) if tick > system.start => ((edge.left + edge.right - width) / 2.0).max(0.0),
         _ => 0.0,
@@ -66,7 +66,7 @@ pub(super) fn centered(system: &System, places: &Places, tick: u32, width: f32) 
 pub(super) fn free_height(
     system: &System,
     top: &Part,
-    places: &Places,
+    places: &PlaceMap,
     tick: u32,
     left: f32,
     right: f32,

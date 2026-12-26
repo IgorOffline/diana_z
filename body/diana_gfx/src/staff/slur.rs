@@ -5,8 +5,8 @@ use diana_music::{Event, Fermata, Side, Sign};
 use super::System;
 use super::canvas::{Canvas, Curve};
 use super::event_box::{ChangeBox, EventBox};
-use super::line::Lines;
-use super::outer_marks::fermata_reach;
+use super::line::LineGroup;
+use super::outer_mark::fermata_reach;
 
 /// All in staff spaces: how far a slur stays away from the notes
 const CLEARANCE: f32 = 0.4;
@@ -138,7 +138,7 @@ impl SlurNote {
 }
 
 /// Which slurs of a system are drawn
-pub(super) struct Slurs {
+pub(super) struct SlurGroup {
     pub(super) kind: SlurKind,
     /// The one that comes from the system before
     pub(super) open: Option<Side>,
@@ -157,7 +157,7 @@ pub(super) fn slurs(
     events: &mut [EventBox],
     graces: &[Vec<ChangeBox>],
     around: &[Vec<ChangeBox>],
-    slurs: Slurs,
+    slurs: SlurGroup,
 ) -> Option<Side> {
     if events.is_empty() {
         return slurs.open;
@@ -290,7 +290,7 @@ fn beside(joined: &[SlurNote], graces: &[Vec<ChangeBox>]) -> Vec<ChangeBox> {
 }
 
 /// Where the slur is at each of the notes it joins, with the indices of their events
-fn reach(lines: Lines, joined: &[SlurNote], curve: &Curve) -> Vec<(usize, f32)> {
+fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(usize, f32)> {
     let mut heights: Vec<(usize, f32)> = Vec::new();
     for event in joined {
         let mut left = event.left;
