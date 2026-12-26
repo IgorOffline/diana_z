@@ -2,10 +2,14 @@ using System;
 using System.IO;
 using NUnit.Framework;
 
-/// <summary>Whether Leland, the real music font, has every glyph that Luna's music and the picker
-/// need, and Edwin, the real text font, every letter that Luna's words may have, and whether it is
-/// the right one: the font has a name for each, such as accidentalSharp;
-/// the other drawing tests have a font of their own, where every glyph is the same box</summary>
+/// <summary>
+/// Whether Leland, the real music font, has every glyph that Luna's music and the picker need, and
+/// Edwin, the real text font, every letter that Luna's words may have.
+///
+/// It also checks that each one is the right glyph, as the font has a name for each, such as
+/// accidentalSharp. The other drawing tests use a font of their own, where every glyph is the same
+/// box.
+/// </summary>
 [TestFixture]
 public class FontTests : BatchedTests
 {
@@ -57,7 +61,6 @@ public class FontTests : BatchedTests
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // Every beat of a tempo mark that Luna accepts
     [TestCase(@"\tempo 1 = 123 c4", "noteQuarterUp metNoteWhole tuplet1 tuplet2 tuplet3")]
     [TestCase(@"\tempo 2 = 123 c4", "noteQuarterUp metNoteHalfUp tuplet1 tuplet2 tuplet3")]
     [TestCase(@"\tempo 4 = 123 c4", "noteQuarterUp metNoteQuarterUp tuplet1 tuplet2 tuplet3")]
@@ -272,7 +275,6 @@ public class FontTests : BatchedTests
         Assert.That(AllGlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // There is no sign for a triple sharp
     [Test]
     public void ThereIsNoSignForATripleSharp_AKeyWithTripleSharps()
     {
@@ -313,7 +315,7 @@ public class FontTests : BatchedTests
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // It is on the side of the head where the stem is not: under c, and over g
+    // An articulation is on the side of the head where the stem is not: under c, and over g
     [TestCase("-.", "articStaccato")]
     [TestCase("-!", "articStaccatissimo")]
     [TestCase("--", "articTenuto")]
@@ -447,6 +449,7 @@ public class FontTests : BatchedTests
             Is.EqualTo("fClef timeSigCommon restWhole brace"));
     }
 
+    // The rests of the picker are drawn with Leland too
     [Test]
     public void LelandHasTheBraceOfAPiano_TheRestsOfThePicker()
     {

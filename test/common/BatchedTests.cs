@@ -12,7 +12,8 @@ using NUnit.Framework.Internal;
 /// the first test of a class, all its tests are tried once, only to collect their questions. Those
 /// are answered together, and then NUnit runs the tests as usual, with the answers ready.
 ///
-/// A test calls Answer once, and compares what it returns.
+/// A test calls Answer once, and compares what it returns: while the questions are collected, the
+/// first call stops the test, so a second question would never be asked.
 /// </summary>
 public abstract class BatchedTests
 {
@@ -23,6 +24,8 @@ public abstract class BatchedTests
     /// <summary>The answers to all the questions, in the same order</summary>
     protected abstract string[] AnswerAll(string[] questions);
 
+    /// <summary>While the questions are collected, notes this one and stops the test; when the
+    /// tests run, its answer</summary>
     protected string Answer(string question)
     {
         if (collecting)
@@ -33,6 +36,7 @@ public abstract class BatchedTests
         }
         if (!answers.ContainsKey(question))
         {
+            // It was not collected, so it is a second question of the same test
             throw new InvalidOperationException("a test can only call Answer once");
         }
         return answers[question];
@@ -54,7 +58,8 @@ public abstract class BatchedTests
         for (int i = 0; i < all.Length; i++) answers[questions[i]] = all[i];
     }
 
-    // A class has test methods, and a method with [TestCase] has a test for each of those
+    // Goes through the tests of the class: each [TestCase] of a method is a test of its own,
+    // with its own arguments
     private void CollectFrom(ITest test)
     {
         foreach (ITest child in test.Tests) CollectFrom(child);

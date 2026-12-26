@@ -133,28 +133,30 @@ static class LunaRust
         return string.Join(", ", found);
     }
 
-    /// <summary>The notes: F#3 Quarter. is a dotted quarter, Bb3 is flat, D3 Half~ is tied to the
-    /// next note, D3 Half( starts a slur and D3 Half) ends one, <C3 E3> Quarter is a chord,
-    /// - Quarter is a rest, - Bar5_Quarter one for a bar of 5/4,
-    /// D3 Eighth/3 is in a triplet and D3 Eighth/3! the last one of it, and D3 Eighth/5:4 is one of
-    /// five in the time of four,
-    /// D3 Eighth [ starts a beam and D3 Eighth ] ends one,
-    /// {/( D3 Eighth} in front of a note is a grace note, here with a line through its flag and
-    /// with a slur,
-    /// ends with {D3 Eighth} are the small notes at the end of a note,
-    /// D3 Half mf is that loud, and < and > start a hairpin that ! ends;
-    /// fermatas, bow strokes, fingers, techniques and articulations have their names;
-    /// over 'pizz.' and under 'dolce' are words;
-    /// (above) or (below) after any of these is the side that the music says it is on;
-    /// mark 1 and mark 'Solo' are rehearsal marks at its start;
-    /// Segno(1) and Coda(1) are signs after it, and until 'Fine' words that end with it;
-    /// "at 90 Quarter." is a tempo that starts, 'Allegro' its words,
-    /// "in Bb minor" a key, "in Bass" a clef, "in Bass(-1)" one with an 8 under it, and
-    /// "in 3/4" a time;
-    /// // after a note is a line break after it, and // page one that starts a new page too;
-    /// |: before a note and :| 2 after one are repeat signs, for two passes;
-    /// with {E3 Half} are the notes of another voice that starts at the same time;
-    /// [1-2/3 starts an ending for passes 1 and 2 of three, and ] ends one
+    /// <summary>
+    /// The notes, one after the other, written like this:
+    ///
+    /// - F#3 Quarter. is a dotted quarter, Bb3 is flat, and <C3 E3> Quarter is a chord
+    /// - "- Quarter" is a rest, and "- Bar5_Quarter" one for a whole bar of 5/4
+    /// - D3 Half~ is tied to the next note; D3 Half( starts a slur and D3 Half) ends one
+    /// - D3 Eighth/3 is in a triplet, and D3 Eighth/3! is the last one of it; D3 Eighth/5:4 is one
+    ///   of five in the time of four
+    /// - D3 Eighth [ starts a beam and D3 Eighth ] ends one
+    /// - {/( D3 Eighth} in front of a note is a grace note, here with a line through its flag and
+    ///   with a slur; "ends with {D3 Eighth}" are the small notes at the end of a note
+    /// - D3 Half mf is that loud; < and > start a hairpin that ! ends
+    /// - fermatas, bow strokes, fingers, techniques and articulations have their names, and
+    ///   "over 'pizz.'" and "under 'dolce'" are words; (above) or (below) after any of these is the
+    ///   side that the music says it is on
+    /// - "mark 1" and "mark 'Solo'" are rehearsal marks at the note's start; Segno(1) and Coda(1)
+    ///   are signs after it, and "until 'Fine'" words that end with it
+    /// - "at 90 Quarter." is a tempo that starts there, and 'Allegro' its words
+    /// - "in Bb minor" is a key, "in Bass" a clef, "in Bass(-1)" one with an 8 under it, and
+    ///   "in 3/4" a time
+    /// - // after a note is a line break after it, and "// page" one that starts a new page too
+    /// - |: before a note and :| 2 after one are repeat signs, for two passes; [1-2/3 starts an
+    ///   ending for passes 1 and 2 of three, and ] ends one
+    /// - "with {E3 Half}" are the notes of another voice that starts at the same time
     /// </summary>
     public static string Notes(string rust)
     {
@@ -191,7 +193,6 @@ static class LunaRust
         return string.Join(", ", notes);
     }
 
-    // " (above)" or " (below)", or nothing when the music does not say it
     // Such as /3; in the time of how many is only said where it is not two for a triplet
     static string Tuplet(Group notes, Group normal)
     {
@@ -207,6 +208,7 @@ static class LunaRust
         return call.StartsWith("ends_") ? "!" : "";
     }
 
+    // " (above)" or " (below)", or nothing when the music does not say it
     static string Side(Dictionary<string, string> sides, string sign)
     {
         return sides.ContainsKey(sign) ? sides[sign] : "";

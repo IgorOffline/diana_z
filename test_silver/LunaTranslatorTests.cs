@@ -1118,7 +1118,6 @@ public class LunaTranslatorTests : BatchedTests
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Beams set by hand
     [TestCase("c8[ d] e [ r f ]", "C3 Eighth [, D3 Eighth ], E3 Eighth [, - Eighth, F3 Eighth ]")]
     [TestCase(@"c8-.[ d]\p e\noBeam", "C3 Eighth [ Staccato, D3 Eighth ] p, E3 Eighth no beam")]
     [TestCase(
@@ -1419,7 +1418,7 @@ public class LunaTranslatorTests : BatchedTests
     [TestCase(@"\tempo 32. = 21 c4", "1:24: a tempo needs 22 to 999 beats a minute, not 21")]
     [TestCase(@"\tempo 32. = 22 c4", "C3 Quarter at 22 ThirtySecond.")]
     [TestCase(@"\tempo \breve = 30 c4", "C3 Quarter at 30 DoubleWhole")]
-    // The font has neither of these for a tempo mark, see font.cs
+    // The font has neither of these for a tempo mark, see FontTests
     [TestCase(
         @"\tempo 128 = 90 c4",
         @"1:18: a tempo cannot count 128ths: use a beat of \breve, 1, 2, 4, 8, 16 or 32")]
@@ -2727,7 +2726,6 @@ public class LunaTranslatorTests : BatchedTests
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // No bar starts in a cadenza or right after it
     [TestCase(
         @"\cadenzaOn c4 | d \cadenzaOff",
         @"1:25: no bar starts in a cadenza or right after it: leave out this |,"
@@ -3524,7 +3522,8 @@ public class LunaTranslatorTests : BatchedTests
     private const string Missing =
         @" has no such \repeat volta at the same time: all staves of a score need the same ones";
 
-    // The staves of a score go back together
+    // A repeat in one staff has to be in all of them, at the same time, as the staves go back
+    // together
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { c4 d \repeat volta 2 { e f } }",
         InC + "C3 Half, |: D3 Half :| 2\n" + InC + "C3 Quarter, D3 Quarter, |: E3 Quarter,"
@@ -3543,12 +3542,12 @@ public class LunaTranslatorTests : BatchedTests
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { \repeat volta 2 { c2 d } }",
         "1:28: staff 2" + Missing)]
-    // So must be those inside of others
+    // So does a repeat inside another one
     [TestCase(
         @"\new Staff { \repeat volta 2 { \repeat volta 2 { c1 } } } \new Staff { \repeat volta 2"
             + @" { c1 } }",
         "1:25: staff 2" + Missing)]
-    // The endings must be the same too
+    // And so do the endings
     [TestCase(
         @"\new Staff { \repeat volta 2 { c1 } \alternative { { d1 } { e1 } } } \new Staff {"
             + @" \repeat volta 2 { c1 d1 } r1 }",

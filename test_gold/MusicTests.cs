@@ -85,7 +85,6 @@ public class MusicTests : BatchedTests
         Assert.That(BarTicks(time), Is.EqualTo(expected));
     }
 
-    // Notes inside their bar are left alone
     [Test]
     public void NotesInsideTheirBarAreLeftAlone()
     {
@@ -114,7 +113,6 @@ public class MusicTests : BatchedTests
         Assert.That(Split("4/4", "r2 d1~ d4 r1"), Is.EqualTo("r2 d2~ d2~ d4 r4 r2."));
     }
 
-    // Pieces may be as short as a 128th
     [TestCase("1/8", "d16.. d16..", "d16.. d64~ d16.")]
     [TestCase("2/8", "d8 d16. d16.", "d8 d16. d32~ d16")]
     [TestCase("1/8", "d16. d32. d32.", "d16. d32~ d64 d32.")]
@@ -163,7 +161,6 @@ public class MusicTests : BatchedTests
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // All pieces of a note have the sides that the music asks for
     [Test]
     public void AllPiecesOfANoteHaveTheSidesThatTheMusicAsksFor()
     {
@@ -249,7 +246,6 @@ public class MusicTests : BatchedTests
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // What is at the barline after a note is after its last part
     [TestCase(@"r2. \textMark ""Trio"" d2 e2.", "r2. d4~ from Trio d4 e4~ e2")]
     [TestCase(
         @"r2. d2 \textEndMark ""Fine"" e2. \segnoMark \default",
@@ -387,7 +383,6 @@ public class MusicTests : BatchedTests
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // Repeats that start and end together stay around all pieces too
     [Test]
     public void RepeatsThatStartAndEndTogetherStayAroundAllPiecesToo()
     {
@@ -396,7 +391,6 @@ public class MusicTests : BatchedTests
             Is.EqualTo("|: |: d1~ d2 :| 2 :| 3 d2"));
     }
 
-    // What is between repeat signs is played as often as the second one says
     [TestCase("d4 e4 r2", "d4 e4 r2")]
     [TestCase(@"\repeat volta 2 { d4 e4 } r2", "d4 e4 d4 e4 r2")]
     [TestCase(@"d4 \repeat volta 3 { e4 } \repeat volta 2 { fis4 } r4", "d4 e4 e4 e4 fis4 fis4 r4")]
@@ -582,7 +576,6 @@ public class MusicTests : BatchedTests
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Where the time changes, so do the beams
     [TestCase(
         @"\time 3/4 d8 d8 d2 \time 4/4 d8 d8 d8 d8 d2",
         @"\time 3/4 d8[ d8] d2 \time 4/4 d8[ d8 d8 d8] d2")]
@@ -672,7 +665,8 @@ public class MusicTests : BatchedTests
     }
 
     // Dots last longer, ties are held and rests are silent: fis is struck once, and the rest ends
-    // it Each moment waited for is in seconds from the start; true lets the musician go on
+    // it
+    // Each moment that is waited for is in seconds from the start
     [Test]
     public void DotsLastLonger()
     {
@@ -737,7 +731,6 @@ public class MusicTests : BatchedTests
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // Two names of one key on the piano are struck once
     [Test]
     public void TwoNamesOfOneKeyOnThePianoAreStruckOnce()
     {
@@ -958,7 +951,6 @@ public class MusicTests : BatchedTests
         Assert.That(Loudness(@"d4\p \grace e8 d4\f \grace e8 d4->"), Is.EqualTo("69 69 95 95 115"));
     }
 
-    // No louder than MIDI can
     [Test]
     public void NoLouderThanMIDICan()
     {
@@ -1367,7 +1359,6 @@ public class MusicTests : BatchedTests
             Is.EqualTo("12.5 seconds: on 50, off 50; waits for 5, 10, 11.5, 12.5"));
     }
 
-    // Under an octave sign the notes sound as they are written in Luna
     [Test]
     public void UnderAnOctaveSignTheNotesSoundAsTheyAreWrittenInLuna()
     {
@@ -1397,7 +1388,6 @@ public class MusicTests : BatchedTests
                 "2 seconds: on 50, off 50, on 50, off 50, on 50, off 50; waits for 1, 1.5, 2"));
     }
 
-    // Silence is as long without a rest
     [Test]
     public void SilenceIsAsLongWithoutARest()
     {
@@ -1441,7 +1431,6 @@ public class MusicTests : BatchedTests
                 "6 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 4, 5, 6"));
     }
 
-    // Ties to nothing and from nothing change nothing that is played
     [Test]
     public void TiesToNothingAndFromNothingChangeNothingThatIsPlayed()
     {
@@ -1468,7 +1457,6 @@ public class MusicTests : BatchedTests
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
     }
 
-    // Signs that are not ornaments are only drawn
     [Test]
     public void SignsThatAreNotOrnamentsAreOnlyDrawn()
     {
@@ -1516,7 +1504,6 @@ public class MusicTests : BatchedTests
         Assert.That(StruckNotes(notes), Is.EqualTo(expected));
     }
 
-    // Nothing comes at the end of a note that a tie holds on
     [TestCase(@"d4~\pralldown d", "50 at 0, 52 at 0.1, 50 at 0.2, 52 at 0.3, 50 at 0.4")]
     [TestCase(@"d4\lineprall", "52 at 0, 50 at 0.3, 52 at 0.4, 50 at 0.5, 52 at 0.6, 50 at 0.7")]
     public void NothingComesAtTheEndOfANoteThatATieHoldsOn(string notes, string expected)
@@ -2384,7 +2371,7 @@ public class MusicTests : BatchedTests
             }
         }
 
-        /// The moment that the music has got to, in seconds
+        /// The moment that the music has reached, in seconds
         #[derive(Clone)]
         struct Now(Arc<Mutex<String>>);
 

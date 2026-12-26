@@ -8,7 +8,7 @@ public class MathTests : BatchedTests
 {
     private const string LargestF32 = "340_282_346_638_528_859_811_704_183_484_516_925_440";
 
-    // 1 with 300 zeros after it, as Diana writes it and as Rust does
+    // 1 with 300 zeros after it, as Diana writes it (Huge) and as an answer prints it (Zeros300)
     private const string Thousands30 = "_000_000_000_000_000_000_000_000_000_000";
     private const string Huge =
         "1" + Thousands30 + Thousands30 + Thousands30 + Thousands30 + Thousands30 + Thousands30
@@ -33,7 +33,7 @@ public class MathTests : BatchedTests
         "math_add 340_282_366_920_938_463_463_374_607_431_768_211_454_u128 1_u128",
         "340_282_366_920_938_463_463_374_607_431_768_211_455_u128")]
     [TestCase("math_add 5_i32", "5_i32")]
-    // The lowest number and -1 leave nothing
+    // The lowest i32 mod -1 is 0, where Rust's own % would overflow
     [TestCase("math_mod -2_147_483_648_i32 -1_i32", "0_i32")]
     public void CalculationsWithSeveralValues(string calculation, string expected)
     {
@@ -54,7 +54,6 @@ public class MathTests : BatchedTests
         Assert.That(CheckAnswer(calculation, expected), Is.Empty);
     }
 
-    // Keeping a value in a range
     [TestCase("math_clamp 15_i32 0_i32 10_i32", "10_i32")]
     [TestCase("math_clamp -1_i32 0_i32 10_i32", "0_i32")]
     [TestCase("math_clamp 0d5_f32 0_f32 1_f32", "0d5_f32")]
@@ -289,7 +288,7 @@ public class MathTests : BatchedTests
     [TestCase("val a to 0d5_f32 assert a is 0_f32", "a is 0d5_f32, expected 0_f32")]
     [TestCase(
         "val a to -1_234d567_8_f64 assert a is 2_f64", "a is -1_234d567_8_f64, expected 2_f64")]
-    // Zero with a minus, which only a calculation can give
+    // Zero with a minus, which only a calculation can give, is written 0_f64
     [TestCase("val a to math_mul 0_f64 -1_f64 assert a is 1_f64", "a is 0_f64, expected 1_f64")]
     [TestCase("val a to true_bool assert a is false_bool", "a is true_bool, expected false_bool")]
     [TestCase(
@@ -305,7 +304,6 @@ public class MathTests : BatchedTests
         Assert.That(RunMain(statements), Is.EqualTo(expected));
     }
 
-    // expect_fail goes on only after exactly the mistake it expects
     [TestCase(
         """
         expect_fail "sum is 5_i32, expected 6_i32"_str
@@ -330,7 +328,7 @@ public class MathTests : BatchedTests
     }
 
     /// <summary>Nothing when the calculation has this answer, or the message that says what is
-    /// wrong </summary>
+    /// wrong</summary>
     private string CheckAnswer(string calculation, string answer)
     {
         return RunMain("val a to " + calculation + "\nassert a is " + answer);

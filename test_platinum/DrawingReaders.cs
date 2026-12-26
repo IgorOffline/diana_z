@@ -528,7 +528,7 @@ class SlurInPictureReader : IDrawingReader
             double x = slur.FromX + (slur.ToX - slur.FromX) * i / 100;
             highest = Math.Max(highest, slur.HeightAt(x));
         }
-        // It is measured in 16 steps, so it may be out by less than the line is thick
+        // It is measured at 101 points, so it may be off by less than the line is thick
         return highest < drawing.Top + 10 ? "inside" : "outside by " + (highest - drawing.Top);
     }
 }
@@ -628,13 +628,14 @@ class OverReader : IDrawingReader
     {
         foreach (Glyph glyph in drawing.Glyphs(name))
         {
-            // Every glyph of the test's font is 300 wide and 250 high
+            // The top line of the staff is 4 spaces above the bottom one, where Y is 0
             if (glyph.Y < 4 * Drawing.StaffSpace) return "in the staff";
             foreach (string other in others)
             {
                 if (other == name) continue;
                 foreach (Glyph one in drawing.Glyphs(other))
                 {
+                    // Every glyph of the test's font is 300 wide and 250 high
                     bool isUnder = one.X < glyph.X + 300 && one.X + 300 > glyph.X;
                     // The Y of a note is the middle of its head, which is a space high
                     bool isNote = other.StartsWith("quarter") || other == "head";

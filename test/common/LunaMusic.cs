@@ -6,7 +6,9 @@ using System.Text;
 /// </summary>
 public class LunaMusic
 {
-    // Each music that was asked about, and the name of its function in Rust
+    // Each piece of music asked about, by its kind and source, and the name of its function in
+    // Rust; the same music asked twice gets the same name, so every test asks the same question
+    // each time it runs
     private readonly Dictionary<string, string> names = new Dictionary<string, string>();
     private readonly StringBuilder musics = new StringBuilder();
 
@@ -123,6 +125,7 @@ public class LunaMusic
         program.Append("fn main() {\n");
         foreach (string question in questions)
         {
+            // A colon in front, so that an empty answer is still a line
             program.Append("    println!(\":{}\", " + question + ");\n");
         }
         program.Append("}\n");

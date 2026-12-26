@@ -86,8 +86,8 @@ public static class Cargo
         return member;
     }
 
-    /// <summary>Diana's own crates have no source: they are not from a registry or a git
-    /// repository</summary>
+    /// <summary>An outside crate has a source, a registry or a git repository; Diana's own crates
+    /// have none</summary>
     static bool IsOutside(JsonElement package)
     {
         return Text(package, "source") != null;

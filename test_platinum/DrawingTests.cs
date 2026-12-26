@@ -1060,7 +1060,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Repeats that start or end together share one sign
     [TestCase(@"r1 \repeat volta 2 { r1 \repeat volta 2 { r1 } r1 }", "#|: #|: :|# :|#")]
     [TestCase(@"r1 \repeat volta 2 { \repeat volta 2 { r1 } r1 } r1", "#|: :|# :|# |#")]
     [TestCase(@"r1 \repeat volta 2 { r1 \repeat volta 2 { r1 } } r1", "#|: #|: :|# |#")]
@@ -1098,7 +1097,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("farther left"));
     }
 
-    // Every staff has its dots
     [Test]
     public void EveryStaffHasItsDots()
     {
@@ -1174,7 +1172,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("2 beam"));
     }
 
-    // Accidentals hold until the end of the bar
     [Test]
     public void AccidentalsHoldUntilTheEndOfTheBar_Count()
     {
@@ -1218,7 +1215,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Draw(new EndingReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Endings inside an ending are under its bracket
     [Test]
     public void EndingsInsideAnEndingAreUnderItsBracket_EndingsInAnEnding()
     {
@@ -1253,7 +1249,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("3 hook, 1 small 1, 1 small 2, 2 F clef"));
     }
 
-    // One set of brackets is enough for all staves
     [Test]
     public void OneSetOfBracketsIsEnoughForAllStaves_CountInTwoStaves()
     {
@@ -1451,7 +1446,7 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("2 head, 1 sixteenth flag up, 1 eighth flag up"));
     }
 
-    // Its own stem is one of the four
+    // The reader counts upright lines after the head, and the note's own stem is one of the four
     [Test]
     public void AfterGraceNotesAreInFrontOfABarline_SmallNotesAndABarline()
     {
@@ -1735,7 +1730,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
     }
 
-    // Notes that start together are in one column
     [Test]
     public void NotesThatStartTogetherAreInOneColumn()
     {
@@ -1756,7 +1750,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Each note has its own accidental and its own tie
     [TestCase(DMajor, "<bes f a>1", "1 flat, 1 natural, 2 sharp")]
     [TestCase(CMajor, "<c e>2~ <c e>2", "2 tie")]
     [TestCase(CMajor, "<c e>2~ <c g>2", "1 tie")]
@@ -2024,7 +2017,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Each staff has its own
     [Test]
     public void EachStaffHasItsOwnOttava()
     {
@@ -2584,7 +2576,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // It can have its stems down
     [Test]
     public void ThirdVoiceCanHaveItsStemsDown()
     {
@@ -2617,7 +2608,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("whole rest: 0"));
     }
 
-    // All voices share accidentals and have their dots one under the other
     [TestCase(@"<< { cis'4 } \\ { fis, } \\ { fis, } \\ { fis, } >> r r2", "2 sharp")]
     [TestCase(@"<< { cis'4 f } \\ { fis,, d, } \\ { fis a } >> r2", "3 sharp, 1 natural")]
     [TestCase(
@@ -2750,7 +2740,6 @@ public class DrawingTests : BatchedTests
         Assert.That(Draw(new ArpeggiosReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // All open ties of a voice curve to its side
     [TestCase(
         @"<< { <f a>4\laissezVibrer } \\ { d4 } >> r2.",
         "after 2 up, after 2 up",
@@ -3012,7 +3001,7 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("2 triplet"));
     }
 
-    // Voices inside a tuplet each show its number, but not a voice that has only a part of it; the
+    // Each voice inside a tuplet shows its number, but not a voice that has only a part of it; the
     // numbers of all staves are counted together
     [Test]
     public void VoicesInsideATupletEachShowItsNumber_CountInThreeStaves()
@@ -3736,7 +3725,6 @@ public class DrawingTests : BatchedTests
         Assert.That(DrawScore(new WordsReader(), staves), Is.EqualTo(expected));
     }
 
-    // With three staves its name would be on that of the middle one
     [Test]
     public void WithThreeStavesItsNameWouldBeOnThatOfTheMiddleOne()
     {
@@ -4142,7 +4130,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo(expected));
     }
 
-    // There is room under long words that start over a high note
     [Test]
     public void ThereIsRoomUnderLongWordsThatStartOverAHighNote_WordsUnderLongOnes()
     {
@@ -4534,7 +4521,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("under"));
     }
 
-    // Words end where their barline does
     [Test]
     public void WordsEndWhereTheirBarlineDoes_EndWords()
     {
@@ -4708,7 +4694,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("9 spaces"));
     }
 
-    // Staves move apart to make room for what is between them
     [TestCase("d1", "9 spaces", Description = "staves")]
     [TestCase(@"d1\p", "9 spaces", Description = "staves with a p")]
     public void StavesMoveApartToMakeRoomForWhatIsBetweenThem(string upper, string expected)
@@ -4765,7 +4750,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("half stem up:, half stem down: 5 -8"));
     }
 
-    // Every staff has accidentals of its own
     [Test]
     public void EveryStaffHasAccidentalsOfItsOwn_TheSameNoteTwice()
     {
@@ -4958,7 +4942,7 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("above all 3"));
     }
 
-    // Whose stems go the other way, or the same one
+    // And to a note of the other voice, whose stem goes the other way or the same one
     [Test]
     public void SlurToANoteWhoseStemGoesTheOtherWay_Beside()
     {
@@ -4983,7 +4967,7 @@ public class DrawingTests : BatchedTests
         Assert.That(Draw(new BothStemsReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // These are not in order, or have staves that are not there
+    // Pianos that are not in order, or have staves that are not there
     [TestCase("(2, 3), (0, 1)", 4, "nothing is drawn")]
     [TestCase("(0, 1), (1, 2)", 3, "nothing is drawn")]
     [TestCase("(1, 0)", 2, "nothing is drawn")]
@@ -5002,7 +4986,6 @@ public class DrawingTests : BatchedTests
             Is.EqualTo("more than 9 spaces"));
     }
 
-    // Ties curve away from the stems
     [TestCase("b,2~ b,2", "down", Description = "tie under stems up")]
     [TestCase("f2~ f2", "up", Description = "tie over stems down")]
     public void TiesCurveAwayFromTheStems(string notes, string expected)
@@ -5342,7 +5325,8 @@ public class DrawingTests : BatchedTests
         use diana_glyph_spi::{Bounds, GlyphSource, Outline};
         use diana_music::*;
 
-        /// Every glyph is a small box whose path names its code point, so the SVG says what was drawn
+        /// Every glyph is a small box whose path names its code point, so the SVG says what was
+        /// drawn
         struct NamedBoxes;
 
         impl GlyphSource for NamedBoxes {
@@ -5362,7 +5346,8 @@ public class DrawingTests : BatchedTests
             }
         }
 
-        /// A staff for each clef and its music; each piano is the places of its top and bottom staff
+        /// A staff for each clef and its music; each piano is the places of its top and bottom
+        /// staff
         fn svg(
             key: Key,
             meter: Meter,

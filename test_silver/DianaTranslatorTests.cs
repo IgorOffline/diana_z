@@ -39,7 +39,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Numbers written wrong
     [TestCase("val a to 1000000_i32", "3:10: '1000000_i32' is written 1_000_000_i32")]
     [TestCase("val a to 007_i32", "3:10: '007_i32' is written 7_i32")]
     [TestCase("val a to 1_0000_i32", "3:10: '1_0000_i32' is written 10_000_i32")]
@@ -70,7 +69,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Other values
     [TestCase("val a to true_bool", "let a = true;")]
     [TestCase("val a to false_bool", "let a = false;")]
     [TestCase("val a to empty_str", "let a = String::new();")]
@@ -94,7 +92,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Reading a val
     [TestCase(
         """
         val a to 1_i32
@@ -150,7 +147,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Casts
     [TestCase(
         """
         val a to 3_u32
@@ -232,7 +228,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Mistakes in operations
     [TestCase("val a to math_pow 1_i32", "3:10: unknown operation 'math_pow'")]
     [TestCase("val a to math_add", "3:10: math_add needs a value after it")]
     [TestCase("val a to 1_i32 then math_add", "3:21: math_add needs a value after it, got 0")]
@@ -531,7 +526,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Comments
     [TestCase(
         """
         // a note, with 'any' "text" {
@@ -546,7 +540,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Calls
     [TestCase("""call print_line with s: "a {b} \"_str""", """println!("a {{b}} \\");""")]
     [TestCase("call print_line with s: empty_str", "println!();")]
     [TestCase("call print_line with s: -5_i32", """println!("{}", -5i32);""")]
@@ -765,7 +758,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
     }
 
-    // Mistakes in defining them
     [TestCase(
         "def a_fn: b_bool ret c_bool di if b_bool di ret c: b do if else if b_bool di do else if"
             + " else di ret c: b do else do def",
@@ -885,7 +877,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
     }
 
-    // Arrays
     [TestCase(
         "val a_ara to ara_new 2_i32 3_i32 val b_ara to a_ara_i32 val c to ara_len b_ara_i32",
         """
@@ -922,7 +913,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Mistakes in arrays
     [TestCase("val a to ara_new 1_i32", "3:5: 'a' is an array, so its name ends with _ara")]
     [TestCase("val a_ara to ara_new", "3:14: ara_new needs a value after it")]
     [TestCase(
@@ -962,7 +952,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Values that may be missing
     [TestCase(
         "val a? to 1_i32 then math_add 2_i32 val b? to a_i32? val c? to no_i32",
         """
@@ -1090,7 +1079,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Text
     [TestCase(
         """val a to "b"_str then str_add "c"_str 1_i32 then str_add true_bool""",
         """let a = diana_math::str_add(&diana_math::str_add("b", &[&"c", &1i32]), &[&true]);""")]
@@ -1287,7 +1275,6 @@ public class DianaTranslatorTests : BatchedTests
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Mistakes in assert
     [TestCase("assert a is 1_i32", "3:8: unknown val 'a'")]
     [TestCase("val a to 1_i32 assert a_i32 is 1_i32", "3:23: assert leaves the type out: assert a")]
     [TestCase(

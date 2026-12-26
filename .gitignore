@@ -1,6 +1,7 @@
 .idea
 target
 
+# What dotnet builds for the test projects; body/diana_app/src/bin is code, so the paths are narrow
 /test*/**/bin
 /test*/**/obj
 
