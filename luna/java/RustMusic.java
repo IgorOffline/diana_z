@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import luna.Music.BarRest;
 import luna.Music.Block;
-import luna.Music.Changes;
+import luna.Music.ChangeGroup;
 import luna.Music.Clef;
 import luna.Music.Ending;
 import luna.Music.Event;
@@ -15,7 +15,7 @@ import luna.Music.Grace;
 import luna.Music.InstrumentName;
 import luna.Music.Key;
 import luna.Music.Length;
-import luna.Music.Marks;
+import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.NoteFinger;
 import luna.Music.PianoStaff;
@@ -182,7 +182,7 @@ public class RustMusic {
    * .repeat_start(), .repeat_end(2), .ending_start(Ending { ... }) and .ending_end(), or nothing
    * without them
    */
-  private String changes(Changes changes) {
+  private String changes(ChangeGroup changes) {
     String rust = "";
     if (changes.tempo != null) {
       Tempo tempo = changes.tempo;
@@ -286,7 +286,7 @@ public class RustMusic {
   }
 
   /** .tied().with_dynamic(Dynamic::P) for ~\p, and so on */
-  private String marks(Marks marks) {
+  private String marks(MarkGroup marks) {
     String rust = marks.isTied ? ".tied()" : "";
     rust += marks.hasOpenTieAfter ? ".with_open_tie_after()" : "";
     rust += marks.hasOpenTieBefore ? ".with_open_tie_before()" : "";

@@ -3,7 +3,7 @@
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
-use super::line::Lines;
+use super::line::LineGroup;
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: how far the end of the bracket points to the notes, and how far
@@ -32,7 +32,7 @@ impl Engraver {
     pub(super) fn ottavas(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,

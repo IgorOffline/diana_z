@@ -38,7 +38,7 @@ mod tempo;
 mod tempo_change;
 mod time;
 mod unfolded;
-mod voices;
+mod voice;
 
 pub use accidental::Accidental;
 pub use articulation::Articulation;
@@ -79,4 +79,4 @@ pub use technique::Technique;
 pub use tempo::Tempo;
 pub use tempo_change::TempoChange;
 pub use time::Time;
-pub use voices::{StaffVoice, voices};
+pub use voice::{StaffVoice, voices};

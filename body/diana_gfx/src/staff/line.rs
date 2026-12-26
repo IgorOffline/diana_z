@@ -8,7 +8,7 @@ const STEPS_PER_OCTAVE: i32 = 7;
 
 /// The lines of one staff, in font units
 #[derive(Clone, Copy)]
-pub(super) struct Lines {
+pub(super) struct LineGroup {
     /// From one line to the next
     pub(super) space: f32,
     pub(super) thickness: f32,
@@ -16,7 +16,7 @@ pub(super) struct Lines {
     pub(super) count: usize,
 }
 
-impl Lines {
+impl LineGroup {
     /// The staff position of the top line: 8 on five lines
     pub(super) fn top_position(&self) -> i32 {
         2 * (self.count as i32 - 1)

@@ -6,7 +6,7 @@ use diana_music::Symbol;
 use crate::smufl;
 
 /// What an engraver draws with
-pub struct Fonts {
+pub struct FontGroup {
     /// The music font
     pub music: Box<dyn GlyphSource>,
     /// The letters of words at notes, such as pizz.
@@ -19,12 +19,12 @@ pub struct Fonts {
 
 /// Draws music as SVG
 pub struct Engraver {
-    pub(crate) fonts: Fonts,
+    pub(crate) fonts: FontGroup,
 }
 
 /// The methods give None when the font has no such glyph
 impl Engraver {
-    pub fn new(fonts: Fonts) -> Engraver {
+    pub fn new(fonts: FontGroup) -> Engraver {
         Engraver { fonts }
     }
 

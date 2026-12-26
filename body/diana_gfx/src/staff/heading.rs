@@ -26,7 +26,7 @@ const BETWEEN_NAMES: f32 = 0.8;
 const OVER_TOP_LINE: f32 = 1.0;
 
 /// The names in front of the staves
-pub(super) struct Names {
+pub(super) struct NameColumn {
     /// By the place of their staff
     staves: Vec<InstrumentName>,
     pianos: Vec<PianoName>,
@@ -48,9 +48,9 @@ struct Name<'a> {
     size: TextBox,
 }
 
-impl Names {
-    pub(super) fn of(score: &Score) -> Names {
-        let mut names = Names {
+impl NameColumn {
+    pub(super) fn of(score: &Score) -> NameColumn {
+        let mut names = NameColumn {
             staves: Vec::new(),
             pianos: Vec::new(),
         };
@@ -170,7 +170,7 @@ impl Engraver {
         &self,
         canvas: &mut Canvas,
         system: &System,
-        names: &Names,
+        names: &NameColumn,
         right: f32,
     ) -> Option<()> {
         let lines = system.lines;

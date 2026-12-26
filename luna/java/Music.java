@@ -302,11 +302,11 @@ public final class Music {
     public final Length length;
 
     /** Those of a rest are only a fermata, a dynamic and hairpins, for what follows it */
-    public final Marks marks;
+    public final MarkGroup marks;
 
-    public final Changes changes;
+    public final ChangeGroup changes;
 
-    Event(Length length, Marks marks, Changes changes) {
+    Event(Length length, MarkGroup marks, ChangeGroup changes) {
       this.length = length;
       this.marks = marks;
       this.changes = changes;
@@ -321,14 +321,14 @@ public final class Music {
     abstract Event withLength(Length other);
 
     /** The same note or rest with these changes */
-    abstract Event withChanges(Changes other);
+    abstract Event withChanges(ChangeGroup other);
   }
 
   /**
    * What starts at a note or rest and holds from there on, null for what stays as before; and the
    * repeat signs around it
    */
-  public static class Changes {
+  public static class ChangeGroup {
     public Tempo tempo;
 
     /** Null without one; staves with one at the same time share it */
@@ -483,7 +483,7 @@ public final class Music {
   }
 
   /** What is written after a note or rest */
-  public static class Marks {
+  public static class MarkGroup {
     /** Held on into the next note, as far as that one has the same pitches */
     public boolean isTied;
 
@@ -581,11 +581,11 @@ public final class Music {
   public static class Note extends Event {
     public final List<Pitch> pitches;
 
-    public Note(List<Pitch> pitches, Length length, Marks marks) {
-      this(pitches, length, marks, new Changes());
+    public Note(List<Pitch> pitches, Length length, MarkGroup marks) {
+      this(pitches, length, marks, new ChangeGroup());
     }
 
-    private Note(List<Pitch> pitches, Length length, Marks marks, Changes changes) {
+    private Note(List<Pitch> pitches, Length length, MarkGroup marks, ChangeGroup changes) {
       super(length, marks, changes);
       this.pitches = pitches;
     }
@@ -596,17 +596,17 @@ public final class Music {
     }
 
     @Override
-    Event withChanges(Changes other) {
+    Event withChanges(ChangeGroup other) {
       return new Note(pitches, length, marks, other);
     }
   }
 
   public static class Rest extends Event {
-    public Rest(Length length, Marks marks) {
-      this(length, marks, new Changes());
+    public Rest(Length length, MarkGroup marks) {
+      this(length, marks, new ChangeGroup());
     }
 
-    private Rest(Length length, Marks marks, Changes changes) {
+    private Rest(Length length, MarkGroup marks, ChangeGroup changes) {
       super(length, marks, changes);
     }
 
@@ -616,18 +616,18 @@ public final class Music {
     }
 
     @Override
-    Event withChanges(Changes other) {
+    Event withChanges(ChangeGroup other) {
       return new Rest(length, marks, other);
     }
   }
 
   /** s4: a rest that is not drawn */
   public static class Skip extends Event {
-    public Skip(Length length, Marks marks) {
-      this(length, marks, new Changes());
+    public Skip(Length length, MarkGroup marks) {
+      this(length, marks, new ChangeGroup());
     }
 
-    private Skip(Length length, Marks marks, Changes changes) {
+    private Skip(Length length, MarkGroup marks, ChangeGroup changes) {
       super(length, marks, changes);
     }
 
@@ -637,7 +637,7 @@ public final class Music {
     }
 
     @Override
-    Event withChanges(Changes other) {
+    Event withChanges(ChangeGroup other) {
       return new Skip(length, marks, other);
     }
   }
@@ -649,11 +649,11 @@ public final class Music {
 
     private final int ticks;
 
-    BarRest(int ticks, Time time, Marks marks) {
-      this(ticks, time, marks, new Changes());
+    BarRest(int ticks, Time time, MarkGroup marks) {
+      this(ticks, time, marks, new ChangeGroup());
     }
 
-    private BarRest(int ticks, Time time, Marks marks, Changes changes) {
+    private BarRest(int ticks, Time time, MarkGroup marks, ChangeGroup changes) {
       // It looks like a whole rest
       super(new Length("Whole", 0), marks, changes);
       this.ticks = ticks;
@@ -672,7 +672,7 @@ public final class Music {
     }
 
     @Override
-    Event withChanges(Changes other) {
+    Event withChanges(ChangeGroup other) {
       return new BarRest(ticks, time, marks, other);
     }
   }

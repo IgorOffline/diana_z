@@ -2288,9 +2288,9 @@ public class MusicTest : BatchedTest
 
         /// Keeps how hard each note on MIDI channel 1 is struck
         #[derive(Clone, Default)]
-        struct Strikes(Arc<Mutex<Vec<String>>>);
+        struct StrikeLog(Arc<Mutex<Vec<String>>>);
 
-        impl diana_midi_spi::MidiSink for Strikes {
+        impl diana_midi_spi::MidiSink for StrikeLog {
             fn send(&mut self, message: &[u8]) -> Result<(), String> {
                 if message[0] == 0x90 {
                     self.0.lock().unwrap().push(message[2].to_string());
@@ -2349,7 +2349,7 @@ public class MusicTest : BatchedTest
 
         /// How hard the notes of one voice of this staff are struck
         fn strikes(meter: Meter, part: &[Event], voice: usize) -> String {
-            let strikes = Strikes::default();
+            let strikes = StrikeLog::default();
             let player = diana_audio::MidiPlayer::new(Some(Box::new(strikes.clone())));
             let mut clock = Clock { moments: Vec::new(), goes_on: true };
             let part = voices(part, 0)[voice].events.clone();
@@ -2383,12 +2383,12 @@ public class MusicTest : BatchedTest
         }
 
         /// Keeps which notes are struck, and when
-        struct TimedNotes {
+        struct NoteLog {
             now: Now,
             notes: Arc<Mutex<Vec<String>>>,
         }
 
-        impl diana_midi_spi::MidiSink for TimedNotes {
+        impl diana_midi_spi::MidiSink for NoteLog {
             fn send(&mut self, message: &[u8]) -> Result<(), String> {
                 if message[0] == 0x90 {
                     let now = self.now.0.lock().unwrap();
@@ -2403,7 +2403,7 @@ public class MusicTest : BatchedTest
             let meter = played.meter().expect("one staff agrees with itself");
             let mut now = Now(Arc::new(Mutex::new("0".to_string())));
             let notes = Arc::new(Mutex::new(Vec::new()));
-            let timed = TimedNotes { now: now.clone(), notes: notes.clone() };
+            let timed = NoteLog { now: now.clone(), notes: notes.clone() };
             let player = diana_audio::MidiPlayer::new(Some(Box::new(timed)));
             let tempos = played.tempo_changes();
             let keys = played.staves[0].key_changes();

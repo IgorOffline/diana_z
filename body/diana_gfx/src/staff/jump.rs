@@ -9,7 +9,7 @@ use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::mark::{centered, free_height};
 use super::text::text;
-use super::{Part, Places, System, all_events};
+use super::{Part, PlaceMap, System, all_events};
 use crate::{Engraver, smufl};
 
 /// The signs are this much smaller than the font has them
@@ -29,14 +29,14 @@ impl Engraver {
         canvas: &mut Canvas,
         system: &System,
         parts: &mut [Part],
-        places: &Places,
+        places: &PlaceMap,
     ) -> Option<f32> {
         let space = system.lines.space;
         let font = self.fonts.text.as_ref();
         let mut reach = system.staves[0] + system.lines.height();
         let mut all = start_words(parts, system);
         all.append(&mut end_words(parts, system));
-        for BarlineWords { tick, words, ends } in all {
+        for BarlineText { tick, words, ends } in all {
             let at_zero = text(&mut Canvas::new(), font, &words, 0.0, 0.0, space)?;
             let left = match places.edges.get(&tick) {
                 Some(edge) if ends => (edge.right - at_zero.right).max(0.0),
@@ -62,7 +62,7 @@ impl Engraver {
         canvas: &mut Canvas,
         system: &System,
         parts: &mut [Part],
-        places: &Places,
+        places: &PlaceMap,
     ) -> Option<f32> {
         let space = system.lines.space;
         let mut reach = system.staves[0] + system.lines.height();
@@ -122,7 +122,7 @@ fn glyph(sign: JumpSign) -> char {
 }
 
 /// Words at a barline or a note
-struct BarlineWords {
+struct BarlineText {
     tick: u32,
     words: String,
     /// Whether they end there, or else start there
@@ -130,13 +130,13 @@ struct BarlineWords {
 }
 
 /// The words of all parts that start in this system
-fn start_words(parts: &[Part], system: &System) -> Vec<BarlineWords> {
-    let mut all: Vec<BarlineWords> = Vec::new();
+fn start_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
+    let mut all: Vec<BarlineText> = Vec::new();
     for (tick, placed) in all_events(parts) {
         if (system.start..system.end).contains(&tick)
             && let Some(words) = placed.event.words_before()
         {
-            all.push(BarlineWords {
+            all.push(BarlineText {
                 tick,
                 words: words.to_string(),
                 ends: false,
@@ -147,13 +147,13 @@ fn start_words(parts: &[Part], system: &System) -> Vec<BarlineWords> {
 }
 
 /// The words of all parts that end in this system
-fn end_words(parts: &[Part], system: &System) -> Vec<BarlineWords> {
-    let mut all: Vec<BarlineWords> = Vec::new();
+fn end_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
+    let mut all: Vec<BarlineText> = Vec::new();
     for (start, placed) in all_events(parts) {
         if (system.start..system.end).contains(&start)
             && let Some(words) = placed.event.words_after()
         {
-            all.push(BarlineWords {
+            all.push(BarlineText {
                 tick: start + placed.event.ticks(),
                 words: words.to_string(),
                 ends: true,

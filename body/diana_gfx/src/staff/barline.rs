@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use diana_music::{Barline, Meter, Score};
 
 use super::canvas::Canvas;
-use super::line::Lines;
+use super::line::LineGroup;
 use super::{System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
 use crate::smufl::{BRACE, REPEAT_DOT};
@@ -192,7 +192,7 @@ pub(super) fn final_barline(canvas: &mut Canvas, system: &System, x: f32) -> f32
 
 /// Dashes about a staff space apart, from the middle of the first to the middle of the last one:
 /// they start at the bottom line of the lowest staff and end at the top line of the highest one
-fn dashed_barline(canvas: &mut Canvas, lines: Lines, staves: &[f32], x: f32) {
+fn dashed_barline(canvas: &mut Canvas, lines: LineGroup, staves: &[f32], x: f32) {
     let bottom = staves[staves.len() - 1];
     let height = staves[0] + lines.height() - bottom;
     let count = (height / lines.space).round();

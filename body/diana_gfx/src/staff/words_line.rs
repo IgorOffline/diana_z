@@ -45,7 +45,7 @@ impl WordsLine {
 
 /// Words whose line is still to end
 #[derive(Clone)]
-pub(super) struct OpenWords {
+pub(super) struct OpenText {
     line: WordsLine,
     /// The staff that they are on
     staff: usize,
@@ -53,7 +53,7 @@ pub(super) struct OpenWords {
 
 /// The part of a line that is in one system
 struct Part {
-    open: OpenWords,
+    open: OpenText,
     left: f32,
     right: f32,
 }
@@ -71,9 +71,9 @@ impl Engraver {
         system: &System,
         events: &[EventBox],
         room: &mut [Vec<ChangeBox>],
-        open: Option<OpenWords>,
+        open: Option<OpenText>,
         end: f32,
-    ) -> Option<Option<OpenWords>> {
+    ) -> Option<Option<OpenText>> {
         let space = system.lines.space;
         if events.is_empty() {
             return Some(open);
@@ -92,7 +92,7 @@ impl Engraver {
                 });
             }
             if let Some(line) = &event.words_line {
-                open = Some(OpenWords {
+                open = Some(OpenText {
                     line: line.clone(),
                     staff: event.staff,
                 });

@@ -16,7 +16,7 @@ import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 
 /** How Luna explains the characters and words it cannot use: inside music, and between blocks */
-public final class LunaError implements CompileError.LexerErrors {
+public final class LunaError implements CompileError.LexerErrorWording {
 
   /** What comes after the name of a clef that there is not */
   static final String UNKNOWN_CLEF =
@@ -59,7 +59,7 @@ public final class LunaError implements CompileError.LexerErrors {
     Token before = null;
     // Whether the last two were Staff and =
     boolean isAfterStaffEquals = false;
-    Names names = new Names(tokens.getTokens());
+    NameIndex names = new NameIndex(tokens.getTokens());
     // Whether the last two were \key and its tonic
     boolean isAfterTonic = false;
     for (Token token : tokens.getTokens()) {
@@ -150,7 +150,7 @@ public final class LunaError implements CompileError.LexerErrors {
   }
 
   /** The names of the blocks in a file, to check each use of one, such as \melody */
-  private static class Names {
+  private static class NameIndex {
 
     /** The line that each music block starts on, by its name */
     private final Map<String, Integer> musicLines = new HashMap<String, Integer>();
@@ -163,7 +163,7 @@ public final class LunaError implements CompileError.LexerErrors {
     /** The name of the block that the last token was in, or null before the first one */
     private String current = null;
 
-    Names(List<Token> tokens) {
+    NameIndex(List<Token> tokens) {
       for (int i = 1; i < tokens.size(); i++) {
         Token name = tokens.get(i);
         if (name.getType() != LunaLexer.ID) {

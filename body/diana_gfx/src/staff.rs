@@ -17,9 +17,9 @@ mod layout;
 mod line;
 mod mark;
 mod note;
-mod other_pedals;
+mod other_pedal;
 mod ottava;
-mod outer_marks;
+mod outer_mark;
 mod page;
 mod pedal;
 mod placed;
@@ -31,7 +31,7 @@ mod tempo;
 mod text;
 mod trill_line;
 mod tuplet;
-mod voices;
+mod voice;
 mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +43,7 @@ use diana_music::{
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
-use accidental::BarAccidentals;
+use accidental::AccidentalMemory;
 use barline::{StaffGroup, final_barline, own_barlines, staff_groups};
 use beam::BeamedNote;
 use cadenza::bar_parts;
@@ -52,21 +52,21 @@ use dynamic::HairpinStyle;
 use dynamic::SystemEnd;
 use ending::{Edge, EndingSpan, endings};
 use event_box::{ChangeBox, EventBox};
-use heading::{Names, count_bars};
+use heading::{NameColumn, count_bars};
 use layout::Layout;
-use line::Lines;
+use line::LineGroup;
 use note::{Spot, TieStart, rest_glyph};
-use other_pedals::{PedalEnds, PedalMove};
-use outer_marks::Marks;
+use other_pedal::{PedalEndPair, PedalMove};
+use outer_mark::MarkChoice;
 use page::Page;
 pub use page::Paper;
-use placed::{Placed, PlacedEvent, Readings};
+use placed::{Placed, PlacedEvent, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
 use slide::SlideEnd;
-use slur::{SlurKind, Slurs};
+use slur::{SlurGroup, SlurKind};
 use trill_line::OpenTrill;
-use voices::make_room_for_visitors;
-use words_line::OpenWords;
+use voice::make_room_for_visitors;
+use words_line::OpenText;
 
 const PX_PER_MM: f32 = 96.0 / 25.4;
 
@@ -125,7 +125,7 @@ struct Voice {
     phrase: Option<Side>,
     /// The same for a trill with a wavy line, and for words with a dashed one
     trill_line: Option<OpenTrill>,
-    words_line: Option<OpenWords>,
+    words_line: Option<OpenText>,
     /// A hairpin that goes on in the next system
     hairpin: Option<HairpinStyle>,
 }
@@ -166,7 +166,7 @@ impl Voice {
 #[derive(Clone)]
 struct Part {
     /// How its notes are written, all the time
-    readings: Readings,
+    readings: ReadingGroup,
     /// The clef and the key that hold where the drawing is
     clef: Clef,
     key: Key,
@@ -178,7 +178,7 @@ struct Part {
     /// The room of the grace notes and breath marks on this staff, which slurs go around
     graces: Vec<ChangeBox>,
     /// What the bar has so far, for one that goes on
-    written: Option<BarAccidentals>,
+    written: Option<AccidentalMemory>,
     /// How far the last word in place of a hairpin reaches in this system; 0 without one
     word_end: f32,
     /// The same for the last sign of the middle pedal
@@ -196,7 +196,7 @@ struct System {
     index: usize,
     /// The one of its first bar: 1 for the first bar of the music that is not a pickup
     bar_number: usize,
-    lines: Lines,
+    lines: LineGroup,
     /// The height of each staff's bottom line, from the top staff down
     staves: Vec<f32>,
     /// Which of them their barlines join
@@ -295,7 +295,7 @@ impl System {
 }
 
 /// Where some things of the system that is being drawn are, for what goes over them
-struct Places {
+struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
     start_reach: f32,
     /// Every time signature
@@ -322,7 +322,7 @@ struct LastStaff {
 
 impl LastStaff {
     /// Where the next staff goes: `distance` staff spaces down, or more when the two would touch
-    fn next(&self, part: &Part, distance: f32, lines: Lines) -> f32 {
+    fn next(&self, part: &Part, distance: f32, lines: LineGroup) -> f32 {
         let needed = self.under + part.over + lines.height() + STAFF_CLEARANCE * lines.space;
         self.y - needed.max(distance * lines.space)
     }
@@ -425,7 +425,7 @@ impl Engraver {
         let groups = staff_groups(score)?;
         let space = self.staff_space();
         let mm_per_unit = rastral.staff_height_mm / ((rastral.line_count - 1) as f32 * space);
-        let lines = Lines {
+        let lines = LineGroup {
             space,
             thickness: rastral.line_thickness_mm / mm_per_unit,
             count: rastral.line_count,
@@ -438,11 +438,11 @@ impl Engraver {
         let barlines = own_barlines(score, &meter);
         let barline_ticks = Vec::from_iter(barlines.keys().copied());
         let mut music: Vec<Vec<Event>> = Vec::new();
-        let mut readings: Vec<Readings> = Vec::new();
+        let mut readings: Vec<ReadingGroup> = Vec::new();
         for staff in &score.staves {
             // A note that runs over a barline, or over the middle of a bar, becomes tied notes
             let split = split_by_bar(&staff.events, &meter);
-            readings.push(Readings::new(&split, staff.clef, &meter));
+            readings.push(ReadingGroup::new(&split, staff.clef, &meter));
             music.push(split);
         }
         let middle = lines.middle_position();
@@ -510,7 +510,7 @@ impl Engraver {
         let endings = endings(&parts);
         let numeric_times = numeric_times(&parts);
 
-        let names = Names::of(score);
+        let names = NameColumn::of(score);
         let mut sheets: Vec<Staff> = Vec::new();
         let mut canvas = Canvas::new();
         let mut last_staff: Option<LastStaff> = None;
@@ -634,7 +634,7 @@ impl Engraver {
         }
         let mut x = self.clefs(canvas, system, parts, 0.5 * space)? + space;
         x = self.key_signatures(canvas, system, parts, x)?;
-        let mut places = Places {
+        let mut places = PlaceMap {
             start_reach: self.start_reach(system, &parts[0])?,
             times: Vec::new(),
             edges: BTreeMap::new(),
@@ -696,7 +696,7 @@ impl Engraver {
                     voice.trill_line,
                     last_barline,
                 )?;
-                self.voice_marks(canvas, system, voice, &room, Marks::Beyond)?;
+                self.voice_marks(canvas, system, voice, &room, MarkChoice::Beyond)?;
                 voice.add_to(&mut room);
             }
         }
@@ -778,19 +778,19 @@ impl Engraver {
         let mut around = graces.clone();
         for part in parts.iter_mut() {
             for voice in &mut part.voices {
-                self.voice_marks(canvas, system, voice, &graces, Marks::AtStem)?;
+                self.voice_marks(canvas, system, voice, &graces, MarkChoice::AtStem)?;
             }
             // The first voice is last, as only its slurs can go on around all of them
             for voice in part.voices.iter_mut().rev() {
                 let boxes = &mut voice.boxes;
                 self.tuplets(canvas, system, boxes)?;
-                let slurs = Slurs {
+                let slurs = SlurGroup {
                     kind: SlurKind::Slur,
                     open: voice.slur,
                     end_x: end,
                 };
                 voice.slur = slur::slurs(canvas, system, boxes, &graces, &around, slurs);
-                let phrases = Slurs {
+                let phrases = SlurGroup {
                     kind: SlurKind::Phrase,
                     open: voice.phrase,
                     end_x: end,
@@ -809,7 +809,7 @@ impl Engraver {
         system: &System,
         voice: &mut Voice,
         around: &[Vec<ChangeBox>],
-        which: Marks,
+        which: MarkChoice,
     ) -> Option<()> {
         // Those of one staff do not look out for what is on another
         voice.boxes.sort_by_key(|each| each.staff);
@@ -862,7 +862,7 @@ impl Engraver {
         }
         self.pedals(canvas, lines, y, &all, room)?;
         self.soft_pedal(canvas, lines, y, &all, room, end)?;
-        let ends = PedalEnds {
+        let ends = PedalEndPair {
             is_down: part.is_sostenuto_down,
             end,
             ends_music: system.is_last,
@@ -920,17 +920,17 @@ impl Engraver {
         parts: &mut [Part],
         bar: Bar,
         x: f32,
-        places: &mut Places,
+        places: &mut PlaceMap,
     ) -> Option<f32> {
         let space = system.lines.space;
         let columns = columns(parts, system, bar);
-        let mut written: Vec<BarAccidentals> = Vec::new();
+        let mut written: Vec<AccidentalMemory> = Vec::new();
         for part in parts.iter_mut() {
             let before = part.written.take();
             let has_new_key = part.key_at(bar.start).is_some();
             written.push(match before {
                 Some(before) if system.bars_go_on.contains(&bar.start) && !has_new_key => before,
-                _ => BarAccidentals::new(part.key),
+                _ => AccidentalMemory::new(part.key),
             });
         }
 

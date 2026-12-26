@@ -5,8 +5,8 @@ use diana_music::{Event, Pedal, Side};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, lowest};
-use super::line::Lines;
-use super::outer_marks::{Place, free_place};
+use super::line::LineGroup;
+use super::outer_mark::{Place, free_place};
 use super::text::{TextBox, text};
 use crate::Engraver;
 
@@ -57,7 +57,7 @@ pub(super) struct PedalReach {
 }
 
 /// The middle pedal at both ends of a system
-pub(super) struct PedalEnds {
+pub(super) struct PedalEndPair {
     /// Whether it is down when the system starts
     pub(super) is_down: bool,
     /// Where the system ends
@@ -84,7 +84,7 @@ impl Engraver {
     /// `width` is that of the head or rest which the words are centered at
     pub(super) fn sostenuto_reach(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         moves: PedalMove,
         width: f32,
     ) -> Option<PedalReach> {
@@ -109,7 +109,7 @@ impl Engraver {
     }
 
     /// The size of the words, as if they started at 0
-    fn pedal_words(&self, lines: Lines, words: &str) -> Option<TextBox> {
+    fn pedal_words(&self, lines: LineGroup, words: &str) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
         text(&mut Canvas::new(), font, words, 0.0, 0.0, lines.space)
     }
@@ -120,7 +120,7 @@ impl Engraver {
     pub(super) fn soft_pedal(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,
@@ -171,11 +171,11 @@ impl Engraver {
     pub(super) fn sostenuto_pedal(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,
-        ends: PedalEnds,
+        ends: PedalEndPair,
     ) -> Option<bool> {
         let space = lines.space;
         let size = self.pedal_words(lines, SOSTENUTO)?;
@@ -230,7 +230,7 @@ impl Engraver {
     fn sostenuto_row(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,

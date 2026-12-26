@@ -5,7 +5,7 @@ mod midi_player;
 mod musician;
 mod ornament;
 mod page_time;
-mod pedals;
+mod pedal;
 mod timeline;
 
 pub use ensemble::Ensemble;

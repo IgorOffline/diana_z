@@ -5,7 +5,7 @@ use diana_music::{Dynamic, Event, Hairpin, HairpinWord};
 use super::System;
 use super::canvas::{Canvas, Wedge};
 use super::event_box::{ChangeBox, EventBox, lowest};
-use super::line::Lines;
+use super::line::LineGroup;
 use super::text::{TextBox, text};
 use crate::{Engraver, smufl};
 
@@ -52,7 +52,7 @@ impl HairpinStyle {
 }
 
 /// The letters of a dynamic
-struct Letters {
+struct DynamicText {
     glyph: char,
     left: f32,
     right: f32,
@@ -64,7 +64,7 @@ struct Letters {
 struct Row {
     /// The lowest staff that has one of their notes: they are under that one
     staff: usize,
-    letters: Vec<Letters>,
+    letters: Vec<DynamicText>,
     wedges: Vec<Wedge>,
     dashed: Vec<Dashed>,
 }
@@ -198,7 +198,7 @@ impl Engraver {
     }
 
     /// How much room a hairpin needs after the note it starts at
-    pub(super) fn hairpin_room(&self, lines: Lines, hairpin: HairpinStyle) -> Option<f32> {
+    pub(super) fn hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge(_) => MIN_HAIRPIN * lines.space,
             HairpinStyle::Word(word) => self.hairpin_word(lines, word)?.right,
@@ -207,7 +207,7 @@ impl Engraver {
     }
 
     /// The size of the word, as if it started at 0
-    fn hairpin_word(&self, lines: Lines, word: HairpinWord) -> Option<TextBox> {
+    fn hairpin_word(&self, lines: LineGroup, word: HairpinWord) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
         text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, lines.space)
     }
@@ -216,7 +216,7 @@ impl Engraver {
     fn add_hairpin(
         &self,
         row: &mut Row,
-        lines: Lines,
+        lines: LineGroup,
         open: &Open,
         to_x: f32,
         ends_here: bool,
@@ -248,11 +248,11 @@ impl Engraver {
     }
 
     /// The letters of a dynamic, with their middle at `center`
-    fn letters(&self, dynamic: Dynamic, center: f32) -> Option<Letters> {
+    fn letters(&self, dynamic: Dynamic, center: f32) -> Option<DynamicText> {
         let glyph = smufl::dynamic(dynamic);
         let bounds = self.outline(glyph)?.bounds;
         let half_width = (bounds.x_max - bounds.x_min) / 2.0;
-        Some(Letters {
+        Some(DynamicText {
             glyph,
             left: center - half_width,
             right: center + half_width,

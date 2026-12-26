@@ -11,11 +11,11 @@ use zgui::reactive::RenderEffect;
 ///
 /// A clone shares the same keys, so each listener can have one
 #[derive(Clone, Default)]
-pub(crate) struct HeldKeys {
+pub(crate) struct KeyboardState {
     keys: Rc<RefCell<HashSet<Key>>>,
 }
 
-impl HeldKeys {
+impl KeyboardState {
     pub(crate) fn press(&self, physical: PhysicalKey) {
         if let Some(key) = diana_key(physical) {
             self.keys.borrow_mut().insert(key);
@@ -34,7 +34,7 @@ impl HeldKeys {
     }
 }
 
-impl Keyboard for HeldKeys {
+impl Keyboard for KeyboardState {
     fn is_down(&self, key: Key) -> bool {
         self.keys.borrow().contains(&key)
     }

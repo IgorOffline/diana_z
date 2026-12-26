@@ -3,14 +3,14 @@
 
 use diana_music::{BeamGroup, Event, Length, Pitch, Side};
 
-use super::accidental::BarAccidentals;
+use super::accidental::AccidentalMemory;
 use super::beam::{
     BeamedNote, STEM_FROM_HEAD, STEM_THICKNESS, beam_group, extra_stem, own_stem_length,
 };
 use super::canvas::{Canvas, Curve};
 use super::event_box::{ChangeBox, SmallNote};
 use super::layout::{Head, Layout, Sign};
-use super::line::{Lines, Reading};
+use super::line::{LineGroup, Reading};
 use super::note::{DOT_ADVANCE, DOT_GAP, Spot, dot_positions, ledger_lines};
 use super::placed::PlacedEvent;
 use crate::smufl::{AUGMENTATION_DOT, grace_slash};
@@ -53,7 +53,7 @@ pub(super) enum GracePlace {
 }
 
 /// The grace notes at one tick in each voice of a staff
-pub(super) struct Graces {
+pub(super) struct GraceGroup {
     pub(super) voices: Vec<Option<GraceLayout>>,
     /// From left to right
     columns: Vec<GraceColumn>,
@@ -91,11 +91,11 @@ impl Engraver {
     /// that are as long before it share a column; [`Engraver::place_graces`] says where they go
     pub(super) fn graces(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
         place: GracePlace,
-        written: &mut BarAccidentals,
-    ) -> Option<Graces> {
+        written: &mut AccidentalMemory,
+    ) -> Option<GraceGroup> {
         let mut events: Vec<&[Event]> = Vec::new();
         let mut voices: Vec<Option<GraceLayout>> = Vec::new();
         let mut readings: Vec<Option<Reading>> = Vec::new();
@@ -150,13 +150,13 @@ impl Engraver {
             }
             self.share_grace_signs(lines, &mut voices, column)?;
         }
-        Some(Graces { voices, columns })
+        Some(GraceGroup { voices, columns })
     }
 
     /// Places the accidentals of the grace notes in this column, which are the last ones so far
     fn share_grace_signs(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         voices: &mut [Option<GraceLayout>],
         column: &GraceColumn,
     ) -> Option<()> {
@@ -189,8 +189,8 @@ impl Engraver {
     /// says how far from it the note of each voice stands
     pub(super) fn place_graces(
         &self,
-        lines: Lines,
-        graces: &mut Graces,
+        lines: LineGroup,
+        graces: &mut GraceGroup,
         mut reach: f32,
         places: &[f32],
     ) -> Option<()> {
@@ -218,7 +218,7 @@ impl Engraver {
     }
 
     /// From the left of the head of a grace note to where the next one may start
-    fn grace_width(&self, lines: Lines, grace: &GraceLayout, index: usize) -> Option<f32> {
+    fn grace_width(&self, lines: LineGroup, grace: &GraceLayout, index: usize) -> Option<f32> {
         let note = &grace.notes[index];
         let right = SCALE * self.heads_right(note)?;
         let mut width = right + AFTER_HEAD * lines.space;
@@ -241,7 +241,7 @@ impl Engraver {
     pub(super) fn grace(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         at: Spot,
     ) -> Option<Option<ChangeBox>> {
@@ -265,7 +265,7 @@ impl Engraver {
     pub(super) fn grace_notes(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         grace: &GraceLayout,
         at: Spot,
     ) -> Option<GraceRoom> {
@@ -329,7 +329,7 @@ impl Engraver {
     fn grace_heads(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         note: &GraceNote,
         at: Spot,
     ) -> Option<()> {
@@ -360,7 +360,7 @@ impl Engraver {
     /// Where the stem of the grace note at `index` starts
     fn grace_stem(
         &self,
-        lines: Lines,
+        lines: LineGroup,
         grace: &GraceLayout,
         index: usize,
         at: Spot,
@@ -394,7 +394,7 @@ impl Engraver {
     fn grace_flag(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         grace: &GraceLayout,
         index: usize,
         stem: BeamedNote,
@@ -424,7 +424,7 @@ impl Engraver {
     fn grace_slur(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         grace: &GraceLayout,
         at: Spot,
@@ -468,7 +468,7 @@ impl Engraver {
     fn grace_slur_at_stems(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         layout: &Layout,
         at: Spot,
         side: Side,

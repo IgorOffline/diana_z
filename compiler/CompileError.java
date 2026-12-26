@@ -66,7 +66,7 @@ public class CompileError extends RuntimeException {
   }
 
   /** Explains a character the lexer could not use: each language words this its own way */
-  public interface LexerErrors {
+  public interface LexerErrorWording {
     CompileError explain(Lexer lexer, int line, int col);
   }
 
@@ -74,15 +74,15 @@ public class CompileError extends RuntimeException {
    * Stops the lexer and parser at the first error instead of printing it and carrying on; lexer
    * errors are worded by the language's own `lexerErrors`
    */
-  public static BaseErrorListener listener(LexerErrors lexerErrors) {
+  public static BaseErrorListener listener(LexerErrorWording lexerErrors) {
     return new FirstErrorListener(lexerErrors);
   }
 
   private static class FirstErrorListener extends BaseErrorListener {
 
-    private final LexerErrors lexerErrors;
+    private final LexerErrorWording lexerErrors;
 
-    FirstErrorListener(LexerErrors lexerErrors) {
+    FirstErrorListener(LexerErrorWording lexerErrors) {
       this.lexerErrors = lexerErrors;
     }
 

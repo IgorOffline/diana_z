@@ -5,8 +5,8 @@ use diana_music::Side;
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
-use super::line::Lines;
-use super::outer_marks::{Place, free_place};
+use super::line::LineGroup;
+use super::outer_mark::{Place, free_place};
 use crate::Engraver;
 
 /// All in staff spaces: the height of a line of words, from one to the next
@@ -34,7 +34,7 @@ impl Engraver {
     pub(super) fn texts(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         staff: f32,
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,
@@ -70,7 +70,7 @@ impl Engraver {
     }
 
     /// The room that words need, with a gap at both ends, as if the staff were at height 0
-    fn place(&self, lines: Lines, event: &EventBox, words: &str, side: Side) -> Option<Place> {
+    fn place(&self, lines: LineGroup, event: &EventBox, words: &str, side: Side) -> Option<Place> {
         let space = lines.space;
         let font = self.fonts.text.as_ref();
         let size = text(&mut Canvas::new(), font, words, 0.0, 0.0, space)?;
@@ -90,7 +90,7 @@ impl Engraver {
     fn words(
         &self,
         canvas: &mut Canvas,
-        lines: Lines,
+        lines: LineGroup,
         words: &str,
         wanted: Place,
         drawn: &mut Vec<Place>,

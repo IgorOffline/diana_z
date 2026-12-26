@@ -10,7 +10,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import luna.Music.BarRest;
 import luna.Music.Block;
-import luna.Music.Changes;
+import luna.Music.ChangeGroup;
 import luna.Music.Clef;
 import luna.Music.Ending;
 import luna.Music.Event;
@@ -21,7 +21,7 @@ import luna.Music.Interval;
 import luna.Music.JumpSign;
 import luna.Music.Key;
 import luna.Music.Length;
-import luna.Music.Marks;
+import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.NoteFinger;
 import luna.Music.PianoStaff;
@@ -273,13 +273,13 @@ public class MusicReader {
   }
 
   /** Where one of these starts and where one ends, at one note; null when none does */
-  private static class LineTokens {
+  private static class LineTokenPair {
     Token start;
     Token end;
   }
 
   /** Where the marks after a note or rest are; null for those it does not have */
-  private static class MarkTokens {
+  private static class MarkTokenGroup {
     Token tie;
 
     /** A \glissando */
@@ -296,9 +296,9 @@ public class MusicReader {
     Token slurStart;
     Token slurEnd;
 
-    final LineTokens phrase = new LineTokens();
-    final LineTokens trill = new LineTokens();
-    final LineTokens words = new LineTokens();
+    final LineTokenPair phrase = new LineTokenPair();
+    final LineTokenPair trill = new LineTokenPair();
+    final LineTokenPair words = new LineTokenPair();
 
     /** The string of the words that start a line */
     Token wordsWithLine;
@@ -351,7 +351,7 @@ public class MusicReader {
     /** Those such as -. and ->, in the order they are written; empty without any */
     final List<Token> articulations = new ArrayList<Token>();
 
-    LineTokens of(Line line) {
+    LineTokenPair of(Line line) {
       switch (line) {
         case PHRASE:
           return phrase;
@@ -471,120 +471,120 @@ public class MusicReader {
     private boolean isEndingEnd;
 
     /** Null for anything that is between events */
-    final MarkTokens marks;
+    final MarkTokenGroup marks;
 
     /** The \tuplet that this note or rest is in, the outer one of two, or null */
     final Token tuplet;
 
-    private Item(Event event, MarkTokens marks, Token tuplet) {
+    private Item(Event event, MarkTokenGroup marks, Token tuplet) {
       this.event = event;
       this.marks = marks;
       this.tuplet = tuplet;
     }
 
-    static Item event(Event event, MarkTokens marks) {
+    static Item event(Event event, MarkTokenGroup marks) {
       return new Item(event, marks, null);
     }
 
     static Item barCheck(Token bar) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.barCheck = bar;
       return item;
     }
 
     static Item ottava(LunaParser.OttavaContext ottava) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.ottava = ottava;
       return item;
     }
 
     static Item pickup(LunaParser.PickupContext pickup) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.pickup = pickup;
       return item;
     }
 
     static Item timeStyle(LunaParser.TimeStyleContext timeStyle) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.timeStyle = timeStyle;
       return item;
     }
 
     static Item cadenza(Token cadenza) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.cadenza = cadenza;
       return item;
     }
 
     static Item lineBreak(Token lineBreak) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.lineBreak = lineBreak;
       return item;
     }
 
     static Item breath(Token breath) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.breath = breath;
       return item;
     }
 
     static Item barline(LunaParser.BarlineContext barline) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.barline = barline;
       return item;
     }
 
     static Item tempo(TempoMark tempo) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.tempo = tempo;
       return item;
     }
 
     static Item rehearsalMark(LunaParser.RehearsalMarkContext rehearsalMark) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.rehearsalMark = rehearsalMark;
       return item;
     }
 
     static Item jumpSign(LunaParser.JumpSignContext jumpSign) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.jumpSign = jumpSign;
       return item;
     }
 
     static Item startWords(LunaParser.StartWordsContext startWords) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.startWords = startWords;
       return item;
     }
 
     static Item endWords(LunaParser.EndWordsContext endWords) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.endWords = endWords;
       return item;
     }
 
     static Item key(KeyMark key) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.key = key;
       return item;
     }
 
     static Item clef(LunaParser.ClefContext clef) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.clef = clef;
       return item;
     }
 
     static Item direction(Token direction) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.direction = direction;
       return item;
     }
 
     /** The same \stemUp or \change again, as it also holds for this part of its voice */
     Item goingOn() {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.direction = direction;
       item.staffChange = staffChange;
       item.goesOn = true;
@@ -617,25 +617,25 @@ public class MusicReader {
     }
 
     static Item staffChange(LunaParser.StaffChangeContext staffChange) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.staffChange = staffChange;
       return item;
     }
 
     static Item time(LunaParser.TimeSignatureContext time) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.time = time;
       return item;
     }
 
     static Item grace(GraceMark grace) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.grace = grace;
       return item;
     }
 
     static Item afterGrace(Grace afterGrace, List<Item> smallNotes) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.afterGrace = afterGrace;
       item.smallNotes = smallNotes;
       return item;
@@ -648,32 +648,32 @@ public class MusicReader {
     }
 
     static Item voicesEnd() {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.isVoicesEdge = true;
       return item;
     }
 
     static Item repeatStart(LunaParser.RepeatContext repeat) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.repeatStart = repeat;
       return item;
     }
 
     static Item repeatEnd(LunaParser.RepeatContext repeat) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.repeatEnd = repeat;
       return item;
     }
 
     static Item endingStart(LunaParser.EndingsContext endings, Ending ending) {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.endings = endings;
       item.endingStart = ending;
       return item;
     }
 
     static Item endingEnd() {
-      Item item = new Item(null, new MarkTokens(), null);
+      Item item = new Item(null, new MarkTokenGroup(), null);
       item.isEndingEnd = true;
       return item;
     }
@@ -774,8 +774,8 @@ public class MusicReader {
     final Token token;
     final int start;
 
-    /** Bars.OPEN_END when it goes on until the music ends */
-    int end = Bars.OPEN_END;
+    /** BarCounter.OPEN_END when it goes on until the music ends */
+    int end = BarCounter.OPEN_END;
 
     Cadenza(Token token, int start) {
       this.token = token;
@@ -814,7 +814,7 @@ public class MusicReader {
    * Where the stems, slurs, ties and so on of a voice are, by the last \stemUp or the like in it;
    * null for those that go by the music, as before any of these or after a \stemNeutral
    */
-  private static class Directions {
+  private static class HandDirection {
     private Token stem;
     private Token slur;
     private Token tie;
@@ -828,7 +828,7 @@ public class MusicReader {
 
     private final boolean isInVoices;
 
-    Directions(boolean isInVoices) {
+    HandDirection(boolean isInVoices) {
       this.isInVoices = isInVoices;
     }
 
@@ -999,10 +999,10 @@ public class MusicReader {
     private void cutRest(int ticks, ParserRuleContext repeat) {
       Item item = items.remove(next);
       int left = item.ticks() - ticks;
-      MarkTokens tokens = new MarkTokens();
+      MarkTokenGroup tokens = new MarkTokenGroup();
       if (item.event instanceof BarRest) {
         tokens.barRest = item.marks.barRest;
-        items.add(next, Item.event(new BarRest(left, null, new Marks()), tokens));
+        items.add(next, Item.event(new BarRest(left, null, new MarkGroup()), tokens));
         items.add(next, Item.event(new BarRest(ticks, null, item.event.marks), item.marks));
         return;
       }
@@ -1013,7 +1013,7 @@ public class MusicReader {
       List<Length> lengths = lengths(ticks, null);
       lengths.addAll(lengths(left, null));
       for (int i = 0; i < lengths.size(); i++) {
-        Marks marks = i == 0 ? item.event.marks : new Marks();
+        MarkGroup marks = i == 0 ? item.event.marks : new MarkGroup();
         items.add(
             next + i, Item.event(new Skip(lengths.get(i), marks), i == 0 ? item.marks : tokens));
       }
@@ -1029,7 +1029,7 @@ public class MusicReader {
   }
 
   /** What the settings of one staff say; null for what they do not say */
-  private static class Settings {
+  private static class StaffSetup {
     LunaParser.ClefContext clef;
     KeyMark key;
     LunaParser.TimeSignatureContext time;
@@ -1105,7 +1105,7 @@ public class MusicReader {
   public Block block(LunaParser.MusicContext ctx) {
     List<Item> items = items(ctx.event());
     checkTotal(items, ctx.name);
-    Settings settings = new Settings();
+    StaffSetup settings = new StaffSetup();
     findPickup(items, settings);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
@@ -1115,10 +1115,10 @@ public class MusicReader {
     List<List<Item>> music = new ArrayList<List<Item>>();
     music.add(items);
     checkBarlines(music);
-    List<Settings> all = new ArrayList<Settings>();
+    List<StaffSetup> all = new ArrayList<StaffSetup>();
     all.add(settings);
     Length pickup = sharedPickup(all, firstTime(times));
-    Bars bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
+    BarCounter bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
     List<Event> events = events(items, bars, settings);
     checkTemposBeforeRepeats(items);
     numberMarks();
@@ -1130,7 +1130,7 @@ public class MusicReader {
    * Adds a \partial before all notes and rests to the settings; every other one needs a note or
    * rest after it, and there is only one at a time
    */
-  private static void findPickup(List<Item> items, Settings settings) {
+  private static void findPickup(List<Item> items, StaffSetup settings) {
     boolean isAtStart = true;
     LunaParser.PickupContext last = settings.pickup;
     for (Item item : items) {
@@ -1234,7 +1234,7 @@ public class MusicReader {
         pianos.add(new PianoStaff(first, written.size() - 1, name));
       }
     }
-    List<Settings> settings = new ArrayList<Settings>();
+    List<StaffSetup> settings = new ArrayList<StaffSetup>();
     for (LunaParser.StaffContext staff : written) {
       settings.add(settings(staff));
     }
@@ -1258,10 +1258,10 @@ public class MusicReader {
     checkTimesOfEndings(music, times);
     checkBarlines(music);
     Length pickup = sharedPickup(settings, firstTime(times));
-    Bars bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
+    BarCounter bars = bars(times, endings, sharedCadenzas(music), partials(music), pickup);
     List<Staff> staves = new ArrayList<Staff>();
     for (int i = 0; i < settings.size(); i++) {
-      Settings staff = settings.get(i);
+      StaffSetup staff = settings.get(i);
       Clef clef = staff.clef == null ? DEFAULT_CLEF : clef(staff.clef);
       Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
       List<Event> events = events(music.get(i), bars, staff);
@@ -1353,7 +1353,7 @@ public class MusicReader {
   }
 
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
-  private static void nameStaves(List<LunaParser.StaffContext> written, List<Settings> settings) {
+  private static void nameStaves(List<LunaParser.StaffContext> written, List<StaffSetup> settings) {
     Map<String, Integer> places = new HashMap<String, Integer>();
     for (int i = 0; i < written.size(); i++) {
       settings.get(i).index = i;
@@ -1376,8 +1376,8 @@ public class MusicReader {
   }
 
   /** \clef bass \key d \major \time 7/4 \partial 4, in any order and each at most once */
-  private static Settings settings(LunaParser.StaffContext ctx) {
-    Settings settings = new Settings();
+  private static StaffSetup settings(LunaParser.StaffContext ctx) {
+    StaffSetup settings = new StaffSetup();
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.SettingContext setting : ctx.setting()) {
       String what = setting.start.getText();
@@ -1400,9 +1400,9 @@ public class MusicReader {
   }
 
   /** The \time that the staves start with, null when none of them gives one */
-  private static LunaParser.TimeSignatureContext sharedTime(List<Settings> settings) {
+  private static LunaParser.TimeSignatureContext sharedTime(List<StaffSetup> settings) {
     LunaParser.TimeSignatureContext shared = null;
-    for (Settings staff : settings) {
+    for (StaffSetup staff : settings) {
       if (staff.time == null) {
         continue;
       }
@@ -1540,17 +1540,17 @@ public class MusicReader {
    *
    * @param endings every ending of the score, by how many ticks after the start of the music it is
    */
-  private static Bars bars(
+  private static BarCounter bars(
       TreeMap<Integer, LunaParser.TimeSignatureContext> times,
       TreeMap<Integer, Item> endings,
       List<Cadenza> cadenzas,
       TreeMap<Integer, LunaParser.PickupContext> partials,
       Length pickup) {
-    Bars bars = new Bars(firstTime(times), pickup);
+    BarCounter bars = new BarCounter(firstTime(times), pickup);
     for (Cadenza cadenza : cadenzas) {
-      boolean isOpen = cadenza.end == Bars.OPEN_END;
+      boolean isOpen = cadenza.end == BarCounter.OPEN_END;
       bars.addCadenza(
-          bars.start + cadenza.start, isOpen ? Bars.OPEN_END : bars.start + cadenza.end);
+          bars.start + cadenza.start, isOpen ? BarCounter.OPEN_END : bars.start + cadenza.end);
     }
     TreeSet<Integer> places = new TreeSet<Integer>(times.keySet());
     places.addAll(endings.keySet());
@@ -1572,7 +1572,7 @@ public class MusicReader {
     return bars;
   }
 
-  private static void addTime(Bars bars, int position, LunaParser.TimeSignatureContext ctx) {
+  private static void addTime(BarCounter bars, int position, LunaParser.TimeSignatureContext ctx) {
     int intoBar = bars.intoBar(position);
     if (intoBar != 0) {
       Time before = bars.time(position);
@@ -1587,7 +1587,7 @@ public class MusicReader {
     bars.change(position, time(ctx));
   }
 
-  private static void addEnding(Bars bars, int position, Item ending) {
+  private static void addEnding(BarCounter bars, int position, Item ending) {
     Time time = bars.time(position);
     if (ending.endingStart.first > 1) {
       bars.change(position, time);
@@ -1614,9 +1614,9 @@ public class MusicReader {
   }
 
   /** The \partial of the staves, null when none of them gives one */
-  private static Length sharedPickup(List<Settings> settings, Time time) {
+  private static Length sharedPickup(List<StaffSetup> settings, Time time) {
     Length shared = null;
-    for (Settings staff : settings) {
+    for (StaffSetup staff : settings) {
       if (staff.pickup == null) {
         continue;
       }
@@ -1662,7 +1662,7 @@ public class MusicReader {
    *
    * @param settings the \key and \clef before all of them, if any
    */
-  private List<Event> events(List<Item> items, Bars bars, Settings settings) {
+  private List<Event> events(List<Item> items, BarCounter bars, StaffSetup settings) {
     checkBars(items, bars, bars.start);
     items = withOneRestPerBar(items, bars, bars.start);
     checkTempos(items);
@@ -1681,7 +1681,7 @@ public class MusicReader {
     checkPedals(items, "\\sostenutoOn", "\\sostenutoOff");
     checkPedals(items, "\\unaCorda", "\\treCorde");
     List<Event> checked = new ArrayList<Event>();
-    Changes changes = new Changes();
+    ChangeGroup changes = new ChangeGroup();
     int position = 0;
     Token lastMark = null;
     Token lastWords = null;
@@ -1690,8 +1690,8 @@ public class MusicReader {
     int staff = settings.index;
     // Where the staff goes on after several voices
     int staffAround = staff;
-    Directions around = new Directions(false);
-    Directions directions = around;
+    HandDirection around = new HandDirection(false);
+    HandDirection directions = around;
     for (Item item : items) {
       if (item.rehearsalMark != null) {
         lastMark = item.rehearsalMark.start;
@@ -1715,7 +1715,7 @@ public class MusicReader {
         noteGrace(position, changes.mark == null ? null : lastMark, lastSign);
       } else if (!item.otherVoices.isEmpty()) {
         staffAround = staff;
-        directions = new Directions(true);
+        directions = new HandDirection(true);
         int start = bars.start + position;
         for (List<Item> voice : item.wholeVoices) {
           checkOtherVoice(voice, bars, start);
@@ -1775,7 +1775,7 @@ public class MusicReader {
       } else if (item.event != null) {
         directions.addTo(item.event, changes.sides);
         checked.add(item.event.withChanges(changes));
-        changes = new Changes();
+        changes = new ChangeGroup();
         lastSign = null;
         position += item.ticks();
       }
@@ -1793,7 +1793,7 @@ public class MusicReader {
   }
 
   /** Checks a voice next to the first one, from where it starts to where it ends */
-  private static void checkOtherVoice(List<Item> items, Bars bars, int start) {
+  private static void checkOtherVoice(List<Item> items, BarCounter bars, int start) {
     checkBars(items, bars, start);
     items = withOneRestPerBar(items, bars, start);
     checkGraces(items);
@@ -1811,14 +1811,14 @@ public class MusicReader {
    * @param staff the staff where all voices start
    */
   private List<Event> otherVoice(
-      List<Item> items, Bars bars, int start, int staff, Settings settings) {
+      List<Item> items, BarCounter bars, int start, int staff, StaffSetup settings) {
     items = withOneRestPerBar(items, bars, start);
     List<Event> events = new ArrayList<Event>();
-    Changes changes = new Changes();
+    ChangeGroup changes = new ChangeGroup();
     if (staff != settings.index) {
       changes.staff = staff;
     }
-    Directions directions = new Directions(true);
+    HandDirection directions = new HandDirection(true);
     // Since the last note or rest, or null
     Token lastMark = null;
     Token lastSign = null;
@@ -1867,7 +1867,7 @@ public class MusicReader {
       } else if (item.event != null) {
         directions.addTo(item.event, changes.sides);
         events.add(item.event.withChanges(changes));
-        changes = new Changes();
+        changes = new ChangeGroup();
         lastMark = null;
         lastSign = null;
         position += item.ticks();
@@ -1943,7 +1943,8 @@ public class MusicReader {
   }
 
   /** A sign is over the barline after some bar */
-  private static void checkSignPlace(LunaParser.JumpSignContext ctx, int position, Bars bars) {
+  private static void checkSignPlace(
+      LunaParser.JumpSignContext ctx, int position, BarCounter bars) {
     String name = ctx.kind.getText();
     if (position == 0) {
       throw CompileError.at(
@@ -2069,7 +2070,7 @@ public class MusicReader {
       throw CompileError.at(
           breath, "a " + breath.getText() + " comes after a note or rest, not at the start");
     }
-    Changes last = events.get(events.size() - 1).changes;
+    ChangeGroup last = events.get(events.size() - 1).changes;
     if (last.breath != null) {
       String before = last.breath.equals("Comma") ? "\\breathe" : "\\caesura";
       throw CompileError.at(breath, "there is a " + before + " here already: one is enough");
@@ -2112,7 +2113,7 @@ public class MusicReader {
         items.addAll(skips(event.skipRest()));
       } else if (event.skipLength() != null) {
         LunaParser.SkipLengthContext skip = event.skipLength();
-        items.addAll(skips(written(skip.length()), skip.factor, new MarkTokens()));
+        items.addAll(skips(written(skip.length()), skip.factor, new MarkTokenGroup()));
       } else if (event.barRest() != null) {
         items.add(barRest(event.barRest()));
       } else if (event.repeat() != null) {
@@ -3242,7 +3243,7 @@ public class MusicReader {
   }
 
   /** The same items, but with each R as one rest for every bar that it fills */
-  private static List<Item> withOneRestPerBar(List<Item> items, Bars bars, int start) {
+  private static List<Item> withOneRestPerBar(List<Item> items, BarCounter bars, int start) {
     List<Item> split = new ArrayList<Item>();
     int position = start;
     for (Item item : items) {
@@ -3257,7 +3258,7 @@ public class MusicReader {
   }
 
   /** R1*2 -> R1 R1, where the first one has its marks */
-  private static List<Item> barRests(Item item, int start, Bars bars) {
+  private static List<Item> barRests(Item item, int start, BarCounter bars) {
     int end = start + item.ticks();
     List<Item> rests = new ArrayList<Item>();
     int position = start;
@@ -3286,8 +3287,8 @@ public class MusicReader {
                 + ": write r for any other rest");
       }
       boolean isFirst = rests.isEmpty();
-      MarkTokens tokens = isFirst ? item.marks : new MarkTokens();
-      Marks marks = isFirst ? item.event.marks : new Marks();
+      MarkTokenGroup tokens = isFirst ? item.marks : new MarkTokenGroup();
+      MarkGroup marks = isFirst ? item.event.marks : new MarkGroup();
       rests.add(Item.event(new BarRest(next - position, time, marks), tokens));
       position = next;
     }
@@ -3314,7 +3315,7 @@ public class MusicReader {
    *
    * @param start the position of the first item
    */
-  private static void checkBars(List<Item> items, Bars bars, int start) {
+  private static void checkBars(List<Item> items, BarCounter bars, int start) {
     int position = start;
     int tupletStart = -1;
     for (Item item : items) {
@@ -3419,7 +3420,7 @@ public class MusicReader {
   }
 
   /** \change Staff = "left" -> the place of that staff in the score, from 0 */
-  private static int place(LunaParser.StaffChangeContext change, Settings settings) {
+  private static int place(LunaParser.StaffChangeContext change, StaffSetup settings) {
     Integer place = settings.places.get(change.name.getText());
     if (place == null) {
       throw CompileError.at(
@@ -3439,7 +3440,7 @@ public class MusicReader {
    *
    * @param staff the staff that the items start on
    */
-  private static void checkStaffChanges(List<Item> items, int staff, Settings settings) {
+  private static void checkStaffChanges(List<Item> items, int staff, StaffSetup settings) {
     int around = staff;
     int last = staff;
     LunaParser.StaffChangeContext change = null;
@@ -3498,7 +3499,7 @@ public class MusicReader {
    * There is only one key and one clef at a time, and every \key and \clef needs a note or rest
    * after it
    */
-  private static void checkKeysAndClefs(List<Item> items, Settings settings) {
+  private static void checkKeysAndClefs(List<Item> items, StaffSetup settings) {
     KeyMark key = settings.key;
     LunaParser.ClefContext clef = settings.clef;
     for (Item item : items) {
@@ -3528,7 +3529,7 @@ public class MusicReader {
   }
 
   /** A \key or \clef in one of several voices is for all, so another one at that time must agree */
-  private static void checkKeysAndClefsOfVoices(List<Item> items, Settings settings) {
+  private static void checkKeysAndClefsOfVoices(List<Item> items, StaffSetup settings) {
     Map<Integer, KeyMark> keys = new HashMap<Integer, KeyMark>();
     Map<Integer, LunaParser.ClefContext> clefs = new HashMap<Integer, LunaParser.ClefContext>();
     if (settings.key != null) {
@@ -3874,7 +3875,7 @@ public class MusicReader {
             throw acrossVoicesEdge(open);
           }
         }
-        LineTokens tokens = item.marks.of(line);
+        LineTokenPair tokens = item.marks.of(line);
         // Whichever is written first: a note ends the one before it, and then starts its own
         if (tokens.end != null) {
           if (open == null) {
@@ -3944,7 +3945,7 @@ public class MusicReader {
    * @param bars null for grace notes, which are in no bar
    * @param from where the first of the items starts
    */
-  private static void checkBeams(List<Item> items, Bars bars, int from) {
+  private static void checkBeams(List<Item> items, BarCounter bars, int from) {
     Token open = null;
     int start = from;
     int position = from;
@@ -4012,7 +4013,7 @@ public class MusicReader {
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : items) {
-      MarkTokens marks = item.marks;
+      MarkTokenGroup marks = item.marks;
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
         if (open != null && isOpenInVoices) {
@@ -4329,8 +4330,8 @@ public class MusicReader {
       }
     }
     lastNotes = pitches;
-    MarkTokens tokens = marksAfter(ctx, "note");
-    Marks marks = marks(tokens);
+    MarkTokenGroup tokens = marksAfter(ctx, "note");
+    MarkGroup marks = marks(tokens);
     for (LunaParser.MarkContext mark : ctx) {
       if (mark.tremolo() != null) {
         marks.tremolo = tremolo(mark.tremolo(), length);
@@ -4388,8 +4389,8 @@ public class MusicReader {
         mark, "a grace note cannot have a " + text + ", only a ( or beams like d16[ e]");
   }
 
-  private static Marks marks(MarkTokens tokens) {
-    Marks marks = new Marks();
+  private static MarkGroup marks(MarkTokenGroup tokens) {
+    MarkGroup marks = new MarkGroup();
     marks.isTied = tokens.tie != null;
     marks.slides = tokens.slide != null;
     marks.hasOpenTieAfter = tokens.openTieAfter != null;
@@ -4535,7 +4536,7 @@ public class MusicReader {
 
   /** At the end of the last of these events */
   private static void addLineBreak(Token lineBreak, List<Event> events) {
-    Changes changes = events.get(events.size() - 1).changes;
+    ChangeGroup changes = events.get(events.size() - 1).changes;
     changes.hasLineBreak = true;
     if (lineBreak.getType() == LunaParser.PAGE_BREAK) {
       changes.hasPageBreak = true;
@@ -4654,8 +4655,8 @@ public class MusicReader {
    *
    * @param owner what they are after: a note or a rest
    */
-  private static MarkTokens marksAfter(List<LunaParser.MarkContext> ctx, String owner) {
-    MarkTokens marks = new MarkTokens();
+  private static MarkTokenGroup marksAfter(List<LunaParser.MarkContext> ctx, String owner) {
+    MarkTokenGroup marks = new MarkTokenGroup();
     for (LunaParser.MarkContext mark : ctx) {
       Token token = sign(mark);
       if (mark.text() == null && isAbove(mark.start) != null) {
@@ -4807,7 +4808,7 @@ public class MusicReader {
   /** r4 -> a quarter rest; r4\p -> the same, and what follows it is soft */
   private Item rest(LunaParser.RestContext ctx) {
     Length length = length(ctx.length(), ctx, ctx.REST().getText());
-    MarkTokens tokens = marksAfterRest(ctx.mark());
+    MarkTokenGroup tokens = marksAfterRest(ctx.mark());
     return Item.event(new Rest(length, marks(tokens)), tokens);
   }
 
@@ -4825,7 +4826,7 @@ public class MusicReader {
    *
    * @param factor null for only one
    */
-  private static List<Item> skips(Length length, Token factor, MarkTokens tokens) {
+  private static List<Item> skips(Length length, Token factor, MarkTokenGroup tokens) {
     List<Length> lengths = new ArrayList<Length>();
     if (factor == null) {
       lengths.add(length);
@@ -4840,7 +4841,7 @@ public class MusicReader {
     List<Item> skips = new ArrayList<Item>();
     for (Length each : lengths) {
       // Only the first one has the marks
-      MarkTokens marks = skips.isEmpty() ? tokens : new MarkTokens();
+      MarkTokenGroup marks = skips.isEmpty() ? tokens : new MarkTokenGroup();
       skips.add(Item.event(new Skip(each, marks(marks)), marks));
     }
     return skips;
@@ -4878,7 +4879,7 @@ public class MusicReader {
       }
       isMultiplied = true;
     }
-    MarkTokens tokens = marksAfterRest(ctx.mark());
+    MarkTokenGroup tokens = marksAfterRest(ctx.mark());
     tokens.barRest = rest;
     return Item.event(new BarRest(ticks, null, marks(tokens)), tokens);
   }
@@ -4899,7 +4900,7 @@ public class MusicReader {
     return digits.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(digits);
   }
 
-  private static MarkTokens marksAfterRest(List<LunaParser.MarkContext> marks) {
+  private static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks) {
     for (LunaParser.MarkContext mark : marks) {
       if (!isForRests(sign(mark))) {
         throw CompileError.at(mark, "a rest cannot have a " + mark.getText() + ", only a note can");
