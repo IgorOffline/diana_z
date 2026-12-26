@@ -7,7 +7,7 @@
 // 1. Formats the Java, the Rust, the TOML and the C#
 // 2. Cleans up what is generated
 // 3. Builds the translators and translates the modules
-// 4. Runs the C# tests; unless every test returns PASS, it stops here
+// 4. Runs the C# tests; unless all of them pass, it stops here
 // 5. Compiles the programs
 // 6. Shows the demo: the gfx slideshow, four presses on the note's rectangles, the rhythm music;
 //    not with --no-window
@@ -21,7 +21,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
 static class Core
 {
@@ -40,6 +39,11 @@ static class Core
     // The generated lexers and parsers, and all the compiled Java
     static readonly string javaBuild = Rooted("target/java");
     static readonly string classes = Path.Combine(javaBuild, "classes");
+
+    // The C# tests, all of them in test.slnx: silver needs no Rust programs of its own, gold
+    // builds and runs some, and platinum looks at the finished picture; what they share is in
+    // test/common
+    static readonly string[] testProjects = { "test_silver", "test_gold", "test_platinum" };
 
     // The small Rust programs of the C# tests, and what cargo has compiled for them
     static readonly string testBuild = Rooted("target/test");
@@ -255,8 +259,10 @@ static class Core
         Finish(toml);
 
         // Spaces, indentation and braces; it does not break up long lines
-        Run(Project.Dotnet, "format", "whitespace", Project.Root, "--folder",
-            "--include", "demo.cs", "demo/", "test/");
+        ProcessStartInfo csharp = Command(Project.Dotnet, "format", "whitespace", Project.Root,
+            "--folder", "--include", "demo.cs", "demo/", "test/");
+        foreach (string project in testProjects) csharp.ArgumentList.Add(project + "/");
+        Finish(csharp);
     }
 
     // Deletes the Java build, the Rust programs of the C# tests and every translated .rs file;
@@ -357,30 +363,31 @@ static class Core
         File.WriteAllText(Path.Combine(Crate(language), "lib.rs"), lib.ToString());
     }
 
-    // Each .cs file directly in the test folder is a program of its own, and what they share is in
-    // test/common; all of them run, some at the same time, and then every one has to have passed
+    // Runs the three test projects with NUnit; each of them has to say that its tests passed, as
+    // dotnet test also succeeds when a project has no tests
     static void Test()
     {
-        List<TestRun> runs = new List<TestRun>();
-        foreach (string test in Sorted(Directory.GetFiles(Rooted("test"), "*.cs")))
+        CommandResult tests = Project.Try(Project.Dotnet, "test", Rooted("test.slnx"));
+        bool passed = tests.ExitCode == 0;
+        foreach (string project in testProjects)
         {
-            ProcessStartInfo info = Command(Project.Dotnet, "run", test);
-            runs.Add(new TestRun(Path.GetFileName(test), info));
+            string result = ResultOf(project, tests.Output);
+            Say(project + ": " + result);
+            if (!result.StartsWith("Passed!")) passed = false;
         }
-        if (runs.Count == 0) Fail("no tests in " + Rooted("test"));
+        if (passed) return;
+        Console.Error.WriteLine(tests.Output);
+        Fail("stopped, as not every test passed");
+    }
 
-        foreach (TestRun run in runs) run.Start();
-        List<string> failed = new List<string>();
-        foreach (TestRun run in runs)
+    // The line that sums up a project
+    static string ResultOf(string project, string output)
+    {
+        foreach (string line in output.Split('\n'))
         {
-            run.WaitForEnd();
-            Say("test/" + run.Name + " " + run.Text);
-            if (!run.Passed) failed.Add(run.Name);
+            if (line.Contains(" - " + project + ".dll")) return line.Trim();
         }
-        if (failed.Count > 0)
-        {
-            Fail("stopped, as these did not pass: " + string.Join(", ", failed));
-        }
+        return "no tests ran";
     }
 
     // Starts one of Diana's programs
@@ -426,77 +433,5 @@ static class Core
             line = log.ReadLine();
         }
         Fail("rhythm was closed before its last note");
-    }
-}
-
-/// <summary>Runs one test in a thread of its own, so more of them can run at once</summary>
-class TestRun
-{
-    // Each one compiles, so more at once would only slow them all down
-    const int TestsAtOnce = 4;
-    static readonly SemaphoreSlim places = new SemaphoreSlim(TestsAtOnce);
-
-    readonly ProcessStartInfo info;
-    readonly Thread thread;
-
-    public readonly string Name;
-
-    // The result, once the test has ended
-    public bool Passed = false;
-    public string Text = "";
-
-    public TestRun(string name, ProcessStartInfo info)
-    {
-        Name = name;
-        this.info = info;
-        thread = new Thread(RunInPlace);
-    }
-
-    public void Start()
-    {
-        thread.Start();
-    }
-
-    public void WaitForEnd()
-    {
-        thread.Join();
-    }
-
-    // Waits for a free place, as at most TestsAtOnce tests run at once, and frees it at the end
-    void RunInPlace()
-    {
-        places.Wait();
-        try
-        {
-            RunTest();
-        }
-        finally
-        {
-            places.Release();
-        }
-    }
-
-    // It passes only when it returns PASS, which is 0, and also says PASS, as a program that
-    // returns nothing ends with 0 as well. Its output is kept, so tests that run at the same time
-    // do not mix theirs
-    void RunTest()
-    {
-        info.RedirectStandardOutput = true;
-        info.RedirectStandardError = true;
-        using (Process process = Process.Start(info)!)
-        {
-            // Both are read at the same time, as a program waits when nobody reads what it writes
-            Task<string> errors = process.StandardError.ReadToEndAsync();
-            string output = process.StandardOutput.ReadToEnd().Trim();
-            process.WaitForExit();
-            Passed = process.ExitCode == 0 && output.StartsWith("PASS");
-            if (Passed)
-            {
-                Text = output;
-                return;
-            }
-            if (!output.StartsWith("FAIL")) output = "FAIL: it returned no result\n" + output;
-            Text = output + "\n" + errors.Result.TrimEnd();
-        }
     }
 }

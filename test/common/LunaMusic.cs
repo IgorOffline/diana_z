@@ -1,30 +1,42 @@
-#:include RustProgram.cs
-
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 /// <summary>Asks Diana's music crates about music written in Luna, all in one Rust program
 /// </summary>
-static class LunaMusic
+public class LunaMusic
 {
-    static readonly List<string> musics = new List<string>();
+    // Each piece of music asked about, by its kind and source, and the name of its function in
+    // Rust; the same music asked twice gets the same name, so every test asks the same question
+    // each time it runs
+    private readonly Dictionary<string, string> names = new Dictionary<string, string>();
+    private readonly StringBuilder musics = new StringBuilder();
 
     /// <summary>The Rust for some notes: c is C3, fis' is F#4 and bes is Bb3</summary>
-    public static string Part(string notes)
+    public string Part(string notes)
     {
-        string name = "part_" + musics.Count;
-        musics.Add("music " + name + " { " + notes + " }\n");
-        return "&" + name + "()";
+        return Call("music", " { " + notes + " }\n");
     }
 
     /// <summary>The Rust for a score with these staves, such as \new Staff { c1 }, and maybe a
     /// \header { title = "Waltz" }</summary>
-    public static string Score(string staves, string header = "")
+    public string Score(string staves, string header = "")
     {
-        string name = "score_" + musics.Count;
-        musics.Add("score " + name + " " + header + " << " + staves + " >>\n");
-        return "&" + name + "()";
+        string source = " " + header + " << " + staves + " >>\n";
+        return Call("score", source);
+    }
+
+    /// <summary>The Rust that calls the function for this music, which is only written
+    /// once</summary>
+    private string Call(string kind, string source)
+    {
+        if (!names.ContainsKey(kind + source))
+        {
+            string name = kind + "_" + names.Count;
+            names.Add(kind + source, name);
+            musics.Append(kind + " " + name + source);
+        }
+        return "&" + names[kind + source] + "()";
     }
 
     /// <summary>4/4 -> the Rust for that time signature</summary>
@@ -99,9 +111,9 @@ static class LunaMusic
 
     /// <summary>What each question, an expression in Rust, answers in one line; the functions they
     /// use are in <paramref name="rust"/></summary>
-    public static string[] Ask(string name, string[] crates, string rust, string[] questions)
+    public string[] Ask(string name, string[] crates, string rust, string[] questions)
     {
-        string[] sources = { string.Concat(musics) };
+        string[] sources = { musics.ToString() };
         string music = Translator.Translate("luna", sources)[0];
         // Without a function, what came back is the mistake the translator found
         if (!music.Contains("fn ")) throw new Exception(music);
@@ -113,6 +125,7 @@ static class LunaMusic
         program.Append("fn main() {\n");
         foreach (string question in questions)
         {
+            // A colon in front, so that an empty answer is still a line
             program.Append("    println!(\":{}\", " + question + ");\n");
         }
         program.Append("}\n");

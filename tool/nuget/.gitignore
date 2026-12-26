@@ -1,0 +1,14 @@
+microsoft.applicationinsights.2.23.0.nupkg
+microsoft.codecoverage.18.13.0.nupkg
+microsoft.extensions.dependencymodel.8.0.2.nupkg
+microsoft.net.test.sdk.18.13.0.nupkg
+microsoft.testing.extensions.telemetry.2.5.3.nupkg
+microsoft.testing.extensions.trxreport.abstractions.2.5.3.nupkg
+microsoft.testing.extensions.vstestbridge.2.5.3.nupkg
+microsoft.testing.platform.2.5.3.nupkg
+microsoft.testing.platform.msbuild.2.5.3.nupkg
+microsoft.testplatform.adapterutilities.18.12.0.nupkg
+microsoft.testplatform.objectmodel.18.13.0.nupkg
+microsoft.testplatform.testhost.18.13.0.nupkg
+nunit.5.0.0.nupkg
+nunit3testadapter.6.4.0.nupkg
