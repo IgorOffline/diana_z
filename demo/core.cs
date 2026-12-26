@@ -309,7 +309,6 @@ static class Core
         Translate(language, names);
         WriteLib(language, names);
         List<string> rust = Files(Crate(language), ".rs");
-        WriteHashes(language, rust);
         Rustfmt(rust);
     }
 
@@ -356,25 +355,6 @@ static class Core
             lib.Append("\npub const PROGRAMS: &[(&str, fn())] = &[" + programs + "];\n");
         }
         File.WriteAllText(Path.Combine(Crate(language), "lib.rs"), lib.ToString());
-    }
-
-    // module.sha256 gets each file's fingerprint, so git shows when a translation has changed;
-    // those are taken before rustfmt, so a newer nightly rustfmt does not change them
-    static void WriteHashes(string language, List<string> rust)
-    {
-        string hashes = Path.Combine(Home(language), "module.sha256");
-        string before = File.Exists(hashes) ? File.ReadAllText(hashes) : "";
-        // The lines of sha256sum: "<hash>  <file>"
-        StringBuilder lines = new StringBuilder();
-        foreach (string file in rust)
-        {
-            lines.Append(Project.Sha256(file) + "  " + Path.GetFileName(file) + "\n");
-        }
-        string after = lines.ToString();
-        if (before == after) return;
-        File.WriteAllText(hashes, after);
-        Say("the Rust from " + language + " has changed, see git diff "
-            + language + "/module.sha256");
     }
 
     // Each .cs file directly in the test folder is a program of its own, and what they share is in

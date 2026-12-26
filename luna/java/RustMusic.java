@@ -32,8 +32,8 @@ import luna.Music.Tuplet;
 
 /**
  * Writes checked music as Rust functions, without any checks of its own: music d_major_scale { d4 e
- * fis } -> pub fn d_major_scale() -> Vec<Event> { vec![...] }, and score practice << ... >> -> pub
- * fn practice() -> Score
+ * fis } -> pub fn d_major_scale() -> Vec<Event> { vec![...] }, and score minuet << ... >> -> pub fn
+ * minuet() -> Score
  */
 public class RustMusic {
 
