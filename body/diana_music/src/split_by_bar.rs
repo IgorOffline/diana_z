@@ -23,6 +23,7 @@ const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 /// does one that is too short for the event's tremolo,
 /// and so does everything in a tuplet, which Luna keeps inside one bar;
 /// a rest that fills its bar is whole already;
+/// what starts in a cadenza has no middle of a bar;
 /// the other voices are cut in the same way
 pub fn split_by_bar(events: &[Event], meter: &Meter) -> Vec<Event> {
     split_from(events, meter.start(), meter)
@@ -77,15 +78,13 @@ fn pieces(position: u32, total: u32, meter: &Meter) -> Option<Vec<Length>> {
     let mut left = total;
     while left > 0 {
         let bar = meter.bar_at(at);
-        // 3/4 or 7/4 have no single middle, so they are only cut at barlines
-        let has_middle = bar.time.beats.is_multiple_of(2);
-        let middle = bar.start + bar.time.bar_ticks() / 2;
-        let starts_bar = at == bar.start || at == meter.start();
-        let to_cut = if has_middle && !starts_bar && at < middle {
-            middle - at
-        } else {
-            bar.end - at
-        };
+        let mut end = bar.end;
+        if let Some(middle) = meter.middle_of_bar_after(at)
+            && !meter.starts_bar(at)
+        {
+            end = end.min(middle);
+        }
+        let to_cut = end - at;
         let piece = left.min(to_cut);
         if !add_written(&mut lengths, piece) {
             return None;

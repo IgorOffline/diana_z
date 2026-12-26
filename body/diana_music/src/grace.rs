@@ -1,14 +1,15 @@
 use crate::{BeamGroup, Event};
 
-/// Small notes that are played just before the note they belong to and take no time of their own
-/// in the bar: their lengths only say how they look, and how fast they are
+/// Small notes that are played just before the note they belong to, or at its end, and take no time
+/// of their own in the bar: their lengths only say how they look, and how fast they are
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Grace {
     /// Notes and chords, at least one
     pub notes: Vec<Event>,
     /// With a line through the flag, if it has one
     pub is_slashed: bool,
-    /// With a slur from the first of them to the note they belong to
+    /// With a slur from the first of them to the note they belong to; those at its end have the
+    /// starts and ends of slurs themselves
     pub is_slurred: bool,
 }
 

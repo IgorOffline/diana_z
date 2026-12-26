@@ -1,0 +1,78 @@
+//! Small notes at the end of a note, such as after its trill: they are drawn like grace notes,
+//! right in front of what comes next, also of a barline
+
+use super::accidental::BarAccidentals;
+use super::canvas::Canvas;
+use super::grace::{GraceLayout, GracePlace};
+use super::note::Spot;
+use super::placed::PlacedEvent;
+use super::{Part, System};
+use crate::Engraver;
+
+impl Engraver {
+    /// Draws the small notes of all events that end at this tick, from `x`; `written` has the
+    /// accidentals of every staff
+    ///
+    /// Returns where what is after them goes, which is `x` when there are none; None when the font
+    /// has no such glyph
+    pub(super) fn after_graces(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        parts: &mut [Part],
+        written: &mut [BarAccidentals],
+        tick: u32,
+        x: f32,
+    ) -> Option<f32> {
+        let mut drawn: Vec<AfterGrace> = Vec::new();
+        let mut room = 0.0_f32;
+        for (index, part) in parts.iter().enumerate() {
+            for (staff, written) in written.iter_mut().enumerate() {
+                let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
+                for voice in &part.voices {
+                    let ended = voice.placed.ended_at(tick);
+                    placed.push(ended.filter(|placed| {
+                        placed.staff == staff && placed.event.after_grace().is_some()
+                    }));
+                }
+                let mut graces = self.graces(system.lines, &placed, GracePlace::AtEnd, written)?;
+                self.place_graces(system.lines, &mut graces, 0.0, &vec![0.0; placed.len()])?;
+                for (voice, grace) in graces.voices.into_iter().enumerate() {
+                    if let Some(grace) = grace {
+                        room = room.max(grace.room);
+                        drawn.push(AfterGrace {
+                            part: index,
+                            voice,
+                            staff,
+                            grace,
+                        });
+                    }
+                }
+            }
+        }
+        for each in drawn {
+            let at = Spot {
+                x: x + room,
+                staff: system.staves[each.staff],
+            };
+            let room = self.grace_notes(canvas, system.lines, &each.grace, at)?;
+            parts[each.staff].graces.push(room.around);
+            // The last event of its voice so far is the one that they belong to
+            if let Some(event) = parts[each.part].voices[each.voice].boxes.last_mut() {
+                event.graces_right = room.around.right;
+                event.small_notes = room.notes;
+            }
+        }
+        Some(x + room)
+    }
+}
+
+/// The small notes of one event
+struct AfterGrace {
+    /// The one whose music they are in
+    part: usize,
+    /// The place of their voice there
+    voice: usize,
+    staff: usize,
+    grace: GraceLayout,
+}

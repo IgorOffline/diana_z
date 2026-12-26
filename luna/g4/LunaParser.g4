@@ -8,8 +8,8 @@ file      : ( music | score )* EOF ;
 music     : MUSIC name=ID LBRACE event* RBRACE ;  // music d_major_scale { d4 e fis g a b cis' }
 event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | barCheck | barline
           | tempo | keySignature | clef | timeSignature | repeat | endings | relative | fixed
-          | transpose | tuplet | grace | breath | ottava | lineBreak
-          | timeStyle | rehearsalMark | jumpSign | startWords | endWords
+          | transpose | tuplet | grace | afterGrace | breath | ottava | lineBreak
+          | timeStyle | cadenza | rehearsalMark | jumpSign | startWords | endWords
           | skipLength | voices | staffChange | direction | named
           | pickup ;
 // A missing length repeats the one before it, so a staff or music block starts with a length
@@ -47,10 +47,12 @@ sided     : side=( OVER | UNDER ) ( SLUR_START | FERMATA | DOWN_BOW | UP_BOW | T
           | articulation | PHRASE_START | TRILL_START | wordsWithLine ) ;
 barCheck  : BAR_CHECK ;
 // \ottava 1, \ottava -2, or \ottava 0 to write the notes as they sound again
+cadenza   : CADENZA ;  // \cadenzaOn, outside of several voices
 ottava    : OTTAVA octaves=( NUMBER | FINGER ) ;
 direction : DIRECTION ;  // \stemUp, also inside a beam
-lineBreak : BREAK ;
-breath    : BREATHE ;  // \breathe, after a note or rest
+lineBreak : BREAK | PAGE_BREAK ;
+// \breathe or \caesura, after a note or rest; one with marks gets a clear error
+breath    : kind=( BREATHE | CAESURA ) mark* ;
 barline   : BAR kind=STRING ;  // \bar "||", also inside a bar
 // \tempo 4. = 60, \tempo "Allegro" 4 = 120, or \tempo "Allegro", which is as fast as before
 tempo     : TEMPO ( words=STRING speed? | speed ) ;
@@ -81,7 +83,7 @@ clef      : CLEF ( CLEF_NAME FINGER? | name=STRING ) ;
 keySignature : KEY NOTE_NAME SCALE ;  // \key d \major, also between events
 timeSignature : TIME FRACTION ;  // \time 4/4, also at the start of a later bar
 timeStyle : NUMERIC_TIMES | DEFAULT_TIMES ;  // For every \time after it, in all staves
-pickup    : PARTIAL length ;  // \partial 4, also as the first event
+pickup    : PARTIAL length ;  // \partial 4, also between two events
 // Each note in the octave nearest the one before
 relative  : RELATIVE pitch? body ;
 // \fixed c' { c4 }: a note without ' or , is in the octave of this one, so here c is C4
@@ -104,5 +106,9 @@ ending    : MUSIC_LBRACE event* RBRACE | named ;
 // Another tuplet may be inside, and several voices too
 tuplet    : TUPLET FRACTION span=length? ( MUSIC_LBRACE event* RBRACE | named ) ;
 // \grace d8 c4
-grace     : GRACE ( note | sameNote | chord | sameChord | MUSIC_LBRACE event* RBRACE
-          | named ) ;
+grace     : GRACE graceNotes ;
+// \afterGrace c2 { d16 e }; a rest, a length alone or a fraction in front of them gets a clear
+// error
+afterGrace : AFTER_GRACE FRACTION? ( note | sameNote | chord | sameChord | rest | skipRest
+          | barRest ) graceNotes ;
+graceNotes : note | sameNote | chord | sameChord | MUSIC_LBRACE event* RBRACE | named ;

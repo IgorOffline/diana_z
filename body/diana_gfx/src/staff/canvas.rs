@@ -270,14 +270,36 @@ impl Canvas {
         self.max_y - self.min_y
     }
 
+    /// Takes over everything that is drawn on another canvas, moved `right` to the right
+    pub(super) fn add(&mut self, other: Canvas, right: f32) {
+        if right == 0.0 {
+            self.paths.extend(other.paths);
+        } else {
+            let paths = other.paths.concat();
+            self.paths.push(format!(
+                r#"<g transform="translate({right} 0)">{paths}</g>"#
+            ));
+        }
+        self.include(other.min_x + right, other.min_y);
+        self.include(other.max_x + right, other.max_y);
+    }
+
+    /// How far it reaches to the left of 0
+    pub(super) fn left_reach(&self) -> f32 {
+        (-self.min_x).max(0.0)
+    }
+
     pub(super) fn svg(&self) -> String {
-        let width = self.width();
-        let height = self.height();
+        self.svg_of(self.min_x, self.max_y, self.width(), self.height())
+    }
+
+    /// Only what is in this box, which may be larger than what is drawn: the corner at `left` and
+    /// `top` and the size are in font units, which measure y up
+    pub(super) fn svg_of(&self, left: f32, top: f32, width: f32, height: f32) -> String {
         // Flip: fonts measure y up and SVG measures it down
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {width} {height}"><g transform="scale(1 -1)" fill="currentColor">{}</g></svg>"#,
-            self.min_x,
-            -self.max_y,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {} {width} {height}"><g transform="scale(1 -1)" fill="currentColor">{}</g></svg>"#,
+            -top,
             self.paths.concat(),
         )
     }

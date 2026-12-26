@@ -1,4 +1,4 @@
-use crate::{Bar, Duration, Event, Meter, Time};
+use crate::{BreathMark, Duration, Event, Meter, Time};
 
 /// Notes that are beamed together, and the rests between them, by their indices in the events
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -11,13 +11,15 @@ pub struct BeamGroup {
 /// Which events are beamed together: two or more notes or chords in a row that are
 /// eighths or shorter, grouped by the time signature
 ///
-/// A rest, a longer note, a breath mark, a repeat sign or a barline ends a group, and so does a
-/// note that starts where the time signature begins a new stretch of the bar; how long the
+/// A rest, a longer note, a comma for a breath, a repeat sign or a barline ends a group, and so
+/// does a note that starts where the time signature begins a new stretch of the bar; how long the
 /// stretches are depends on the shortest note of the group, so in 3/4 six eighths share one beam,
 /// but sixteenths go by the beat
 ///
 /// So does a barline that the music asks for itself, inside a bar and in any staff; `barlines` are
 /// the positions of those
+///
+/// In a cadenza there are only the beams that the music asks for
 ///
 /// No beam goes from a single voice into the first one of two, or back
 ///
@@ -46,6 +48,7 @@ pub fn beam_groups_from(
         let is_after_barline = has_barline(barlines, last_position, position);
         if is_after_barline
             || event.repeat_starts() > 0
+            || meter.starts_bar(position)
             || event.starts_beam()
             || event.has_no_beam()
         {
@@ -70,18 +73,18 @@ pub fn beam_groups_from(
                 });
                 own_start = None;
             }
-        } else if has_beams(event) && !event.has_no_beam() {
-            let bar = meter.bar_at(position);
+        } else if has_beams(event) && !event.has_no_beam() && !meter.is_free(position) {
+            let time = meter.bar_at(position).time;
             let note = BeamedNote {
                 index,
-                position,
+                place: meter.place_as_before(position),
                 ticks: event.ticks(),
             };
-            open.add(note, bar, &mut groups);
+            open.add(note, time, &mut groups);
         } else {
             open.close(&mut groups);
         }
-        if !event.repeat_passes().is_empty() || event.has_breath() {
+        if !event.repeat_passes().is_empty() || event.breath() == Some(BreathMark::Comma) {
             open.close(&mut groups);
         }
         last_position = position;
@@ -108,7 +111,8 @@ fn has_beams(event: &Event) -> bool {
 #[derive(Clone, Copy)]
 struct BeamedNote {
     index: usize,
-    position: u32,
+    /// In its bar
+    place: u32,
     ticks: u32,
 }
 
@@ -118,18 +122,18 @@ struct OpenGroup {
 }
 
 impl OpenGroup {
-    fn add(&mut self, note: BeamedNote, bar: Bar, groups: &mut Vec<BeamGroup>) {
+    fn add(&mut self, note: BeamedNote, time: Time, groups: &mut Vec<BeamGroup>) {
         let shortest_before = self.shortest();
         let shortest = shortest_before.min(note.ticks);
         // Also where only the notes before it end their stretch, such as a dotted eighth on its own
         let ends_before =
-            !self.notes.is_empty() && starts_stretch(note.position, bar, shortest_before);
-        if ends_before || starts_stretch(note.position, bar, shortest) {
+            !self.notes.is_empty() && starts_stretch(note.place, time, shortest_before);
+        if ends_before || starts_stretch(note.place, time, shortest) {
             self.close(groups);
         }
         self.notes.push(note);
         if shortest < shortest_before {
-            self.cut(bar, shortest, groups);
+            self.cut(time, shortest, groups);
         }
     }
 
@@ -145,11 +149,11 @@ impl OpenGroup {
     }
 
     /// A shorter note may make shorter stretches, which the notes before it are cut into as well
-    fn cut(&mut self, bar: Bar, shortest: u32, groups: &mut Vec<BeamGroup>) {
+    fn cut(&mut self, time: Time, shortest: u32, groups: &mut Vec<BeamGroup>) {
         let notes = self.notes.clone();
         self.notes.clear();
         for note in notes {
-            if starts_stretch(note.position, bar, shortest) {
+            if starts_stretch(note.place, time, shortest) {
                 self.close(groups);
             }
             self.notes.push(note);
@@ -166,8 +170,8 @@ impl OpenGroup {
     }
 }
 
-fn starts_stretch(position: u32, bar: Bar, shortest: u32) -> bool {
-    (position - bar.start).is_multiple_of(stretch_ticks(bar.time, shortest))
+fn starts_stretch(place: u32, time: Time, shortest: u32) -> bool {
+    place.is_multiple_of(stretch_ticks(time, shortest))
 }
 
 /// How much of a bar one beam may span when its shortest note lasts `shortest` ticks, by

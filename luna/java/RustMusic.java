@@ -214,6 +214,12 @@ public class RustMusic {
               : ".with_mark_words(\"" + mark.words + "\")";
     }
     rust += changes.numericTimes == null ? "" : ".with_numeric_times(" + changes.numericTimes + ")";
+    if (changes.partial != null) {
+      imports.addAll(Arrays.asList("Length", "Duration"));
+      rust += ".with_partial(" + length(changes.partial) + ")";
+    }
+    rust += changes.startsCadenza ? ".cadenza_start()" : "";
+    rust += changes.endsCadenza ? ".cadenza_end()" : "";
     rust += changes.staff == null ? "" : ".with_staff(" + changes.staff + ")";
     rust += changes.ottava == null ? "" : ".with_ottava(" + changes.ottava + ")";
     rust += changes.grace == null ? "" : ".with_grace(" + grace(changes.grace) + ")";
@@ -241,13 +247,22 @@ public class RustMusic {
               + " })";
     }
     rust += ".ending_end()".repeat(changes.endingEnds);
-    rust += changes.hasLineBreak ? ".with_line_break_after()" : "";
+    if (changes.hasPageBreak) {
+      rust += ".with_page_break_after()";
+    } else if (changes.hasLineBreak) {
+      rust += ".with_line_break_after()";
+    }
     if (changes.sign != null) {
       imports.add("JumpSign");
       rust += ".with_sign_after(JumpSign::" + changes.sign.kind + "(" + changes.sign.number + "))";
     }
     rust += changes.endWords == null ? "" : ".with_words_after(\"" + changes.endWords + "\")";
-    rust += changes.hasBreath ? ".with_breath_after()" : "";
+    rust +=
+        changes.afterGrace == null ? "" : ".with_after_grace(" + grace(changes.afterGrace) + ")";
+    if (changes.breath != null) {
+      imports.add("BreathMark");
+      rust += ".with_breath_after(BreathMark::" + changes.breath + ")";
+    }
     if (changes.barline != null) {
       imports.add("Barline");
       rust += ".with_barline_after(Barline::" + changes.barline + ")";

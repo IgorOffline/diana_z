@@ -1,9 +1,11 @@
 mod accidental;
+mod after_grace;
 mod arpeggio;
 mod articulation;
 mod barline;
 mod beam;
 mod breath;
+mod cadenza;
 mod canvas;
 mod dynamic;
 mod ending;
@@ -18,6 +20,7 @@ mod note;
 mod other_pedals;
 mod ottava;
 mod outer_marks;
+mod page;
 mod pedal;
 mod placed;
 mod repeat;
@@ -34,7 +37,8 @@ mod words_line;
 use std::collections::{BTreeMap, BTreeSet};
 
 use diana_music::{
-    Bar, Barline, Clef, Duration, Event, Key, Pedal, Score, Side, Time, TimeChange, split_by_bar,
+    Bar, Barline, BreathMark, Clef, Duration, Event, Key, Pedal, Score, Side, Time, TimeChange,
+    split_by_bar,
 };
 use diana_rastral_spi::Rastral;
 
@@ -42,6 +46,7 @@ use crate::Engraver;
 use accidental::BarAccidentals;
 use barline::{StaffGroup, final_barline, own_barlines, staff_groups};
 use beam::BeamedNote;
+use cadenza::bar_parts;
 use canvas::Canvas;
 use dynamic::HairpinStyle;
 use dynamic::SystemEnd;
@@ -53,6 +58,8 @@ use line::Lines;
 use note::{Spot, TieStart, rest_glyph};
 use other_pedals::{PedalEnds, PedalMove};
 use outer_marks::Marks;
+use page::Page;
+pub use page::Paper;
 use placed::{Placed, PlacedEvent, Readings};
 use repeat::{RepeatSign, repeat_signs};
 use slide::SlideEnd;
@@ -85,11 +92,13 @@ const QUARTER_GAP: f32 = 1.5;
 /// reaches nothing) stay apart
 const MIN_GAP: f32 = 0.6;
 
-/// A drawn score, and the size it should be shown at on the screen
+/// A drawn score, or one page of it, and the size it should be shown at on the screen
 pub struct Staff {
     pub svg: String,
     pub width_px: f32,
     pub height_px: f32,
+    /// Where its music starts, in ticks after the first note: more than 0 only on later pages
+    pub start: u32,
 }
 
 /// Room after a column, in staff spaces, for `ticks` until the next one
@@ -168,6 +177,8 @@ struct Part {
     changes: Vec<ChangeBox>,
     /// The room of the grace notes and breath marks on this staff, which slurs go around
     graces: Vec<ChangeBox>,
+    /// What the bar has so far, for one that goes on
+    written: Option<BarAccidentals>,
     /// How far the last word in place of a hairpin reaches in this system; 0 without one
     word_end: f32,
     /// The same for the last sign of the middle pedal
@@ -180,6 +191,7 @@ struct Part {
 }
 
 /// One line of music, across all staves
+#[derive(Clone)]
 struct System {
     index: usize,
     /// The one of its first bar: 1 for the first bar of the music that is not a pickup
@@ -201,6 +213,8 @@ struct System {
     new_times: Vec<TimeChange>,
     /// Whether time signatures are only numbers, by the ticks from which on that holds
     numeric_times: BTreeMap<u32, bool>,
+    /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
+    bars_go_on: BTreeSet<u32>,
     /// The repeat signs of the whole score, by their ticks
     repeat_signs: BTreeMap<u32, RepeatSign>,
     /// The barlines that the music asks for itself, by their ticks
@@ -211,6 +225,8 @@ struct System {
     is_last: bool,
     /// It is only drawn to see how much room each staff needs
     is_trial: bool,
+    /// How many times as much room as usual its notes have after them, to fill a page
+    stretch: f32,
 }
 
 /// Whether this staff is the last one of a piano
@@ -224,6 +240,41 @@ fn ends_piano(groups: &[StaffGroup], staff: usize) -> bool {
 }
 
 impl System {
+    /// Only the first ones of its bars
+    fn with_bars(&self, count: usize) -> System {
+        let mut shorter = self.clone();
+        shorter.bars.truncate(count);
+        shorter.end = shorter.bars[count - 1].end;
+        shorter.is_last = self.is_last && count == self.bars.len();
+        shorter
+    }
+
+    /// Puts its staves under the last one that is drawn, or at the top without one, with enough
+    /// room for what is around each of them in `parts`; returns its own last one
+    fn place_staves(&mut self, parts: &[Part], above: Option<&LastStaff>) -> LastStaff {
+        let mut last = LastStaff { y: 0.0, under: 0.0 };
+        for (staff, part) in parts.iter().enumerate() {
+            let distance = if staff == 0 {
+                SYSTEM_DISTANCE
+            } else if ends_piano(&self.groups, staff - 1) {
+                PIANO_DISTANCE
+            } else {
+                STAFF_DISTANCE
+            };
+            let y = match above {
+                _ if staff > 0 => last.next(part, distance, self.lines),
+                Some(above) => above.next(part, distance, self.lines),
+                None => 0.0,
+            };
+            self.staves[staff] = y;
+            last = LastStaff {
+                y,
+                under: part.under,
+            };
+        }
+        last
+    }
+
     /// The time signature that starts at this tick; None when none does
     fn time_at(&self, tick: u32) -> Option<Time> {
         for new in &self.new_times {
@@ -300,13 +351,14 @@ impl Engraver {
     /// changes, naturals cancel what only the old one has; where the clef changes, there is a small
     /// one, in front of the barline if there is one, also when only one of its voices changes it;
     /// at the end of a system all changes are already announced; repeat signs are in place of
-    /// barlines, or between them, and so are the barlines that the music asks for itself
+    /// barlines, or between them, and so are the barlines that the music asks for itself; a cadenza
+    /// has no other barlines
     ///
     /// Eighths and shorter notes are beamed together as the time signature groups them, all stems
-    /// one way;
+    /// one way, but a cadenza has only the beams that the music asks for;
     /// a lone one keeps its flag;
-    /// a breath mark is a comma at the top line, in front of what comes next, also of a barline;
-    /// voices share it when several have one there;
+    /// a breath mark is a comma or two strokes at the top line, in front of what comes next, also
+    /// of a barline; voices share it when several have the same one there;
     /// articulations are at the heads, where the stem is not, but those of one of several voices
     /// are on the side of its stems, and so are its slurs;
     /// an arpeggio is a wavy line in front of its chord and the accidentals;
@@ -316,7 +368,7 @@ impl Engraver {
     /// a trill over several notes has a wavy line up to the last one, and words such as rit. may
     /// have a dashed line; both start again in every system;
     /// grace notes are small and in front of their note, with their stems up, or on the side of
-    /// their voice;
+    /// their voice; those at the end of a note are in front of what comes next, also of a barline;
     /// a tuplet has its number on the side of its stems, and a bracket unless it has a beam
     /// of its own;
     /// techniques, fingers, fermatas and bow strokes are over all of this, but the fingers of a
@@ -343,6 +395,24 @@ impl Engraver {
     /// triple sharps or flats, when there is no music, when a note is on a staff that is not in the
     /// score, or when the font has no such glyph
     pub fn score(&self, rastral: &Rastral, score: &Score) -> Option<Staff> {
+        self.sheets(rastral, score, None)?.pop()
+    }
+
+    /// The same on pages of this size, one drawing for each: a system has as many bars as fit on
+    /// it, spread out from one margin to the other, but the last system keeps its own width; a page
+    /// has as many systems as fit on it, or fewer where the music asks for a new page, and at least
+    /// one
+    ///
+    /// The title and the composer are on the first page, and all others have their number at the
+    /// top
+    ///
+    /// None also when the margins leave no room on the page
+    pub fn pages(&self, rastral: &Rastral, score: &Score, paper: Paper) -> Option<Vec<Staff>> {
+        self.sheets(rastral, score, Some(paper))
+    }
+
+    /// One drawing for each page, or a single one without `paper`
+    fn sheets(&self, rastral: &Rastral, score: &Score, paper: Option<Paper>) -> Option<Vec<Staff>> {
         let meter = score.meter()?;
         if rastral.line_count < 2 {
             return None;
@@ -359,6 +429,10 @@ impl Engraver {
             space,
             thickness: rastral.line_thickness_mm / mm_per_unit,
             count: rastral.line_count,
+        };
+        let page = match paper {
+            Some(paper) => Some(Page::new(paper, mm_per_unit)?),
+            None => None,
         };
 
         let barlines = own_barlines(score, &meter);
@@ -400,6 +474,7 @@ impl Engraver {
                 voices,
                 changes: Vec::new(),
                 graces: Vec::new(),
+                written: None,
                 word_end: 0.0,
                 pedal_end: 0.0,
                 is_sostenuto_down: false,
@@ -410,7 +485,16 @@ impl Engraver {
         if total == meter.start() {
             return None;
         }
-        let bars = meter.bars(total);
+        let line_breaks = line_breaks(&parts);
+        let page_breaks = page_breaks(&parts);
+        let whole_bars = meter.bars(total);
+        let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
+        let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
+        for bar in &bars {
+            if meter.bar_at(bar.start).start != bar.start {
+                bars_go_on.insert(bar.start);
+            }
+        }
         // The first time signature is new too
         let mut new_times = vec![TimeChange {
             position: meter.start(),
@@ -424,19 +508,25 @@ impl Engraver {
         }
         let repeat_signs = repeat_signs(&parts, meter.start());
         let endings = endings(&parts);
-        let line_breaks = line_breaks(&parts);
         let numeric_times = numeric_times(&parts);
 
         let names = Names::of(score);
+        let mut sheets: Vec<Staff> = Vec::new();
         let mut canvas = Canvas::new();
         let mut last_staff: Option<LastStaff> = None;
+        let mut page_start = 0;
         let mut first_bar = 0;
+        let mut last_count = BARS_PER_SYSTEM;
         let mut index = 0;
         while first_bar < bars.len() {
             let mut end_bar = first_bar + BARS_PER_SYSTEM;
             if index == 0 && meter.start() > 0 {
                 // The pickup does not count as one of the bars of its system
                 end_bar += 1;
+            }
+            if page.is_some() {
+                // As many as fit, which fit() finds out below
+                end_bar = bars.len();
             }
             end_bar = end_bar.min(bars.len());
             for (index, bar) in bars[first_bar..end_bar].iter().enumerate() {
@@ -445,10 +535,10 @@ impl Engraver {
                     break;
                 }
             }
-            let has_pickup = meter.start() > 0;
+            let bars_before = whole_bars.partition_point(|bar| bar.end <= bars[first_bar].start);
             let mut system = System {
                 index,
-                bar_number: 1 + count_bars(&bars[..first_bar], has_pickup),
+                bar_number: 1 + count_bars(&whole_bars[..bars_before], &meter),
                 lines,
                 staves: vec![0.0; parts.len()],
                 groups: groups.clone(),
@@ -457,53 +547,76 @@ impl Engraver {
                 end: bars[end_bar - 1].end,
                 music_end: total,
                 new_times: new_times.clone(),
+                bars_go_on: bars_go_on.clone(),
                 repeat_signs: repeat_signs.clone(),
                 barlines: barlines.clone(),
                 numeric_times: numeric_times.clone(),
                 endings: endings.clone(),
                 is_last: end_bar == bars.len(),
                 is_trial: true,
+                stretch: 1.0,
             };
+            let mut indent = 0.0;
+            if let Some(page) = &page {
+                indent = self.indent(&system, &names)?;
+                system = self.fit(&system, &parts, page.width - indent, last_count)?;
+            }
             // Drawn once just to see how much room each staff needs, and then where it goes
             let mut trial = parts.clone();
             self.system(&mut Canvas::new(), &system, &mut trial)?;
-            for (staff, part) in trial.iter().enumerate() {
-                let distance = if staff == 0 {
-                    SYSTEM_DISTANCE
-                } else if ends_piano(&groups, staff - 1) {
-                    PIANO_DISTANCE
-                } else {
-                    STAFF_DISTANCE
-                };
-                let y = match &last_staff {
-                    Some(last) => last.next(part, distance, lines),
-                    None => 0.0,
-                };
-                system.staves[staff] = y;
-                last_staff = Some(LastStaff {
-                    y,
-                    under: part.under,
-                });
+            let mut last = system.place_staves(&trial, last_staff.as_ref());
+            if let Some(page) = &page
+                && last_staff.is_some()
+            {
+                let height = canvas.top() - (last.y - last.under);
+                if height > page.height || page_breaks.contains(&system.bars[0].start) {
+                    sheets.push(page.sheet(&canvas, page_start));
+                    page_start = system.start - meter.start();
+                    canvas = Canvas::new();
+                    last_staff = None;
+                    last = system.place_staves(&trial, None);
+                }
             }
             system.is_trial = false;
-            self.system(&mut canvas, &system, &mut parts)?;
-            self.bar_number(&mut canvas, &system)?;
-            let left = self.braces(&mut canvas, &system)?;
-            self.names(&mut canvas, &system, &names, left)?;
-            first_bar = end_bar;
+            let mut drawn = Canvas::new();
+            self.system(&mut drawn, &system, &mut parts)?;
+            self.bar_number(&mut drawn, &system)?;
+            let left = self.braces(&mut drawn, &system)?;
+            self.names(&mut drawn, &system, &names, left)?;
+            canvas.add(drawn, indent);
+            if let Some(page) = &page
+                && last_staff.is_none()
+            {
+                if sheets.is_empty() {
+                    self.heading(&mut canvas, score, space, page.width)?;
+                } else {
+                    self.page_number(&mut canvas, sheets.len() + 1, space, page.width)?;
+                }
+            }
+            last_staff = Some(last);
+            last_count = system.bars.len();
+            first_bar += last_count;
             index += 1;
         }
 
-        self.heading(&mut canvas, score, space)?;
-        Some(Staff {
-            svg: canvas.svg(),
-            width_px: canvas.width() * mm_per_unit * PX_PER_MM,
-            height_px: canvas.height() * mm_per_unit * PX_PER_MM,
-        })
+        if let Some(page) = &page {
+            sheets.push(page.sheet(&canvas, page_start));
+        } else {
+            let right = canvas.right();
+            self.heading(&mut canvas, score, space, right)?;
+            sheets.push(Staff {
+                svg: canvas.svg(),
+                width_px: canvas.width() * mm_per_unit * PX_PER_MM,
+                height_px: canvas.height() * mm_per_unit * PX_PER_MM,
+                start: 0,
+            });
+        }
+        Some(sheets)
     }
 
-    /// Draws one line of music; None when the font is missing a glyph
-    fn system(&self, canvas: &mut Canvas, system: &System, parts: &mut [Part]) -> Option<()> {
+    /// Draws one line of music; returns where its staves end, and None when the font is missing a
+    /// glyph
+    fn system(&self, canvas: &mut Canvas, system: &System, parts: &mut [Part]) -> Option<f32> {
         let lines = system.lines;
         let space = lines.space;
         // A change at the start was announced in the system before, so here is only what is new
@@ -646,7 +759,7 @@ impl Engraver {
                 canvas.line(0.0, lines_end, staff + line as f32 * space, lines.thickness);
             }
         }
-        Some(())
+        Some(lines_end)
     }
 
     /// Draws what is next to the notes of all staves: the articulations at the stems, the numbers
@@ -791,6 +904,10 @@ impl Engraver {
         if ends_music {
             return Some(final_barline(canvas, system, x));
         }
+        if system.bars_go_on.contains(&tick) {
+            // Only the line ends here
+            return Some(x);
+        }
         Some(system.barline(canvas, x, THIN_BARLINE))
     }
 
@@ -808,8 +925,13 @@ impl Engraver {
         let space = system.lines.space;
         let columns = columns(parts, system, bar);
         let mut written: Vec<BarAccidentals> = Vec::new();
-        for part in parts.iter() {
-            written.push(BarAccidentals::new(part.key));
+        for part in parts.iter_mut() {
+            let before = part.written.take();
+            let has_new_key = part.key_at(bar.start).is_some();
+            written.push(match before {
+                Some(before) if system.bars_go_on.contains(&bar.start) && !has_new_key => before,
+                _ => BarAccidentals::new(part.key),
+            });
         }
 
         // The rests that fill the bar: they are drawn when its width is known
@@ -820,6 +942,11 @@ impl Engraver {
         for (index, &start) in columns.iter().enumerate() {
             let mut barline: Option<f32> = None;
             if start != system.start {
+                // Those at the start of the bar were drawn before its barline, as the breath marks
+                // below were
+                if start != bar.start {
+                    x = self.after_graces(canvas, system, parts, &mut written, start, x)?;
+                }
                 for (part, written) in parts.iter().zip(&mut written) {
                     if let Some(key) = part.key_at(start) {
                         written.change_key(key);
@@ -928,7 +1055,7 @@ impl Engraver {
             let next = if is_last { bar.end } else { columns[index + 1] };
             // Most often there is room enough for the dynamics and fermatas already
             let least = marks_end + MIN_GAP * space;
-            x += (advance + gap(next - start) * space).max(least);
+            x += (advance + system.stretch * gap(next - start) * space).max(least);
             // Other notes may stand over a word such as cresc., but not what ends it
             for part in parts.iter() {
                 if next == system.end || part.ends_hairpin_at(next) {
@@ -939,7 +1066,9 @@ impl Engraver {
                 }
             }
         }
-        let bar_right = x - 0.5 * space;
+        let end = bar.end.min(system.music_end);
+        let x = x - 0.5 * space;
+        let bar_right = self.after_graces(canvas, system, parts, &mut written, end, x)?;
         for rest in &bar_rests {
             let at = Spot {
                 x: first_column,
@@ -955,8 +1084,13 @@ impl Engraver {
                 voice,
             )?;
         }
+        for (part, mut written) in parts.iter_mut().zip(written) {
+            if part.clef_at(bar.end) != part.clef {
+                written.change_clef();
+            }
+            part.written = Some(written);
+        }
         // What is at the start of the next bar is in front of the barline
-        let end = bar.end.min(system.music_end);
         let x = self.breaths(canvas, system, parts, end, bar_right)?;
         self.clef_changes(canvas, system, parts, bar.end, x)
     }
@@ -1026,17 +1160,17 @@ impl Part {
         next.map(|(_, moves)| moves)
     }
 
-    /// The staff of what ends at this tick and has a breath mark after it; None without one
-    fn breath_at(&self, tick: u32) -> Option<usize> {
+    /// The breath marks after what ends at this tick, with their staves
+    fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark)> {
+        let mut breaths: Vec<(usize, BreathMark)> = Vec::new();
         for voice in &self.voices {
-            if let Some((start, placed)) = voice.placed.events.range(..tick).next_back()
-                && placed.event.has_breath()
-                && start + placed.event.ticks() == tick
+            if let Some(placed) = voice.placed.ended_at(tick)
+                && let Some(breath) = placed.event.breath()
             {
-                return Some(placed.staff);
+                breaths.push((placed.staff, breath));
             }
         }
-        None
+        breaths
     }
 
     /// The clef that holds at this tick
@@ -1117,6 +1251,17 @@ fn line_breaks(parts: &[Part]) -> BTreeSet<u32> {
     breaks
 }
 
+/// The same for the ticks where the music asks for a new page; each of them is a line break too
+fn page_breaks(parts: &[Part]) -> BTreeSet<u32> {
+    let mut breaks: BTreeSet<u32> = BTreeSet::new();
+    for (start, placed) in all_events(parts) {
+        if placed.event.has_page_break() {
+            breaks.insert(start + placed.event.ticks());
+        }
+    }
+    breaks
+}
+
 /// The events of every voice of these parts with the ticks they start at, one voice after another
 fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
     let mut all: Vec<(u32, &PlacedEvent)> = Vec::new();
@@ -1143,7 +1288,7 @@ fn numeric_times(parts: &[Part]) -> BTreeMap<u32, bool> {
 }
 
 /// Every moment in the bar where some part starts a note or rest, or where there is a barline
-/// or breath mark before the music ends, in order
+/// or breath mark, or small notes at the end of a note, before the music ends, in order
 fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
     let mut starts: BTreeSet<u32> = BTreeSet::new();
     for part in parts {
@@ -1151,7 +1296,9 @@ fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
             for (&start, placed) in voice.placed.events.range(bar.start..bar.end) {
                 starts.insert(start);
                 let end = start + placed.event.ticks();
-                if placed.event.has_breath() && end < bar.end.min(system.music_end) {
+                let has_more =
+                    placed.event.breath().is_some() || placed.event.after_grace().is_some();
+                if has_more && end < bar.end.min(system.music_end) {
                     starts.insert(end);
                 }
             }

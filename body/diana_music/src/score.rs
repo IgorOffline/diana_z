@@ -1,6 +1,7 @@
+use crate::passage::passages;
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
-use crate::{InstrumentName, Meter, Staff, TempoChange};
+use crate::{InstrumentName, Meter, Passage, Staff, TempoChange};
 
 /// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
 /// their barlines
@@ -25,8 +26,8 @@ pub struct Score {
 }
 
 impl Score {
-    /// The meter of all staves: whichever staff a time signature is written in, it is for all of
-    /// them; None when there are no staves or when they do not agree
+    /// The meter of all staves: whichever staff a time signature, partial bar or cadenza is
+    /// written in, it is for all of them; None when there are no staves or when they do not agree
     pub fn meter(&self) -> Option<Meter> {
         let mut shared = self.staves.first()?.meter();
         for staff in &self.staves[1..] {
@@ -35,6 +36,28 @@ impl Score {
                 return None;
             }
             shared.changes.extend(meter.changes);
+            for partial in meter.partials {
+                if !shared.partials.contains(&partial) {
+                    shared.partials.push(partial);
+                }
+            }
+            for cadenza in meter.cadenzas {
+                if !shared.cadenzas.contains(&cadenza) {
+                    shared.cadenzas.push(cadenza);
+                }
+            }
+        }
+        shared.partials.sort_by_key(|partial| partial.position);
+        for pair in shared.partials.windows(2) {
+            if pair[0].position == pair[1].position {
+                return None;
+            }
+        }
+        shared.cadenzas.sort_by_key(|cadenza| cadenza.start);
+        for pair in shared.cadenzas.windows(2) {
+            if pair[1].start < pair[0].end {
+                return None;
+            }
         }
         // At the same position those with a time signature come first
         let mut all = shared.changes;
@@ -75,6 +98,16 @@ impl Score {
         Score {
             staves,
             ..self.clone()
+        }
+    }
+
+    /// Where the music that [`Score::unfolded`] writes out is in this score, one passage after
+    /// another as they are played; empty without staves
+    pub fn passages(&self) -> Vec<Passage> {
+        match self.staves.first() {
+            // All staves have the same repeats
+            Some(staff) => passages(&staff.events),
+            None => Vec::new(),
         }
     }
 

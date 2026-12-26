@@ -40,7 +40,8 @@ static class LunaMusic
         string[] parts = meter.Split(@" \partial ");
         string pickup = parts.Length == 1 ? "None" : "Some(" + Length(parts[1]) + ")";
         return "Meter { time: " + Time(parts[0]) + ", pickup: " + pickup
-            + ", changes: Vec::new() }";
+            + ", changes: Vec::new(), partials: Vec::new(),"
+            + " cadenzas: Vec::new() }";
     }
 
     /// <summary>fis \minor -> the Rust for that key</summary>

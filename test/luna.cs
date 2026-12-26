@@ -465,12 +465,14 @@ const string NotInMusic =
     + @" 8 for the last note or chord again, rests like r4 or R1, s4 or"
     + @" \skip 4 for silence without a rest,"
     + @" bar checks |,"
-    + @" barlines like \bar ""||"", \breathe, \break,"
+    + @" barlines like \bar ""||"", \breathe, \caesura, \break, \pageBreak,"
     + @" \tempo ""Allegro"" 4 = 90, \mark \default, \segnoMark \default, \codaMark \default,"
     + @" \textMark ""Trio"", \textEndMark ""Fine"", \key d \major, \clef bass,"
     + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \time 3/4, \partial 4,"
-    + @" \numericTimeSignature, \repeat unfold 2 { }, \repeat volta 2 { } \alternative { { } { } },"
-    + @" \tuplet 3/2 { }, \grace d8 c4, << { c'4 } \\ { e4 } >>,"
+    + @" \numericTimeSignature, \cadenzaOn, \repeat unfold 2 { },"
+    + @" \repeat volta 2 { } \alternative { { } { } },"
+    + @" \tuplet 3/2 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
+    + @" << { c'4 } \\ { e4 } >>,"
     + @" \relative { }, \fixed c' { }, \transpose c d { }, \change Staff = ""left"","
     + @" or \melody for what is in music melody { }, and close with }";
 
@@ -1043,11 +1045,98 @@ EachMusic(
     @"\grace { c8[ d4] } e4",
     "1:22: a beam joins only eighths and shorter notes: something under this one is longer");
 
+// Small notes at the end of a note: a length or octave goes on from it to them, and from them to
+// what follows
+EachMusic(
+    @"\afterGrace c2\trill { d16[ e] } f",
+    "C3 Half Trill ends with {D3 Sixteenth [, E3 Sixteenth ]}, F3 Sixteenth",
+    @"\afterGrace <c e>2 g8 q4 \afterGrace q { q8 8 } 4",
+    "<C3 E3> Half ends with {G3 Eighth}, <C3 E3> Quarter,"
+    + " <C3 E3> Quarter ends with {<C3 E3> Eighth, <C3 E3> Eighth}, <C3 E3> Quarter",
+    @"\relative { \afterGrace c'1 { g'16 a } d1 }",
+    "C4 Whole ends with {G4 Sixteenth, A4 Sixteenth}, D5 Whole",
+    @"\transpose c d { \afterGrace e2 fis8 } \repeat unfold 2 { \afterGrace c4 d8 }",
+    "F#3 Half ends with {G#3 Eighth}, C3 Quarter ends with {D3 Eighth},"
+    + " C3 Quarter ends with {D3 Eighth}",
+    // With other signs at its end, under a tie or a slur, in a triplet and before a grace note
+    @"\afterGrace c1~ d16 | \breathe c2 \afterGrace e( { f16 } \grace g8 a2)",
+    "C3 Whole~ breath ends with {D3 Sixteenth}, C3 Half,"
+    + " E3 Half( ends with {F3 Sixteenth}, {G3 Eighth} A3 Half)",
+    @"\tuplet 3/2 { c8 d \afterGrace e { f16 } } \repeat volta 2 { \afterGrace c2. d8 }",
+    "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3! ends with {F3 Sixteenth},"
+    + " |: C3 Half. :| 2 ends with {D3 Eighth}",
+    @"<< { \afterGrace c'2 d'8 } \\ { \afterGrace e2 { f16 } } >> r2",
+    "C4 Half ends with {D4 Eighth} with {E3 Half ends with {F3 Sixteenth}}, - Half",
+    @"\afterGrace c2",
+    @"1:24: an \afterGrace needs small notes after its note, like \afterGrace c2 { d16 e };"
+    + " a length alone can only be inside the { }",
+    @"c4 \afterGrace d2 4",
+    @"1:29: an \afterGrace needs small notes after its note, like \afterGrace c2 { d16 e };"
+    + " a length alone can only be inside the { }",
+    @"\afterGrace c2 { } d",
+    @"1:11: this \afterGrace has no notes in its { }",
+    @"\afterGrace c2 { d16 r } e2",
+    @"1:11: \afterGrace can only have plain notes and chords in its { }",
+    @"\afterGrace r2 { d16 } e2",
+    @"1:11: an \afterGrace starts with the note or chord that its small notes belong to, like"
+    + @" \afterGrace c2 { d16 e }",
+    @"c4 \afterGrace 2 { d16 } e4",
+    @"1:14: an \afterGrace starts with the note or chord that its small notes belong to, like"
+    + @" \afterGrace c2 { d16 e }",
+    @"\afterGrace 15/16 c2 { d16 } e2",
+    @"1:23: leave out this 15/16: the small notes of an \afterGrace always come right before what"
+    + " follows them",
+    // Slurs that start or end at them, or both, also in one of several voices
+    @"\afterGrace c2( { d16 e) } f2",
+    "C3 Half( ends with {D3 Sixteenth, E3 Sixteenth)}, F3 Half",
+    @"\afterGrace c2 { d16( e } f2)",
+    "C3 Half ends with {D3 Sixteenth(, E3 Sixteenth}, F3 Half)",
+    @"c4( \afterGrace c) { d16[( e)] } c2",
+    "C3 Quarter(, C3 Quarter) ends with {D3 Sixteenth( [, E3 Sixteenth) ]}, C3 Half",
+    @"\afterGrace c2( { d16)( e } \grace f8 g2)",
+    "C3 Half( ends with {D3 Sixteenth)(, E3 Sixteenth}, {F3 Eighth} G3 Half)",
+    @"\slurUp \afterGrace c2( { d16) e( } f2)",
+    "C3 Half( (above) ends with {D3 Sixteenth), E3 Sixteenth(}, F3 Half)",
+    @"<< { c'2 } \\ { \afterGrace e2( <d f>16) } >> \afterGrace c2 d16( | c1)",
+    "C4 Half with {E3 Half( ends with {<D3 F3> Sixteenth)}},"
+    + " C3 Half ends with {D3 Sixteenth(}, C3 Whole)",
+    @"\afterGrace c2 { d16 e) } f2",
+    "1:33: this ) ends no slur: an earlier note needs a (, like d4( e)",
+    @"\afterGrace c2 { d16( e } f2",
+    "1:31: this slur never ends: a later note needs a ), like d4( e)",
+    @"\afterGrace c2( { d16( e) } f2)",
+    "1:32: this ( starts a slur inside the one from line 1: that one must end with a ) first",
+    @"<< { \afterGrace c'2 d'16( } \\ { e2 } >> f2)",
+    "1:36: a ( cannot go into or out of the voices of a << >>",
+    @"\afterGrace c2 { d16^( e } f2)",
+    @"1:31: a small note of an \afterGrace cannot have a ^(, only slurs like d16( e) or beams"
+    + " like d16[ e]",
+    @"\afterGrace c2 { d16-. } f2",
+    @"1:31: a small note of an \afterGrace cannot have a -., only slurs like d16( e) or beams"
+    + " like d16[ e]",
+    @"\afterGrace c2 { <d-1 f>16 } f2",
+    @"1:30: a small note of an \afterGrace cannot have a -1, only slurs like d16( e) or beams"
+    + " like d16[ e]",
+    @"\afterGrace c2\glissando { d16 } f2",
+    @"1:25: a \glissando to grace notes is not supported");
 // Ornaments and what string players do: in the order they are written
 EachMusic(
     @"c4\trill d\prall e\mordent f\turn g\reverseturn",
     "C3 Quarter Trill, D3 Quarter ShortTrill, E3 Quarter Mordent, F3 Quarter Turn,"
     + " G3 Quarter InvertedTurn",
+    @"c4\prallprall d\prallmordent e\upprall f\downprall g\prallup a\pralldown b\lineprall",
+    "C3 Quarter LongerTrill, D3 Quarter TrillAndMordent, E3 Quarter TrillFromBelow,"
+    + " F3 Quarter TrillFromAbove, G3 Quarter TrillThenUp, A3 Quarter TrillThenDown,"
+    + " B3 Quarter TrillAfterLongNote",
+    @"c4\upmordent d\downmordent e\slashturn f\haydnturn",
+    "C3 Quarter MordentFromBelow, D3 Quarter MordentFromAbove, E3 Quarter SlashedTurn,"
+    + " F3 Quarter HaydnTurn",
+    @"c4\prallprall\prallprall",
+    @"1:24: a note has at most one \prallprall",
+    @"r4\haydnturn",
+    @"1:13: a rest cannot have a \haydnturn, only a note can",
+    @"c4\turnslash",
+    @"1:13: '\turnslash'" + NotInMusic,
     @"c4\flageolet d\open e\stopped f\snappizzicato",
     "C3 Quarter Harmonic, D3 Quarter Open, E3 Quarter LeftHandPizzicato,"
     + " F3 Quarter SnapPizzicato",
@@ -1967,6 +2056,23 @@ EachMusic(
     @"c2 \break c",
     @"1:14: a \break must be at the end of a bar: this one comes 2/4 into a 4/4 bar");
 
+// \pageBreak: the new line is on a new page too, also with a \break next to it
+EachMusic(
+    @"c1 \pageBreak d | \pageBreak e \break \pageBreak f \pageBreak \break",
+    "C3 Whole // page, D3 Whole // page, E3 Whole // page, F3 Whole // page",
+    @"<< { c'1 } \\ { e1 \pageBreak } >> r1",
+    "C4 Whole with {E3 Whole // page}, - Whole",
+    @"\pageBreak c1",
+    @"1:11: a \pageBreak comes after a bar of music, not at the start",
+    @"c2 \pageBreak c",
+    @"1:14: a \pageBreak must be at the end of a bar: this one comes 2/4 into a 4/4 bar",
+    @"\cadenzaOn c8[ d \pageBreak e]",
+    @"1:28: a \pageBreak cannot be under a beam",
+    @"\cadenzaOn \tuplet 3/2 { c8 \pageBreak d e }",
+    @"1:39: a \pageBreak cannot be inside a tuplet",
+    @"c1 \pagebreak",
+    @"1:14: '\pagebreak'" + NotInMusic);
+
 // \breathe: a breath mark after a note or rest
 EachMusic(
     @"c4 \breathe <d f>\p \breathe r2 \breathe | R1 \breathe \bar ""||"" c1",
@@ -1982,6 +2088,133 @@ EachMusic(
     @"1:11: a \breathe comes after a note or rest, not at the start",
     @"c1 \breathe | \breathe d",
     @"1:25: there is a \breathe here already: one is enough");
+
+// \caesura: two strokes after a note or rest, in the same places
+EachMusic(
+    @"c4\fermata \caesura <d f>\p \caesura r2 \breathe | R1 \caesura \bar ""||"" c1 | \caesura",
+    "C3 Quarter fermata caesura, <D3 F3> Quarter p caesura, - Half breath,"
+    + " - Bar4_Quarter caesura then Double, C3 Whole caesura",
+    @"\repeat unfold 2 { \afterGrace c2 d8 \caesura }",
+    "C3 Half caesura ends with {D3 Eighth}, C3 Half caesura ends with {D3 Eighth}",
+    @"<< { c'2 \caesura } \\ { e4 \caesura f \breathe } >> r2",
+    "C4 Half caesura with {E3 Quarter caesura, F3 Quarter breath}, - Half",
+    @"\caesura c1",
+    @"1:11: a \caesura comes after a note or rest, not at the start",
+    @"c1 \caesura \caesura",
+    @"1:23: there is a \caesura here already: one is enough",
+    @"c1 \caesura \breathe",
+    @"1:23: there is a \caesura here already: one is enough",
+    @"c1 \breathe \caesura",
+    @"1:23: there is a \breathe here already: one is enough",
+    @"c1 \caesura \fermata",
+    @"1:23: a \caesura cannot have a \fermata: write it at the note before, like"
+    + @" c4\fermata \caesura",
+    @"c1 \breathe\p",
+    @"1:22: a \breathe cannot have a \p: write it at the note before, like c4\p \breathe",
+    @"\grace { c8 \caesura d } e1",
+    @"1:11: \grace can only have plain notes and chords in its { }");
+
+// \partial after the start: the bar that it is in ends so much later, and it may start that bar
+EachMusic(
+    @"c1 | \partial 4 d4 | e1 | R1",
+    "C3 Whole, D3 Quarter up to Quarter, E3 Whole, - Bar4_Quarter",
+    @"c2 \partial 8. d8. | e1 |",
+    "C3 Half, D3 Eighth. up to Eighth., E3 Whole",
+    // That may also be later than without it
+    @"c2. \partial 2 d2 | e1 |",
+    "C3 Half., D3 Half up to Half, E3 Whole",
+    @"c1 | \partial 4 \time 3/4 d4 | e2. | \partial 4 f4 \time 2/4 g2 |",
+    "C3 Whole, D3 Quarter in 3/4 up to Quarter, E3 Half., F3 Quarter up to Quarter,"
+    + " G3 Half in 2/4",
+    @"\repeat unfold 2 { \partial 4 c4 | d1 | }",
+    "C3 Quarter, D3 Whole, C3 Quarter up to Quarter, D3 Whole",
+    @"\repeat volta 2 { \partial 4 c4 | d2. } \partial 4 e4 | f1 |",
+    "|: C3 Quarter, D3 Half. :| 2, E3 Quarter up to Quarter, F3 Whole",
+    @"c1 | \partial 4 << { c'4 } \\ { e4 } >> | f1",
+    "C3 Whole, C4 Quarter up to Quarter with {E3 Quarter}, F3 Whole",
+    @"\cadenzaOn c4 \cadenzaOff \partial 4 d4 | e1 |",
+    "free: C3 Quarter end, D3 Quarter up to Quarter, E3 Whole",
+    @"c1 \partial 4 d4 e |",
+    "1:30: bar check failed: this | comes 1/4 into a 4/4 bar",
+    @"c2 \partial 4 d8 e \break f1",
+    "C3 Half, D3 Eighth up to Quarter, E3 Eighth //, F3 Whole",
+    @"c2 \partial 4 \time 3/4 d2.",
+    @"1:25: a \time must come at the start of a bar: this one comes 2/4 into a 4/4 bar",
+    @"c1 \partial 4 R1",
+    "1:25: an R rests for whole bars, like R1 in 4/4: write r for any other rest",
+    @"c1 \partial 4 d8 e8[ f]",
+    "1:30: this beam crosses a barline: it must stay within one 4/4 bar",
+    @"c1 \partial 1 d1",
+    @"1:14: a \partial must be shorter than a bar, which is 4/4 here",
+    @"c1 | \partial 2. \time 3/4 d2.",
+    @"1:16: a \partial must be shorter than a bar, which is 3/4 here",
+    @"c1 \partial 4 \partial 2 d2",
+    @"1:25: \partial given twice in one staff, first on line 1",
+    @"c1 \partial 4",
+    @"1:14: nothing is played after this \partial: a note or rest must follow",
+    @"c1 << { \partial 4 c'4 } \\ { d4 } >>",
+    @"1:19: a \partial goes before the << of the voices");
+
+// \cadenzaOn to \cadenzaOff: free music, whose time is not counted in the bar around it
+EachMusic(
+    @"c1 | \cadenzaOn d4 e f g a \cadenzaOff b1 | c1",
+    "C3 Whole, free: D3 Quarter, E3 Quarter, F3 Quarter, G3 Quarter, A3 Quarter end, B3 Whole,"
+    + " C3 Whole",
+    @"c2 \cadenzaOn d4 \cadenzaOff e2 | R1",
+    "C3 Half, free: D3 Quarter end, E3 Half, - Bar4_Quarter",
+    @"\partial 4 c4 | \cadenzaOn d4 \cadenzaOff e1 | f",
+    "C3 Quarter, free: D3 Quarter end, E3 Whole, F3 Whole",
+    // One may start behind the bar check or before it, and go on until the music ends
+    @"c1 \cadenzaOn | d4 e",
+    "C3 Whole, free: D3 Quarter, E3 Quarter",
+    // The time may change in one that starts with its bar, and after it
+    @"\cadenzaOn c4 \time 3/4 d \cadenzaOff e2. | \cadenzaOn f4 \cadenzaOff \time 2/4 g2 | a",
+    "free: C3 Quarter, D3 Quarter in 3/4 end, E3 Half., free: F3 Quarter end,"
+    + " G3 Half in 2/4, A3 Half",
+    // It has the barlines, line breaks, beams and tuplets that are written
+    @"\cadenzaOn c8[ d e] \bar ""|"" \break \tuplet 3/2 { f g a } \cadenzaOff \break b1",
+    "free: C3 Eighth [, D3 Eighth, E3 Eighth ] // then Single, F3 Eighth/3, G3 Eighth/3,"
+    + " A3 Eighth/3! end //, B3 Whole",
+    @"\repeat unfold 2 { \cadenzaOn c4 \cadenzaOff }",
+    "free: C3 Quarter end, free: C3 Quarter end",
+    @"\repeat volta 2 { c1 \cadenzaOn d4 } \cadenzaOff e1",
+    "|: C3 Whole, free: D3 Quarter end :| 2, E3 Whole",
+    @"\cadenzaOn << { c'4 } \\ { e4 } >> \cadenzaOff",
+    "free: C4 Quarter end with {E3 Quarter}");
+
+// No bar starts in a cadenza or right after it
+EachMusic(
+    @"\cadenzaOn c4 | d \cadenzaOff",
+    @"1:25: no bar starts in a cadenza or right after it: leave out this |, or write"
+    + @" \bar ""|"" for a barline",
+    @"\cadenzaOn c4 \cadenzaOff | d1",
+    @"1:37: no bar starts in a cadenza or right after it: leave out this |, or write"
+    + @" \bar ""|"" for a barline",
+    @"\cadenzaOn c4 \cadenzaOff R1",
+    "1:37: an R rests for whole bars, and there are none in a cadenza or right after it: write"
+    + " r or s here",
+    @"\cadenzaOn R1 \cadenzaOff",
+    "1:22: an R rests for whole bars, and there are none in a cadenza or right after it: write"
+    + " r or s here",
+    @"c2 \cadenzaOn d4 \time 3/4 e \cadenzaOff f2",
+    @"1:28: a \time must come at the start of a bar: this one comes 2/4 into a 4/4 bar",
+    @"\cadenzaOn c8[ d \break e] \cadenzaOff",
+    @"1:28: a \break cannot be under a beam",
+    @"\cadenzaOn \tuplet 3/2 { c8 \break d e } \cadenzaOff",
+    @"1:39: a \break cannot be inside a tuplet",
+    @"\cadenzaOff c1",
+    @"1:11: this \cadenzaOff ends nothing: a \cadenzaOn must be before it",
+    @"\cadenzaOn c4 \cadenzaOn d \cadenzaOff",
+    @"1:25: this \cadenzaOn is inside the cadenza from line 1: that one must end with a"
+    + @" \cadenzaOff first",
+    @"\cadenzaOn \cadenzaOff c1",
+    "1:11: nothing is played in this cadenza: a note or rest must follow",
+    @"c1 \cadenzaOn",
+    "1:14: nothing is played in this cadenza: a note or rest must follow",
+    @"<< { \cadenzaOn c'1 } \\ { e1 } >>",
+    @"1:16: a \cadenzaOn goes before or after the << >> of the voices, not inside",
+    @"\cadenzaon c1",
+    @"1:11: '\cadenzaon'" + NotInMusic);
 
 // \bar: a barline of its own after a note or rest, also inside a bar
 EachMusic(
@@ -2225,8 +2458,8 @@ EachMusic(
     "1:14: 'cd'" + NotInMusic,
     @"\relativec' { c4 }",
     @"1:11: '\relativec'" + NotInMusic,
-    @"\afterGrace c8 d4",
-    @"1:11: '\afterGrace'" + NotInMusic,
+    @"\afterGraces c8 d4",
+    @"1:11: '\afterGraces'" + NotInMusic,
     "c4 &d e",
     "1:14: '&'" + NotInMusic,
     "c,'4",
@@ -2331,7 +2564,12 @@ Translator.Each(
     @"\new Staff { \time 3/4 d2. } \new Staff { \time 6/8 d2. }",
     @"1:54: \time 6/8 after \time 3/4 in another staff: all staves of a score share one",
     @"\new Staff { \partial 4 d4 } \new Staff { \partial 8 d8 }",
-    "1:54: another staff has another \\partial: all staves of a score share one");
+    "1:54: another staff has another \\partial: all staves of a score share one",
+    @"\new Staff { c1 \partial 4 d4 } \new Staff { c1 \partial 8 d8 }",
+    "1:60: another staff has another \\partial: all staves of a score share one",
+    // One staff is enough
+    @"\new Staff { c1 \partial 4 d4 | e1 } \new Staff { c1 d4 | e4 | }",
+    "1:73: bar check failed: this | comes 1/4 into a 4/4 bar");
 
 // A \tempo is for all staves of a score, which may agree on it, and it may be among the settings
 const string InC = "clef: Clef::TREBLE, " + CMajor + " " + FourFour + " ";
@@ -2784,7 +3022,7 @@ Translator.Each(
     @"music x { \relative { \key d \major \partial 4 c4 } | d1 | }",
     "C3 Quarter in D major, D3 Whole",
     @"music x { \partial 4 c4 \partial 4 d }",
-    @"1:25: a \partial is only supported at the start, before all notes and rests",
+    "C3 Quarter, D3 Quarter up to Quarter",
     @"music common { \partial 4 } score s << \new Staff { \partial 4 \common c4 } >>",
     @"1:16: \partial given twice in one staff, first on line 1 (where 's' uses \common)",
     @"music x { \partial 1 c1 }",
@@ -2821,6 +3059,44 @@ Translator.Each(
     "luna", new ScoreKind(),
     "practice",
     DMajor + " " + firstTune + ", " + Tune + "\n" + DMajor + " " + octaves);
+
+// Two repeats, with a new page in the middle of the second one, which only the right hand asks for
+Translator.Each(
+    "luna", new ScoreKind(),
+    "minuet",
+    "clef: Clef::TREBLE, key: Key { letter: Letter::G, accidental: Accidental::Natural,"
+    + " mode: Mode::Major }, time: Time { beats: 3, beat: Duration::Quarter }, pickup: None,"
+    + " |: D5 Quarter at 120 Quarter, G4 Eighth, A4 Eighth, B4 Eighth, C5 Eighth, D5 Quarter,"
+    + " G4 Quarter, G4 Quarter, E5 Quarter Mordent, C5 Eighth, D5 Eighth, E5 Eighth, F#5"
+    + " Eighth, G5 Quarter, G4 Quarter, G4 Quarter, C5 Quarter ShortTrill, D5 Eighth, C5"
+    + " Eighth, B4 Eighth, A4 Eighth, B4 Quarter, C5 Eighth, B4 Eighth, A4 Eighth, G4 Eighth,"
+    + " F#4 Quarter, G4 Eighth, A4 Eighth, B4 Eighth, G4 Eighth, A4 Half. Mordent //, D5"
+    + " Quarter, G4 Eighth, A4 Eighth, B4 Eighth, C5 Eighth, D5 Quarter, G4 Quarter, G4"
+    + " Quarter, E5 Quarter Mordent, C5 Eighth, D5 Eighth, E5 Eighth, F#5 Eighth, G5 Quarter,"
+    + " G4 Quarter, G4 Quarter, C5 Quarter ShortTrill, D5 Eighth, C5 Eighth, B4 Eighth, A4"
+    + " Eighth, B4 Quarter, C5 Eighth, B4 Eighth, A4 Eighth, G4 Eighth, A4 Quarter, B4 Eighth,"
+    + " A4 Eighth, G4 Eighth, F#4 Eighth, G4 Half. // :| 2, |: B5 Quarter, G5 Eighth, A5"
+    + " Eighth, B5 Eighth, G5 Eighth, A5 Quarter, D5 Eighth, E5 Eighth, F#5 Eighth, D5 Eighth,"
+    + " G5 Quarter, E5 Eighth, F#5 Eighth, G5 Eighth, D5 Eighth, C#5 Quarter, B4 Eighth, C#5"
+    + " Eighth, A4 Quarter, A4 Eighth, B4 Eighth, C#5 Eighth, D5 Eighth, E5 Eighth, F#5"
+    + " Eighth, G5 Quarter, F#5 Quarter, E5 Quarter, F#5 Quarter, A4 Quarter, C#5 Quarter"
+    + " Trill, D5 Half. // page, D5 Quarter, G4 Eighth, F#4 Eighth, G4 Quarter, E5 Quarter, G4"
+    + " Eighth, F#4 Eighth, G4 Quarter, D5 Quarter, C5 Quarter, B4 Quarter, A4 Eighth, G4"
+    + " Eighth, F#4 Eighth, G4 Eighth, A4 Quarter, D4 Eighth, E4 Eighth, F#4 Eighth, G4"
+    + " Eighth, A4 Eighth, B4 Eighth, C5 Quarter, B4 Quarter, A4 Quarter, B4 Eighth, D5"
+    + " Eighth, G4 Quarter, F#4 Quarter Trill, G4 Half. :| 2\n"
+    + "clef: Clef::BASS, key: Key { letter: Letter::G, accidental: Accidental::Natural, mode:"
+    + " Mode::Major }, time: Time { beats: 3, beat: Duration::Quarter }, pickup: None, |: <G3"
+    + " B3 D4> Half, A3 Quarter, B3 Half., C4 Half., B3 Half., A3 Half., G3 Half., D4 Quarter,"
+    + " B3 Quarter, G3 Quarter, D4 Quarter, D3 Eighth, C4 Eighth, B3 Eighth, A3 Eighth, B3"
+    + " Half, A3 Quarter, G3 Quarter, B3 Quarter, G3 Quarter, C4 Half., B3 Quarter, C4 Eighth,"
+    + " B3 Eighth, A3 Eighth, G3 Eighth, A3 Half, F#3 Quarter, G3 Half, B3 Quarter, C4"
+    + " Quarter, D4 Quarter, D3 Quarter, G3 Half, G2 Quarter :| 2, |: G3 Half., F#3 Half., E3"
+    + " Quarter, G3 Quarter, E3 Quarter, A3 Half, A2 Quarter, A3 Half., B3 Quarter, D4"
+    + " Quarter, C#4 Quarter, D4 Quarter, F#3 Quarter, A3 Quarter, D4 Quarter, D3 Quarter, C4"
+    + " Quarter, B3 Half, B3 Quarter, C4 Half, C4 Quarter, B3 Quarter, A3 Quarter, G3 Quarter,"
+    + " D4 Half, - Quarter, D3 Half., E3 Quarter, G3 Quarter, F#3 Quarter, G3 Quarter, B2"
+    + " Quarter, D3 Quarter, G3 Quarter, D3 Quarter, G2 Quarter :| 2");
 
 return Check.Result();
 
@@ -2990,7 +3266,7 @@ static class LunaRust
         + @"(?<clef>\.with_clef\(Clef::(?<sort>\w+)(?:\.with_octaves\((?<raised>-?\d)\))?\))?"
         + @"(?<time>\.with_time\(Time \{ beats: (?<beats>\d+), beat: Duration::(?<unit>\w+) \}\))?"
         + @"((?:\.\w+\((?:[\w:, -]*|Sign::\w+\([\w:]+\), Side::\w+|JumpSign::\w+\(\d+\)|"
-        + @"Pedal::\w+|""[^""]*"""
+        + @"Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*"""
         + @"|Ending \{[^}]*\})\))*)");
     static readonly Regex barRest = new Regex(
         @"Event::bar_rest\(Time \{ beats: (\d+), beat: Duration::(\w+) \}\)");
@@ -2998,6 +3274,9 @@ static class LunaRust
     static readonly Regex grace = new Regex(
         @"\.with_grace\(Grace \{ notes: vec!\[(.*?)\], is_slashed: (\w+), is_slurred: (\w+) \}\)"
         + @"(?=[.,]|$)", RegexOptions.Multiline);
+    static readonly Regex afterGrace = new Regex(
+        @"\.with_after_grace\(Grace \{ notes: vec!\[(.*?)\], is_slashed: false,"
+        + @" is_slurred: false \}\)");
     // Nothing in it ends with these brackets
     static readonly Regex otherVoice = new Regex(@"\.with_voice\(vec!\[(.*?)\]\)");
     static readonly Regex articulation = new Regex(@"\(Articulation::(\w+)\)");
@@ -3022,6 +3301,8 @@ static class LunaRust
         new Regex(@"\.with_mark(?:_words)?\((\d+|""[^""]*"")\)");
     static readonly Regex otherStaff = new Regex(@"\.with_staff\((\d+)\)");
     static readonly Regex ottava = new Regex(@"\.with_ottava\((-?\d)\)");
+    static readonly Regex partialBar =
+        new Regex(@"\.with_partial\(Length::new\(Duration::(\w+), (\d)\)\)");
     static readonly Regex barline = new Regex(@"\.with_barline_after\(Barline::(\w+)\)");
     static readonly Regex repeatEnd = new Regex(@"\.repeat_end\((\d+)\)");
     static readonly Regex ending = new Regex(
@@ -3053,6 +3334,7 @@ static class LunaRust
     /// D3 Eighth [ starts a beam and D3 Eighth ] ends one,
     /// {/( D3 Eighth} in front of a note is a grace note, here with a line through its flag and
     /// with a slur,
+    /// ends with {D3 Eighth} are the small notes at the end of a note,
     /// D3 Half mf is that loud, and < and > start a hairpin that ! ends;
     /// fermatas, bow strokes, fingers, techniques and articulations have their names;
     /// over 'pizz.' and under 'dolce' are words;
@@ -3062,6 +3344,7 @@ static class LunaRust
     /// "at 90 Quarter." is a tempo that starts, 'Allegro' its words,
     /// "in Bb minor" a key, "in Bass" a clef, "in Bass(-1)" one with an 8 under it, and
     /// "in 3/4" a time;
+    /// // after a note is a line break after it, and // page one that starts a new page too;
     /// |: before a note and :| 2 after one are repeat signs, for two passes;
     /// with {E3 Half} are the notes of another voice that starts at the same time;
     /// [1-2/3 starts an ending for passes 1 and 2 of three, and ] ends one
@@ -3088,7 +3371,9 @@ static class LunaRust
             {
                 with += " with {" + Notes(voice.Groups[1].Value) + "}";
             }
-            string own = grace.Replace(notesOfFirst, "");
+            Match last = afterGrace.Match(notesOfFirst);
+            if (last.Success) with = " ends with {" + Notes(last.Groups[1].Value) + "}" + with;
+            string own = afterGrace.Replace(grace.Replace(notesOfFirst, ""), "");
             foreach (Match match in note.Matches(own))
             {
                 notes.Add(before + Note(match) + with);
@@ -3260,8 +3545,18 @@ static class LunaRust
         if (octaves.Success) pitches = "(" + octaves.Groups[1].Value + ") " + pitches;
         if (marks.Contains(".with_numeric_times(true)")) pitches = "numbers " + pitches;
         if (marks.Contains(".with_numeric_times(false)")) pitches = "signs " + pitches;
+        Match partial = partialBar.Match(marks);
+        if (partial.Success)
+        {
+            loudness += " up to " + partial.Groups[1].Value
+                + Text.Repeat(".", int.Parse(partial.Groups[2].Value));
+        }
+        if (marks.Contains(".cadenza_start()")) pitches = "free: " + pitches;
+        if (marks.Contains(".cadenza_end()")) loudness += " end";
         if (marks.Contains(".with_line_break_after()")) loudness += " //";
-        if (marks.Contains(".with_breath_after()")) loudness += " breath";
+        if (marks.Contains(".with_page_break_after()")) loudness += " // page";
+        if (marks.Contains("(BreathMark::Comma)")) loudness += " breath";
+        if (marks.Contains("(BreathMark::Caesura)")) loudness += " caesura";
         Match jump = jumpSign.Match(marks);
         if (jump.Success) loudness += " " + jump.Groups[1].Value;
         Match from = startWords.Match(marks);

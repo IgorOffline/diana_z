@@ -48,11 +48,13 @@ impl Ramp {
     }
 }
 
-/// How hard an event is struck, and the grace notes before it
+/// How hard an event is struck, and the grace notes around it
 pub(crate) struct Struck {
     pub(crate) velocity: u8,
     /// A dynamic of the event itself does not hold for them yet
     pub(crate) grace_velocity: u8,
+    /// For what is played at its end, before the next event
+    pub(crate) end_velocity: u8,
 }
 
 /// An event, and the tick it starts at
@@ -120,6 +122,8 @@ fn struck(each: Timed, own: &[Ramp], staff: &[Ramp]) -> Struck {
         started(staff, position, false),
         position,
     );
+    let end = position + each.event.ticks();
+    let at_end = loudness_at(started(own, end, false), started(staff, end, false), end);
     let is_sudden = each.event.dynamic().is_some_and(Dynamic::is_sudden);
     let loudness = if is_sudden {
         (before + SUDDEN_STEP).clamp(FORTE, LOUDEST)
@@ -134,6 +138,7 @@ fn struck(each: Timed, own: &[Ramp], staff: &[Ramp]) -> Struck {
         velocity: (velocity(loudness) + extra_velocity(each.event.articulations()))
             .min(MAX_VELOCITY),
         grace_velocity: velocity(before),
+        end_velocity: velocity(at_end),
     }
 }
 

@@ -173,6 +173,7 @@ Draws(@"c4\sustainOn", "noteQuarterUp keyboardPedalPed");
 Draws(@"c4\sustainOn d\sustainOff",
     "noteQuarterUp noteQuarterDown keyboardPedalPed keyboardPedalUp");
 Draws(@"c4 \breathe", "noteQuarterUp breathMarkComma");
+Draws(@"c4 \caesura", "noteQuarterUp caesura");
 Draws(@"\ottava 1 c'4 \ottava 2 c''4 \ottava 3 c'''4",
     "noteQuarterUp ottava quindicesima ventiduesima");
 Draws("c4-0-1-2-3-4-5",
@@ -191,6 +192,14 @@ Draws("c4^.^-^>^!", "noteQuarterUp articStaccatoAbove articTenutoAbove"
 Draws(@"c4\prall\mordent\turn\reverseturn\trill",
     "noteQuarterUp ornamentShortTrill ornamentMordent ornamentTurn ornamentTurnInverted"
     + " ornamentTrill");
+Draws(@"c4\prallprall\prallmordent\upprall\downprall\prallup\pralldown\lineprall",
+    "noteQuarterUp ornamentTremblement ornamentPrecompTrillWithMordent"
+    + " ornamentPrecompSlideTrillDAnglebert ornamentPrecompMordentUpperPrefix"
+    + " ornamentPrecompTrillSuffixDandrieu ornamentPrecompTrillLowerSuffix"
+    + " ornamentPrecompAppoggTrill");
+Draws(@"c4\upmordent\downmordent\slashturn\haydnturn",
+    "noteQuarterUp ornamentPrecompSlideTrillBach ornamentPrecompInvertedMordentUpperPrefix"
+    + " ornamentTurnSlash ornamentHaydn");
 Draws(@"c1\startTrillSpan c1\stopTrillSpan",
     "noteWhole ornamentTrill wiggleTrill");
 Draws(@"c4\open\stopped\snappizzicato\flageolet",
@@ -200,6 +209,8 @@ Draws(@"\acciaccatura cis8 d4",
     "accidentalSharp noteheadBlack flag8thUp graceNoteSlashStemUp noteQuarterDown");
 Draws(@"<< { r4 } \\ { \slashedGrace d8 c4 } >>",
     "restQuarter noteheadBlack flag8thDown graceNoteSlashStemDown noteQuarterDown");
+Draws(@"\afterGrace c4 { cis16. }",
+    "noteQuarterUp accidentalSharp noteheadBlack augmentationDot flag16thUp");
 Draws(@"\repeat volta 2 { c1 } \alternative { { c1 } { c1 } }",
     "noteWhole repeatDot tuplet1 metAugmentationDot tuplet2");
 

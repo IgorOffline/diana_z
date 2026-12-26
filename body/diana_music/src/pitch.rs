@@ -31,6 +31,23 @@ impl Pitch {
         number.clamp(0, Pitch::HIGHEST_MIDI_NOTE_NUMBER) as u8
     }
 
+    /// The note so many steps of a C major scale higher, or lower when below 0, without any
+    /// accidental
+    pub fn natural_step(self, steps: i32) -> Pitch {
+        const LETTERS: [Letter; 7] = [
+            Letter::C,
+            Letter::D,
+            Letter::E,
+            Letter::F,
+            Letter::G,
+            Letter::A,
+            Letter::B,
+        ];
+        let index = self.diatonic_index() + steps;
+        let letter = LETTERS[index.rem_euclid(7) as usize];
+        Pitch::new(letter, Accidental::Natural, index.div_euclid(7))
+    }
+
     /// How many steps of a C major scale it is above C0, without its accidental,
     /// so C sharp and C flat share one line or space on the staff
     pub const fn diatonic_index(self) -> i32 {

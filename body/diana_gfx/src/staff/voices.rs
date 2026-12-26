@@ -7,6 +7,7 @@ use super::Part;
 use super::accidental::BarAccidentals;
 use super::arpeggio::ARPEGGIO_ROOM;
 use super::beam::own_stem_length;
+use super::grace::GracePlace;
 use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign};
 use super::line::Lines;
 use super::note::{OPEN_TIE_ROOM, rest_glyph};
@@ -75,9 +76,15 @@ impl Engraver {
         placed: &[Option<&PlacedEvent>],
         written: &mut BarAccidentals,
     ) -> Option<Vec<Option<Layout>>> {
-        let mut graces = self.graces(lines, placed, written)?;
+        let mut graces = self.graces(lines, placed, GracePlace::InFront, written)?;
         let mut layouts = self.layouts_without_graces(lines, placed, written)?;
-        self.place_graces(lines, &mut graces, &layouts)?;
+        let mut reach = 0.0_f32;
+        let mut places: Vec<f32> = Vec::new();
+        for layout in &layouts {
+            reach = reach.max(layout.as_ref().map_or(0.0, |layout| layout.front));
+            places.push(layout.as_ref().map_or(0.0, |layout| layout.x));
+        }
+        self.place_graces(lines, &mut graces, reach, &places)?;
         for (layout, grace) in layouts.iter_mut().zip(graces.voices) {
             if let (Some(layout), Some(grace)) = (layout, grace) {
                 layout.room = layout.room.max(grace.room - layout.x);

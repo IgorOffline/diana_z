@@ -35,6 +35,14 @@ impl ChangeBox {
     }
 }
 
+/// One of the small notes at the end of a note, for the slurs
+#[derive(Clone)]
+pub(super) struct SmallNote {
+    pub(super) room: ChangeBox,
+    pub(super) starts_slur: bool,
+    pub(super) ends_slur: bool,
+}
+
 /// One event of the system that is being drawn
 #[derive(Clone)]
 pub(super) struct EventBox {
@@ -50,12 +58,19 @@ pub(super) struct EventBox {
     pub(super) right: f32,
     pub(super) low: f32,
     pub(super) high: f32,
+    /// The same for its heads alone, or the rest
+    pub(super) heads_low: f32,
+    pub(super) heads_high: f32,
     /// Where the accidentals in front of it start, and how high they reach; without any they start
     /// at the event and reach no height at all
     pub(super) signs_left: f32,
     pub(super) signs_high: f32,
     /// Where the grace notes in front of it start; without any it is where the event does
     pub(super) graces_left: f32,
+    /// Where the small notes at its end stop; without any it is where the event does
+    pub(super) graces_right: f32,
+    /// Those at its end, from left to right
+    pub(super) small_notes: Vec<SmallNote>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
     /// None when no words are over it
@@ -141,9 +156,13 @@ impl EventBox {
                 Some(grace) => at.x - grace.room,
                 None => at.x,
             },
+            graces_right: at.x + width,
+            small_notes: Vec::new(),
             right: at.x + width,
             low: lowest - half_height * lines.space,
             high: highest + half_height * lines.space,
+            heads_low: lowest - half_height * lines.space,
+            heads_high: highest + half_height * lines.space,
             tempo: event.tempo(),
             tempo_words: event.tempo_words().map(str::to_string),
             stem_up: (!event.is_rest()).then_some(layout.stem_up),

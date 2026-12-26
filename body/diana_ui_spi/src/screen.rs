@@ -1,10 +1,11 @@
 use diana_program_spi::Program;
 
-use crate::{Sheet, SymbolPicker};
+use crate::{SheetMusic, SymbolPicker};
 
 /// What a window shows
 pub enum Screen {
-    Sheet(Sheet),
+    /// One page at a time: keys turn them, and so does the music
+    SheetMusic(SheetMusic),
     SymbolPicker(SymbolPicker),
     Program(Program),
 }

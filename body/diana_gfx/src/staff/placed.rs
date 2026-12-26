@@ -24,6 +24,14 @@ pub(super) struct Placed {
     pub(super) end: u32,
 }
 
+impl Placed {
+    /// What ends at this tick; None when nothing does
+    pub(super) fn ended_at(&self, tick: u32) -> Option<&PlacedEvent> {
+        let (start, placed) = self.events.range(..tick).next_back()?;
+        (start + placed.event.ticks() == tick).then_some(placed)
+    }
+}
+
 /// One event of a part, with what drawing it needs to know about its neighbors
 #[derive(Clone)]
 pub(super) struct PlacedEvent {
@@ -421,7 +429,7 @@ fn points_back(part: &[Event], positions: &[u32], index: usize, meter: &Meter) -
 /// belongs with what is before it: the second sixteenth of an eighth does, and the first one does
 /// not
 fn belongs_with_before(position: u32, ticks: u32, meter: &Meter) -> bool {
-    let start = position - meter.bar_at(position).start;
+    let start = meter.place_in_bar(position);
     strength(start + ticks) >= strength(start)
 }
 
@@ -471,6 +479,12 @@ fn slur_sides(
             start = Some(index);
             side = own_side;
             sides[index] = Some(event.side(kind.sign()).unwrap_or(side));
+        }
+        // One that starts at a small note is always on the side of its voice, or below
+        if let Some(grace) = event.after_grace()
+            && grace.notes.iter().any(|note| kind.ends(note))
+        {
+            start = None;
         }
     }
     sides

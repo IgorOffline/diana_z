@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Clef, Event, InstrumentName, Key, Length, Meter, Time, TimeChange};
+use crate::key_change::key_changes;
+use crate::{
+    Cadenza, Clef, Event, InstrumentName, Key, KeyChange, Length, Meter, Partial, Time, TimeChange,
+};
 
 /// One musician's part, as written on one staff
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -18,6 +21,18 @@ pub struct Staff {
 }
 
 impl Staff {
+    /// Every key of the staff, in order, from the one it starts with: whichever voice it is
+    /// written in, it is for all of them
+    pub fn key_changes(&self) -> Vec<KeyChange> {
+        let mut changes = vec![KeyChange {
+            at: 0,
+            key: self.key,
+        }];
+        changes.extend(key_changes(&self.events, 0));
+        changes.sort_by_key(|change| change.at);
+        changes
+    }
+
     /// The meter as far as this staff says it: see [`Score::meter`] for one with several staves
     ///
     /// [`Score::meter`]: crate::Score::meter
@@ -42,8 +57,12 @@ impl Staff {
             time,
             pickup: self.pickup,
             changes: Vec::new(),
+            partials: Vec::new(),
+            cadenzas: Vec::new(),
         };
         let music_start = meter.start();
+        meter.partials = self.partials(music_start);
+        meter.cadenzas = self.cadenzas(music_start);
         for start in starts {
             let written = times.get(&start).copied();
             time = written.unwrap_or(time);
@@ -54,6 +73,48 @@ impl Staff {
             });
         }
         meter
+    }
+
+    /// The partial bars in the events, the first of which starts at `position`
+    fn partials(&self, mut position: u32) -> Vec<Partial> {
+        let mut partials: Vec<Partial> = Vec::new();
+        for event in &self.events {
+            if let Some(length) = event.partial() {
+                partials.push(Partial {
+                    position,
+                    ticks: length.ticks(),
+                });
+            }
+            position += event.ticks();
+        }
+        partials
+    }
+
+    /// The cadenzas in the events, the first of which starts at `position`
+    fn cadenzas(&self, mut position: u32) -> Vec<Cadenza> {
+        let mut cadenzas: Vec<Cadenza> = Vec::new();
+        let mut open: Option<u32> = None;
+        for event in &self.events {
+            if event.starts_cadenza() && open.is_none() {
+                open = Some(position);
+            }
+            position += event.ticks();
+            if event.ends_cadenza()
+                && let Some(start) = open.take()
+            {
+                cadenzas.push(Cadenza {
+                    start,
+                    end: position,
+                });
+            }
+        }
+        if let Some(start) = open {
+            cadenzas.push(Cadenza {
+                start,
+                end: u32::MAX,
+            });
+        }
+        cadenzas
     }
 
     /// The time signatures in the events, by the ticks after the start of the music; one in
