@@ -34,6 +34,19 @@ zgui demo
 cargo run --features dynamic_linking
 ```
 
+## Testing
+
+```
+tool/dotnet-sdk-11.0.101/dotnet test test.slnx
+```
+
+Individual
+
+```
+tool/dotnet-sdk-11.0.101/dotnet test test_gold
+tool/dotnet-sdk-11.0.101/dotnet test test_gold --filter Name~NextGoesToTheFollowingPage
+```
+
 ## *Old*
 
 [DianaRenata - Rust, via _Java_ ANTLR; Macroquad _graphics_ (as opposed to the current system, which uses zgui)](https://github.com/IgorOffline/diana_renata)
