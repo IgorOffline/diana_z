@@ -4,7 +4,7 @@ lexer grammar LunaLexer;
 MUSIC       : 'music' ;
 SCORE       : 'score' ;
 LBRACE      : '{' -> pushMode(MUSIC_MODE) ;  // music d_major_scale { d4 e fis ... }
-SIM_START   : '<<' -> pushMode(MUSIC_MODE) ;  // score practice << \new Staff { ... } >>
+SIM_START   : '<<' -> pushMode(MUSIC_MODE) ;  // score minuet << \new Staff { ... } >>
 
 // score waltz \header { title = "Little Waltz" composer = "Anna Example" } << ... >>
 HEADER      : '\\header' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;

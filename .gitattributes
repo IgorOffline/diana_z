@@ -2,7 +2,6 @@
 *.diana text eol=lf linguist-language=COBOL linguist-detectable
 *.luna text eol=lf linguist-language=COBOL linguist-detectable
 
-module.sha256 text eol=lf linguist-generated
 tool.sha256 text eol=lf
 
 LICENSE linguist-documentation

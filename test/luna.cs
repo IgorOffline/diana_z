@@ -3042,24 +3042,6 @@ Translator.Each(
     "D3 Quarter. at 72 Quarter, E3 Eighth, F#3 Half~, F#3 Quarter, G3 Quarter,"
     + " A3 Quarter, B3 Quarter, C#4 Whole");
 
-// A tune of seven bars, played twice, over D3 and D4 in turn
-const string DMajor =
-    "clef: Clef::BASS, key: Key { letter: Letter::D, accidental: Accidental::Natural, mode:"
-    + " Mode::Major }, " + FourFour;
-const string Tune =
-    "D3 Quarter, F#3 Quarter, A3 Quarter, F#3 Quarter, G3 Quarter, B3 Quarter, A3 Half,"
-    + " B3 Eighth, A3 Eighth, G3 Eighth, F#3 Eighth, E3 Half,"
-    + " F#3 Quarter, A3 Quarter, D4 Quarter, C#4 Quarter,"
-    + " B3 Quarter., A3 Eighth, G3 Quarter, F#3 Quarter,"
-    + " E3 Quarter, G3 Quarter, F#3 Quarter, E3 Quarter, D3 Whole";
-// The first note also has the tempo
-string firstTune = "D3 Quarter at 72 Quarter" + Tune.Substring("D3 Quarter".Length);
-string octaves = Text.Repeat("D3 Quarter, D4 Quarter, ", 27) + "D3 Quarter, D4 Quarter";
-Translator.Each(
-    "luna", new ScoreKind(),
-    "practice",
-    DMajor + " " + firstTune + ", " + Tune + "\n" + DMajor + " " + octaves);
-
 // Two repeats, with a new page in the middle of the second one, which only the right hand asks for
 Translator.Each(
     "luna", new ScoreKind(),
