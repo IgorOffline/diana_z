@@ -1,0 +1,295 @@
+% The pages of demo/luna_visual_demo
+
+music frere_jacques_start { c4 d e c }
+music frere_jacques_middle { e4 f g2 }
+music frere_jacques_run { g8 a g f e4 c }
+music frere_jacques_end { c4 g, c2 }
+
+score clefs \header { title = "Clefs" composer = "French round, 18th century: Frère Jacques" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \fixed c' \frere_jacques_start |
+    \clef french \fixed c'' \frere_jacques_start |
+    \clef soprano \fixed c' \frere_jacques_middle |
+    \clef mezzosoprano \fixed c' \frere_jacques_middle | \break
+    \clef alto \fixed c' \frere_jacques_run |
+    \clef tenor \fixed c \frere_jacques_run |
+    \clef baritone \fixed c \frere_jacques_end |
+    \clef varbaritone \fixed c' \frere_jacques_end | \break
+    \clef bass \fixed c \frere_jacques_start |
+    \clef subbass \fixed c \frere_jacques_start |
+    \clef "treble_8" \fixed c \frere_jacques_middle |
+    \clef "treble^8" \fixed c'' \frere_jacques_middle | \break
+    \clef "bass_8" \fixed c, \frere_jacques_run |
+    \clef "bass^8" \fixed c' \frere_jacques_run |
+    \clef "treble^15" \fixed c''' \frere_jacques_end |
+    \clef "bass_15" \fixed c,, \frere_jacques_end |
+  }
+>>
+
+score keys \header { title = "Keys and modes" composer = "Scales" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \relative { c'8 d e f g a b c } |
+    \key g \ionian \relative { g'8 a b c d e fis g } |
+    \key e \dorian \relative { e'8 fis g a b cis d e } |
+    \key cis \phrygian \relative { cis'8 d e fis gis a b cis } | \break
+    \key a \lydian \relative { a'8 b cis dis e fis gis a } |
+    \key fis \mixolydian \relative { fis'8 gis ais b cis dis e fis } |
+    \key dis \aeolian \relative { dis'8 eis fis gis ais b cis dis } |
+    \key bis \locrian \relative { bis8 cis dis eis fis gis ais bis } | \break
+    \key a \minor \relative { a'8 b c d e f g a } |
+    \key f \major \relative { f'8 g a bes c d e f } |
+    \key g \minor \relative { g'8 a bes c d es f g } |
+    \key f \dorian \relative { f'8 g as bes c d es f } | \break
+    \key c \phrygian \relative { c'8 des es f g as bes c } |
+    \key ges \lydian \relative { ges'8 as bes c des es f ges } |
+    \key des \mixolydian \relative { des'8 es f ges as bes ces des } |
+    \key as \minor \relative { as'8 bes ces des es fes ges as } |
+  }
+>>
+
+score lengths \header { title = "Notes and rests" composer = "Scales" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/2
+    c''\breve | r\breve | \time 4/4 b'1 | r1 | \break
+    a'2 r | g'4 r f' r |
+    e'8 r d' r c'16 r d' r e'32 r f' r g'64 r a' r b'128 r c'' r r32 | c''1 | \break
+    c''2. r4 | r2. b'4 | a'4. r8 g'8. r16 f'16. r32 e'32. r64 d'16 | c'2.. r8 | \break
+    r4.. d'16 e'2 | \time 3/4 R2. | c''2 s4 | \skip 2 g'4 |
+  }
+>>
+
+score times \header { title = "Time signatures" composer = "Famous beginnings, 1723 to 1824" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \textMark "Twinkle, Twinkle" \relative { c'4 c g' g | a a g2 | }
+    \key g \major \time 2/2
+    \textMark "Handel" \relative { d''2 b4. c8 | d2 g, | } \break
+    \numericTimeSignature \key c \major \time 2/4
+    \textMark "Haydn" \relative { c'8 c e e | g g e4 | }
+    \time 4/4 \textMark "Beethoven" \relative { e'4 e f g | }
+    \time 2/2 \relative { g'4 f e d | } \break
+    \key a \minor \time 3/8 \partial 8
+    \textMark "Beethoven" \relative { e''16 dis | e dis e b d c | a8 r r | } \break
+    \key g \major \time 9/8
+    \textMark "Bach" \relative { r8 g' a b d c c e d | d g fis g d b g a b | }
+  }
+>>
+
+score dynamics \header { title = "Dynamics" composer = "Ludwig van Beethoven: Ode to Joy, 1824" } <<
+  \new Staff {
+    \clef treble \key d \major \time 4/4
+    \relative {
+      fis'4\ppppp fis\pppp g\ppp a\pp | a\p g\mp fis\mf e\f |
+      d\ff d\fff e\ffff fis\fffff | fis4.\sf e8 e2\sfz | \break
+      fis4\fz fis\rfz g\fp a\sfp | a\< g fis e | d d e fis\! | e4.\ff\> d8 d2\p | \break
+      e4\cresc e fis d | e fis8 g fis4 d\! | e\f\decresc fis8 g fis4 e | d e a,2\! | \break
+      fis'4\mf\dim fis g a | a g fis e\! | d\p\< d\> e\! fis | e4. d8 d2\pp |
+    }
+  }
+>>
+
+score articulations \header { title = "Articulations and fermatas" composer = "Joseph Haydn: Surprise Symphony, 1791" } <<
+  \new Staff {
+    \clef treble \key c \major \time 2/4
+    \relative {
+      c'8-. c-. e-. e-. | g-. g-. e4-- | f8-! f-! d-! d-! | b-! b-! g4-_ | \breathe \break
+      c8-> c-> e-> e-> | g-^ g-^ e4\shortfermata | \caesura c'8-_ c-_ fis,-- fis-- |
+      g4\fermata r\fermata | \break
+      c,8^. c^. e_. e_. | g^> g^> e4_- | f8_! f_! d^! d^! | b^- b^- g4\longfermata | \break
+      c8_^ c_^ e^^ e^^ | g^_ g^_ e4_> | c'8-.-> c-.-> fis,---> fis---> |
+      <g b g'>4_\verylongfermata r |
+    }
+  }
+>>
+
+score ornaments \header { title = "Ornaments" composer = "French song, 18th century: Au clair de la lune" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    \relative {
+      g'4\trill g\prall g\mordent a\turn | b2\prallprall a\reverseturn | \break
+      g4\slashturn b\haydnturn a\prallmordent a\upprall | g1\downprall | \break
+      g4\prallup g\pralldown g\lineprall a\upmordent | b2\downmordent a_\trill | \break
+      g4 b\startTrillSpan a a | g1\stopTrillSpan |
+    }
+  }
+>>
+
+score graces \header { title = "Grace notes" composer = "French song, 18th century: Au clair de la lune" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    \relative {
+      \grace a'8 g4 g \slashedGrace a8 g4 a | \appoggiatura c8 b2 \acciaccatura b8 a2 | \break
+      \grace { g16 a } g4 b \acciaccatura { g16 a } a4 a | \afterGrace g1\trill { fis16 g } | \break
+      \appoggiatura { b16 c } a4 a \grace { b32 c b } a4 a | \afterGrace e2\trill { d16( e) } e2 | \break
+      a4 \slashedGrace { a16 b } g4 fis e | \grace { d16 fis a } d,1 |
+    }
+  }
+>>
+
+score violin \header { title = "Bows, fingers and slides" composer = "Antonio Vivaldi: Spring, 1725" } <<
+  \new Staff \with { instrumentName = "Violin" shortInstrumentName = "Vln." } {
+    \clef treble \key e \major \time 4/4 \partial 8
+    \relative {
+      e''8\upbow | gis\downbow gis\upbow gis\downbow fis16\upbow e b'4.\downbow b16\upbow a |
+      gis8-3 gis-0 gis-1 fis16-2 e-4 b'4.^"arco" b16 a | \break
+      gis8^"pizz." gis\stopped gis\snappizzicato fis16 e b'4.\flageolet b16\open a |
+      gis8_"dolce" a16 b a8 gis fis2\glissando | \break
+      e'2:16 dis:32 | cis4:8 b\glissando gis,\glissando e' | <e, gis b e>1^1^\downbow |
+    }
+  }
+>>
+
+score slurs \header { title = "Ties, slurs and phrases" composer = "Johannes Brahms: Lullaby, 1868" } <<
+  \new Staff {
+    \clef treble \key es \major \time 3/4 \partial 4
+    \relative {
+      g'8( g) | bes4.\( g8( g4) | bes2\) g8( bes) | es4( d4. c8) | c4( bes) f8^( g) | \break
+      as4_\( f_( f8 g) | as2\) f8( as) | \slurUp d8( c bes4) \slurNeutral d_( |
+      es2)\laissezVibrer es,8\repeatTie es | \break
+      es'2^\( c8( as) | bes2 g8( es) | as4( bes c) | bes2\) es,8( es) | \break
+      es'2\( c8( as) | bes2 g8( es) | as4( g f\) | \tieUp es4)~ \tieDown es~ \tieNeutral es\laissezVibrer |
+    }
+  }
+>>
+
+score pedals \header { title = "Tuplets and pedals" composer = "Ludwig van Beethoven: Moonlight Sonata, 1801" } <<
+  \new PianoStaff \with { instrumentName = "Piano" shortInstrumentName = "Pno." } <<
+    \new Staff {
+      \clef treble \key cis \minor \time 2/2
+      \tuplet 3/2 4 {
+        gis8 cis' e' gis cis' e' gis cis' e' gis cis' e' |
+        gis cis' e' gis cis' e' gis cis' e' gis cis' e' | \break
+        a cis' e' a cis' e' a d' fis' a d' fis' |
+        gis bis fis' gis cis' e' gis cis' dis' fis bis dis' |
+      }
+    }
+    \new Staff {
+      \clef bass \key cis \minor \time 2/2
+      <cis, cis>1\sustainOn\unaCorda | <b,, b,>\sustainOff\sustainOn |
+      <a,, a,>2\sustainOff\sustainOn <fis,, fis,>\sustainOff\treCorde |
+      <gis,, gis,>\sostenutoOn q4 q\sostenutoOff |
+    }
+  >>
+>>
+
+score voices \header { title = "Voices and staves" composer = "Johann Sebastian Bach: Prelude in C major, 1722" } <<
+  \new PianoStaff <<
+    \new Staff = "right" {
+      \clef treble \key c \major \time 4/4
+      \repeat unfold 2 { r8 g'16 c'' e'' g' c'' e'' } |
+      \repeat unfold 2 { r8 a'16 d'' f'' a' d'' f'' } | \break
+      s1 | << { g''4 f'' e''2 } \\ { c'1 } \\ { c''2 c'' } \\ { e'4 f' g'2 } >> |
+    }
+    \new Staff = "left" {
+      \clef bass \key c \major \time 4/4
+      << { r16 e'8.~ e'4 r16 e'8.~ e'4 } \\ { c'2 c' } >> |
+      << { r16 d'8.~ d'4 r16 d'8.~ d'4 } \\ { c'2 c' } >> |
+      c8 e g \change Staff = "right" c' e' g' \change Staff = "left" g e | <c g>1 |
+    }
+  >>
+>>
+
+score chords \header { title = "Chords and octaves" composer = "Franz Xaver Gruber: Silent Night, 1818" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key c \major \time 6/8
+      <e' g'>8.( a'16 g'8) <c' e'>4. | \ottava 1 <e'' g''>8.( a''16 g''8) <c'' e''>4. |
+      \ottava 2 <f''' d''''>4 q8 <d''' b'''>4. | \ottava 0 \break
+      <e' c''>4 q8 <c' e' g'>4.\arpeggio | <f'-1 a'-3>4 q8 <f'-1 c''-5>8.( b'16 a'8) |
+      <e' g'>8.( a'16 g'8) <c' e' g' c''>4.\arpeggio |
+    }
+    \new Staff {
+      \clef bass \key c \major \time 6/8
+      <c g>4. q | \ottava -1 <c,, g,, c,>\arpeggio q | \ottava -2 <g,,, g,,>4. q | \ottava 0
+      <c g>4. <c e g>\arpeggio | <f, c f> <f, a, c> | <c, g, e>\arpeggio <c, c> |
+    }
+  >>
+>>
+
+score beams \header { title = "Beams, stems and tuplets" composer = "French song, 1761: Ah! vous dirai-je, Maman" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \relative {
+      c'8[ c] c\noBeam c g'16 g g g g8[ g16 g] | a32 a a a a16 a a8.[ a16] g4:16 g:32 | \break
+      \tuplet 3/2 { f8 g f } \tuplet 5/4 { f16 e f g f } \tuplet 3/2 { e4 f e } |
+      \tuplet 6/4 { d16 e d cis d e } \tuplet 7/4 { d16 e f e d cis d } \stemUp c4 \stemDown c | \break
+      \stemNeutral \tuplet 3/2 { g'4 \tuplet 3/2 { g8 a g } g4 } f8.[ e32 f] f16[ r g f] |
+      e64 f e f e f e f e8 f16 e d d d8[ c d e] | \break
+      \stemDown c4 \stemUp c'' \stemNeutral c8 c, c' c, | c,1:32 |
+    }
+  }
+>>
+
+score accidentals \header { title = "Accidentals" composer = "B-A-C-H in German note names, and scales" } <<
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \relative { bes'2 a | c b | bes?4 a! c? b! | } \break
+    \relative { c'8 cis d dis e eis fis fisis | gis a ais b bis cis d dis | } \break
+    \relative { e''8 es d des c ces bes beses | as g ges f fes es eses des | } \break
+    \key fis \major \relative { fis'4 fisis gis gisis | ais bes, bis! cisis? | }
+    \transpose c des { <c' e' g'>2 <c'! es'! ges'! bes'!> | }
+  }
+>>
+
+score repeats \header { title = "Repeats and endings" composer = "English song, 16th century: Greensleeves" } <<
+  \new Staff {
+    \clef treble \key a \minor \time 6/8 \partial 8
+    \relative {
+      a'8 |
+      \repeat volta 2 {
+        c4 d8 e8. f16 e8 | d4 b8 g8. a16 b8 | c4 a8 a8. gis16 a8 | \break
+      }
+      \alternative { { b4 gis8 e4 a8 | } { b8. a16 gis8 a4. | } }
+      \repeat volta 3 { g'4. g8. fis16 e8 | d4 b8 g8. a16 b8 | \break }
+      \alternative {
+        { c4 a8 a8. gis16 a8 | b4 gis8 e4. | }
+        { c'8. b16 a8 gis8. fis16 gis8 | a2. | }
+      }
+    }
+  }
+>>
+
+score barlines \header { title = "Barlines and free music" composer = "Chant, 13th century: Dies irae" } <<
+  \new Staff {
+    \clef treble \key d \dorian \time 4/4
+    \cadenzaOn f'4 e' f' d' \bar "'" e' c' d' d' \cadenzaOff \bar "||" \break
+    f'4 e' \bar "!" f' d' | e' c' \bar ";" d'2 | f'4 e' \bar "|" f' d' | \break
+    \numericTimeSignature \time 4/4 e'4 c' d' d' \bar "||"
+    \defaultTimeSignature \time 2/2 e'2 c' | d' d' | d'1 \bar "|." |
+  }
+>>
+
+score words \header { title = "Tempo, words and jumps" composer = "Scottish song, 1799: Auld Lang Syne" } <<
+  \new Staff {
+    \clef treble \key f \major \time 4/4 \tempo "Allegro" 4 = 120 \partial 4
+    \relative {
+      c'4 | \mark \default f4._"dolce" f8 f4 a | g4. f8 g4 a |
+      \segnoMark \default f4. f8 a4 c | d2. d4 | \break
+      \mark "Solo" c4. a8 a4 f | \mark 5 \tempo 4. = 80 g4. f8 g4 a |
+      f4.^"cresc." d8 d4 c | f2. \textEndMark "Fine" d'4 | \break
+      \textMark "Chorus" c4.\tweak bound-details.left.text "rit." \startTextSpan a8 a4 f |
+      g4. f8 g4\stopTextSpan d' | \codaMark \default
+      c4._\tweak bound-details.left.text "accel." \startTextSpan a8 a4 c | d2.\stopTextSpan d4 | \break
+      \tempo "Andante" c4. a8 a4 f | \segnoMark 2 g4. f8 g4 a | \codaMark 2 f4. d8 d4 c |
+      f2. r4 \textEndMark "D.S. al Coda" |
+    }
+  }
+>>
+
+music canon_melody {
+  \relative { fis''2 e | d cis | b a | b cis | d cis | b a | g fis | g e | }
+}
+
+score canon \header { title = "Instruments" composer = "Johann Pachelbel: Canon in D major, 17th century" } <<
+  \new Staff \with { instrumentName = "Violin 1" shortInstrumentName = "V. 1" } {
+    \clef treble \key d \major \time 4/4 \canon_melody
+  }
+  \new Staff \with { instrumentName = "Violin 2" shortInstrumentName = "V. 2" } {
+    \clef treble \key d \major \time 4/4 R1*4 \relative { fis''2 e | d cis | b a | b cis | }
+  }
+  \new Staff \with { instrumentName = "Cello" shortInstrumentName = "Vc." } {
+    \clef bass \key d \major \time 4/4 \repeat unfold 2 { d2 a, | b, fis, | g, d, | g, a, | }
+  }
+>>

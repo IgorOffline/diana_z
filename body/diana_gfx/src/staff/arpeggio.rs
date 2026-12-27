@@ -8,13 +8,11 @@ use super::note::Spot;
 /// All in staff spaces: from the line to what is to the right of it
 const GAP: f32 = 0.4;
 const WIDTH: f32 = 0.55;
-/// The line itself, not the whole wave
 const THICKNESS: f32 = 0.25;
 /// How far it goes on past the middle of the highest and the lowest head
 const PAST_HEAD: f32 = 0.5;
 /// It is at least this long, also in front of a single note
 const LEAST_HEIGHT: f32 = 2.0;
-/// The room that one takes in front of a chord and its accidentals
 pub(super) const ARPEGGIO_ROOM: f32 = GAP + WIDTH;
 
 /// Draws the arpeggio of this chord to the left of `right`, where the heads and accidentals start;

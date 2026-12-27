@@ -25,7 +25,6 @@ final class DianaOperation {
     /** Where the value is, to look at it without a clone; a str that is written is a &str */
     final String place;
 
-    /** Where to point when it is wrong */
     final Token at;
 
     /** Written in the program, unlike the answer of an operation */

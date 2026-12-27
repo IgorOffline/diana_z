@@ -36,7 +36,6 @@ pub const RIGHT_PARENTHESIS: char = '\u{E26B}';
 /// One line through a stem to five of them
 const TREMOLO_LINES: [char; 5] = ['\u{E220}', '\u{E221}', '\u{E222}', '\u{E223}', '\u{E224}'];
 pub const AUGMENTATION_DOT: char = '\u{E1E7}';
-/// After the note of a tempo mark
 pub const TEMPO_DOT: char = '\u{ECB7}';
 
 /// Through the flag of a small note, whose stem goes up or down
@@ -44,7 +43,6 @@ pub const fn grace_slash(up: bool) -> char {
     if up { '\u{E564}' } else { '\u{E565}' }
 }
 
-/// One of the two at a repeat sign
 pub const REPEAT_DOT: char = '\u{E044}';
 
 /// timeSig0 to timeSig9
@@ -146,7 +144,6 @@ const FINGERS: [char; 6] = [
     '\u{ED10}', '\u{ED11}', '\u{ED12}', '\u{ED13}', '\u{ED14}', '\u{ED15}',
 ];
 
-/// The number of a finger, from 0 to 5
 pub const fn finger(number: u8) -> char {
     FINGERS[number as usize]
 }
@@ -177,7 +174,6 @@ pub const fn technique(technique: Technique) -> char {
     }
 }
 
-/// The stroke over a note, or upside down under it
 pub const fn bow(bow: Bow, above: bool) -> char {
     match (bow, above) {
         (Bow::Down, true) => '\u{E610}',
@@ -198,10 +194,8 @@ pub const fn ottava(octaves: i32) -> Option<char> {
     }
 }
 
-/// One wave of the line after a trill
 pub const TRILL_WAVE: char = '\u{EAA4}';
 
-/// Between a note and the next one
 pub const fn breath_mark(breath: BreathMark) -> char {
     match breath {
         BreathMark::Comma => '\u{E4CE}',
@@ -209,7 +203,6 @@ pub const fn breath_mark(breath: BreathMark) -> char {
     }
 }
 
-/// Over a note or rest, or under it
 pub const fn fermata(fermata: Fermata, above: bool) -> char {
     match (fermata, above) {
         (Fermata::Normal, true) => '\u{E4C0}',
@@ -223,7 +216,6 @@ pub const fn fermata(fermata: Fermata, above: bool) -> char {
     }
 }
 
-/// The articulation over a note, or under it
 pub const fn articulation(articulation: Articulation, above: bool) -> char {
     match (articulation, above) {
         (Articulation::Accent, true) => '\u{E4A0}',
@@ -265,13 +257,11 @@ pub const fn dynamic(dynamic: Dynamic) -> char {
     }
 }
 
-/// The note drawn on the staff for `duration`, with its stem up or down
 pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
     if stem_up {
         return code_point(Symbol::Note(duration));
     }
     match duration {
-        // These two have no stem
         Duration::DoubleWhole => DOUBLE_WHOLE,
         Duration::Whole => WHOLE,
         Duration::Half => HALF_DOWN,
@@ -284,7 +274,6 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
     }
 }
 
-/// The bare notehead that the note is built on
 pub const fn notehead(duration: Duration) -> char {
     match duration {
         Duration::DoubleWhole => NOTEHEAD_DOUBLE_WHOLE,

@@ -39,7 +39,6 @@ public class LunaScoreTest : LunaTranslatorTest
         "clef: Clef::TREBLE, " + CMajor + " " + ThreeFour
             + " pickup: Some(Length::new(Duration::Eighth, 1)),")]
     [TestCase(@"\partial 4 d4 d |", "1:41: bar check failed: this | comes 1/4 into a 4/4 bar")]
-    // It is not a length for the notes
     [TestCase(@"\partial 4 d | d1", "1:36: 'd' needs a length, like d4" + NoLength)]
     [TestCase(
         @"\time 3/4 \partial 2. d2.",
@@ -128,7 +127,6 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // So are segnos and codas, and only one staff has the words at a barline
     [TestCase(
         @"\new Staff { c1 \segnoMark \default d e \segnoMark \default } \new Staff { c1"
             + @" \segnoMark \default d \segnoMark \default e }",
@@ -151,7 +149,6 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // Also before the settings
     [TestCase("\\new Staff { \\textMark \"a\" \\clef treble c1 }", InC + "C3 Whole from 'a'")]
     [TestCase(
         "\\new Staff { c1 \\textMark \"a\" d }\n\\new Staff { c1 \\textMark \"a\" d }",
@@ -195,7 +192,6 @@ public class LunaScoreTest : LunaTranslatorTest
                 + @" Staff { f1 } \new PianoStaff << \new Staff { g1 } >>",
             InC + "C3 Whole\n" + InC + "D3 Whole\n" + InC + "E3 Whole\n" + InC + "F3 Whole\n" + InC
                 + "G3 Whole\npiano from 1 to 2\npiano from 4 to 4"),
-        // It is for all staves, in a piano or not
         new TestCaseData(
             @"\new Staff { c2. } \new PianoStaff << \new Staff { \time 3/4 d2. } >>",
             InC.Replace("beats: 4", "beats: 3") + "C3 Half.\n"
@@ -412,7 +408,6 @@ public class LunaScoreTest : LunaTranslatorTest
             @"\new Staff { \partial 4 c4 \break d1 }",
             InC.Replace("None", "Some(Length::new(Duration::Quarter, 0))")
                 + "C3 Quarter //, D3 Whole"),
-        // Also between the settings
         new TestCaseData(
             @"\new Staff { \clef treble \numericTimeSignature \key c \major \partial 4 c4 }",
             InC.Replace("None", "Some(Length::new(Duration::Quarter, 0))") + "numbers C3 Quarter"),
@@ -458,12 +453,10 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { \repeat volta 2 { c2 d } }",
         "1:28: staff 2" + Missing)]
-    // So does a repeat inside another one
     [TestCase(
         @"\new Staff { \repeat volta 2 { \repeat volta 2 { c1 } } } \new Staff { \repeat volta 2"
             + @" { c1 } }",
         "1:25: staff 2" + Missing)]
-    // And so do the endings
     [TestCase(
         @"\new Staff { \repeat volta 2 { c1 } \alternative { { d1 } { e1 } } } \new Staff {"
             + @" \repeat volta 2 { c1 d1 } r1 }",
@@ -477,7 +470,6 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // A fraction has no spaces in it
     [Test]
     public void FractionHasNoSpacesInIt()
     {

@@ -25,7 +25,6 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo("c8 d8[ with (d4.) e8 f8] g8[ a8 b8 c8]"));
     }
 
-    // The second one rests where there is one, also with what is for the whole staff
     [TestCase("c4 d2", "c4 d2")]
     [TestCase(
         @"c4\p << { d8 e } \\ { g4 } >> <a b>2\sustainOn",
@@ -40,7 +39,6 @@ public class VoiceMusicTest : MusicTest
         Assert.That(Voices(notes), Is.EqualTo(expected));
     }
 
-    // The third and the fourth one rest also while there are only two
     [TestCase(
         @"<< { c4 } \\ { e8 f } \\ { g4 } \\ { a8 b } >> << { d4 } \\ { g } >> r2",
         "c4 with (e8 f8) with (g4) with (a8 b8) d4 with (g4) r2",
@@ -79,7 +77,6 @@ public class VoiceMusicTest : MusicTest
         Assert.That(VoicesOfScore(staves), Is.EqualTo(expected));
     }
 
-    // A trill that ends on the other staff ends on its own one too, and does not go on after it
     [Test]
     public void TrillThatEndsOnTheOtherStaffEndsOnItsOwnOneToo()
     {
@@ -120,7 +117,6 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo("4 seconds: on 50, sostenuto 127, sostenuto 0, off 50; waits for 1, 3, 4"));
     }
 
-    // Before a first grace note the pedal stays up, as it comes with the note itself
     [Test]
     public void PedalStaysUpBeforeAFirstGraceNote_Play()
     {
@@ -139,7 +135,6 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo("4 seconds: on 50, off 50; waits for 1"));
     }
 
-    // One musician plays the first voice, and another one the second
     [Test]
     public void OneMusicianPlaysTheFirstVoice_Play()
     {
@@ -163,7 +158,6 @@ public class VoiceMusicTest : MusicTest
         Assert.That(PlaySecondVoice(notes), Is.EqualTo(expected));
     }
 
-    // The grace notes of a voice take their time from that voice only
     [Test]
     public void GraceNotesOfAVoiceTakeTheirTimeFromThatVoiceOnly_Play()
     {

@@ -101,7 +101,6 @@ fn gap(ticks: u32) -> f32 {
 struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
     start_reach: f32,
-    /// Every time signature
     times: Vec<f32>,
     /// By its tick, every barline, and every column that has none in front of it
     edges: BTreeMap<u32, Edge>,
@@ -112,7 +111,6 @@ struct PlaceMap {
 /// A column with a barline or a repeat sign right in front of it
 struct AfterBarline {
     x: f32,
-    /// Where that barline starts
     barline: f32,
 }
 
@@ -126,58 +124,7 @@ impl Engraver {
     /// is cut there; a rest for a whole bar is in the middle of it, and one that is a skip is not
     /// drawn
     ///
-    /// A piano has a brace in front of its staves, and barlines go through all of them;
-    /// any other staff has barlines of its own;
-    /// at the start of a system one line joins all staves, with the names of the instruments in
-    /// front of them: the full ones at the first system, and the short ones at all others, which
-    /// have the number of their first bar over the staff too;
-    /// the title and the composer are over everything else
-    ///
-    /// Each system starts with the clef and the key signature, the first one also with the time
-    /// signature, and so do later bars that change it; a note is given an accidental only where the
-    /// key, or an earlier accidental in the same bar, does not already make it right; where the key
-    /// changes, naturals cancel what only the old one has; where the clef changes, there is a small
-    /// one, in front of the barline if there is one, also when only one of its voices changes it;
-    /// at the end of a system all changes are already announced; repeat signs are in place of
-    /// barlines, or between them, and so are the barlines that the music asks for itself; a cadenza
-    /// has no other barlines
-    ///
-    /// Eighths and shorter notes are beamed together as the time signature groups them, all stems
-    /// one way, but a cadenza has only the beams that the music asks for;
-    /// a lone one keeps its flag;
-    /// a breath mark is a comma or two strokes at the top line, in front of what comes next, also
-    /// of a barline; voices share it when several have the same one there;
-    /// articulations are at the heads, where the stem is not, but those of one of several voices
-    /// are on the side of its stems, and so are its slurs;
-    /// an arpeggio is a wavy line in front of its chord and the accidentals;
-    /// a slide is a line from one head to the next;
-    /// a slur is above its notes, or below them when all of their stems go up, and a longer one is
-    /// around the others;
-    /// a trill over several notes has a wavy line up to the last one, and words such as rit. may
-    /// have a dashed line; both start again in every system;
-    /// grace notes are small and in front of their note, with their stems up, or on the side of
-    /// their voice; those at the end of a note are in front of what comes next, also of a barline;
-    /// a tuplet has its number on the side of its stems, and a bracket unless it has a beam
-    /// of its own;
-    /// techniques, fingers, fermatas and bow strokes are over all of this, but the fingers of a
-    /// chord's lower notes are under it, and so are dynamics, hairpins, and words such as cresc.
-    /// with dashes up to where they end;
-    /// the music may put a slur or any of these signs, but no dynamic, on the other side;
-    /// notes written lower than they sound have a dashed bracket over them, with an 8 for one
-    /// octave, and those written higher have it under them;
-    /// words are over or under all of these, starting where their note does;
-    /// of two voices on one staff the first has its stems and ties up and its rests higher, and the
-    /// second has them down and lower; where their heads would touch, one stands aside;
-    /// a third voice is like the first, but to the right of these two, and a fourth one is like the
-    /// second, but to the left;
-    /// the signs of the right pedal are under the words, and under those una corda and tre corde
-    /// for the left one, and then a Sost. Ped. with a bracket for the middle one;
-    /// the endings of a repeat have brackets over the top staff and its words;
-    /// words that start or end at a barline are over all of these, then tempo marks, then segno
-    /// and coda signs, and then rehearsal marks;
-    /// notes that go to another staff are written as those on it are, with their marks around it,
-    /// and when they are far enough from others in their beam, it is between the two staves;
-    /// staves move apart when there is no room between them
+    /// Each of its rules has a test of its own in test_platinum
     ///
     /// None when the staves do not share their time signatures and pickup, when a key needs
     /// triple sharps or flats, when there is no music, when a note is on a staff that is not in the
@@ -283,7 +230,6 @@ impl Engraver {
                 bars_go_on.insert(bar.start);
             }
         }
-        // The first time signature is new too
         let mut new_times = vec![TimeChange {
             position: meter.start(),
             time: meter.time,
@@ -309,11 +255,9 @@ impl Engraver {
         while first_bar < bars.len() {
             let mut end_bar = first_bar + BARS_PER_SYSTEM;
             if index == 0 && meter.start() > 0 {
-                // The pickup does not count as one of the bars of its system
                 end_bar += 1;
             }
             if page.is_some() {
-                // As many as fit, which fit() finds out below
                 end_bar = bars.len();
             }
             end_bar = end_bar.min(bars.len());
@@ -463,7 +407,6 @@ impl Engraver {
         if let Some(time) = system.time_at(system.end) {
             changes_end = self.time_signature(canvas, system, time, system.end, changes_end)?;
         }
-        // The staff lines go on under them
         let lines_end = if changes_end > x { changes_end } else { end };
 
         // The tuplets' numbers go around the articulations, the slurs around both, and the fingers,
@@ -489,7 +432,6 @@ impl Engraver {
             }
         }
         for part in parts.iter_mut() {
-            // Those of the last voice are under those of the first, and under all voices
             for voice in &mut part.voices {
                 let system_end = SystemEnd {
                     x: end,
@@ -599,7 +541,6 @@ impl Engraver {
         around: &[Vec<ChangeBox>],
         which: MarkChoice,
     ) -> Option<()> {
-        // Those of one staff do not look out for what is on another
         voice.boxes.sort_by_key(|each| each.staff);
         for boxes in voice
             .boxes
@@ -636,7 +577,6 @@ impl Engraver {
                 voices.push(boxes);
             }
         }
-        // Octave signs and pedals are for all voices
         let mut all = voices.concat();
         all.sort_by(|one, other| one.column.total_cmp(&other.column));
         let part = &mut parts[staff];
@@ -677,7 +617,6 @@ impl Engraver {
             bar.end
         };
         if let Some(&sign) = system.repeat_signs.get(&tick) {
-            // A repeat that starts after the last bar has its sign in the next system
             let sign = RepeatSign {
                 ends: sign.ends,
                 starts: sign.starts && !ends_system,
@@ -693,7 +632,6 @@ impl Engraver {
             return Some(final_barline(canvas, system, x));
         }
         if system.bars_go_on.contains(&tick) {
-            // Only the line ends here
             return Some(x);
         }
         Some(system.barline(canvas, x, THIN_BARLINE))
@@ -743,12 +681,10 @@ impl Engraver {
                         written.change_clef();
                     }
                 }
-                // At the start of the bar both are there already, in front of the barline
                 if start != bar.start {
                     x = self.breaths(canvas, system, parts, start, x)?;
                 }
                 x = self.clef_changes(canvas, system, parts, start, x)?;
-                // At the start of the bar it is there already, in place of the barline
                 if start == bar.start {
                     barline = places.edges.get(&start).map(|edge| edge.left);
                 } else {
@@ -771,7 +707,6 @@ impl Engraver {
                 .edges
                 .entry(start)
                 .or_insert(Edge { left: x, right: x });
-            // Room in front of the column for the accidentals, which are not in it
             let mut room = 0.0_f32;
             let mut layouts: Vec<Vec<Option<Layout>>> = Vec::new();
             for written in &mut written {
@@ -790,7 +725,6 @@ impl Engraver {
                     }
                 }
             }
-            // What is in front of the first column has as much room after it as a barline has
             if start == bar.start {
                 bar_left = x - space;
                 first_column = x + room;
@@ -841,7 +775,6 @@ impl Engraver {
             }
             let is_last = index == columns.len() - 1;
             let next = if is_last { bar.end } else { columns[index + 1] };
-            // Most often there is room enough for the dynamics and fermatas already
             let least = marks_end + MIN_GAP * space;
             x += (advance + system.stretch * gap(next - start) * space).max(least);
             // Other notes may stand over a word such as cresc., but not what ends it
@@ -886,9 +819,7 @@ impl Engraver {
 
 /// A rest that fills a bar, until it is drawn
 struct BarRest {
-    /// The one whose music it is in
     part: usize,
-    /// The place of its voice there
     voice: usize,
     layout: Layout,
 }

@@ -16,11 +16,8 @@ pub enum Dynamic {
     Fffff,
     /// Sforzando: only this note is louder
     Sf,
-    /// Another way to write it
     Sfz,
-    /// Forzando, which is much the same
     Fz,
-    /// Rinforzando, which is much the same too
     Rfz,
     /// Loud, and soft right after it
     Fp,

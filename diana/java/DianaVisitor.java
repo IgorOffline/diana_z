@@ -41,12 +41,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** Each expect_fail that has something to run */
   private final Set<ParserRuleContext> expectFails = new HashSet<ParserRuleContext>();
 
-  public DianaVisitor() {
-    this(false);
-  }
-
-  public DianaVisitor(boolean module) {
+  /**
+   * @param module whether the functions become pub fn
+   * @param settings the vals of a .dini file, by name: the file reads them as if it shared them
+   */
+  DianaVisitor(boolean module, Map<String, DianaVal> settings) {
     this.module = module;
+    scope.shared.putAll(settings);
     this.calculation = new DianaCalculation(new DianaFunction(), scope);
   }
 
@@ -471,10 +472,6 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    * gfx_main as gfx di ... call gfx_close_after with ms: 1_250_u32 [with di ... do gfx_close_after]
    * do main -> fn gfx_main() -> Program { ...; Program { title: "gfx", slides, next_slide_after_ms,
    * close_after_ms: 1250u32, key_down, on_close } }
-   *
-   * <p>The window draws with gfx_render, or shows each gfx_slide in turn, and runs gfx_key_down
-   * every frame, when the file has them; once the last slide has been there for ms, the
-   * gfx_close_after block runs and the window closes
    */
   private void gfxMain(DianaParser.FunctionContext ctx, String title) {
     DianaHeader.expectEnd(ctx, "gfx_main", "main");

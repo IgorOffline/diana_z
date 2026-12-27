@@ -117,7 +117,6 @@ final class DianaLiteral {
     return quote(inside);
   }
 
-  /** The text as a Rust string, with its quotes */
   static String quote(String text) {
     StringBuilder rust = new StringBuilder("\"");
     int i = 0;

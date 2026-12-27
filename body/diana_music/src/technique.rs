@@ -10,9 +10,7 @@ pub enum Technique {
     Mordent,
     /// Around the note: from the one above it to the one below it
     Turn,
-    /// The other way around
     InvertedTurn,
-    /// Like the short trill, but longer
     LongerTrill,
     /// The longer trill with a mordent at its end
     TrillAndMordent,
@@ -20,9 +18,7 @@ pub enum Technique {
     TrillFromBelow,
     /// The longer trill after a slide down to it
     TrillFromAbove,
-    /// The longer trill, which ends upward
     TrillThenUp,
-    /// The longer trill, which ends downward
     TrillThenDown,
     /// The longer trill, which stays on the note above it first
     TrillAfterLongNote,

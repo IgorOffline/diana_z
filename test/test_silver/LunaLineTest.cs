@@ -70,7 +70,6 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(@"\repeat unfold 2 { c4( d) }", "C3 Quarter(, D3 Quarter), C3 Quarter(, D3 Quarter)")]
     [TestCase("c4( d", "1:13: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase("c4 d)", "1:15: this ) ends no slur: an earlier note needs a (, like d4( e)")]
-    // It cannot end where it starts
     [TestCase("c4()", "1:14: this ) ends no slur: an earlier note needs a (, like d4( e)")]
     [TestCase(
         "c4( d( e)",
@@ -151,7 +150,6 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(
         @"c4\< d",
         @"1:13: this \< never ends: a later note or rest needs a \! or a dynamic, like d4\< e\f")]
-    // It cannot end where it starts
     [TestCase(
         @"c4\< d\>\!",
         @"1:17: this \> never ends: a later note or rest needs a \! or a dynamic, like d4\< e\f")]
@@ -177,7 +175,6 @@ public class LunaLineTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // The same with words in place of the wedge, and the two may follow each other
     [TestCase(@"c4\cresc d e\!", "C3 Quarter cresc., D3 Quarter, E3 Quarter !")]
     [TestCase(
         @"c4\p\cresc d\decresc e\dim f\pp",

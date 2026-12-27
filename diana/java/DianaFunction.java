@@ -36,7 +36,6 @@ final class DianaFunction {
     final List<Named> params;
     final List<Named> rets;
 
-    /** Where its def starts */
     final Token at;
 
     Signature(String name, List<Named> params, List<Named> rets, Token at) {
@@ -64,7 +63,6 @@ final class DianaFunction {
     defs.putAll(around.defs);
   }
 
-  /** The functions written before this token */
   List<Signature> above(Token at) {
     List<Signature> above = new ArrayList<Signature>();
     for (Signature function : functions.values()) {
@@ -97,7 +95,6 @@ final class DianaFunction {
     return functions.get(name);
   }
 
-  /** The function a call is for, once the call is noted */
   Signature called(DianaParser.FnCallContext ctx, ParserRuleContext caller) {
     Token at = ctx.FN().getSymbol();
     Signature function = functions.get(at.getText());
@@ -155,7 +152,6 @@ final class DianaFunction {
         continue;
       }
       for (String used : called.keySet()) {
-        // add returns false when the function was seen already, so each one is looked at once
         if (seen.add(used)) {
           next.add(used);
         }
@@ -229,7 +225,6 @@ final class DianaFunction {
     return Arrays.asList(vals);
   }
 
-  /** Whether this is one of the names, written with its type */
   private static boolean isWithType(List<Named> named, String text) {
     for (Named one : named) {
       if (text.equals(DianaType.write(one.name, one.type))) {
@@ -239,7 +234,6 @@ final class DianaFunction {
     return false;
   }
 
-  /** Whether every way through these statements ends with a ret */
   static boolean alwaysReturns(List<DianaParser.StatementContext> statements) {
     if (statements.isEmpty()) {
       return false;
@@ -285,7 +279,6 @@ final class DianaFunction {
     return types;
   }
 
-  /** Where the name is, or -1 */
   private static int indexOf(List<Named> named, String name) {
     return names(named).indexOf(name);
   }

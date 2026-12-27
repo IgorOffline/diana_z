@@ -3,7 +3,7 @@ name = "diana_generated"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Rust generated from diana/module/*.diana by demo.cs, do not edit src by hand"
+description = "Rust generated from diana/module/*.diana and regina.dini by demo.cs, do not edit src by hand"
 
 [dependencies]
 diana_math.workspace = true

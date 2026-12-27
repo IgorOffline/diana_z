@@ -9,7 +9,6 @@ use crate::timeline::Timeline;
 /// How long before its first note a page is there already, as the eyes are ahead of the music
 const EARLY: Duration = Duration::from_millis(500);
 
-/// A page to show from this moment on
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PageTime {
     /// Counted from 0
@@ -37,7 +36,6 @@ pub fn page_times(score: &Score, page_starts: &[u32]) -> Vec<PageTime> {
             };
             let is_played = page_start < end && page_end > passage.start;
             if is_played && page != shown {
-                // The passage may start in the middle of the page
                 let from = page_start.max(passage.start) - passage.start;
                 let moment = timeline.at(f64::from(played + from));
                 times.push(PageTime {

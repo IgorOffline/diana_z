@@ -14,7 +14,6 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Those that are short enough share a beam, up to a longer one or one with a \noBeam
     [TestCase(@"\grace { d8 e d4 d8 e } e1", "5 head, 2 beam")]
     [TestCase(@"\grace { d8 e d\noBeam } e1", "3 head, 1 beam, 1 eighth flag up")]
     [TestCase(@"\grace { d8[ e] d[ e] } e1", "4 head, 2 beam")]
@@ -24,7 +23,6 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Those at the end of a note are in front of what comes next, whatever other staves have there
     [Test]
     public void AfterGraceNotesAreInFrontOfWhatComesNext_CountInTwoStaves()
     {
@@ -152,7 +150,6 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Two voices share their columns
     [Test]
     public void GraceNotesOfTwoVoicesShareTheirColumns()
     {
@@ -181,7 +178,6 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("sharp, head, sharp, half stem down"));
     }
 
-    // In two staves the notes after them still stand in one column
     [Test]
     public void NotesAfterGraceNotesInTwoStavesStandInOneColumn_GraceNoteInOneStaff()
     {
@@ -198,7 +194,6 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("over all"));
     }
 
-    // The stems of grace notes go the way of their voice
     [Test]
     public void StemsOfGraceNotesGoTheWayOfTheirVoice_Count()
     {
@@ -231,8 +226,6 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("below all 1"));
     }
 
-    // Those that are as long before the notes they belong to stand in one column, unless their
-    // heads would touch; two at the same height share a head
     [TestCase(@"<< { \grace a8 a4 } \\ { \grace { d16 e } d4 } >> r2.", "4 8, 5")]
     [TestCase(@"<< { \grace a16 a4 } \\ { \grace { d16 e } d4 } >> r2.", "4, 5 8")]
     [TestCase(@"<< { \grace d8 a4 } \\ { \grace d8 d4 } >> r2.", "4 4")]
@@ -243,7 +236,6 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Draw(new GraceColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // They share an accidental too, which holds for the notes of both voices
     [TestCase(@"<< { \grace cis'8 a4 } \\ { \grace cis'8 d4 } >> cis' r2", "1 sharp, 0 natural")]
     [TestCase(@"<< { a4 } \\ { \grace cis8 d4 } >> c4 r2", "1 sharp, 1 natural")]
     public void GraceNotesOfTwoVoicesShareAnAccidental(string notes, string expected)

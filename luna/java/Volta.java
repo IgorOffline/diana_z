@@ -9,7 +9,6 @@ final class Volta {
   final int start;
   int end;
 
-  /** Where each of its endings starts */
   final List<Integer> endings = new ArrayList<Integer>();
 
   Volta(LunaParser.RepeatContext ctx, int start) {

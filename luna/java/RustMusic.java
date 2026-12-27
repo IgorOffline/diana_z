@@ -44,7 +44,6 @@ public class RustMusic {
     this.imports = imports;
   }
 
-  /** The whole function of a music block, as lines of Rust */
   public List<String> function(Block block) {
     List<String> lines = new ArrayList<String>();
     lines.add("pub fn " + RustName.of(block.name) + "() -> Vec<Event> {");
@@ -53,7 +52,6 @@ public class RustMusic {
     return lines;
   }
 
-  /** The whole function of a score, as lines of Rust */
   public List<String> function(Score score) {
     imports.add("Score");
     List<String> lines = new ArrayList<String>();

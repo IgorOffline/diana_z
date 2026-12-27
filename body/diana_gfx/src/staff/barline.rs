@@ -11,11 +11,9 @@ use super::{System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
 use crate::smufl::{BRACE, REPEAT_DOT};
 
-/// Between the two lines of a double one, in staff spaces
 const DOUBLE_GAP: f32 = 0.4;
 /// How much of a dashed one is drawn; the rest of it is gaps
 const DASH_PART: f32 = 0.55;
-/// Between a brace and the staves, in staff spaces
 pub(super) const BRACE_GAP: f32 = 0.36;
 
 /// The staves that a barline goes through without a gap: those of a piano, or any other one alone
@@ -47,7 +45,6 @@ pub(super) fn staff_groups(score: &Score) -> Option<Vec<StaffGroup>> {
     Some(groups)
 }
 
-/// Adds a group for each staff from `first` to the one before `end`
 fn add_alone(groups: &mut Vec<StaffGroup>, first: usize, end: usize) {
     for staff in first..end {
         groups.push(StaffGroup {
@@ -83,7 +80,6 @@ pub(super) fn own_barlines(score: &Score, meter: &Meter) -> BTreeMap<u32, Barlin
 }
 
 impl System {
-    /// The bottom lines of the staves in this group, from the top down
     fn staves_of(&self, group: &StaffGroup) -> &[f32] {
         &self.staves[group.first..=group.last]
     }
@@ -159,14 +155,12 @@ impl Engraver {
         let lines = system.lines;
         let mut heights: Vec<f32> = Vec::new();
         for &staff in &system.staves {
-            // Spaces have odd positions
             for position in (1..lines.top_position()).step_by(2) {
                 heights.push(lines.y(staff, position));
             }
         }
         for group in &system.groups {
             for pair in system.staves_of(group).windows(2) {
-                // From the top space of the lower staff to the bottom space of the upper one
                 let from = pair[1] + lines.height() - lines.space / 2.0;
                 let distance = pair[0] + lines.space / 2.0 - from;
                 let count = (distance / lines.space).round();

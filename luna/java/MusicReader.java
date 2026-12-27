@@ -25,92 +25,8 @@ import org.antlr.v4.runtime.Token;
  * Reads music from the parse tree and checks it, without writing any Rust: notes, rests and
  * settings become Music values, and every error is reported here
  *
- * <p>Octaves are absolute: d is D3, d' is D4 and d, is D2
- *
- * <p>c4 8 8 has a c three times: a length alone repeats the note or chord before it
- *
- * <p><c e g>4 is a chord: its notes start and end together; a q after it is the same chord again
- *
- * <p>c4( d e) is a slur over three notes. A slur that never ends, or one that starts before the one
- * before it ends, is an error
- *
- * <p>\repeat unfold 12 { ... } writes its events out 12 times
- *
- * <p>\repeat volta 2 { ... } puts repeat signs around its events, which are played twice. All
- * staves of a score have the same ones. Another one may be inside, which is then played as often in
- * each pass
- *
- * <p>\repeat volta 2 { c1 } \alternative { { d1 } { e1 } } ends in d the first time and in e the
- * second one. The endings start with a bar, and a first one may stop before the end of its last bar
- *
- * <p>A bar check | must fall at the start of a bar of the \time that holds there, 4/4 when none is
- * given
- *
- * <p>\tuplet 3/2 { c8 d e } is a triplet: three notes in the time of two. It must fill three equal
- * parts and stay within one bar; \tuplet 5/4 has five notes in the time of four, and so on. \tuplet
- * 3/2 4 { c8 d e f g a } is two triplets, as a new one starts every quarter. A tuplet may have
- * others inside, but those have none
- *
- * <p><< { c'4 d' } \\\\ { e4 f } >> has two voices on one staff, which play at the same time: the
- * first one has its stems up, and the second one down. So far they have only notes, chords, rests,
- * ties and bar checks
- *
- * <p>\grace d8 c4 plays d just before c, which stays on its beat. The grace note takes no time of
- * its own in the bar. \afterGrace c2 { d16 e } plays d and e at the end of c, before what follows;
- * a slur may start or end at those
- *
- * <p>\partial 4 starts the music with a pickup, a quarter before the first bar; later in the music
- * the bar that it is in ends a quarter after it. A \time or \partial in one staff holds for every
- * staff of its score
- *
- * <p>\numericTimeSignature writes 4/4 and 2/2 as numbers from there on, and \defaultTimeSignature
- * with a C again
- *
- * <p>\time 3/4 between two notes starts another time there, which must be the start of a bar
- *
- * <p>\tempo 4 = 90 plays what follows it at 90 quarters a minute, in every staff of its score
- *
- * <p>\tempo "Allegro" 4 = 120 has words too, and \tempo "Allegro" only words, which are drawn and
- * change nothing else
- *
- * <p>\mark \default is a rehearsal mark at the start of what follows it, for all staves: the next
- * of A, B, C and so on, without an I. \mark 5 is an E, from which later ones count on, and \mark
- * "Solo" has words of its own, which do not count
- *
- * <p>\segnoMark \default and \codaMark \default are signs over a barline, counted for all staves
- * too, and \textEndMark "D.S. al Coda" is words that end at it; the music is played without the
- * jumps. \textMark "Trio" is words that start at a barline or a note
- *
- * <p>c4^"pizz." has words over it, and c4_"dolce" or c4-"dolce" under it; they are only drawn
- *
- * <p>c4^. has its dot over it and c4_\fermata the sign under it, wherever they would be otherwise
- *
- * <p>\key g \major between two notes changes the key of its own staff from there on, and \clef
- * treble its clef; \clef "treble_8" is one whose notes are an octave lower, and \key d \dorian is
- * in one of the church modes
- *
- * <p>\change Staff = "left" writes the notes after it on the staff \new Staff = "left" { ... } of
- * the same score, where the music for them is s4, for example
- *
- * <p>A missing length repeats the one before it, so the first note or rest of every staff and music
- * block needs one; then its rhythm never depends on the staff or block before it
- *
- * <p>d4. and d4.. are dotted, d2~ d4 is tied (the same pitch must follow), and \relative { ... }
- * puts each note in the octave nearest the note before it
- *
- * <p>c4\sustainOn d e\sustainOff has the pedal of a piano down until the e, so c and d ring on.
- * \sostenutoOn and \sostenutoOff are its middle pedal, and the left one goes up at a \treCorde
- *
- * <p>cis!4 has its sharp in any case, and cis?4 has it in parentheses; the notes that a q or a
- * length alone repeats do not
- *
- * <p>\fixed c' { c4 e } counts the ' and , marks from the octave of c', so it is C4 and E4
- *
- * <p>\transpose c d { ... } moves the notes and keys in it as far as d is from c. One inside
- * another adds to it
- *
- * <p>The notes in a \relative, \fixed or \transpose do not count for a \relative around it, which
- * goes on from its own last note
+ * <p>The comments in luna/g4 show each piece of the syntax, and the Luna tests in test_silver what
+ * it means
  */
 public class MusicReader {
   /** The highest number that a \mark, \segnoMark or \codaMark may have */
@@ -130,16 +46,13 @@ public class MusicReader {
   /** Every \mark so far by the tick it is at, in order, as all staves count them together */
   private final TreeMap<Integer, SharedMark> rehearsalMarks = new TreeMap<Integer, SharedMark>();
 
-  /** The same with every \segnoMark and \codaMark */
   private final TreeMap<Integer, SharedSign> jumpSigns = new TreeMap<Integer, SharedSign>();
 
   /** Every \textMark so far by the tick it is at */
   private final Map<Integer, Token> startWords = new HashMap<Integer, Token>();
 
-  /** The same with every \textEndMark */
   private final Map<Integer, Token> endWords = new HashMap<Integer, Token>();
 
-  /** Reads all staves or the music block, one after the other */
   private final ItemReader reader;
 
   public MusicReader(Map<String, LunaParser.MusicContext> music) {
@@ -331,7 +244,6 @@ public class MusicReader {
     int position = 0;
     Token lastMark = null;
     Token lastWords = null;
-    // Since the last note or rest, or null
     Token lastSign = null;
     int staff = settings.index;
     // Where the staff goes on after several voices
@@ -388,17 +300,14 @@ public class MusicReader {
       } else if (item.isEndingEnd) {
         checked.get(checked.size() - 1).changes.endingEnds++;
       } else if (item.ottava != null) {
-        // Of two in a row only the last one counts
         changes.ottava = SymbolReader.octaves(item.ottava);
       } else if (item.startsCadenza()) {
         changes.startsCadenza = true;
       } else if (item.endsCadenza()) {
         checked.get(checked.size() - 1).changes.endsCadenza = true;
       } else if (item.timeStyle != null) {
-        // The same with these
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
       } else if (item.lineBreak != null) {
-        // checkBars has seen that there is music before it
         addLineBreak(item.lineBreak, checked);
       } else if (item.jumpSign != null) {
         lastSign = item.jumpSign.start;
@@ -438,7 +347,6 @@ public class MusicReader {
     return checked;
   }
 
-  /** Checks a voice next to the first one, from where it starts to where it ends */
   private static void checkOtherVoice(List<Item> items, BarCounter bars, int start) {
     BarCheck.checkBars(items, bars, start);
     items = BarCheck.withOneRestPerBar(items, bars, start);
@@ -465,7 +373,6 @@ public class MusicReader {
       changes.staff = staff;
     }
     HandDirection directions = new HandDirection(true);
-    // Since the last note or rest, or null
     Token lastMark = null;
     Token lastSign = null;
     int position = start - bars.start;
@@ -588,7 +495,6 @@ public class MusicReader {
     return Integer.parseInt(text);
   }
 
-  /** A sign is over the barline after some bar */
   private static void checkSignPlace(
       LunaParser.JumpSignContext ctx, int position, BarCounter bars) {
     String name = ctx.kind.getText();
@@ -740,7 +646,6 @@ public class MusicReader {
       } else if (item.repeatStart != null) {
         Volta volta = voltas.get(next);
         next++;
-        // Words alone change nothing that every pass would have to start with
         boolean hasSpeed = before != null && before.tempo.beat != null;
         if (hasSpeed && hasTempoBetween(volta.start, volta.lastPart())) {
           throw CompileError.at(
@@ -787,7 +692,6 @@ public class MusicReader {
     }
   }
 
-  /** Adds each \tempo of these items, the first of which starts at this position */
   private void addTempos(List<Item> items, int position) {
     for (Item item : items) {
       position += item.ticks();

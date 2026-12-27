@@ -9,10 +9,8 @@ const STEPS_PER_OCTAVE: i32 = 7;
 /// The lines of one staff, in font units
 #[derive(Clone, Copy)]
 pub(super) struct LineGroup {
-    /// From one line to the next
     pub(super) space: f32,
     pub(super) thickness: f32,
-    /// Five on an ordinary staff
     pub(super) count: usize,
 }
 
@@ -27,7 +25,6 @@ impl LineGroup {
         self.top_position() / 2
     }
 
-    /// From the bottom line to the top one
     pub(super) fn height(&self) -> f32 {
         (self.count - 1) as f32 * self.space
     }
@@ -39,7 +36,6 @@ impl LineGroup {
 
     /// A line down from the top staff to the bottom one; returns where it ends
     pub(super) fn barline(&self, canvas: &mut Canvas, x: f32, staves: &[f32], width: f32) -> f32 {
-        // The first staff is the highest, and the last one the lowest
         let top = staves[0] + self.height();
         let bottom = staves[staves.len() - 1];
         canvas.rect(
@@ -52,7 +48,6 @@ impl LineGroup {
     }
 }
 
-/// How the notes of a staff are read
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Reading {
     pub(super) clef: Clef,

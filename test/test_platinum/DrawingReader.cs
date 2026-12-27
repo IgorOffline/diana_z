@@ -128,7 +128,6 @@ class OverReader : IDrawingReader
                 if (other == name) continue;
                 foreach (Glyph one in drawing.Glyphs(other))
                 {
-                    // Every glyph of the test's font is 300 wide and 250 high
                     bool isUnder = one.X < glyph.X + 300 && one.X + 300 > glyph.X;
                     // The Y of a note is the middle of its head, which is a space high
                     bool isNote = other.StartsWith("quarter") || other == "head";

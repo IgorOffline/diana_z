@@ -24,7 +24,6 @@ struct ClefLook {
 const fn look(clef: Clef, is_small: bool) -> ClefLook {
     let is_under = clef.octaves < 0;
     let (sign, small, number_middle) = match clef.sign {
-        // Next to the hook of the G, and to the end of the F
         ClefSign::G => (G_CLEF, SMALL_G_CLEF, if is_under { 0.4 } else { 0.55 }),
         ClefSign::C => (C_CLEF, SMALL_C_CLEF, 0.5),
         ClefSign::F => (F_CLEF, SMALL_F_CLEF, if is_under { 0.35 } else { 0.4 }),
@@ -42,12 +41,8 @@ const fn look(clef: Clef, is_small: bool) -> ClefLook {
 
 /// The highest place that a key signature puts a sharp at, and the highest one for a flat, in steps
 /// above the bottom line; each sign is on the highest line or space of its letter up to there
-///
-/// They depend on which letter is on the bottom line, so the bass clef and the French one, which
-/// both have a G there, are the same
 const fn highest_signs(clef: Clef) -> (i32, i32) {
     match clef.bottom_line().rem_euclid(7) {
-        // C, D, E and so on
         0 => (6, 6),
         1 => (8, 8),
         2 => (9, 7),
@@ -60,12 +55,10 @@ const fn highest_signs(clef: Clef) -> (i32, i32) {
 
 /// Between a staff and the small number of a clef that does not reach past it, at least
 const CLEF_NUMBER_FROM_STAFF: f32 = 0.3;
-/// Between the sharps or flats of a key signature
 const KEY_ACCIDENTAL_GAP: f32 = 0.15;
 /// Extra room between a key signature that has accidentals and the first note
 const AFTER_KEY_SIGNATURE: f32 = 0.85;
 const AFTER_TIME_SIGNATURE: f32 = 1.0;
-/// Between the naturals that cancel the old key and the new one
 const AFTER_NATURALS: f32 = 0.5;
 /// Between a small clef and the barline, key signature or note after it
 const AFTER_CLEF_CHANGE: f32 = 0.8;
@@ -237,7 +230,6 @@ impl Engraver {
         Some(end)
     }
 
-    /// How high the clef and the key at the start of the top staff reach
     pub(super) fn start_reach(&self, system: &System, top: &Part) -> Option<f32> {
         let staff = system.staves[0];
         let (_, mut reach) = self.clef_reach(system, top.clef, false, staff)?;
@@ -269,8 +261,6 @@ impl Engraver {
 
     /// The small clefs of the staves whose clef changes at this tick, from `x`; from here on the
     /// parts are in them
-    ///
-    /// Returns where what is after them goes, which is `x` when there are none
     pub(super) fn clef_changes(
         &self,
         canvas: &mut Canvas,
@@ -295,9 +285,6 @@ impl Engraver {
 
     /// The changes of key at this tick, from `x`: naturals for what the old key had, and then the
     /// new key; from here on the parts are in it
-    ///
-    /// Returns where what is after them goes, which is `x` when there is nothing to see, such as
-    /// from C major to A minor
     pub(super) fn key_changes(
         &self,
         canvas: &mut Canvas,

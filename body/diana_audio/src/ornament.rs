@@ -57,7 +57,6 @@ impl Ornament {
             Figure::Trill => {
                 let mut count = ((time / fast) as u32).max(SHORTEST_TRILL);
                 if count.is_multiple_of(2) {
-                    // It ends with the note itself
                     count -= 1;
                 }
                 for index in 0..count {
@@ -70,7 +69,6 @@ impl Ornament {
             Figure::StartAndEnd(start, _) if is_held_on => (start, None),
             Figure::StartAndEnd(start, end) => (start, Some(end)),
         };
-        // The written note is at least as long as a fast one
         let least = start.len() + if end.is_some() { 2 } else { 1 };
         let fast = fast.min(time / least as f64);
         let mut at = from;
@@ -101,9 +99,6 @@ impl Ornament {
 }
 
 /// The ornament of each of these events of one voice, or None
-///
-/// A trill goes on through the notes that are tied to its own, and one with a wavy line up to the
-/// event where that ends
 pub(crate) fn ornaments(
     events: &[Event],
     meter: &Meter,

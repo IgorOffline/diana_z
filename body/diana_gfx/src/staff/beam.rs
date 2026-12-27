@@ -18,7 +18,6 @@ const BEAM_DISTANCE: f32 = 0.75;
 const REST_CLEARANCE: f32 = 0.3;
 /// From the middle of the nearest head to the lines of a tremolo, at least
 pub(super) const TREMOLO_FROM_HEAD: f32 = 0.8;
-/// Between them and the end of the stem or its beams
 const TREMOLO_GAP: f32 = 0.2;
 /// How much longer a stem with a flag is when it has a tremolo
 const FLAG_ROOM: f32 = 0.75;
@@ -26,7 +25,6 @@ const FLAG_ROOM: f32 = 0.75;
 const BEAMS_ON_STEM: u32 = 2;
 /// The most a beam rises or falls from its first note to its last
 const MAX_BEAM_SLANT: f32 = 1.0;
-/// The same for one between two staves
 const MAX_SLANT_BETWEEN_STAVES: f32 = 2.0;
 
 /// How much longer a stem is to have room for so many beams or flags: none up to a sixteenth's two,
@@ -181,7 +179,6 @@ impl Beam {
             slant: rise.clamp(-MAX_BEAM_SLANT * space, MAX_BEAM_SLANT * space),
             run: (last.stem_x - first.stem_x).max(f32::EPSILON),
         };
-        // Lift the whole beam until no stem is too short and every stem reaches the middle line
         let mut lift = 0.0_f32;
         for note in notes {
             let end = beam.y(note.stem_x);
@@ -263,7 +260,6 @@ impl Beam {
 #[derive(Clone, Copy)]
 pub(super) struct BeamRole {
     pub(super) stem_up: bool,
-    /// The group begins here
     pub(super) first: bool,
     /// The group ends here, so its stems and beams are drawn
     pub(super) last: bool,
@@ -286,9 +282,7 @@ pub(super) struct BeamedNote {
     pub(super) stem_y: f32,
     /// How many beams it has: 1 for an eighth
     pub(super) beams: u32,
-    /// How many lines of a tremolo go through its stem
     pub(super) tremolo_lines: u32,
-    /// See [`BeamRole::points_back`]
     pub(super) points_back: bool,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn
     pub(super) event_box: usize,

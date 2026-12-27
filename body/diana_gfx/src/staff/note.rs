@@ -22,7 +22,6 @@ const VOICE_REST: i32 = 4;
 
 /// Between a head or rest and its first dot, in staff spaces
 pub(super) const DOT_GAP: f32 = 0.3;
-/// From one dot to the next
 pub(super) const DOT_ADVANCE: f32 = 0.5;
 /// How far a ledger line reaches out on both sides of its head, in staff spaces
 const LEDGER_BEYOND_HEAD: f32 = 0.4;
@@ -30,7 +29,6 @@ const LEDGER_BEYOND_HEAD: f32 = 0.4;
 const TIE_FROM_HEAD: f32 = 0.6;
 /// The same in a chord, where the ties go between the heads and not over them
 const CHORD_TIE_FROM_HEAD: f32 = 0.2;
-/// Between a chord and its ties, in staff spaces
 const CHORD_TIE_GAP: f32 = 0.15;
 
 /// A tie broken by the end of a system is drawn as two halves this long, in staff spaces
@@ -38,20 +36,15 @@ const HALF_TIE: f32 = 2.5;
 /// The second half in front of a chord, short enough to stay clear of the key signature
 const CHORD_HALF_TIE: f32 = 1.2;
 
-/// A tie to nothing or from nothing
 const OPEN_TIE: f32 = 1.2;
-/// The room that one takes beside a note and its dots or accidentals
 pub(super) const OPEN_TIE_ROOM: f32 = OPEN_TIE + 2.0 * CHORD_TIE_GAP;
 
 /// Where a tie begins, waiting for the note that it holds on to
 #[derive(Clone, Copy)]
 pub(super) struct TieStart {
     pitch: Pitch,
-    /// The staff position of its head
     position: i32,
-    /// Over the head, or after the dots
     over_x: f32,
-    /// To the right of everything, for a tie from or to a chord
     beside_x: f32,
     y: f32,
     stem_up: bool,
@@ -62,7 +55,6 @@ pub(super) struct TieStart {
     system: usize,
 }
 
-/// Where a note or rest goes
 #[derive(Clone, Copy)]
 pub(super) struct Spot {
     pub(super) x: f32,
@@ -95,7 +87,6 @@ impl Engraver {
             voice.boxes.push(event_box);
             if let Some(role) = layout.placed.beam {
                 let near = if event.is_skip() {
-                    // There is nothing that the beam must stay away from
                     0.0
                 } else if role.stem_up {
                     rest.bounds.y_max
@@ -119,7 +110,6 @@ impl Engraver {
         self.note(canvas, system, layout, at, voice)
     }
 
-    /// A note, or a chord on one stem
     fn note(
         &self,
         canvas: &mut Canvas,
@@ -157,7 +147,6 @@ impl Engraver {
             );
         }
         signs_left = signs_left.min(at.x + left);
-        // Two voices have these in front of the heads and accidentals of both
         let mut front = at.x - layout.x - layout.reach - layout.front_gap;
         if layout.placed.event.has_arpeggio() {
             let (left, top) = arpeggio(canvas, lines, layout, at, front);
@@ -185,7 +174,6 @@ impl Engraver {
         voice.boxes.push(event_box);
         let mut width = right.max(self.heads_and_stem(canvas, system, layout, at, voice)?);
 
-        // The next ties start after the dots, or at the heads when there are none
         let mut over_x = at.x + 0.75 * head;
         let mut beside_x = at.x + right + CHORD_TIE_GAP * space;
         if length.dots > 0 {
@@ -272,8 +260,6 @@ impl Engraver {
     }
 
     /// Returns how far they reach to the right of `at.x`
-    ///
-    /// A beamed note waits in the part until the last of its group draws the stems and beams
     fn heads_and_stem(
         &self,
         canvas: &mut Canvas,
@@ -317,14 +303,12 @@ impl Engraver {
             let middle = if !is_across {
                 at.staff + lines.height() / 2.0
             } else if role.stem_up {
-                // No staff has a middle line that all of them could reach
                 f32::NEG_INFINITY
             } else {
                 f32::INFINITY
             };
             let ends = beam_group(canvas, lines.space, middle, &voice.beam);
             for (note, end) in voice.beam.iter().zip(ends) {
-                // How far the staves are apart does not depend on what goes from one to another
                 if !(is_across && system.is_trial) {
                     voice.boxes[note.event_box].include(end);
                 }
@@ -345,7 +329,6 @@ impl Engraver {
         at: Spot,
         stem: BeamedNote,
     ) -> Option<f32> {
-        // Like a beamed one, it reaches the middle line at least
         let middle = at.staff + lines.height() / 2.0;
         let length = own_stem_length(stem.beams, stem.tremolo_lines) * lines.space;
         let end = if layout.stem_up {
@@ -432,7 +415,6 @@ impl Engraver {
         Some(0.0)
     }
 
-    /// Draws them with their middle at x and y
     fn tremolo(&self, canvas: &mut Canvas, glyph: char, x: f32, y: f32) -> Option<()> {
         let bounds = self.outline(glyph)?.bounds;
         canvas.glyph(
@@ -509,7 +491,6 @@ impl Engraver {
         Some(width.max(end - at.x))
     }
 
-    /// Draws the length's dots from `x`; returns where the last one ends
     fn dots(&self, canvas: &mut Canvas, length: Length, x: f32, y: f32, space: f32) -> Option<f32> {
         let mut end = x;
         for dot in 0..length.dots {
@@ -538,7 +519,6 @@ pub(super) fn rest_position(placed: &PlacedEvent) -> i32 {
     }
 }
 
-/// The height that a rest is drawn at
 fn rest_y(lines: LineGroup, layout: &Layout, at: Spot) -> f32 {
     lines.y(at.staff, lines.middle_position() + layout.rest_position)
 }
@@ -619,7 +599,6 @@ pub(super) fn ledger_lines(
     let below = position..=-2;
     let beyond = scale * LEDGER_BEYOND_HEAD * lines.space;
     for ledger in above.chain(below) {
-        // Lines are at the even positions, and spaces at the odd ones
         if ledger % 2 == 0 {
             let y = lines.y(staff, ledger);
             canvas.line(x - beyond, x + head + beyond, y, lines.thickness);
@@ -671,7 +650,6 @@ fn open_ties(canvas: &mut Canvas, lines: LineGroup, layout: &Layout, at: Spot, f
         };
         let y = lines.y(at.staff, head.position) + from_head * space;
         canvas.tie(from_x, from_x + OPEN_TIE * space, y, space, above);
-        // It is not as high as half a space
         high = high.max(y + space / 2.0);
     }
     high
@@ -684,7 +662,6 @@ fn draw_tie(canvas: &mut Canvas, system: &System, start: TieStart, end: TieEnd) 
         _ if start.side.is_some() => start.side == Some(Side::Above),
         (Some(above), _) => above,
         (None, Some(above)) => above,
-        // The clef changes in between: it curves away from the first stem
         (None, None) if start.position != end.position => !start.stem_up,
         // It curves away from the stems: below when both notes' stems are up, above otherwise
         (None, None) => !(start.stem_up && end.stem_up),

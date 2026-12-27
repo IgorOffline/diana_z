@@ -11,7 +11,6 @@ public final class Music {
 
   private Music() {}
 
-  /** Each written duration and the diana_music Duration it is */
   static final Map<String, String> DURATIONS = new HashMap<String, String>();
 
   /**
@@ -20,7 +19,6 @@ public final class Music {
    */
   static final Map<String, Integer> TICKS = new HashMap<String, Integer>();
 
-  /** Each ending of a note name and the diana_music Accidental it is */
   static final Map<String, String> ACCIDENTALS = new HashMap<String, String>();
 
   /** The letters in the order of their steps, from the start of an octave */
@@ -34,7 +32,6 @@ public final class Music {
     "DoubleFlat", "Flat", "Natural", "Sharp", "DoubleSharp"
   };
 
-  /** Where Natural is in BY_SEMITONES */
   private static final int NATURAL = 2;
 
   /** How error messages show each Accidental */
@@ -157,7 +154,6 @@ public final class Music {
     }
   }
 
-  /** The tuplet that a note or rest is in */
   public static class Tuplet {
     /** How many notes last as long as so many normal ones: 3 and 2 in a triplet */
     public final int notes;
@@ -185,10 +181,8 @@ public final class Music {
 
     public final int dots;
 
-    /** Null outside of a tuplet */
     public final Tuplet tuplet;
 
-    /** The one inside of that, or null */
     public final Tuplet innerTuplet;
 
     public Length(String duration, int dots) {
@@ -207,7 +201,6 @@ public final class Music {
       return new Length(duration, dots, around, tuplet);
     }
 
-    /** How long it sounds */
     int ticks() {
       return inTuplets(writtenTicks());
     }
@@ -236,7 +229,6 @@ public final class Music {
 
   /** \tempo "Allegro" 4. = 60: words, how many of its beats there are in a minute, or both */
   public static class Tempo {
-    /** Null without any */
     public final String words;
 
     /** Null when it has only words, which leave the music as fast as it was */
@@ -253,7 +245,6 @@ public final class Music {
 
     boolean isSame(Tempo other) {
       boolean hasSameWords = words == null ? other.words == null : words.equals(other.words);
-      // Without a beat both have 0 a minute
       return hasSameWords
           && perMinute == other.perMinute
           && (beat == null || beat.ticks() == other.beat.ticks());
@@ -312,15 +303,12 @@ public final class Music {
       this.changes = changes;
     }
 
-    /** How long it lasts */
     int ticks() {
       return length.ticks();
     }
 
-    /** The same note or rest with another length */
     abstract Event withLength(Length other);
 
-    /** The same note or rest with these changes */
     abstract Event withChanges(ChangeGroup other);
   }
 
@@ -336,7 +324,6 @@ public final class Music {
 
     public Key key;
 
-    /** Null when it stays the same */
     public Clef clef;
 
     /** The place in the score of the staff that the notes are on, from 0 */
@@ -362,7 +349,6 @@ public final class Music {
     /** Whether free music without bars starts with it */
     public boolean startsCadenza;
 
-    /** Whether that ends after it */
     public boolean endsCadenza;
 
     /** What is played just before it, or null */
@@ -377,16 +363,13 @@ public final class Music {
     /** How many times each repeat that ends after it is played in all, the innermost one first */
     public final List<Integer> passes = new ArrayList<Integer>();
 
-    /** The ending of a repeat that starts here, or null */
     public Ending ending;
 
     /** How many endings of repeats end after it */
     public int endingEnds;
 
-    /** Whether a new line of music starts after it */
     public boolean hasLineBreak;
 
-    /** Whether that line is on a new page */
     public boolean hasPageBreak;
 
     /** The sign at the barline after it, or null; staves with one at the same time share it */
@@ -395,7 +378,6 @@ public final class Music {
     /** The words over the staff that start where it does, or null */
     public String startWords;
 
-    /** The same that end where it does */
     public String endWords;
 
     /** What is played at its end, or null */
@@ -415,7 +397,6 @@ public final class Music {
   public static class Grace {
     public final List<Event> notes;
 
-    /** With a line through the flag, if it has one */
     public final boolean isSlashed;
 
     /** With a slur from the first of them to the note after them */
@@ -433,7 +414,6 @@ public final class Music {
     public final int first;
     public final int last;
 
-    /** How many passes the whole repeat has */
     public final int passes;
 
     Ending(int first, int last, int passes) {
@@ -443,7 +423,6 @@ public final class Music {
     }
   }
 
-  /** The finger of one note of a chord */
   public static class NoteFinger {
     /** Which one of the chord's notes, counted from 0 */
     public final int note;
@@ -469,7 +448,6 @@ public final class Music {
     }
   }
 
-  /** The side that a sign has to be on */
   public static class SignSide {
     /** A diana_music Sign such as Fermata or Articulation(Articulation::Staccato) */
     public final String sign;
@@ -487,7 +465,6 @@ public final class Music {
     /** Held on into the next note, as far as that one has the same pitches */
     public boolean isTied;
 
-    /** Has a line to the next note */
     public boolean slides;
 
     /** Has a short tie to nothing after it, to ring on */
@@ -501,10 +478,8 @@ public final class Music {
 
     public boolean startsSlur;
 
-    /** The slur before it ends here; it may start the next one too */
     public boolean endsSlur;
 
-    /** The same for a longer slur, around those */
     public boolean startsPhrase;
 
     public boolean endsPhrase;
@@ -536,7 +511,6 @@ public final class Music {
     /** What is written in place of it, a diana_music HairpinWord such as Diminuendo, or null */
     public String hairpinWord;
 
-    /** Has a \!, which ends the hairpin before it */
     public boolean endsHairpin;
 
     /** The pedals that go down here, each a diana_music Pedal; one that is in both goes up first */
@@ -559,7 +533,6 @@ public final class Music {
     /** The words of ^"pizz.", in the order they are written */
     public final List<String> textsOver = new ArrayList<String>();
 
-    /** The same for _"dolce" */
     public final List<String> textsUnder = new ArrayList<String>();
 
     /** Only for signs with a ^ or _ in front of them */

@@ -7,7 +7,6 @@ use crate::smufl;
 
 /// What an engraver draws with
 pub struct FontGroup {
-    /// The music font
     pub music: Box<dyn GlyphSource>,
     /// The letters of words at notes, such as pizz.
     pub text: Box<dyn GlyphSource>,
@@ -17,7 +16,6 @@ pub struct FontGroup {
     pub italic_text: Box<dyn GlyphSource>,
 }
 
-/// Draws music as SVG
 pub struct Engraver {
     pub(crate) fonts: FontGroup,
 }
@@ -65,7 +63,6 @@ impl Engraver {
     }
 }
 
-/// The glyph in the middle of a square
 fn square_svg(outline: &Outline, side: f32) -> String {
     let path = &outline.svg_path;
     let bounds = outline.bounds;

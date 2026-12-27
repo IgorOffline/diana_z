@@ -115,7 +115,6 @@ public class LunaBarTest : LunaTranslatorTest
         @"\cadenzaOn c4 \time 3/4 d \cadenzaOff e2. | \cadenzaOn f4 \cadenzaOff \time 2/4 g2 | a",
         "free: C3 Quarter, D3 Quarter in 3/4 end, E3 Half., free: F3 Quarter end,"
             + " G3 Half in 2/4, A3 Half")]
-    // It has the barlines, line breaks, beams and tuplets that are written
     [TestCase(
         @"\cadenzaOn c8[ d e] \bar ""|"" \break \tuplet 3/2 { f g a } \cadenzaOff \break b1",
         "free: C3 Eighth [, D3 Eighth, E3 Eighth ] // then Single, F3 Eighth/3, G3 Eighth/3,"
@@ -319,7 +318,6 @@ public class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"\repeat volta 2 { c2 \repeat unfold 2 { d4 } } \alternative { { e1 } { f1 } }",
         "|: C3 Half, D3 Quarter, D3 Quarter, [1/2 E3 Whole ], [2/2 F3 Whole ]")]
-    // It belongs to the repeat right before it
     [TestCase(
         @"\repeat volta 2 { c2 \repeat unfold 2 { d4 } \alternative { { e } { f } } }",
         "|: C3 Half, D3 Quarter, E3 Quarter, D3 Quarter, F3 Quarter :| 2")]

@@ -106,7 +106,6 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // They do not move the notes
     [Test]
     public void PedalSignsDoNotMoveTheNotes_NotesOverUnaCorda()
     {
@@ -174,7 +173,6 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo("under"));
     }
 
-    // It goes on in the next line, but has its words only once
     [TestCase(@"c1\sostenutoOn \break c\sostenutoOff c", "1 letter S, 2 pedal line, 1 octave hook")]
     [TestCase(
         @"c1\sostenutoOn \break c \break c\sostenutoOff",
@@ -184,7 +182,6 @@ public class DynamicDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A dynamic is one glyph under its note, also when a stem, a slur or a 3 is there
     [Test]
     public void DynamicIsOneGlyphUnderItsNote_Count()
     {
@@ -203,7 +200,6 @@ public class DynamicDrawingTest : DrawingTest
         Assert.That(Draw(new UnderReader("p"), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A hairpin opens one way and closes the other, also when a dynamic or another one ends it
     [TestCase(@"d4\< d d\! r", "opens", Description = "louder")]
     [TestCase(@"d4\> d d\! r", "closes", Description = "softer")]
     [TestCase(@"d4\p\< d d\> d\pp", "opens, closes", Description = "both")]
@@ -212,7 +208,6 @@ public class DynamicDrawingTest : DrawingTest
         Assert.That(Draw(new HairpinReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Even between two sixteenths it is long enough to see
     [Test]
     public void HairpinBetweenTwoSixteenthsIsLongEnoughToSee()
     {
@@ -249,7 +244,6 @@ public class DynamicDrawingTest : DrawingTest
         Assert.That(Draw(new HairpinEndReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // It goes on in the next line, partly open, but not when it ends at the first note there
     [TestCase(
         @"d1\< d d d d d d d d d\!",
         "opens, stays open, opens",
@@ -277,7 +271,6 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo("1 words, dashes after them, up to p"));
     }
 
-    // Only what ends it is moved away from it, so the notes over it are as far apart as without it
     [TestCase("d4 d d d", "2.7 spaces")]
     [TestCase(@"d4\decresc d d d\!", "2.7 spaces")]
     public void OnlyWhatEndsItIsMovedAwayFromIt_DistanceIn(string notes, string expected)
@@ -338,7 +331,6 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo("over"));
     }
 
-    // It ends where a rest begins, and letters are under the rest, whether or not it has dots
     [TestCase(@"d4\< d r8\! d d4", "a hairpin ends at it", Description = "up to a rest")]
     [TestCase(@"r8\p d d4 d2", "p is under it", Description = "p under a rest")]
     [TestCase(@"r8.\p d16 d4 d2", "p is under it", Description = "p under a dotted rest")]

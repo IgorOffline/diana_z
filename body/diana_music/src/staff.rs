@@ -9,9 +9,7 @@ use crate::{
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Staff {
     pub name: InstrumentName,
-    /// Until an event starts another one
     pub clef: Clef,
-    /// Until an event starts another one
     pub key: Key,
     /// Until an event of any staff of the score starts another one
     pub time: Time,
@@ -44,7 +42,6 @@ impl Staff {
         starts.extend(times.keys());
         let mut ticks = 0;
         for event in &self.events {
-            // The first ending goes on from what is before it
             if let Some(ending) = event.ending()
                 && ending.first > 1
                 && ticks > 0

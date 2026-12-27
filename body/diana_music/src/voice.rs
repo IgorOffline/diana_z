@@ -13,15 +13,6 @@ pub struct StaffVoice {
 /// What each voice of the staff at this place of a score plays from start to end: the events
 /// themselves when none of them starts other voices, and else those of the first voice, of the
 /// second, and so on
-///
-/// The other voices rest while there are none of them; how loud the whole staff is, is at these
-/// rests too; the events where there are several voices say so themselves; see [`pedal_changes`]
-/// for the pedals, which are for all voices all the time
-///
-/// A voice that goes to another staff is there more than once, resting where it is not on that
-/// staff: the pedals of the two may be different
-///
-/// [`pedal_changes`]: crate::pedal_changes
 pub fn voices(events: &[Event], staff: usize) -> Vec<StaffVoice> {
     let mut first = Voice::new(staff);
     let mut most = 0;
@@ -49,7 +40,6 @@ pub fn voices(events: &[Event], staff: usize) -> Vec<StaffVoice> {
         };
         let end = position + event.ticks();
         for other in &mut others {
-            // One that plays here has its events already
             if other.end <= position {
                 other.end = end;
                 other.add(event.silent());
@@ -69,7 +59,6 @@ pub fn voices(events: &[Event], staff: usize) -> Vec<StaffVoice> {
 #[derive(Clone)]
 struct Voice {
     events: Vec<Event>,
-    /// The staff of each event
     staves: Vec<usize>,
     /// The staff that the next event is on, unless it says otherwise
     now: usize,

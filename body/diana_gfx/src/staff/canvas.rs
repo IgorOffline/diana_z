@@ -67,7 +67,6 @@ impl Canvas {
         }
     }
 
-    /// Makes the box large enough for this point
     fn include(&mut self, x: f32, y: f32) {
         self.min_x = self.min_x.min(x);
         self.min_y = self.min_y.min(y);
@@ -170,7 +169,6 @@ impl Canvas {
             second_y + inner,
             first_y + inner,
         ));
-        // A slanting one is highest or lowest somewhere beside its middle
         for step in 0..=SLUR_STEPS {
             let x = from_x + (to_x - from_x) * step as f32 / SLUR_STEPS as f32;
             self.include(x, curve.y(x));
@@ -200,7 +198,6 @@ impl Canvas {
         self.include(to_x, y + half);
     }
 
-    /// A straight line in any direction, from one x and y to another
     pub(super) fn slide(
         &mut self,
         (from_x, from_y): (f32, f32),
@@ -224,7 +221,6 @@ impl Canvas {
         thickness: f32,
     ) {
         let half = (to_y - from_y) / (2 * waves) as f32;
-        // A curve goes only half as far to the side as the point that bends it
         let bend = width - thickness;
         let mut path = format!("M {x} {from_y}");
         for index in 0..2 * waves {
@@ -253,7 +249,6 @@ impl Canvas {
         self.include(to_x, inner_to);
     }
 
-    /// How far it reaches to the right, and up
     pub(super) fn right(&self) -> f32 {
         self.max_x
     }
@@ -284,7 +279,6 @@ impl Canvas {
         self.include(other.max_x + right, other.max_y);
     }
 
-    /// How far it reaches to the left of 0
     pub(super) fn left_reach(&self) -> f32 {
         (-self.min_x).max(0.0)
     }
@@ -296,7 +290,6 @@ impl Canvas {
     /// Only what is in this box, which may be larger than what is drawn: the corner at `left` and
     /// `top` and the size are in font units, which measure y up
     pub(super) fn svg_of(&self, left: f32, top: f32, width: f32, height: f32) -> String {
-        // Flip: fonts measure y up and SVG measures it down
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {} {width} {height}"><g transform="scale(1 -1)" fill="currentColor">{}</g></svg>"#,
             -top,

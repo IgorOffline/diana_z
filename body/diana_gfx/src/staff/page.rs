@@ -25,9 +25,7 @@ const FIRST_GUESS: f32 = 1.1;
 pub struct Paper {
     pub width_mm: f32,
     pub height_mm: f32,
-    /// On the left and on the right
     pub side_margin_mm: f32,
-    /// At the top and at the bottom
     pub end_margin_mm: f32,
 }
 
@@ -49,7 +47,6 @@ impl Paper {
         }
     }
 
-    /// The usual size in the United States
     pub const LETTER: Paper = Paper {
         width_mm: 215.9,
         height_mm: 279.4,
@@ -62,7 +59,6 @@ impl Paper {
 pub(super) struct Page {
     paper: Paper,
     mm_per_unit: f32,
-    /// Between the margins
     pub(super) width: f32,
     pub(super) height: f32,
 }
@@ -175,7 +171,6 @@ impl Engraver {
             if (new_width - width).abs() < TOLERANCE * system.lines.space {
                 break;
             }
-            // How much wider it gets for each 1 that the stretch grows
             let growth = (new_width - last_width) / (system.stretch - last_stretch);
             if !growth.is_normal() {
                 break;
@@ -190,13 +185,11 @@ impl Engraver {
         Some(())
     }
 
-    /// How wide its staves are with its own stretch
     fn staves_width(&self, system: &System, parts: &[Part]) -> Option<f32> {
         self.system(&mut Canvas::new(), system, &mut parts.to_vec())
     }
 }
 
-/// Whether the music asks for a new page anywhere
 fn has_page_break(score: &Score) -> bool {
     for staff in &score.staves {
         if asks_for_page(&staff.events) {

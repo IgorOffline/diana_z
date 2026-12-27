@@ -32,7 +32,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("2 beams, 1 over all heads"));
     }
 
-    // Those set by hand are only for their own voice
     [TestCase(@"<< { f8[ f] f[ f] } \\ { d8 d d d } >> r2", "3 beam")]
     [TestCase(
         @"<< { f8 f f f } \\ { d8\noBeam d[ d] d\noBeam } >> r2", "2 beam, 2 eighth stem down")]
@@ -69,7 +68,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new BesideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // They share an accidental too, and what one voice says holds for the other one from then on
     [TestCase(@"<< { fis4 } \\ { fis } >> r r2", "1 sharp")]
     [TestCase(@"<< { fis4 } \\ { cis } >> r r2", "2 sharp")]
     [TestCase(@"<< { fis4 f } \\ { c fis } >> r2", "1 sharp, 1 natural")]
@@ -79,7 +77,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The dots of the second voice are under its lines
     [TestCase(@"<< { a4. } \\ { d } >> r8 r2", "dot: 9 3")]
     [TestCase(@"<< { g4. } \\ { c } >> r8 r2", "dot: 7 3")]
     public void DotsOfTheSecondVoiceAreUnderItsLines(string notes, string expected)
@@ -214,7 +211,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("2 slur"));
     }
 
-    // So are fermatas, ornaments and bow strokes, unless the music says otherwise
     [TestCase(
         @"<< { f4\fermata a\upbow } \\ { d4\fermata e\downbow } >> r2",
         "1 fermata, 1 fermata below, 1 up bow, 1 down bow below")]
@@ -304,7 +300,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Without a note in the first voice, there is nothing that the third one makes room for
     [TestCase(@"<< { s4 } \\ { c, } \\ { e } >> r r2", "0: -4 5")]
     [TestCase(@"<< { r4 } \\ { c, } \\ { e } >> r r2", "0: -4 5")]
     [TestCase(@"<< { s4 } \\ { s } \\ { a } \\ { c, } >> r r2", "0: -4 8")]
@@ -325,7 +320,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("0: 5, 0.5: -4 8"));
     }
 
-    // Rests are beyond the stems that point to them, and over each other where all voices rest
     [TestCase(@"<< { r4 } \\ { c, } \\ { f } >> r4 r2", "quarter rest: 14 4")]
     [TestCase(@"<< { a4 } \\ { r } \\ { f } \\ { c } >> r4 r2", "quarter rest: -7 4")]
     [TestCase(@"<< { r4 } \\ { r } \\ { r } >> r4 r2", "quarter rest: 10 0 8 4")]
@@ -421,7 +415,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new GraceColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The words of the second voice are beyond those of the first one
     [TestCase(
         @"<< { f4^""A"" } \\ { d4^""b"" } >> r2.", "over", Description = "words over two voices")]
     [TestCase(
@@ -507,7 +500,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new SlideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // They start and end clear of the other voice's heads
     [TestCase(
         @"<< { d4\glissando d } \\ { e e } >> r2",
         "0 steps up, clear",
@@ -651,7 +643,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("under all"));
     }
 
-    // A key or time that one voice changes to is for both of them, and for what comes after them
     [TestCase(@"<< { fis'4 fis' } \\ { c \key g \major c } >> fis'4 r", "2 sharp")]
     [TestCase(@"<< { fis'4 \key g \major fis' } \\ { c c } >> fis'4 r", "2 sharp")]
     public void KeyOrTimeThatOneVoiceChangesToIsForBothOfThem(string notes, string expected)
@@ -659,7 +650,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // One that is there twice is drawn twice
     [TestCase(@"<< { fis'2 } \\ { \key g \major c4 c \key g \major } >> fis' r", "2 sharp")]
     [TestCase(
         @"<< { f1 f2. } \\ { d1 \time 3/4 d2. } >> d2.", "1 common time, 1 digit 3, 1 digit 4")]
@@ -669,7 +659,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // An octave sign in one voice is one for both of them, and for what comes after them
     [TestCase(@"<< { f'4 g' } \\ { c \ottava 1 d } >> e' f'", "1 8, 1 octave hook")]
     [TestCase(
         @"<< { \ottava 1 f'4 g' } \\ { \ottava 1 c d } >> \ottava 0 e' f'", "1 8, 1 octave hook")]
@@ -683,7 +672,6 @@ public class VoiceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A barline or a new system in one voice is for both of them
     [TestCase(@"<< { f'2 f' } \\ { d4 d \bar ""||"" d2 } >> r1", "|| | |#")]
     [TestCase(@"<< { f'2 } \\ { d4 \bar ""||"" d } >> r2 r1", "|| | |#")]
     [TestCase(@"<< { f'2 } \\ { d2 \bar ""||"" } >> r2 r1", "|| | |#")]
@@ -738,8 +726,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("2 triplet"));
     }
 
-    // Each voice inside a tuplet shows its number, but not a voice that has only a part of it; the
-    // numbers of all staves are counted together
     [Test]
     public void VoicesInsideATupletEachShowItsNumber_CountInThreeStaves()
     {
@@ -779,7 +765,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("3 triplet"));
     }
 
-    // It is on the side of the first voice, also when that starts later
     [Test]
     public void TupletNumberIsOnTheSideOfTheFirstVoice()
     {
@@ -792,7 +777,6 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo("above"));
     }
 
-    // The dynamics of the first voice are over those of the second one
     [Test]
     public void DynamicsOfTheFirstVoiceAreOverThoseOfTheSecondOne_DynamicsOfTwoVoices()
     {

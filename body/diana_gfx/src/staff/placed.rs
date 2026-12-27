@@ -20,12 +20,10 @@ const LEAST_GAP: i32 = 14;
 #[derive(Clone)]
 pub(super) struct Placed {
     pub(super) events: BTreeMap<u32, PlacedEvent>,
-    /// Where the last event ends
     pub(super) end: u32,
 }
 
 impl Placed {
-    /// What ends at this tick; None when nothing does
     pub(super) fn ended_at(&self, tick: u32) -> Option<&PlacedEvent> {
         let (start, placed) = self.events.range(..tick).next_back()?;
         (start + placed.event.ticks() == tick).then_some(placed)
@@ -38,7 +36,6 @@ pub(super) struct PlacedEvent {
     pub(super) event: Event,
     /// The place in the score of the staff that it is on, which may be another one than its part's
     pub(super) staff: usize,
-    /// How its notes are written
     pub(super) reading: Reading,
     /// The pitches that a tie holds on from the event before: they get no accidental again,
     /// except at the start of a line, and their ties end here
@@ -47,7 +44,6 @@ pub(super) struct PlacedEvent {
     pub(super) slur: Option<Side>,
     /// The same for a longer slur, around others
     pub(super) phrase: Option<Side>,
-    /// None when it is not beamed
     pub(super) beam: Option<BeamRole>,
     /// In one of several voices, the side that its stems and signs usually are on: above for the
     /// first and the third voice, and below for the second and the fourth
@@ -59,17 +55,14 @@ pub(super) struct PlacedEvent {
 /// Neighboring events of one voice, and what is known about each of them
 struct Run {
     voice: usize,
-    /// Where the first one starts
     start: u32,
     events: Vec<Event>,
-    /// The places of the staves that they are on
     staves: Vec<usize>,
     readings: Vec<Reading>,
     sides: Vec<Option<Side>>,
 }
 
 impl Run {
-    /// One without any events yet
     fn new(voice: usize, start: u32) -> Run {
         Run {
             voice,
@@ -322,7 +315,6 @@ impl ReadingGroup {
         }
     }
 
-    /// What holds at this tick
     pub(super) fn at(&self, tick: u32) -> Reading {
         let octaves = match self.octaves.range(..=tick).next_back() {
             Some((_, &octaves)) => octaves,
@@ -334,13 +326,11 @@ impl ReadingGroup {
         }
     }
 
-    /// Whether the octave sign from before this tick goes on
     pub(super) fn octaves_go_on(&self, tick: u32) -> bool {
         self.at(tick).octaves != 0 && !self.octaves.contains_key(&tick)
     }
 }
 
-/// For each event its place in a beamed group, or None when it is in none
 fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Option<BeamRole>> {
     let part = &run.events;
     let mut positions: Vec<u32> = Vec::new();
@@ -351,7 +341,6 @@ fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Op
     }
     let mut roles: Vec<Option<BeamRole>> = Vec::new();
     for group in beam_groups_from(part, run.start, meter, barlines) {
-        // The events before the group are in none
         roles.resize(group.start, None);
         let notes = group.start..group.end;
         let most_go_up = has_stems_up(&part[notes.clone()], &run.readings[notes.clone()], middle);

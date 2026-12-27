@@ -12,7 +12,6 @@ import luna.Music.Time;
  */
 final class BarCounter {
 
-  /** Until the end of the music */
   static final int OPEN_END = Integer.MAX_VALUE;
 
   /**
@@ -59,7 +58,6 @@ final class BarCounter {
     times.put(counted, time);
   }
 
-  /** The \time that holds at this position */
   Time time(int position) {
     return times.floorEntry(counted(position)).getValue();
   }
@@ -94,7 +92,6 @@ final class BarCounter {
     return start != null && cadenzas.get(start) >= from;
   }
 
-  /** The position without the time in the cadenzas before it */
   private int counted(int position) {
     int counted = position;
     for (int from : cadenzas.headMap(position).keySet()) {

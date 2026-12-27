@@ -24,7 +24,6 @@ use crate::{Engraver, smufl};
 
 /// Between an accidental and what is to the right of it, in staff spaces
 const ACCIDENTAL_GAP: f32 = 0.2;
-/// Between an accidental and each of the parentheses around it
 const PARENTHESIS_GAP: f32 = 0.15;
 /// Accidentals this many staff positions apart fit above each other
 pub(super) const ACCIDENTAL_HEIGHT: i32 = 6;
@@ -72,7 +71,6 @@ pub(super) struct Head {
     pub(super) x: f32,
 }
 
-/// An accidental
 pub(super) struct Sign {
     pub(super) glyph: char,
     pub(super) has_parentheses: bool,
@@ -155,7 +153,6 @@ impl Engraver {
         if let Some(tremolo) = smufl::tremolo(placed.event.tremolo_lines())
             && placed.event.length().duration.has_stem()
         {
-            // Half of its lines are on each side of the stem
             let bounds = self.outline(tremolo)?.bounds;
             let half_width = (bounds.x_max - bounds.x_min) / 2.0;
             if stem_up {
@@ -336,7 +333,6 @@ impl Engraver {
     }
 }
 
-/// Whether the music asks for the accidental of this pitch of the event
 fn shown_accidental(event: &Event, pitch: Pitch) -> Option<ShownAccidental> {
     let mut all = event.shown_accidentals().iter().copied();
     all.find(|shown| event.pitches()[shown.note] == pitch)

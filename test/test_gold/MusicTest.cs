@@ -158,7 +158,6 @@ public abstract class MusicTest : BatchedTest
             notes.join(" ")
         }
 
-        /// The mark comes before a second voice
         fn marked(note: &str, mark: char) -> String {
             match note.split_once(" with ") {
                 Some((own, second)) => format!("{own}{mark} with {second}"),
@@ -166,7 +165,6 @@ public abstract class MusicTest : BatchedTest
             }
         }
 
-        /// The same for every staff of a score, with the staff that the notes are on
         fn voices_of_score(score: &Score) -> String {
             let mut all: Vec<String> = Vec::new();
             for (index, staff) in score.staves.iter().enumerate() {
@@ -189,7 +187,6 @@ public abstract class MusicTest : BatchedTest
             all.join(" ")
         }
 
-        /// What each voice of a staff plays
         fn all_voices(part: &[Event]) -> String {
             let mut all: Vec<String> = Vec::new();
             for voice in voices(part, 0) {
@@ -198,7 +195,6 @@ public abstract class MusicTest : BatchedTest
             all.join(" / ")
         }
 
-        /// The events in Luna, each with its length
         fn written(events: &[Event]) -> Vec<String> {
             events.iter().map(|event| {
                 let mut pitches: Vec<String> =
@@ -432,7 +428,6 @@ public abstract class MusicTest : BatchedTest
             score(meter, staves).meter().expect("the staves agree")
         }
 
-        /// Where each bar starts and ends
         fn bars(meter: Meter, staves: &[&[Event]]) -> String {
             let end = meter.start() + staves[0].iter().map(|event| event.length().ticks()).sum::<u32>();
             let Some(whole) = score(meter, staves).meter() else {
@@ -444,7 +439,6 @@ public abstract class MusicTest : BatchedTest
             bars.join(", ")
         }
 
-        /// The first of the staves as it is played
         fn unfolded(meter: Meter, staves: &[&[Event]]) -> String {
             written(&score(meter, staves).unfolded().staves[0].events).join(" ")
         }
@@ -527,7 +521,6 @@ public abstract class MusicTest : BatchedTest
             notes.lock().unwrap().join(", ")
         }
 
-        /// Rounded to a hundred thousandth
         fn seconds(time: std::time::Duration) -> String {
             ((time.as_secs_f64() * 100_000.0).round() / 100_000.0).to_string()
         }

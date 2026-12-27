@@ -24,11 +24,6 @@ impl Repeat {
 
 /// The events in the order they are played: everything between two repeat signs as often as the
 /// second one says, each ending after the passes it is for, and without any signs
-///
-/// A repeat inside another one is played as often in each pass of that one
-///
-/// A repeat without a sign where it starts goes back to where the one before it ended, or to the
-/// start of the music
 pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
     let mut played: Vec<Event> = Vec::new();
     for index in played_order(events) {
@@ -47,7 +42,6 @@ pub(crate) fn played_order(events: &[Event]) -> Vec<usize> {
         if let Some(ending) = event.ending() {
             let mut repeat = repeats.pop().unwrap_or(Repeat::new(last_end));
             if ending.first == 1 {
-                // The first pass is there already
                 repeat.body = played[repeat.start..].to_vec();
             } else {
                 played.extend_from_slice(&repeat.body);

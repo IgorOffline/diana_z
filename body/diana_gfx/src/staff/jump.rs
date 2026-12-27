@@ -126,11 +126,9 @@ fn glyph(sign: JumpSign) -> char {
 struct BarlineText {
     tick: u32,
     words: String,
-    /// Whether they end there, or else start there
     ends: bool,
 }
 
-/// The words of all parts that start in this system
 fn start_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
     let mut all: Vec<BarlineText> = Vec::new();
     for (tick, placed) in all_events(parts) {
@@ -147,7 +145,6 @@ fn start_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
     all
 }
 
-/// The words of all parts that end in this system
 fn end_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
     let mut all: Vec<BarlineText> = Vec::new();
     for (start, placed) in all_events(parts) {

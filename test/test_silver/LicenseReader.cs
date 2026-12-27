@@ -11,7 +11,6 @@ class LicenseReader
     readonly HashSet<string> allowed;
     readonly HashSet<string> allowedExceptions;
 
-    /// <summary>The words that are not read yet</summary>
     readonly Queue<string> words = new Queue<string>();
 
     public LicenseReader(

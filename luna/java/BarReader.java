@@ -128,7 +128,6 @@ final class BarReader {
     }
   }
 
-  /** Adds those of the items of one voice, the first of which starts at this position */
   private static void addTimesFrom(
       int position, List<Item> items, TreeMap<Integer, LunaParser.TimeSignatureContext> times) {
     for (Item item : items) {
@@ -284,7 +283,6 @@ final class BarReader {
     }
   }
 
-  /** Adds every ending in these items to endings, by how many ticks after the start it is */
   static void addEndings(List<Item> items, TreeMap<Integer, Item> endings) {
     int position = 0;
     for (Item item : items) {

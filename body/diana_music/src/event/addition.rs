@@ -8,7 +8,6 @@ use crate::{
 };
 
 impl Event {
-    /// The same, with a new tempo from here on
     pub fn with_tempo(mut self, tempo: Tempo) -> Event {
         self.tempo = Some(tempo);
         self
@@ -40,7 +39,6 @@ impl Event {
         self
     }
 
-    /// The same, with a new key from here on
     pub fn with_key(mut self, key: Key) -> Event {
         self.key = Some(key);
         self
@@ -48,14 +46,11 @@ impl Event {
 
     /// The same, on another staff of its score from here on, where 0 is the highest one: that is
     /// where the notes are written, but they still belong to the music of their own staff
-    ///
-    /// The other voices start on their own staff, wherever the first one is
     pub fn with_staff(mut self, staff: usize) -> Event {
         self.staff = Some(staff);
         self
     }
 
-    /// The same, with a new clef from here on
     pub fn with_clef(mut self, clef: Clef) -> Event {
         self.clef = Some(clef);
         self
@@ -110,7 +105,6 @@ impl Event {
         self
     }
 
-    /// The same, as the last event of a cadenza
     pub fn cadenza_end(mut self) -> Event {
         self.ends_cadenza = true;
         self
@@ -118,8 +112,6 @@ impl Event {
 
     /// The same, with a repeat sign before it: the next repeat sign that ends a repeat goes back
     /// to here
-    ///
-    /// Used once more for each repeat inside that one that starts here too
     pub fn repeat_start(mut self) -> Event {
         self.repeat_starts += 1;
         self
@@ -127,8 +119,6 @@ impl Event {
 
     /// The same, with a repeat sign after it: what is between the two signs is played this many
     /// times in all
-    ///
-    /// Used once more for each repeat around that one that ends here too
     pub fn repeat_end(mut self, passes: u32) -> Event {
         self.repeat_passes.push(passes);
         self
@@ -136,8 +126,6 @@ impl Event {
 
     /// The same, as the first event of an ending: the repeat it belongs to started before it, and
     /// the endings of one repeat follow each other
-    ///
-    /// Each of them starts a bar, even when the one before it is shorter than its bars
     pub fn ending_start(mut self, ending: Ending) -> Event {
         self.ending = Some(ending);
         self
@@ -188,7 +176,6 @@ impl Event {
         self
     }
 
-    /// The same, with this breath mark after it
     pub fn with_breath_after(mut self, breath: BreathMark) -> Event {
         self.breath = Some(breath);
         self
@@ -207,7 +194,6 @@ impl Event {
         self.with_line_break_after()
     }
 
-    /// The same, with this sign at the barline after it
     pub fn with_sign_after(mut self, sign: JumpSign) -> Event {
         self.sign_after = Some(sign);
         self
@@ -267,13 +253,11 @@ impl Event {
         self
     }
 
-    /// The same, as the last one under that beam
     pub fn beam_end(mut self) -> Event {
         self.ends_beam = true;
         self
     }
 
-    /// The same, with a flag and no beam
     pub fn without_beam(mut self) -> Event {
         self.has_no_beam = true;
         self
@@ -297,7 +281,6 @@ impl Event {
         self
     }
 
-    /// The same, with that slur ending here; it may start the next one too
     pub fn phrase_end(mut self) -> Event {
         self.ends_phrase = true;
         self
@@ -309,7 +292,6 @@ impl Event {
         self
     }
 
-    /// The same, with the trill before it ending here; it may start the next one too
     pub fn trill_line_end(mut self) -> Event {
         self.ends_trill_line = true;
         self
@@ -322,7 +304,6 @@ impl Event {
         self
     }
 
-    /// The same, with the dashed line before it ending here; it may start the next one too
     pub fn words_line_end(mut self) -> Event {
         self.ends_words_line = true;
         self
@@ -348,7 +329,6 @@ impl Event {
         self
     }
 
-    /// The same, with the hairpin before it ending here; it may start the next one too
     pub fn hairpin_end(mut self) -> Event {
         self.has_hairpin_end = true;
         self
@@ -443,7 +423,6 @@ impl Event {
         self
     }
 
-    /// The same, played this way too
     pub fn articulated(mut self, articulation: Articulation) -> Event {
         self.articulations.push(articulation);
         self

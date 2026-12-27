@@ -95,7 +95,6 @@ public class PageDrawingTest : DrawingTest
         Assert.That(DrawScore(new WordsReader(), staves), Is.EqualTo(expected));
     }
 
-    // Unlike a pickup, a partial bar later on has a number
     [TestCase(
         @"\new Staff { c'1 \partial 4 c'4 \break c'1 }",
         "3 at -5.78",
@@ -151,7 +150,6 @@ public class PageDrawingTest : DrawingTest
             Is.EqualTo("2 whole"));
     }
 
-    // Without pages it is only a new line
     [Test]
     public void WithoutPagesAPageBreakIsOnlyANewLine()
     {
@@ -174,7 +172,6 @@ public class PageDrawingTest : DrawingTest
             Is.EqualTo("2 lines, 0 from the margin"));
     }
 
-    // A bar that is too wide is squeezed
     [Test]
     public void BarThatIsTooWideIsSqueezed()
     {
@@ -210,7 +207,6 @@ public class PageDrawingTest : DrawingTest
             Is.EqualTo("3 at the right"));
     }
 
-    // A system that is taller than the page still gets a page of its own
     [Test]
     public void SystemThatIsTallerThanThePageStillGetsAPageOfItsOwn()
     {

@@ -1,7 +1,7 @@
 lexer grammar DianaLexer;
 
 // A .diana file holds programs, the functions and vals they share, and gfx windows that draw
-// and listen to the keyboard; music is written in .luna
+// and listen to the keyboard; music is written in .luna; a .dini file (Diana ini) holds settings
 
 @members {
   /** Only spaces and tabs come before this token on its line */
@@ -50,6 +50,8 @@ COMMA       : ',' ;
 TRUE        : 'true_bool' ;
 FALSE       : 'false_bool' ;
 EMPTY_STR   : 'empty_str' ;
+
+SECTION     : '[' [a-z] [a-z0-9_]* ']' ;  // [demo], only in a .dini file
 
 // expect_fail "title is "a"_str, expected "b"_str"_str: up to the last quote
 EXPECTED : 'expect_fail' [ \t]+ '"' ~[\r\n]* '"_str' ;

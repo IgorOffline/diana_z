@@ -11,7 +11,6 @@ final class TupletReader {
   private final int notes;
   private final int normal;
 
-  /** How long all of it lasts */
   private final long total;
 
   /** How long each one lasts, when a new one starts that often */

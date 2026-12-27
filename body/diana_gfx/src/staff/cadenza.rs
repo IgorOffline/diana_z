@@ -41,7 +41,6 @@ pub(super) fn bar_parts(
     cut_bars
 }
 
-/// Whether a beam or a tuplet goes on over this tick
 fn is_joined(parts: &[Part], tick: u32) -> bool {
     for (start, placed) in all_events(parts) {
         let end = start + placed.event.ticks();

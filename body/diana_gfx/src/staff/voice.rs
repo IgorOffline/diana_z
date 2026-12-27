@@ -16,7 +16,6 @@ use crate::{Engraver, smufl};
 
 /// From the middle of the nearest head of another voice to a rest, at least, in staff positions
 const REST_FROM_HEAD: f32 = 2.6;
-/// From the end of a stem that goes toward the rest
 const REST_FROM_STEM: f32 = 0.5;
 
 /// How far one voice stands aside, in widths of the head it makes room for: when heads are at the
@@ -35,8 +34,6 @@ const CROSSED_STEMS_WITH_DOTS: f32 = 0.2;
 impl Engraver {
     /// What starts at this tick in each voice of the part; `written` has the accidentals of every
     /// staff
-    ///
-    /// The outer None is for a font without such glyphs
     pub(super) fn part_layouts(
         &self,
         lines: LineGroup,
@@ -51,7 +48,6 @@ impl Engraver {
         let mut layouts: Vec<Option<Layout>> = Vec::new();
         layouts.resize_with(placed.len(), || None);
         for (staff, written) in written.iter_mut().enumerate() {
-            // Those on different staves have nothing to make room for
             let mut on_staff = placed.clone();
             for each in &mut on_staff {
                 *each = each.filter(|placed| placed.staff == staff);
@@ -101,7 +97,6 @@ impl Engraver {
         placed: &[Option<&PlacedEvent>],
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
-        // All voices go by the same accidentals: those from before this tick
         let before = written.clone();
         let mut pitches: Vec<Pitch> = Vec::new();
         let mut layouts: Vec<Option<Layout>> = Vec::new();
@@ -127,7 +122,6 @@ impl Engraver {
                 notes.push(layout);
             } else if !layout.placed.event.is_skip() && layout.placed.event.fills_bar_of().is_none()
             {
-                // One that fills its bar is not over or under any notes
                 rests.push(layout);
             }
         }
@@ -193,7 +187,6 @@ impl Engraver {
                 notes[index].x = if is_inner(notes[index]) && !is_inner(notes[first]) {
                     beyond(notes, first, other, index, toward, head)
                 } else {
-                    // The music itself has put the stems of both on one side
                     notes[first].x
                 };
             }
@@ -217,7 +210,6 @@ impl Engraver {
     fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&mut Layout]) -> Option<()> {
         let bounds = self.outline(rest_glyph(&rest.placed.event))?.bounds;
         let middle = lines.middle_position();
-        // Counted away from the middle line, so that it is the same above and below
         let is_above = rest.placed.side == Some(Side::Above);
         let toward = if is_above { 1.0 } else { -1.0 };
         let toward_notes = if is_above {
@@ -261,7 +253,6 @@ impl Engraver {
                 } else {
                     own.y_max - other.y_min
                 };
-                // Whole spaces, as they are on the staff
                 let away = 2 * (height / lines.space).ceil() as i32;
                 let toward = rests[index].rest_position.signum();
                 rests[index].rest_position = rests[inner].rest_position + toward * away;
@@ -284,7 +275,6 @@ impl Engraver {
         for (note, signs) in notes.iter_mut().zip(signs) {
             note.signs = signs;
             for sign in &mut note.signs {
-                // They are drawn from where the note is, not its column
                 sign.x -= note.x;
             }
             note.room += reach - note.reach;
@@ -343,7 +333,6 @@ fn beyond(
     } else {
         low <= first_high + 1
     };
-    // Counted away from the others, so that it is the same on both sides
     let first_x = toward * notes[first].x;
     let mut x = first_x + if is_near { head } else { head / 2.0 };
     if let Some(other) = other {
@@ -357,7 +346,6 @@ fn beyond(
     toward * x
 }
 
-/// The staff positions of its lowest and its highest head
 fn reach_of(layout: &Layout) -> (i32, i32) {
     let highest = layout.heads.len() - 1;
     (layout.heads[0].position, layout.heads[highest].position)
@@ -413,7 +401,6 @@ fn stand_in_front(visitor: &mut Layout, own: &Layout) {
             touch |= (sign.position - other.position).abs() < ACCIDENTAL_HEIGHT;
         }
     }
-    // Grace notes have their places already
     if !touch || visitor.grace.is_some() {
         return;
     }
@@ -426,7 +413,6 @@ fn stand_in_front(visitor: &mut Layout, own: &Layout) {
     visitor.room += away;
 }
 
-/// Whether a voice before this one has the same sign at the same height
 fn has_same(signs: &[(usize, Sign)], voice: usize, wanted: &Sign) -> bool {
     for (owner, sign) in signs {
         if *owner != voice && sign.position == wanted.position && sign.glyph == wanted.glyph {
@@ -450,10 +436,8 @@ fn shift(first: &Layout, second: &Layout) -> f32 {
     }
     let first_length = first.placed.event.length();
     let second_length = second.placed.event.length();
-    // The second voice would be in front of the dot next to the lowest head
     let hides_dot =
         up_low == down_high + 1 && !is_on_line(up_low) && first_length.dots > second_length.dots;
-    // Then the stems are on one line, with the heads on both sides of it
     let touch = up_low >= down_high
         && !hides_dot
         && (second.heads.len() < 2 || up_low >= second.heads[second.heads.len() - 2].position + 2)
@@ -526,7 +510,6 @@ fn place_dots(notes: &mut [&mut Layout]) {
         right = right.max(note.x + note.dots_left);
     }
     let mut heads: Vec<Vec<i32>> = Vec::new();
-    // Where the first voice stands behind the others, there is more room over the lines
     let mut is_over = true;
     for (index, note) in notes.iter_mut().enumerate() {
         let moved = right - note.x - note.dots_left;
@@ -559,7 +542,6 @@ fn place_dots(notes: &mut [&mut Layout]) {
     }
 }
 
-/// Whether it is in the first or the third voice
 fn is_upper(layout: &Layout) -> bool {
     layout.placed.voice % 2 == 0
 }
@@ -592,7 +574,6 @@ fn is_on_line(position: i32) -> bool {
     position % 2 == 0
 }
 
-/// The dots of the heads that are in a space themselves
 fn dots_in_spaces(heads: &[i32], taken: &mut Vec<i32>) -> Vec<i32> {
     let mut dots: Vec<i32> = Vec::new();
     for &position in heads {

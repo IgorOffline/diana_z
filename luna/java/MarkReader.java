@@ -142,7 +142,6 @@ final class MarkReader {
     return isFirst ? mark.start : mark.stop;
   }
 
-  /** Null when this mark is another one */
   private static LunaParser.WordsWithLineContext wordsWithLine(LunaParser.MarkContext mark) {
     return mark.sided() == null ? mark.wordsWithLine() : mark.sided().wordsWithLine();
   }
@@ -245,7 +244,6 @@ final class MarkReader {
     }
   }
 
-  /** The earlier one that is written the same way, or null */
   private static Token sameText(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getText().equals(wanted.getText())) {
@@ -282,7 +280,6 @@ final class MarkReader {
     }
   }
 
-  /** The earlier one of the same kind, or null */
   private static Token sameKind(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getType() == wanted.getType()) {
@@ -456,7 +453,6 @@ final class MarkReader {
     return marksAfter(marks, "rest");
   }
 
-  /** Whether a rest can have this mark too */
   private static boolean isForRests(Token mark) {
     switch (mark.getType()) {
       case LunaLexer.DYNAMIC:

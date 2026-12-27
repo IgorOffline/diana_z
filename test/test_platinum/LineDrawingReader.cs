@@ -95,7 +95,6 @@ class SlideReader : IDrawingReader
         {
             foreach (Glyph note in drawing.Glyphs(name))
             {
-                // Every glyph of the test's font is 300 wide
                 if (slide.ToX > note.X && slide.FromX < note.X + 300) isClear = false;
             }
         }

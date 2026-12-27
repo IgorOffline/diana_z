@@ -10,7 +10,6 @@ final class StaffSetup {
   LunaParser.TimeSignatureContext time;
   LunaParser.PickupContext pickup;
 
-  /** Its place in the score, from 0 */
   int index = 0;
 
   /** The places of all staves that have a name; none in a music block */

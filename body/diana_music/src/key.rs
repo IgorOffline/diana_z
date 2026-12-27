@@ -61,7 +61,6 @@ impl Key {
         let fifths = self.fifths();
         let mut index = 0;
         while index < 7 {
-            // The eighth sharp makes the first one double, and so on
             if index < fifths && SHARPS_IN_ORDER[index as usize] as u8 == letter as u8 {
                 return if index + 7 < fifths { 2 } else { 1 };
             }

@@ -29,7 +29,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(@"d4\f d\fp d d\ff d\sfp d"), Is.EqualTo("95 123 69 101 127 69"));
     }
 
-    // It ends a hairpin, which goes as far as it would without it
     [TestCase(@"d4\p\< d\sfz d d\f", "69 123 95 95")]
     [TestCase(@"d4\p\< d\fp d", "69 127 69")]
     public void SuddenDynamicEndsAHairpin(string notes, string expected)
@@ -37,14 +36,12 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // The note that is held on stays as loud as it was struck
     [Test]
     public void NoteThatIsHeldOnStaysAsLoudAsItWasStruck()
     {
         Assert.That(Loudness(@"d4\f~ d\p d"), Is.EqualTo("95 69"));
     }
 
-    // A hairpin leads evenly to the dynamic at its end
     [Test]
     public void HairpinLeadsEvenlyToTheDynamicAtItsEnd()
     {
@@ -62,7 +59,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // Without a dynamic at its end, or when that one is the other way, it goes a fixed step
     [TestCase(@"d4\< d d d\! d", "90 99 109 118 118")]
     [TestCase(@"d4\f\< d d d\p", "95 104 114 69")]
     [TestCase(@"d4\p\> d d d\!", "69 60 50 41")]
@@ -86,14 +82,12 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // Two in a row that go the same way share it
     [Test]
     public void TwoHairpinsThatGoTheSameWayShareTheirChange()
     {
         Assert.That(Loudness(@"d4\p\< d d\< d d\f"), Is.EqualTo("69 76 82 88 95"));
     }
 
-    // They are as loud as it is there, also at the very end
     [TestCase(@"\afterGrace d4\p e8 d4\f", "69 69 95")]
     [TestCase(@"\afterGrace d2\p\< e8 d4\f \afterGrace d2-> e8", "69 95 95 115 95")]
     public void AfterGraceNotesAreAsLoudAsTheMusicThere(string notes, string expected)
@@ -131,7 +125,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // Only the first stroke of a tremolo has the accent, and a hairpin goes on over all of them
     [TestCase("d4:8-> d", "110 90 90")]
     [TestCase(@"d2:8\p\< d4\f", "69 76 82 88 95")]
     public void OnlyTheFirstStrokeOfATremoloHasTheAccent(string notes, string expected)
@@ -163,7 +156,6 @@ public class LoudnessTest : MusicTest
         Assert.That(LoudnessOfVoice(voice, notes), Is.EqualTo(expected));
     }
 
-    // Over a repeat sign the second voice plays like the same music on its own
     [TestCase(@"\repeat volta 2 { e2\p e\< } e2 e\f", "69 69 82 95")]
     [TestCase(@"\repeat volta 2 { e1\p~ } e", "69")]
     public void SecondVoiceOverARepeatSignPlaysLikeMusicOnItsOwn_LoudnessOfVoice(

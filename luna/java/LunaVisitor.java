@@ -25,7 +25,6 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   /** diana_music names the music uses, imported at the top of the file */
   private final Set<String> imports = new TreeSet<String>();
 
-  /** Every music block by its name */
   private final Map<String, LunaParser.MusicContext> music =
       new HashMap<String, LunaParser.MusicContext>();
 

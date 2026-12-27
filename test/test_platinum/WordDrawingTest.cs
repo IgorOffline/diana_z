@@ -278,7 +278,6 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo("farther right"));
     }
 
-    // Not over the end of the line before
     [Test]
     public void MarkAtALineBreakIsNotOverTheEndOfTheLineBefore_MarkAtTheStartOfALine()
     {
@@ -303,7 +302,6 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // Those of every voice count, but the same one only once
     [TestCase(
         @"<< { d'2 \mark \default d' } \\ { d4 \mark ""B"" d \mark \default d2 } >>",
         "1 letter A, 1 letter B")]
@@ -315,7 +313,6 @@ public class WordDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Here the second voice stands aside
     [Test]
     public void MarkWhereTheSecondVoiceStandsAside_CountInTwoStaves()
     {
@@ -378,8 +375,6 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo("barlines after it: 3"));
     }
 
-    // Between two lines a coda is at the end of the first one, and a segno at the start of the
-    // second
     [Test]
     public void BetweenTwoLinesACodaIsAtTheEndOfTheFirstOne_CodaAtALineBreak()
     {
@@ -448,7 +443,6 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo("over all"));
     }
 
-    // Words start where their barline or note does, and at the start of a line where the staff does
     [Test]
     public void WordsStartWhereTheirBarlineOrNoteDoes_WordsAtABarline()
     {

@@ -12,7 +12,6 @@ use crate::{Engraver, smufl};
 /// and how far everything stays away from the notes and the staff
 const HOOK: f32 = 0.7;
 const CLEARANCE: f32 = 0.4;
-/// Between the number and the bracket on both sides of it
 const NUMBER_GAP: f32 = 0.3;
 const DIGIT_GAP: f32 = 0.08;
 const BRACKET_THICKNESS: f32 = 0.12;
@@ -112,7 +111,6 @@ impl Engraver {
 
         let thickness = BRACKET_THICKNESS * space;
         let half_gap = width / 2.0 + NUMBER_GAP * space;
-        // Without room for its lines there is no bracket
         if middle - half_gap <= left {
             return Some(());
         }
@@ -187,7 +185,6 @@ fn beside_beam(notes: &[EventBox], away: f32) -> f32 {
     }
 }
 
-/// Where its stem ends
 fn beam_end(note: &EventBox) -> f32 {
     if note.stem_up == Some(false) {
         note.low
@@ -196,7 +193,6 @@ fn beam_end(note: &EventBox) -> f32 {
     }
 }
 
-/// Whether one beam joins all of these notes and no others
 fn has_own_beam(notes: &[EventBox]) -> bool {
     for (index, note) in notes.iter().enumerate() {
         let is_first = index == 0;

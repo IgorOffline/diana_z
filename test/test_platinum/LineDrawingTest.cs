@@ -13,7 +13,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A note that is cut slides from its last piece
     [Test]
     public void NoteThatIsCutSlidesFromItsLastPiece_Count()
     {
@@ -33,7 +32,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new SlideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The notes of chords go together as they are written, not by their heights
     [Test]
     public void SlidesOfChordsGoTogetherAsTheyAreWritten()
     {
@@ -42,7 +40,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("2 steps up, clear"));
     }
 
-    // At the end of a system it only starts
     [Test]
     public void SlideAtTheEndOfASystemOnlyStarts()
     {
@@ -59,7 +56,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // It goes on in the next line, here over the whole second one and into the third
     [TestCase("d1 d1 d1 d1( d1)", "2 slur")]
     [TestCase("d1( d1 d1 d1 d1 d1 d1 d1 d1)", "3 slur")]
     public void SlurGoesOnInTheNextLine(string notes, string expected)
@@ -77,7 +73,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new SlurReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The highest place of a slanting one is not in its middle, and it is in the picture too
     [Test]
     public void HighestPlaceOfASlantingSlurIsNotInItsMiddle()
     {
@@ -207,7 +202,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("over all"));
     }
 
-    // Its first note becomes two, and the slur starts at the first of them
     [Test]
     public void SlurStartsAtTheFirstPieceOfANoteThatIsCut()
     {
@@ -216,7 +210,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("above all 3"));
     }
 
-    // Slurs and ties by hand; a ^( or _( is stronger
     [TestCase(@"\slurUp b,4( g, b,) r", "above all 3", Description = "slur up")]
     [TestCase(@"\slurDown f4( b f) r", "below all 3", Description = "slur down")]
     [TestCase(@"\slurDown b,4^( g, b,) r", "above all 3", Description = "slur by hand")]
@@ -248,7 +241,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("after 0 down"));
     }
 
-    // Between the two voices, not around the other one
     [Test]
     public void SlurByHandBetweenTheTwoVoices()
     {
@@ -261,7 +253,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("above all 3"));
     }
 
-    // And to a note of the other voice, whose stem goes the other way or the same one
     [Test]
     public void SlurToANoteWhoseStemGoesTheOtherWay_Beside()
     {
@@ -293,7 +284,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // So do those to nothing and from nothing
     [Test]
     public void OpenTiesCurveAwayFromTheStems()
     {
@@ -306,7 +296,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("down, down, up, up"));
     }
 
-    // They have room of their own; in a chord the lower half curves down
     [TestCase(
         @"<f a>16\laissezVibrer <f a> <f a> <fis ais>\repeatTie r2.",
         "after 2 down, after 2 up, after 6 down, after 6 up",
@@ -328,7 +317,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new OpenTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A note that is cut has them at its ends
     [Test]
     public void NoteThatIsCutHasOpenTiesAtItsEnds()
     {

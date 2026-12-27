@@ -55,7 +55,6 @@ public class LunaFileTest : LunaTranslatorTest
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
     }
 
-    // A length is not carried over into the next staff or music block
     [TestCase(
         @"score s << \new Staff { d2 e } \new Staff { d e } >>",
         "1:45: 'd' needs a length, like d4" + NoLength)]
@@ -202,7 +201,6 @@ public class LunaFileTest : LunaTranslatorTest
     [TestCase(@"music mel { c4( d } music x { \mel e2) }", "C3 Quarter(, D3 Quarter, E3 Half)")]
     [TestCase(@"music mel { c4~ } music x { \mel c2 }", "C3 Quarter~, C3 Half")]
     [TestCase(@"music mel { 8 d } music x { c4 \mel }", "C3 Quarter, C3 Eighth, D3 Eighth")]
-    // Then only what uses it has a function
     [TestCase(
         @"music x { c1 } music common { \key d \major } music mel { \common }",
         @"1:31: nothing is played after this \key: a note or rest must follow (where 'mel' uses"

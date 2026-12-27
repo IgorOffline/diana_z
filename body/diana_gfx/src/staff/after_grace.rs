@@ -57,7 +57,6 @@ impl Engraver {
             };
             let room = self.grace_notes(canvas, system.lines, &each.grace, at)?;
             parts[each.staff].graces.push(room.around);
-            // The last event of its voice so far is the one that they belong to
             if let Some(event) = parts[each.part].voices[each.voice].boxes.last_mut() {
                 event.graces_right = room.around.right;
                 event.small_notes = room.notes;
@@ -69,9 +68,7 @@ impl Engraver {
 
 /// The small notes of one event
 struct AfterGrace {
-    /// The one whose music they are in
     part: usize,
-    /// The place of their voice there
     voice: usize,
     staff: usize,
     grace: GraceLayout,

@@ -57,10 +57,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
     // A ^, _ or - that has nothing after it yet
     Token side = null;
     Token before = null;
-    // Whether the last two were Staff and =
     boolean isAfterStaffEquals = false;
     NameIndex names = new NameIndex(tokens.getTokens());
-    // Whether the last two were \key and its tonic
     boolean isAfterTonic = false;
     for (Token token : tokens.getTokens()) {
       boolean isAfterClef = before != null && before.getType() == LunaLexer.CLEF;
@@ -141,7 +139,6 @@ public final class LunaError implements CompileError.LexerErrorWording {
     }
   }
 
-  /** Whether this may come after \clef, or gets another error */
   private static boolean canBeClef(Token token) {
     int type = token.getType();
     return type == LunaLexer.CLEF_NAME
@@ -199,7 +196,6 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + " between them, like \\slow_part");
       }
       if (name.equals("header")) {
-        // It has an error of its own
         return;
       }
       if (scores.contains(name)) {

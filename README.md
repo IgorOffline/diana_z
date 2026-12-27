@@ -28,6 +28,12 @@ One Diana program, such as `diana/module/hello_world.diana`:
 cargo run --bin module hello_world
 ```
 
+Luna visual demo, every sign of Luna on pages that turn by themselves; run `demo.cs` once before it, as that translates the pages
+
+```
+cargo run -p luna_visual_demo
+```
+
 zgui demo
 
 ```

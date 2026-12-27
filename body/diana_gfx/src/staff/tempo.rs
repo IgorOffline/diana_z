@@ -15,16 +15,13 @@ const NOTE_SCALE: f32 = 0.75;
 const CLEARANCE: f32 = 0.8;
 /// From the middle of the note's head down to the line that the digits stand on
 const DIGITS_UNDER_HEAD: f32 = 0.5;
-/// Between the note, its dots, the = and the number
 const GAP: f32 = 0.5;
 const DOT_GAP: f32 = 0.25;
 const DIGIT_GAP: f32 = 0.08;
-/// The two lines of the =
 const EQUALS_WIDTH: f32 = 1.0;
 const EQUALS_OPEN: f32 = 0.45;
 const EQUALS_THICKNESS: f32 = 0.13;
 
-/// Between the words and what is in the parentheses after them
 const WORD_GAP: f32 = 0.7;
 
 /// What starts at one place of the system that is being drawn: words, a tempo or both
@@ -81,7 +78,6 @@ impl Engraver {
             }
             let mut low = DIGITS_UNDER_HEAD * space;
             if let Some(tempo) = mark.tempo {
-                // The head reaches lower than the digits
                 let note = self.outline(smufl::tempo_note(tempo.beat.duration))?;
                 low = low.max(-NOTE_SCALE * note.bounds.y_min);
             }
@@ -144,7 +140,6 @@ impl Engraver {
     ) -> Option<[Piece; 2]> {
         let note = smufl::tempo_note(tempo.beat.duration);
         let mut end = x + canvas.scaled_glyph(self, note, x, y, NOTE_SCALE)?;
-        // Its dots are lower than the number, so they do not count for its width
         let note = Piece {
             right: end,
             high: y + NOTE_SCALE * self.outline(note)?.bounds.y_max,

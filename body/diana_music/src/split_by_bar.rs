@@ -16,20 +16,10 @@ const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 /// The events cut where written music shows the bar: at every barline, and at the middle of
 /// a bar with an even number of beats (4/4, 2/4, 6/8) unless the note or rest starts the bar
 /// or the pickup
-///
-/// A cut note or chord becomes tied ones and a cut rest becomes rests,
-/// each piece in as few written lengths as possible;
-/// a piece that no written length can fill exactly, such as 1/256, keeps its event whole, and so
-/// does one that is too short for the event's tremolo,
-/// and so does everything in a tuplet, which Luna keeps inside one bar;
-/// a rest that fills its bar is whole already;
-/// what starts in a cadenza has no middle of a bar;
-/// the other voices are cut in the same way
 pub fn split_by_bar(events: &[Event], meter: &Meter) -> Vec<Event> {
     split_from(events, meter.start(), meter)
 }
 
-/// The same for events that start at `start`
 fn split_from(events: &[Event], start: u32, meter: &Meter) -> Vec<Event> {
     let mut split: Vec<Event> = Vec::new();
     let mut position = start;

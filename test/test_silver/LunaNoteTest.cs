@@ -92,7 +92,6 @@ public class LunaNoteTest : LunaTranslatorTest
     // The octave is that of the letter, though ces' sounds like b
     [TestCase("ces'4 bis", "Cb4 Quarter, B#3 Quarter")]
     [TestCase("ees4~ es", "Eb3 Quarter~, Eb3 Quarter")]
-    // They sound the same, but a tie needs the same note
     [TestCase(
         "cis4~ des", "1:15: this ~ ties C#3 to Db3: a tie needs the same pitch on both sides")]
     public void SharpsAndFlats(string music, string expected)
@@ -111,7 +110,6 @@ public class LunaNoteTest : LunaTranslatorTest
     // The first %} ends it, so the second one here only starts a % comment
     [TestCase("d4 %{ %{ %} e %} f\n g", "D3 Quarter, E3 Quarter, G3 Quarter")]
     [TestCase("d4 % { \n e", "D3 Quarter, E3 Quarter")]
-    // Not part of the music, so it can be in any language
     [TestCase("d4 % čujemo se\n", "D3 Quarter")]
     [TestCase("d4 %{ e", "1:14: this %{ comment never ends: close it with %}")]
     public void Comments(string music, string expected)
@@ -131,7 +129,6 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase(
         @"\relative { <c e g>4 <e g c> b }", "<C3 E3 G3> Quarter, <E3 G3 C4> Quarter, B2 Quarter")]
     [TestCase(@"\relative c' { <e g c,>4 a }", "<E4 G4 C4> Quarter, A4 Quarter")]
-    // Only what both sides have is held on, and one note of it is enough
     [TestCase("<c e>4~ <c g>", "<C3 E3> Quarter~, <C3 G3> Quarter")]
     [TestCase("c4~ <c e>", "C3 Quarter~, <C3 E3> Quarter")]
     [TestCase(
@@ -366,7 +363,6 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase(@"\relative c' { c4 f b, g' }", "C4 Quarter, F4 Quarter, B3 Quarter, G4 Quarter")]
     [TestCase(@"\relative c { g4 }", "G2 Quarter")]
     [TestCase(@"\relative { d4 b' }", "D3 Quarter, B3 Quarter")]
-    // Only the letters count, not their sharps and flats: from ceses down to bisis is one step
     [TestCase(@"\relative { ceses4 bisis ges, }", "Cbb3 Quarter, B##2 Quarter, Gb1 Quarter")]
     // The octave marks are absolute again after it
     [TestCase(@"\relative c'' { c4 } c", "C5 Quarter, C3 Quarter")]
@@ -381,7 +377,6 @@ public class LunaNoteTest : LunaTranslatorTest
 
     // \fixed: the octave marks count from the octave of its pitch
     [TestCase(@"\fixed c' { c4 e' g, }", "C4 Quarter, E5 Quarter, G3 Quarter")]
-    // Only the octave of the pitch counts, not its letter
     [TestCase(@"\fixed fis, { c4 b }", "C2 Quarter, B2 Quarter")]
     [TestCase(
         @"\fixed c' { <c e>4 \fixed c'' { c } c } c",
@@ -412,7 +407,6 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase(
         @"\relative c' { c4 \transpose c d { c g' } b }",
         "C4 Quarter, D3 Quarter, A4 Quarter, B3 Quarter")]
-    // Neither needs braces around the other
     [TestCase(@"\transpose c g \relative c' { c4 f }", "G4 Quarter, C5 Quarter")]
     [TestCase(@"\relative c' \transpose c d \fixed c'' { c4 }", "D5 Quarter")]
     // One inside another moves the notes on
@@ -442,7 +436,6 @@ public class LunaNoteTest : LunaTranslatorTest
     // Mistakes in music
     // Only a and e can drop a vowel
     [TestCase("cs4", "1:11: 'cs'" + NotInMusic)]
-    // Not c and then d: they need a space between them
     [TestCase("c4 cd", "1:14: 'cd'" + NotInMusic)]
     [TestCase(@"\relativec' { c4 }", @"1:11: '\relativec'" + NotInMusic)]
     [TestCase(@"\afterGraces c8 d4", @"1:11: '\afterGraces'" + NotInMusic)]

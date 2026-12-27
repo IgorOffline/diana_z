@@ -13,12 +13,10 @@ const CLEARANCE: f32 = 0.5;
 /// How far a tall letter reaches over the line it stands on, and a p under it
 const ASCENT: f32 = 1.6;
 const DESCENT: f32 = 0.5;
-/// How far the dashes are over that line
 const DASH_HEIGHT: f32 = 0.05;
 const DASH: f32 = 0.6;
 /// From one dash to the next, at most: they are spread out so that the last one ends the line
 const DASH_GAP: f32 = 2.4;
-/// From the words to the first dash
 const WORDS_GAP: f32 = 0.6;
 const THICKNESS: f32 = 0.11;
 /// How far they reach out in front of the first note, when they come from the system before
@@ -34,7 +32,6 @@ pub(super) struct WordsLine {
 }
 
 impl WordsLine {
-    /// None when none start here
     pub(super) fn of(event: &Event) -> Option<WordsLine> {
         event.words_with_line().map(|words| WordsLine {
             words: words.to_string(),
@@ -43,15 +40,12 @@ impl WordsLine {
     }
 }
 
-/// Words whose line is still to end
 #[derive(Clone)]
 pub(super) struct OpenText {
     line: WordsLine,
-    /// The staff that they are on
     staff: usize,
 }
 
-/// The part of a line that is in one system
 struct Part {
     open: OpenText,
     left: f32,
@@ -63,8 +57,6 @@ impl Engraver {
     /// beyond all that is in the `room` of their staff, and adds them to it; `open` are those that
     /// come from the system before, and `end` is where the system ends; returns those whose line
     /// goes on in the next system
-    ///
-    /// The outer None is for a font without one of the letters
     pub(super) fn words_lines(
         &self,
         canvas: &mut Canvas,
@@ -114,7 +106,6 @@ impl Engraver {
         Some(open)
     }
 
-    /// Draws one; returns the room it takes
     fn words_line(
         &self,
         canvas: &mut Canvas,
@@ -146,7 +137,6 @@ impl Engraver {
         let from = size.right + WORDS_GAP * space;
         let dash = DASH * space;
         if part.right >= from + dash {
-            // The first one starts the line, and the last one ends it
             let run = part.right - from - dash;
             let gaps = (run / ((DASH + DASH_GAP) * space)).ceil();
             let step = if gaps > 0.0 { run / gaps } else { 0.0 };

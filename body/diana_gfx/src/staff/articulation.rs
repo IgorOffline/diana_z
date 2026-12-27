@@ -10,9 +10,7 @@ use crate::{Engraver, smufl};
 
 /// In staff positions, which are half a staff space: from the middle of a head to its edge
 const HEAD_EDGE: f32 = 1.0;
-/// The same with a tie over the head
 const TIED_EDGE: f32 = 2.8;
-/// How far each one stays away from what is next to it and from the staff
 const CLEARANCE: f32 = 0.6;
 /// The dot of a staccato and the line of a tenuto are small enough for a space of the staff
 /// when its middle is this far from what is next to them

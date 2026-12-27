@@ -4,7 +4,6 @@ using NUnit.Framework;
 [TestFixture]
 public class SignatureDrawingTest : DrawingTest
 {
-    // The key is on every staff of every line: here two lines of two staves
     [Test]
     public void KeyIsOnEveryStaffOfEveryLine_CountInTwoStaves()
     {
@@ -19,7 +18,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count("1 flat", @"f \major", "4/4", "d1"), Is.EqualTo("1 flat"));
     }
 
-    // The time is on every staff of the first line only
     [Test]
     public void TimeIsOnEveryStaffOfTheFirstLineOnly()
     {
@@ -56,7 +54,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, DMajor, @"4/4 \partial 4", notes), Is.EqualTo(expected));
     }
 
-    // The barline after the pickup ends its accidentals
     [TestCase("fis4 fis4 r2.", "2 sharp")]
     [TestCase("d4 d1", "1 whole, 1 quarter stem down, 0 tie")]
     public void BarlineAfterThePickupEndsItsAccidentals(string notes, string expected)
@@ -123,7 +120,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(steps, Is.EqualTo("flat: " + flats));
     }
 
-    // The same note has its stem up in a high clef and down in a low one
     [Test]
     public void SameNoteHasItsStemUpInAHighClefAndDownInALowOne()
     {
@@ -146,7 +142,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("2 flat"));
     }
 
-    // Not from flats to sharps
     [Test]
     public void NoNaturalsFromFlatsToSharps()
     {
@@ -155,7 +150,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("1 double flat, 1 sharp"));
     }
 
-    // Where the key changes, naturals cancel only what the new one does not have
     [TestCase(CMajor, @"r1 \key d \major r1", "2 sharp, 0 natural")]
     [TestCase(DMajor, @"r1 \key g \major r1", "3 sharp, 1 natural")]
     [TestCase(DMajor, @"r1 \key f \major r1", "2 sharp, 2 natural, 1 flat")]
@@ -167,7 +161,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, key, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The same key is drawn again, but nothing of C major can be
     [TestCase(DMajor, @"r1 \key b \minor r1", "4 sharp, 0 natural")]
     [TestCase(CMajor, @"r1 \key a \minor r1", "0 sharp, 0 natural, 0 flat")]
     public void SameKeyIsDrawnAgain(string key, string notes, string expected)
@@ -175,7 +168,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, key, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The naturals are where the sharps and flats are
     [TestCase(
         @"a \major", @"r1 \key g \major r1", "natural: 5 9", Description = "naturals for sharps")]
     [TestCase(
@@ -190,7 +182,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // Only in the staff that it is written in, though both have room for it
     [Test]
     public void NewKeyIsOnlyInTheStaffThatItIsWrittenIn_CountInTwoStaves()
     {
@@ -207,7 +198,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("1 and 2 notes, first together: False, second: True"));
     }
 
-    // At a line break it is at the end of the line, and then as the key of the next one
     [TestCase(CMajor, @"r1 r1 r1 r1 \key g \major r1", "2 sharp")]
     [TestCase(DMajor, @"r1 r1 r1 r1 \key c \major r1", "2 sharp, 2 natural")]
     public void NewKeyAtALineBreakIsAtTheEndOfTheLineToo(string key, string notes, string expected)
@@ -215,7 +205,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, key, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // What starts the music is not a change
     [TestCase("4/4", @"\key d \major r1", "2 sharp")]
     [TestCase(@"4/4 \partial 4", @"\key d \major r4 r1", "2 sharp")]
     public void KeyThatStartsTheMusicIsNotAChange(string meter, string notes, string expected)
@@ -266,8 +255,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("14 double sharp, 0 sharp"));
     }
 
-    // A sharp that becomes double needs no natural before it, but a double one that becomes plain
-    // does
     [TestCase(@"cis \major", @"r1 \key gis \major r1", "13 sharp, 1 double sharp, 0 natural")]
     [TestCase(@"gis \major", @"r1 \key cis \major r1", "13 sharp, 1 double sharp, 1 natural")]
     [TestCase(
@@ -293,7 +280,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("1 double sharp, 1 natural sharp, 1 natural"));
     }
 
-    // After a tie from the bar before it is not sure that f is double, so its sharp has no natural
     [Test]
     public void DoubleSharpIsNotSureAfterATieFromTheBarBefore()
     {
@@ -389,7 +375,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("over"));
     }
 
-    // The next line keeps away from it
     [Test]
     public void NextLineKeepsAwayFromTheNumberOfAClef()
     {
@@ -402,7 +387,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("over"));
     }
 
-    // The same clef again is not drawn, and neither is one that starts the music
     [TestCase("4/4", @"r2 \clef bass r2", "1 F clef, 0 small F clef")]
     [TestCase("4/4", @"\clef treble r1", "1 G clef, 0 F clef, 0 small G clef")]
     [TestCase(@"4/4 \partial 4", @"\clef treble r4 r1", "1 G clef, 0 small G clef")]
@@ -411,7 +395,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
     }
 
-    // It is in front of a barline, and a new key is after it, where the new clef has it
     [Test]
     public void NewClefIsInFrontOfABarline_ClefAndBarline()
     {
@@ -470,7 +453,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("1 and 2 notes, first together: False, second: True"));
     }
 
-    // An accidental before it no longer holds for sure, so the next note there has one again
     [TestCase(@"cis4 \clef tenor cis cis r", "2 sharp")]
     [TestCase(@"cis4 \clef tenor d c c", "1 sharp, 1 natural")]
     [TestCase(@"cisis4 \clef tenor cis r2", "1 double sharp, 1 sharp, 0 natural sharp")]
@@ -480,7 +462,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // But not when it is only what the key says, or when the clef stays the same
     [TestCase(DMajor, @"cis4 \clef tenor cis cis r", "2 sharp, 0 natural")]
     [TestCase(DMajor, @"c4 cis \clef tenor cis cis", "3 sharp, 1 natural")]
     [TestCase(CMajor, @"cis4 \clef bass cis cis r", "1 sharp")]
@@ -564,7 +545,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("2 common time, 2 digit 4, 2 digit 2, 0 digit 1"));
     }
 
-    // The same one again is drawn again, but the one that starts the music only once
     [TestCase(@"r1 \time 4/4 r1", "2 common time")]
     [TestCase(@"r1 \time 2/2 r1", "1 common time, 1 cut time")]
     public void SameTimeAgainIsDrawnAgain(string notes, string expected)
@@ -572,7 +552,6 @@ public class SignatureDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Only numbers from where the music asks for them, in every staff, and signs again
     [TestCase(@"\numericTimeSignature r1", "0 common time, 2 digit 4")]
     [TestCase(@"r1 \numericTimeSignature r1", "1 common time, 0 digit 4")]
     [TestCase(@"r2 \numericTimeSignature r2 \time 2/2 r1", "1 common time, 0 cut time, 2 digit 2")]
@@ -592,7 +571,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // The lower staff decides
     [Test]
     public void LowerStaffDecidesAboutTheNumbers()
     {
@@ -606,7 +584,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("0 common time"));
     }
 
-    // Also at the end of a line, and at the start of the next one
     [TestCase(
         @"r1 \break \numericTimeSignature \time 2/2 r1", "1 common time, 0 cut time, 4 digit 2")]
     [TestCase(@"\time 2/4 r2", "1 digit 2, 1 digit 4")]
@@ -632,7 +609,6 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("1 tie, 9 barline"));
     }
 
-    // It is after the barline and the new key
     [Test]
     public void NewTimeIsAfterTheBarlineAndTheNewKey_TimeAndBarline()
     {

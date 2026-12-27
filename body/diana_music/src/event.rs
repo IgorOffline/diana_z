@@ -165,9 +165,6 @@ impl Event {
     }
 
     /// A rest for one whole bar of this time signature, which starts where the bar does
-    ///
-    /// It looks like a whole rest in most of them, however long the bar is, and is in the middle
-    /// of the bar
     pub fn bar_rest(time: Time) -> Event {
         let mut rest = Event::rest(Length::new(Duration::Whole, 0));
         rest.bar_rest = Some(time);
@@ -196,17 +193,14 @@ impl Event {
         self.tempo
     }
 
-    /// None when no words are over it
     pub fn tempo_words(&self) -> Option<&str> {
         self.tempo_words.as_deref()
     }
 
-    /// The words over the staff that start where it does
     pub fn words_before(&self) -> Option<&str> {
         self.words_before.as_deref()
     }
 
-    /// The rehearsal mark at its start
     pub fn mark(&self) -> Option<&Mark> {
         self.mark.as_ref()
     }
@@ -242,7 +236,6 @@ impl Event {
         &self.other_voices
     }
 
-    /// How long the longest of those voices goes on
     pub fn other_voices_ticks(&self) -> u32 {
         let mut longest = 0;
         for voice in &self.other_voices {
@@ -268,7 +261,6 @@ impl Event {
         self.ends_cadenza
     }
 
-    /// How many repeats start with it, one inside another
     pub fn repeat_starts(&self) -> u32 {
         self.repeat_starts
     }
@@ -279,12 +271,10 @@ impl Event {
         &self.repeat_passes
     }
 
-    /// The ending that starts here
     pub fn ending(&self) -> Option<Ending> {
         self.ending
     }
 
-    /// How many endings end after it, one inside another
     pub fn ending_ends(&self) -> u32 {
         self.ending_ends
     }
@@ -304,17 +294,14 @@ impl Event {
         self.after_grace.as_ref()
     }
 
-    /// The breath mark after it; None without one
     pub fn breath(&self) -> Option<BreathMark> {
         self.breath
     }
 
-    /// Whether a new line of music starts after it
     pub fn has_line_break(&self) -> bool {
         self.has_line_break
     }
 
-    /// Whether that line is on a new page
     pub fn has_page_break(&self) -> bool {
         self.has_page_break
     }
@@ -323,7 +310,6 @@ impl Event {
         self.sign_after
     }
 
-    /// The words over the staff that end where it does
     pub fn words_after(&self) -> Option<&str> {
         self.words_after.as_deref()
     }
@@ -339,7 +325,6 @@ impl Event {
         self.bar_rest
     }
 
-    /// Whether it is a rest that is not drawn
     pub fn is_skip(&self) -> bool {
         self.is_skip
     }
@@ -353,12 +338,10 @@ impl Event {
         self.is_tied
     }
 
-    /// Whether its notes have a short tie to nothing after them
     pub fn has_open_tie_after(&self) -> bool {
         self.has_open_tie_after
     }
 
-    /// Whether its notes have a short tie from nothing before them
     pub fn has_open_tie_before(&self) -> bool {
         self.has_open_tie_before
     }
@@ -405,7 +388,6 @@ impl Event {
         self.ends_phrase
     }
 
-    /// Whether a trill starts here that goes on up to a later event
     pub fn starts_trill_line(&self) -> bool {
         self.starts_trill_line
     }
@@ -428,7 +410,6 @@ impl Event {
         self.dynamic
     }
 
-    /// The hairpin that starts here
     pub fn hairpin(&self) -> Option<Hairpin> {
         self.hairpin
     }
@@ -478,7 +459,6 @@ impl Event {
         &self.texts_over
     }
 
-    /// The same under it
     pub fn texts_under(&self) -> &[String] {
         &self.texts_under
     }
@@ -522,7 +502,6 @@ impl Event {
         }
     }
 
-    /// In the order they are written
     pub fn articulations(&self) -> &[Articulation] {
         &self.articulations
     }

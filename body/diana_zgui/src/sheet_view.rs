@@ -17,6 +17,9 @@ pub(crate) fn sheet_view(music: SheetMusic) -> AnyView {
     for turn in music.turns {
         turn_later(shown, turn);
     }
+    if let Some(at) = music.close_at {
+        close_later(at);
+    }
 
     let svg = move || {
         let page = shown.get();
@@ -52,7 +55,14 @@ fn turn_later(shown: RwSignal<usize>, turn: TimedTurn) {
     on_cleanup_local(move || drop(timer));
 }
 
-/// Turns the page as the key says; at the first or last page there may be nothing to turn
+/// Closes the window at its moment, whichever page is shown then
+fn close_later(at: Instant) {
+    let window = use_window();
+    let after = at.saturating_duration_since(Instant::now());
+    let timer = set_timeout(after, move || window.close());
+    on_cleanup_local(move || drop(timer));
+}
+
 fn turn_page(shown: RwSignal<usize>, turn: PageTurn, count: usize) {
     show(shown, turn.from(shown.get_untracked(), count));
 }

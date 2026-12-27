@@ -9,6 +9,11 @@ items     : ( function | def | valDecl | expectFail )* ;
 // expect_fail "..."_str di ... do expect_fail: a small file of its own, which has to go wrong
 expectFail : EXPECTED DI items DO end=EXPECT_FAIL ;
 
+// A .dini file
+settingFile : section* EOF ;
+section     : SECTION setting* ;
+setting     : title=ID COLON value ;
+
 function  : header DI statement* DO end=ID ;
 header    : title=ID                  # plainHeader
           | GFX_MAIN AS title=ID      # gfxHeader   // gfx_main as gfx ... do main
