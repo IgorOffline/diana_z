@@ -35,9 +35,6 @@ impl Duration {
     }
 
     /// How many ticks this duration lasts: a quarter is 20160
-    ///
-    /// They are so short that double-dotted 64ths, dotted 128ths and the notes of tuplets all last a
-    /// whole number of them
     pub const fn ticks(self) -> u32 {
         match self {
             Duration::DoubleWhole => 2 * Duration::TICKS_PER_WHOLE,

@@ -28,7 +28,6 @@ pub(super) struct ChangeBox {
 }
 
 impl ChangeBox {
-    /// Makes it reach this height
     pub(super) fn include(&mut self, y: f32) {
         self.low = self.low.min(y);
         self.high = self.high.max(y);
@@ -58,7 +57,6 @@ pub(super) struct EventBox {
     pub(super) right: f32,
     pub(super) low: f32,
     pub(super) high: f32,
-    /// The same for its heads alone, or the rest
     pub(super) heads_low: f32,
     pub(super) heads_high: f32,
     /// Where the accidentals in front of it start, and how high they reach; without any they start
@@ -69,21 +67,16 @@ pub(super) struct EventBox {
     pub(super) graces_left: f32,
     /// Where the small notes at its end stop; without any it is where the event does
     pub(super) graces_right: f32,
-    /// Those at its end, from left to right
     pub(super) small_notes: Vec<SmallNote>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
-    /// None when no words are over it
     pub(super) tempo_words: Option<String>,
     /// None for a rest
     pub(super) stem_up: Option<bool>,
-    /// None when it is not beamed
     pub(super) beam: Option<BeamRole>,
     /// Its side in one of several voices; None in a single one
     pub(super) side: Option<Side>,
-    /// None when it is in no tuplet
     pub(super) tuplet: Option<Tuplet>,
-    /// The one inside of that
     pub(super) inner_tuplet: Option<Tuplet>,
     /// The side of the slur that starts here; None when none does
     pub(super) slur: Option<Side>,
@@ -103,9 +96,7 @@ pub(super) struct EventBox {
     pub(super) starts_octaves: bool,
     /// None when it is as loud as what comes before it
     pub(super) dynamic: Option<Dynamic>,
-    /// The hairpin that starts here
     pub(super) hairpin: Option<HairpinStyle>,
-    /// Whether one that is still open ends here
     pub(super) ends_hairpin: bool,
     pub(super) fermata: Option<Fermata>,
     /// The glyphs of the right pedal, from left to right; none where it does not move
@@ -227,7 +218,6 @@ impl EventBox {
         room
     }
 
-    /// Makes it reach this height
     pub(super) fn include(&mut self, y: f32) {
         self.low = self.low.min(y);
         self.high = self.high.max(y);
@@ -264,7 +254,6 @@ impl EventBox {
     }
 }
 
-/// Whether some of these events are on another staff than the others
 pub(super) fn is_across(events: &[EventBox]) -> bool {
     for event in events {
         if event.staff != events[0].staff {

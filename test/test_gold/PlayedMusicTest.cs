@@ -17,7 +17,6 @@ public class PlayedMusicTest : MusicTest
                     + " 6"));
     }
 
-    // The shortest notes and rests keep their place in time
     [TestCase(
         "d32 r64 e64 r16 f8",
         "1 seconds: on 50, off 50, on 52, off 52, on 53, off 53; waits for 0.125, 0.1875, 0.25,"
@@ -31,7 +30,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // And a double whole lasts as long as two whole ones
     [Test]
     public void DoubleWholeLastsAsLongAsTwoWholeOnes()
     {
@@ -51,7 +49,6 @@ public class PlayedMusicTest : MusicTest
                     + " off 59, on 59, off 59, on 60, off 60; waits for 1, 2, 3, 4, 5, 6, 7"));
     }
 
-    // The notes of a chord start and end together
     [Test]
     public void NotesOfAChordStartAndEndTogether()
     {
@@ -77,7 +74,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play("<cis des>4"), Is.EqualTo("1 seconds: on 49, off 49; waits for 1"));
     }
 
-    // Three in the time of two, and then back in time
     [Test]
     public void ThreeInTheTimeOfTwo()
     {
@@ -88,7 +84,6 @@ public class PlayedMusicTest : MusicTest
                     + " 0.66667, 1, 1.5"));
     }
 
-    // Five in the time of four, and two in the time of three
     [TestCase(
         @"\tuplet 5/4 { d8 e d e d } e4",
         "3 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 50, off 50,"
@@ -101,7 +96,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // A tremolo strikes a note again and again, also in a triplet and in a chord
     [TestCase(
         "d4:8 e", "2 seconds: on 50, off 50, on 50, off 50, on 52, off 52; waits for 0.5, 1, 2")]
     [TestCase(
@@ -116,7 +110,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // The first stroke of it holds a tie on, and the last one is held
     [Test]
     public void FirstStrokeOfATremoloHoldsATieOn()
     {
@@ -125,7 +118,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("3 seconds: on 50, off 50, on 50, off 50; waits for 1, 1.5, 2, 3"));
     }
 
-    // Each stroke is short in a staccato
     [Test]
     public void EachStrokeOfAStaccatoTremoloIsShort()
     {
@@ -152,8 +144,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
     }
 
-    // Those of an \afterGrace sound at the end of their own note, before the grace notes of the
-    // next one
     [TestCase(
         @"\afterGrace d2 { e16 fis } g4",
         "3 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 55, off 55;"
@@ -205,7 +195,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 0.125, 1, 1.75, 2"));
     }
 
-    // What is tied on is not cut short, but the end of it is
     [TestCase("d4-.~ d-.", "2 seconds: on 50, off 50; waits for 0.5, 1, 1.5, 2")]
     [TestCase(
         "<c e>4-.~ <c g>",
@@ -223,7 +212,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50; waits for 0.5"));
     }
 
-    // A bow stroke is only drawn
     [Test]
     public void BowStrokeIsOnlyDrawn()
     {
@@ -232,7 +220,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("3 seconds: on 50, off 50, on 52, off 52; waits for 1, 2, 3"));
     }
 
-    // A fermata is only drawn
     [Test]
     public void FermataIsOnlyDrawn()
     {
@@ -251,7 +238,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("4 seconds: on 50, off 50, on 52, off 52; waits for 0.5, 1, 2, 4"));
     }
 
-    // The tempo at the start of a note decides how long half a second of it is
     [Test]
     public void TempoAtTheStartOfANoteDecidesHowLongHalfASecondOfItIs()
     {
@@ -269,7 +255,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2.5 seconds: on 50, off 50, on 52, off 52; waits for 1.5, 2.5"));
     }
 
-    // So does one in another voice, in every pass
     [TestCase(@"<< { d1 } \\ { s2 \tempo 4 = 120 s2 } >>", "3 seconds: on 50, off 50; waits for 3")]
     [TestCase(
         @"<< { \repeat volta 2 { d1 } e } \\ { s2 \tempo 4 = 120 s2 s1 } >>",
@@ -279,7 +264,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // A triplet inside a triplet is faster still, also in the strokes of a tremolo
     [TestCase(
         @"\tuplet 3/2 { d2 \tuplet 3/2 { e4 d e } d2 } r1",
         "8 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 50, off 50;"
@@ -294,7 +278,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // So are the voices inside a triplet
     [Test]
     public void VoicesInsideATriplet()
     {
@@ -305,7 +288,6 @@ public class PlayedMusicTest : MusicTest
                     + " 2.66667, 4"));
     }
 
-    // A pickup is played right away
     [Test]
     public void PickupIsPlayedRightAway()
     {
@@ -341,7 +323,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // The time does not change how long a note is
     [Test]
     public void TimeDoesNotChangeHowLongANoteIs()
     {
@@ -388,7 +369,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("3 seconds: on 50, off 50, on 50, off 50; waits for 1.5, 3"));
     }
 
-    // A rest lasts as long as its bar
     [Test]
     public void RestLastsAsLongAsItsBar()
     {
@@ -405,7 +385,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
     }
 
-    // A q sounds like the chord that it repeats
     [Test]
     public void QSoundsLikeTheChordThatItRepeats()
     {
@@ -416,7 +395,6 @@ public class PlayedMusicTest : MusicTest
                     + " waits for 1, 2"));
     }
 
-    // So does a length alone
     [Test]
     public void LengthAloneSoundsLikeTheNoteThatItRepeats()
     {
@@ -434,14 +412,12 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("3 seconds: on 50, off 50, on 52, off 52; waits for 1, 2, 3"));
     }
 
-    // A new line of music is only seen
     [Test]
     public void NewLineOfMusicIsOnlySeen()
     {
         Assert.That(Play(@"d1 \break"), Is.EqualTo("4 seconds: on 50, off 50; waits for 4"));
     }
 
-    // A breath mark does not shorten its note, and neither does a caesura
     [TestCase(@"d4 \caesura e4", "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2")]
     [TestCase(@"d4 \breathe e4", "2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2")]
     public void BreathMarkDoesNotShortenItsNote(string notes, string expected)
@@ -449,7 +425,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // A cadenza is played like all other music
     [Test]
     public void CadenzaIsPlayedLikeAllOtherMusic()
     {
@@ -459,7 +434,6 @@ public class PlayedMusicTest : MusicTest
                 "3 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 1, 2, 3"));
     }
 
-    // So is a partial bar
     [Test]
     public void PartialBarIsPlayedLikeAllOtherMusic()
     {
@@ -477,7 +451,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 50, off 50; waits for 1, 2"));
     }
 
-    // The notes of an arpeggio still start together
     [Test]
     public void NotesOfAnArpeggioStillStartTogether()
     {
@@ -486,7 +459,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("1 seconds: on 50, on 52, off 50, off 52; waits for 1"));
     }
 
-    // A barline takes no time, wherever it is
     [Test]
     public void BarlineTakesNoTime()
     {
@@ -495,7 +467,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
     }
 
-    // The pedal goes down before its note is struck, and up after the note before it ends
     [Test]
     public void PedalGoesDownBeforeItsNoteIsStruck()
     {
@@ -506,7 +477,6 @@ public class PlayedMusicTest : MusicTest
                     + " off 53, pedal 0, on 55, off 55; waits for 1, 2, 3, 4"));
     }
 
-    // It goes down once, and up at the end when the music does not say where
     [TestCase(
         @"d4\sustainOn e\sustainOn",
         "2 seconds: pedal 127, on 50, off 50, on 52, off 52, pedal 0; waits for 1, 2")]
@@ -541,7 +511,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // The strokes of a tremolo press it only once
     [Test]
     public void StrokesOfATremoloPressThePedalOnlyOnce()
     {
@@ -551,7 +520,6 @@ public class PlayedMusicTest : MusicTest
                 "1 seconds: pedal 127, on 50, off 50, on 50, off 50, pedal 0; waits for 0.5, 1"));
     }
 
-    // A musician stopped in the middle of a note still ends it
     [Test]
     public void MusicianStoppedInTheMiddleOfANoteStillEndsIt()
     {
@@ -590,7 +558,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("1 at 3.5, 0 at 7.5, 2 at 11.5"));
     }
 
-    // A repeat that starts in the middle of a page
     [Test]
     public void RepeatThatStartsInTheMiddleOfAPage()
     {
@@ -599,7 +566,6 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("1 at 7.5, 0 at 11.5, 1 at 15.5"));
     }
 
-    // A page may start during a rest of several bars, and in another tempo
     [TestCase("0, 2", @"R1*4", "1 at 7.5")]
     [TestCase("0, 2", @"c1 \tempo 4 = 120 d e", "1 at 5.5")]
     [TestCase("0, 1", @"\repeat volta 2 { c1 \tempo 4 = 120 d }", "1 at 3.5, 0 at 5.5, 1 at 7.5")]
@@ -609,7 +575,6 @@ public class PlayedMusicTest : MusicTest
         Assert.That(PageTurns(pageStarts, notes), Is.EqualTo(expected));
     }
 
-    // Not before the music starts
     [Test]
     public void NoPageTurnsBeforeTheMusicStarts()
     {

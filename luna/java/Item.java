@@ -28,58 +28,41 @@ final class Item {
   /** Verified once the music is known; null for anything else */
   Token barCheck;
 
-  /** Null for anything but an \ottava */
   LunaParser.OttavaContext ottava;
 
-  /** Null for anything but a \numericTimeSignature or \defaultTimeSignature */
   LunaParser.TimeStyleContext timeStyle;
 
-  /** Null for anything but a \cadenzaOn or \cadenzaOff */
   Token cadenza;
 
-  /** Null for anything but a \partial */
   LunaParser.PickupContext pickup;
 
-  /** Null for anything but a \break or \pageBreak */
   Token lineBreak;
 
-  /** Null for anything but a \breathe or \caesura */
   Token breath;
 
-  /** Null for anything but a \bar */
   LunaParser.BarlineContext barline;
 
-  /** Null for anything but a \tempo */
   TempoMark tempo;
 
-  /** Null for anything but a \mark */
   LunaParser.RehearsalMarkContext rehearsalMark;
 
-  /** Null for anything but a \segnoMark or \codaMark */
   LunaParser.JumpSignContext jumpSign;
 
-  /** Null for anything but a \textMark */
   LunaParser.StartWordsContext startWords;
 
-  /** Null for anything but a \textEndMark */
   LunaParser.EndWordsContext endWords;
 
-  /** Null for anything but a \key */
   KeyMark key;
 
-  /** Null for anything but a \clef */
   LunaParser.ClefContext clef;
 
   /** A \stemUp, \slurDown, \tieNeutral or the like; null for anything else */
   Token direction;
 
-  /** Null for anything but a \change Staff */
   LunaParser.StaffChangeContext staffChange;
 
-  /** Null for anything but a \time */
   LunaParser.TimeSignatureContext time;
 
-  /** Null for anything but grace notes */
   GraceMark grace;
 
   /** Null for anything but the small notes of an \afterGrace, which are at the event before */
@@ -114,7 +97,6 @@ final class Item {
 
   LunaParser.EndingsContext endings;
 
-  /** An ending ends here */
   boolean isEndingEnd;
 
   /** Null for anything that is between events */
@@ -238,12 +220,10 @@ final class Item {
     return item;
   }
 
-  /** Whether several voices start or end here, and not only a part of them */
   boolean isOuterEdge() {
     return isVoicesEdge && !isCut;
   }
 
-  /** Whether a repeat or an ending of one starts or ends here */
   boolean isRepeat() {
     return repeatStart != null || repeatEnd != null || endingStart != null || isEndingEnd;
   }

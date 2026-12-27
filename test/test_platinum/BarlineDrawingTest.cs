@@ -22,7 +22,6 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // They may be inside a bar, also where the music ends in one
     [TestCase(@"r2 \repeat volta 2 { r2 r2 } r2", "#|: | :|# |#")]
     [TestCase(@"r2 \repeat volta 2 { r2 r2 }", "#|: | :|#")]
     public void RepeatSignsMayBeInsideABar(string notes, string expected)
@@ -80,7 +79,6 @@ public class BarlineDrawingTest : DrawingTest
             Is.EqualTo("8 repeat dot"));
     }
 
-    // Barlines that the music asks for are in place of the usual ones, or inside a bar
     [TestCase(@"r1 \bar ""||"" r2 \bar ""||"" r2 r1", "|| || | |#")]
     [TestCase(@"r1 \bar ""|."" r2 \bar ""|"" r2 r1 \bar ""||""", "|# | | ||")]
     [TestCase(@"r1 \bar "";"" r1", ": |#")]
@@ -90,7 +88,6 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The first of two staves ends there, and the other one goes on
     [Test]
     public void FirstOfTwoStavesEndsThere()
     {
@@ -206,7 +203,6 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Only the first of its lines has the number, and only the last one the other hook
     [Test]
     public void OnlyTheFirstLineOfAnEndingHasItsNumber()
     {
@@ -290,7 +286,6 @@ public class BarlineDrawingTest : DrawingTest
             Is.EqualTo("1 sharp"));
     }
 
-    // A beam that the time signature makes ends there
     [Test]
     public void BeamThatTheTimeSignatureMakesEndsThere()
     {
@@ -307,14 +302,12 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // At the end of the music it changes nothing
     [Test]
     public void BreakAtTheEndOfTheMusicChangesNothing()
     {
         Assert.That(Count("1 F clef", CMajor, "4/4", @"r1 r1 \break"), Is.EqualTo("1 F clef"));
     }
 
-    // It is for all staves, also for one that has ended or holds a note
     [TestCase(@"r1 \break", "r1 r1", "4 F clef")]
     [TestCase(@"r1 \break r1", "r2 d1 r2", "4 F clef")]
     public void BreakIsForAllStaves(string upper, string lower, string expected)
@@ -339,7 +332,6 @@ public class BarlineDrawingTest : DrawingTest
             Is.EqualTo("1 tie"));
     }
 
-    // A cadenza is in no bars and has no beams, but for those that it asks for
     [TestCase(@"\cadenzaOn r1 r1 \cadenzaOff r1 r1", "3 barline")]
     [TestCase(@"\cadenzaOn r1 \bar ""|"" r1 \cadenzaOff r1 r1", "4 barline")]
     [TestCase(@"\cadenzaOn d8 d d[ d] \cadenzaOff r1", "1 beam")]
@@ -366,7 +358,6 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // But not in the middle of a beam of another staff
     [Test]
     public void CadenzaDoesNotBreakABeamOfAnotherStaff()
     {

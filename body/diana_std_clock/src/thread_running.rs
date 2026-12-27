@@ -4,7 +4,6 @@ use std::thread::JoinHandle;
 use diana_clock_spi::Running;
 use log::error;
 
-/// A job on its own thread
 pub(crate) struct ThreadRunning {
     pub(crate) stop: Option<Sender<()>>,
     pub(crate) thread: Option<JoinHandle<()>>,

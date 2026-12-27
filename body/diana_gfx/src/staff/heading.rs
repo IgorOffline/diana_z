@@ -14,35 +14,26 @@ const TITLE_SCALE: f32 = 1.59;
 const NUMBER_SCALE: f32 = 0.8;
 /// All in staff spaces: between the music and the lowest of the words over it
 const OVER_MUSIC: f32 = 0.5;
-/// Between the title and the composer
 const TITLE_GAP: f32 = 0.8;
 /// How far letters reach under the line they stand on
 const DESCENT: f32 = 0.5;
-/// Between names and the staves, or the brace in front of them
 const NAME_GAP: f32 = 0.35;
-/// Between the name of a piano and the one of the staff in its middle
 const BETWEEN_NAMES: f32 = 0.8;
-/// Between the top line and the number of a bar
 const OVER_TOP_LINE: f32 = 1.0;
 
-/// The names in front of the staves
 pub(super) struct NameColumn {
-    /// By the place of their staff
     staves: Vec<InstrumentName>,
     pianos: Vec<PianoName>,
 }
 
-/// The name for all staves of a piano
 struct PianoName {
     first: usize,
     last: usize,
     name: InstrumentName,
 }
 
-/// A name of this system
 struct Name<'a> {
     words: &'a str,
-    /// Its middle
     height: f32,
     is_beside_another: bool,
     size: TextBox,
@@ -103,7 +94,6 @@ impl Engraver {
         if let Some(composer) = &score.composer {
             let font = self.fonts.text.as_ref();
             let size = size_of(font, composer, space)?;
-            // It may be wider than the music
             let left = (music_right - size.right).max(0.0);
             let descent = (-size.low).max(DESCENT * space);
             let base = canvas.top() + OVER_MUSIC * space + descent;
@@ -223,7 +213,6 @@ impl Engraver {
     }
 }
 
-/// The room of these words when they start at 0
 fn size_of(font: &dyn GlyphSource, words: &str, space: f32) -> Option<TextBox> {
     text(&mut Canvas::new(), font, words, 0.0, 0.0, space)
 }

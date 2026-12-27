@@ -47,7 +47,6 @@ final class MarkTokenGroup {
 
   Token beamEnd;
 
-  /** A \noBeam */
   Token noBeam;
 
   /** A \downbow, or the one for the other way */

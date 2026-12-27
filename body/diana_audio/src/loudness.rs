@@ -11,7 +11,6 @@ const MAX_VELOCITY: u8 = 127;
 const DEFAULT: f64 = 90.0;
 /// The loudest a hairpin can get
 const LOUDEST: f64 = 127.0;
-/// An f
 const FORTE: f64 = 0.75 * 127.0;
 /// The softest a hairpin can get
 const SOFTEST: f64 = 0.1 * 127.0;
@@ -65,11 +64,6 @@ struct Timed<'a> {
 }
 
 /// The velocities of each event
-///
-/// A sudden dynamic such as sfz is for its own event only: it is at least as loud as an f there
-///
-/// One of several voices is as loud as the staff, until it has a dynamic or a hairpin of its own;
-/// the staff does not hear of those, and goes on after them as if they were not there
 pub(crate) fn velocities(events: &[Event]) -> Vec<Struck> {
     let mut timed: Vec<Timed> = Vec::new();
     let mut of_staff: Vec<Timed> = Vec::new();
@@ -142,7 +136,6 @@ fn struck(each: Timed, own: &[Ramp], staff: &[Ramp]) -> Struck {
     }
 }
 
-/// Those of the ramps that started before this tick, or also at it
 fn started(ramps: &[Ramp], tick: u32, or_at: bool) -> &[Ramp] {
     let count = ramps.partition_point(|ramp| ramp.from < tick || or_at && ramp.from == tick);
     &ramps[..count]
@@ -221,9 +214,6 @@ fn loudness_from(dynamic: Dynamic) -> Option<f64> {
 }
 
 /// The hairpins between two dynamics, `start` and `next`, which is None at the end of the music
-///
-/// Those that go one way, and then those that go back, belong together: they lead to `next` when
-/// they are the last ones, and back to where they started when more follow
 fn between_dynamics(spans: &[Span], start: f64, next: Option<f64>) -> Vec<Ramp> {
     let runs = runs(spans);
     let mut ramps: Vec<Ramp> = Vec::new();

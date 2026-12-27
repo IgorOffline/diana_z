@@ -12,13 +12,10 @@ use crate::Engraver;
 
 /// All in staff spaces: between these signs and the staff or what is above them
 const CLEARANCE: f32 = 0.8;
-/// Free room at both ends of una corda and tre corde
 const SIDE_GAP: f32 = 0.4;
-/// Between words and the bracket after them
 const GAP: f32 = 0.5;
 /// The shortest bracket, which is also how far one from the line before starts in front of a note
 const MIN_BRACKET: f32 = 1.2;
-/// How far the end of a bracket points up
 const HOOK: f32 = 0.8;
 /// Half of the width of the peak where the pedal goes up and down again
 const HALF_PEAK: f32 = 0.4;
@@ -33,12 +30,10 @@ const NOT_SOFT: &str = "tre corde";
 pub(super) enum PedalMove {
     Down,
     Up,
-    /// Up, and at once down again
     Again,
 }
 
 impl PedalMove {
-    /// None when the pedal does not move there
     pub(super) fn of(event: &Event, pedal: Pedal) -> Option<PedalMove> {
         match (event.lifts_pedal(pedal), event.presses_pedal(pedal)) {
             (true, true) => Some(PedalMove::Again),
@@ -58,24 +53,18 @@ pub(super) struct PedalReach {
 
 /// The middle pedal at both ends of a system
 pub(super) struct PedalEndPair {
-    /// Whether it is down when the system starts
     pub(super) is_down: bool,
-    /// Where the system ends
     pub(super) end: f32,
     pub(super) ends_music: bool,
     /// What it does next, in a later system; None when it does nothing
     pub(super) next: Option<PedalMove>,
 }
 
-/// What is drawn for the middle pedal in one system
 #[derive(Default)]
 struct Row {
-    /// Where the words start and end
     words: Vec<(f32, f32)>,
-    /// The same of the lines of the brackets
     lines: Vec<(f32, f32)>,
     hooks: Vec<f32>,
-    /// Where the middles of the peaks are
     peaks: Vec<f32>,
 }
 
@@ -108,7 +97,6 @@ impl Engraver {
         })
     }
 
-    /// The size of the words, as if they started at 0
     fn pedal_words(&self, lines: LineGroup, words: &str) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
         text(&mut Canvas::new(), font, words, 0.0, 0.0, lines.space)
@@ -132,7 +120,6 @@ impl Engraver {
             let words = match event.soft_pedal {
                 Some(PedalMove::Down) => SOFT,
                 Some(PedalMove::Up) => NOT_SOFT,
-                // It stays soft
                 Some(PedalMove::Again) | None => continue,
             };
             let size = self.pedal_words(lines, words)?;
@@ -142,7 +129,6 @@ impl Engraver {
             let gap = SIDE_GAP * space;
             let above = lowest(events, changes, left - gap, right + gap).min(staff);
             let near = CLEARANCE * space - above;
-            // Both words have a d, but no letter under the line they stand on
             let wanted = Place {
                 side: Side::Below,
                 left,
@@ -180,7 +166,6 @@ impl Engraver {
         let space = lines.space;
         let size = self.pedal_words(lines, SOSTENUTO)?;
         let mut row = Row::default();
-        // Where the bracket that is open starts
         let mut open: Option<f32> = None;
         if ends.is_down
             && let Some(first) = events.first()
@@ -193,7 +178,6 @@ impl Engraver {
             };
             let x = event.start;
             match moves {
-                // A bracket that is still open has no end, so it is not drawn
                 PedalMove::Down => {
                     let left = event.dynamic_center() - size.right / 2.0;
                     let right = left + size.right;

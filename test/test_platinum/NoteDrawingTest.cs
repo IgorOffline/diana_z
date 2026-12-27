@@ -4,7 +4,6 @@ using NUnit.Framework;
 [TestFixture]
 public class NoteDrawingTest : DrawingTest
 {
-    // A dotted note has its dots and its own glyph
     [Test]
     public void DottedNoteHasItsDotsAndItsOwnGlyph()
     {
@@ -31,7 +30,6 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Four bars fill a line, so the tie from bar 4 to bar 5 is drawn in two halves
     [Test]
     public void FourBarsFillALine()
     {
@@ -62,7 +60,6 @@ public class NoteDrawingTest : DrawingTest
             Is.EqualTo("farther left"));
     }
 
-    // The second half of the tie ends in front of that accidental
     [TestCase(
         @"r2 r4 fis4~ \break fis1",
         "after 0 up, after 0 up",
@@ -76,7 +73,6 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Draw(new OpenTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A note across the barline is drawn as two tied notes
     [Test]
     public void NoteAcrossTheBarlineIsDrawnAsTwoTiedNotes()
     {
@@ -96,7 +92,6 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Count(expected, key, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Also on a tied note, and then what comes after it needs none
     [TestCase("fis1~ fis!4 fis r2", "2 sharp")]
     [TestCase("<c e! g>4 q <c? e> r", "2 natural, 0 sharp")]
     [TestCase("fisis4 fis? r2", "1 natural sharp, 1 left parenthesis")]
@@ -140,7 +135,6 @@ public class NoteDrawingTest : DrawingTest
             Is.EqualTo("2 natural, 3 sharp"));
     }
 
-    // Each accidental holds until the next one, and one octave does not change another
     [TestCase("bes4 bes4 b4 bes,4", "2 flat, 1 natural")]
     [TestCase("fisis4 fisis4 beses4 beses4", "1 double sharp, 1 double flat")]
     public void EachAccidentalHoldsUntilTheNextOne(string notes, string expected)
@@ -208,7 +202,6 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Draw(new TieReader(), CMajor, "4/4", "<c e>2~ <c e>2"), Is.EqualTo("down, up"));
     }
 
-    // Heads a step apart cannot be above each other: one of them is across the stem
     [TestCase("<c e>4 r4 r2", "below, same", Description = "a third")]
     [TestCase("<b, c>4 r4 r2", "below, right", Description = "a second, stem up")]
     [TestCase("<f g>4 r4 r2", "below, right", Description = "a second, stem down")]
@@ -240,7 +233,6 @@ public class NoteDrawingTest : DrawingTest
 
     private const string InTheMiddle = "in the middle of bar 2";
 
-    // A rest for a whole bar is in the middle of it, and any other one is where it starts
     [Test]
     public void RestForAWholeBarIsInItsMiddle_R1()
     {

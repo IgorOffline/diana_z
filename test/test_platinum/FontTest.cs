@@ -72,7 +72,6 @@ public class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // A double whole one needs a longer bar
     [TestCase(@"\time 4/2 c\breve r", "fClef timeSig4 timeSig2 noteDoubleWhole restDoubleWhole")]
     [TestCase(@"\time 4/2 <b, d>\breve", "fClef timeSig4 timeSig2 noteheadDoubleWhole")]
     public void DoubleWholeOneNeedsALongerBar_GlyphsOfTheLine(string notes, string expected)
@@ -90,7 +89,6 @@ public class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // The other digits of tempo marks, and a dot
     [TestCase(
         @"\tempo 4. = 456 c4",
         "noteQuarterUp metNoteQuarterUp metAugmentationDot tuplet4 tuplet5 tuplet6")]
@@ -147,7 +145,7 @@ public class FontTest : BatchedTest
         Assert.That(AllGlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // Every character that Luna accepts in words, see isDrawable in MusicReader.java
+    // Every character that Luna accepts in words, see isDrawable in SymbolReader.java
     [TestCase(' ', '~')]
     [TestCase('\u00A1', '\u017F')]
     [TestCase('\u0400', '\u045F')]
@@ -233,7 +231,6 @@ public class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // The number at a clef
     [TestCase(@"\clef ""bass_8"" c1", "fClef clef8 timeSigCommon noteWhole")]
     [TestCase(@"\clef ""bass^15"" c1", "fClef clef15 timeSigCommon noteWhole")]
     public void NumberAtAClef(string notes, string expected)
@@ -251,7 +248,6 @@ public class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // The rest for a whole bar is a whole one, or the longest that fits
     [Test]
     public void RestForAWholeBarIsAWholeOne_Glyphs()
     {
@@ -403,7 +399,6 @@ public class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    // Grace notes are the same glyphs, but smaller
     [TestCase(
         @"\acciaccatura cis8 d4",
         "accidentalSharp noteheadBlack flag8thUp graceNoteSlashStemUp noteQuarterDown")]
@@ -430,8 +425,6 @@ public class FontTest : BatchedTest
             Is.EqualTo("drawn"));
     }
 
-    // The picker offers whole notes to sixteenths and their rests; its long rests have a line of
-    // their own, as there is no staff
     [Test]
     public void PickerOffersWholeNotesToSixteenthsAndTheirRests()
     {
@@ -449,7 +442,6 @@ public class FontTest : BatchedTest
             Is.EqualTo("fClef timeSigCommon restWhole brace"));
     }
 
-    // The rests of the picker are drawn with Leland too
     [Test]
     public void LelandHasTheBraceOfAPiano_TheRestsOfThePicker()
     {

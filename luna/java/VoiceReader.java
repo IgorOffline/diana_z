@@ -53,7 +53,6 @@ final class VoiceReader {
     return found;
   }
 
-  /** Checks that the voice has every \repeat volta of the other one */
   private static void checkHasAll(List<Item> voice, List<Item> other) {
     for (Volta volta : RepeatReader.voltas(other)) {
       if (!RepeatReader.hasAsMany(voice, other, volta)) {
@@ -167,7 +166,6 @@ final class VoiceReader {
   private static TreeMap<Integer, List<Item>> takeRepeats(List<Item> voice) {
     TreeMap<Integer, List<Item>> taken = new TreeMap<Integer, List<Item>>();
     List<Item> kept = new ArrayList<Item>();
-    // Since the last note or rest
     List<Item> waiting = new ArrayList<Item>();
     int position = 0;
     for (Item item : voice) {

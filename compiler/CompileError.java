@@ -36,17 +36,14 @@ public class CompileError extends RuntimeException {
     this.text = text;
   }
 
-  /** The message without its position */
   public String text() {
     return text;
   }
 
-  /** Another message at the same position */
   public CompileError withText(String other) {
     return new CompileError(line, column, position, other);
   }
 
-  /** Whether it is somewhere from the first token to the last one */
   public boolean isBetween(Token first, Token last) {
     boolean isBefore =
         line < first.getLine()
@@ -101,7 +98,6 @@ public class CompileError extends RuntimeException {
     }
   }
 
-  /** The character at index i of the input */
   public static String charAt(CharStream in, int i) {
     return in.getText(Interval.of(i, i));
   }

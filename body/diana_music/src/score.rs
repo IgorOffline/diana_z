@@ -9,7 +9,6 @@ use crate::{InstrumentName, Meter, Passage, Staff, TempoChange};
 pub struct PianoStaff {
     /// The place of its top staff among those of the score: 0 for the highest one
     pub first: usize,
-    /// The place of its bottom staff
     pub last: usize,
     /// For all of its staves, which may have names of their own
     pub name: InstrumentName,
@@ -59,7 +58,6 @@ impl Score {
                 return None;
             }
         }
-        // At the same position those with a time signature come first
         let mut all = shared.changes;
         all.sort_by_key(|change| (change.position, !change.is_written));
         shared.changes = Vec::new();
@@ -74,7 +72,6 @@ impl Score {
                 continue;
             }
             if !change.is_written {
-                // Another staff may have changed it
                 change.time = time;
             }
             time = change.time;
@@ -85,8 +82,6 @@ impl Score {
 
     /// The score as it is played, which is what musicians need: what is between repeat signs is
     /// written out as often as it is played, in every staff
-    ///
-    /// The staves stay together only when all of them have the same repeats, as Luna makes sure
     pub fn unfolded(&self) -> Score {
         let mut staves: Vec<Staff> = Vec::new();
         for staff in &self.staves {
@@ -105,7 +100,6 @@ impl Score {
     /// another as they are played; empty without staves
     pub fn passages(&self) -> Vec<Passage> {
         match self.staves.first() {
-            // All staves have the same repeats
             Some(staff) => passages(&staff.events),
             None => Vec::new(),
         }

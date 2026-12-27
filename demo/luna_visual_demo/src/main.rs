@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use diana_app::engraver;
+use diana_generated::regina::DEMO_GFX_CLOSE_AFTER;
 use diana_gfx::RASTRAL_II_XML;
 use diana_music::Score;
 use diana_rastral_spi::RastralReader;
@@ -12,10 +13,14 @@ use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui, WINDOW_HEIGHT_PX, W
 use diana_zgui::ZguiUi;
 use luna_generated::visual_demo;
 
+/// How much of the window stays empty on each side of a page, at least
 const MARGIN_PX: f32 = 16.0;
 
+/// How long each page but the last is shown
 const PAGE_TIME: Duration = Duration::from_millis(1750);
-const CLOSE_AFTER: Duration = Duration::from_millis(4750);
+/// How long the last page is shown before the window closes, as regina.dini says
+const CLOSE_AFTER: Duration = Duration::from_millis(DEMO_GFX_CLOSE_AFTER as u64);
+/// About how long the window takes to open, so that the first page is not shown for a shorter time
 const OPENING_TIME: Duration = Duration::from_millis(900);
 
 fn main() -> Result<(), String> {

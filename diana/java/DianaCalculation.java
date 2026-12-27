@@ -135,7 +135,6 @@ final class DianaCalculation {
     return operation(ctx.operation(), null);
   }
 
-  /** A call of a function that gives back one value */
   private Typed single(DianaParser.FnCallContext ctx) {
     Signature function = functions.called(ctx, current);
     if (function.rets.size() != 1) {
@@ -276,7 +275,10 @@ final class DianaCalculation {
     return new Typed(type, rust, rust, value.start, true);
   }
 
-  /** number_i32 -> number, or *NUMBER when the file shares it; no_i32 -> None::<i32> */
+  /**
+   * number_i32 -> number, *NUMBER when the file shares it, or crate::regina::NUMBER for a setting;
+   * no_i32 -> None::<i32>
+   */
   private Typed typedRead(DianaParser.ReadValueContext value, String type) {
     if (DianaType.missing(value.getText()) != null) {
       String none = "None::<" + DianaType.rust(DianaType.inner(type)) + ">";

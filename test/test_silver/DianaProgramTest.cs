@@ -158,7 +158,6 @@ public class DianaProgramTest : DianaTranslatorTest
         "for a from 1_000_i32 to -1_000_i32 di do for",
         "3:25: for only counts up, so it never gets from 1_000_i32 to -1_000_i32 (count down"
             + " with a var and a while)")]
-    // The same number twice is no way down, and an end that is a val is only known later
     [TestCase(
         "for a from 5_i32 to 5_i32 di do for",
         """
@@ -230,7 +229,6 @@ public class DianaProgramTest : DianaTranslatorTest
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Programs and windows
     [TestCase(
         "main di do main",
         """
@@ -393,7 +391,6 @@ public class DianaProgramTest : DianaTranslatorTest
         do expect_fail
         """,
         "")]
-    // It uses what is above it, and what it has is gone after it
     [TestCase(
         """
         val a to 1_i32
@@ -462,7 +459,6 @@ public class DianaProgramTest : DianaTranslatorTest
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
     }
 
-    // The ones that have to run become tests in Rust
     [Test]
     public void ExpectFailsThatHaveToRunBecomeTestsInRust()
     {
@@ -609,7 +605,6 @@ public class DianaProgramTest : DianaTranslatorTest
         Assert.That(TranslateGfx(functions), Is.EqualTo(expected));
     }
 
-    // A slideshow
     [Test]
     public void Slideshow()
     {

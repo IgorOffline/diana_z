@@ -45,7 +45,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new HighReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Grace notes are under it too
     [Test]
     public void OttavaBracketIsOverGraceNotesToo()
     {
@@ -54,7 +53,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo("same place"));
     }
 
-    // At a new line the number is there again, and the hook only at the end
     [TestCase(@"\ottava 1 d'1 d' d' d' d'", "2 8, 1 octave hook")]
     [TestCase(@"\ottava 1 d'1 d' d' d' \ottava 0 d", "1 8, 1 octave hook")]
     public void OttavaNumberIsThereAgainAtANewLine(string notes, string expected)
@@ -70,7 +68,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo("1 8, 1 octave hook"));
     }
 
-    // A breath mark is between its note and what comes next, such as a barline or a small clef
     [Test]
     public void BreathMarkIsBetweenItsNoteAndWhatComesNext_Count()
     {
@@ -115,7 +112,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // Only its own staff has it, also where that one ends first
     [TestCase(@"r2 \breathe", "r1 r1", "1 breath")]
     [TestCase(@"r4 \breathe r4 r2", @"r2 \breathe r2", "2 breath")]
     public void OnlyItsOwnStaffHasABreathMark(string upper, string lower, string expected)
@@ -131,7 +127,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // It ends a beam of its own staff, but not one set by hand
     [Test]
     public void BreathMarkEndsABeamOfItsOwnStaff_CountInTwoStaves()
     {
@@ -148,7 +143,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo("1 beam"));
     }
 
-    // The two strokes of a caesura are in the same places, but do not end a beam
     [TestCase(@"d8 d \caesura d d r2", "1 beam, 1 caesura, 0 breath")]
     [TestCase(@"r2 d1 \caesura r2", "1 caesura, 1 tie")]
     public void TwoStrokesOfACaesuraAreInTheSamePlaces_Count(string notes, string expected)
@@ -217,7 +211,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new ArpeggioReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // It is never shorter than a set length, also in front of a single note
     [TestCase(@"c4\arpeggio r2.", "2 high, 2 waves, clear", Description = "arpeggio of one note")]
     [TestCase(
         @"<cis eis gis b>4\arpeggio r2.",
@@ -228,7 +221,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new ArpeggioReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A head on the other side of the stem has no arpeggio through it
     [Test]
     public void HeadOnTheOtherSideOfTheStemHasNoArpeggioThroughIt()
     {
@@ -254,7 +246,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo("1 arpeggio, 1 tie"));
     }
 
-    // Articulations are at the heads, where the stem is not
     [Test]
     public void ArticulationsAreAtTheHeads_StaccatoStemUp()
     {
@@ -374,7 +365,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new FingerReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Those of fast notes have room side by side
     [Test]
     public void OrnamentsOfFastNotesHaveRoomSideBySide_MordentsOfSixteenths()
     {
@@ -415,7 +405,6 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new FingerReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Those after a chord are over it, and nearer than those of its notes
     [Test]
     public void FingersAfterAChordAreOverIt()
     {
@@ -424,7 +413,6 @@ public class SignDrawingTest : DrawingTest
             Is.EqualTo("3 4 2 over, 1 under"));
     }
 
-    // They are under a fermata and a bow stroke, which are in this order, and over an articulation
     [Test]
     public void FingersAreUnderAFermataAndABowStroke_Finger()
     {

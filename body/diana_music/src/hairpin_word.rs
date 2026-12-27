@@ -5,7 +5,6 @@ use crate::Hairpin;
 pub enum HairpinWord {
     Crescendo,
     Decrescendo,
-    /// Diminuendo, which is the same as a decrescendo
     Diminuendo,
 }
 

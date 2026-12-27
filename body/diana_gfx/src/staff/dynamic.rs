@@ -12,18 +12,14 @@ use crate::{Engraver, smufl};
 /// All in staff spaces: from the bottom line of the staff down to the line the letters stand on;
 /// farther when something else is there
 const FROM_STAFF: f32 = 2.8;
-/// How far everything stays away from what is above it
 const CLEARANCE: f32 = 0.4;
 /// The middle of a hairpin is this far above the line the letters stand on
 const HAIRPIN_MIDDLE: f32 = 0.5;
-/// How far its lines are apart at the open end
 const HAIRPIN_OPEN: f32 = 1.2;
 const HAIRPIN_THICKNESS: f32 = 0.13;
-/// Between a hairpin and what comes before and after it
 const HAIRPIN_GAP: f32 = 0.4;
 /// Between a wedge that ends at the first note after a barline and that barline
 const BEFORE_BARLINE: f32 = 0.75;
-/// Every hairpin has room to be at least this long
 const MIN_HAIRPIN: f32 = 1.8;
 /// How far it reaches out in front of the first note, when it comes from the system before
 const FROM_BEFORE: f32 = 1.2;
@@ -34,7 +30,6 @@ const DASH: f32 = 0.6;
 const DASH_GAP: f32 = 1.0;
 const DASH_THICKNESS: f32 = 0.11;
 
-/// How a hairpin is drawn: as a wedge, or as a word and a dashed line
 #[derive(Clone, Copy)]
 pub(super) enum HairpinStyle {
     Wedge(Hairpin),
@@ -42,7 +37,6 @@ pub(super) enum HairpinStyle {
 }
 
 impl HairpinStyle {
-    /// None when no hairpin starts at this event
     pub(super) fn of(event: &Event) -> Option<HairpinStyle> {
         match event.hairpin_word() {
             Some(word) => Some(HairpinStyle::Word(word)),
@@ -51,7 +45,6 @@ impl HairpinStyle {
     }
 }
 
-/// The letters of a dynamic
 struct DynamicText {
     glyph: char,
     left: f32,
@@ -85,17 +78,14 @@ struct Dashed {
 struct Open {
     hairpin: HairpinStyle,
     from_x: f32,
-    /// Whether it comes from the system before
     is_from_before: bool,
 }
 
-/// Where a system ends
 #[derive(Clone, Copy)]
 pub(super) struct SystemEnd {
     pub(super) x: f32,
     /// Where its last barline starts
     pub(super) barline: f32,
-    /// Whether the first event of the next system ends a hairpin
     pub(super) ends_hairpin: bool,
 }
 
@@ -104,8 +94,6 @@ impl Engraver {
     /// under all that is in the `room` of their staff, and adds what they take to it and to their
     /// boxes; `open` is the hairpin that comes from the system before;
     /// returns the one that goes on in the next system
-    ///
-    /// The outer None is for a font without such glyphs
     pub(super) fn dynamics(
         &self,
         canvas: &mut Canvas,
@@ -147,7 +135,6 @@ impl Engraver {
                 let is_wedge = matches!(ended.hairpin, HairpinStyle::Wedge(_));
                 let has_grace = event.graces_left < event.start;
                 let to_x = match &letters {
-                    // Whatever is there: it ends together with the bar
                     _ if is_wedge
                         && !has_grace
                         && let Some(barline) = event.barline_before =>
@@ -157,11 +144,9 @@ impl Engraver {
                     Some(letters) => letters.left - gap,
                     None if event.hairpin.is_some() => event.start - gap,
                     None if !is_wedge => event.start - gap,
-                    // The silence is no part of it
                     None if event.is_rest() => event.start,
                     None => event.right,
                 };
-                // One that ends at the first note of a line was already drawn to its end
                 if !(ended.is_from_before && index == 0) {
                     self.add_hairpin(&mut row, lines, &ended, to_x, true)?;
                 }
@@ -197,7 +182,6 @@ impl Engraver {
         Some(open.map(|open| open.hairpin))
     }
 
-    /// How much room a hairpin needs after the note it starts at
     pub(super) fn hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge(_) => MIN_HAIRPIN * lines.space,
@@ -206,7 +190,6 @@ impl Engraver {
         Some(length + 2.0 * HAIRPIN_GAP * lines.space)
     }
 
-    /// The size of the word, as if it started at 0
     fn hairpin_word(&self, lines: LineGroup, word: HairpinWord) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
         text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, lines.space)
@@ -247,7 +230,6 @@ impl Engraver {
         Some(())
     }
 
-    /// The letters of a dynamic, with their middle at `center`
     fn letters(&self, dynamic: Dynamic, center: f32) -> Option<DynamicText> {
         let glyph = smufl::dynamic(dynamic);
         let bounds = self.outline(glyph)?.bounds;
@@ -277,7 +259,6 @@ impl Engraver {
         // under equal notes
         let letter_height = self.outline(smufl::dynamic(Dynamic::F))?.bounds.y_max;
         let wedge_low = (HAIRPIN_MIDDLE - HAIRPIN_OPEN / 2.0) * space;
-        // From where to where each thing is, and how far it reaches under the line
         let mut things: Vec<(f32, f32, f32)> = Vec::new();
         for letters in &row.letters {
             things.push((letters.left, letters.right, letters.low));

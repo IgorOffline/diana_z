@@ -63,7 +63,6 @@ static class Demo
             }
         }
 
-        // Each file with its hash, in the order of their names
         SortedDictionary<string, string> expected = ReadHashes();
         foreach (string file in expected.Keys)
         {
@@ -87,7 +86,6 @@ static class Demo
         {
             found.AddRange(Directory.GetFiles(folder, "taplo*"));
         }
-        // NUnit, and the packages it needs
         string packages = Path.Combine(Project.Tool, "nuget");
         if (Directory.Exists(packages)) found.AddRange(Directory.GetFiles(packages, "*.nupkg"));
         foreach (string file in found)

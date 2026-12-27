@@ -28,7 +28,6 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(
         @"\grace c8:16 d4",
         "1:20: a grace note cannot have a :16, only a ( or beams like d16[ e]")]
-    // Too short to last a whole number of ticks
     [TestCase(
         @"\tuplet 16/1 { \repeat unfold 16 { c4:64 } }",
         @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
@@ -72,7 +71,6 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"r4\p c r8.\f", "- Quarter p, C3 Quarter, - Eighth. f")]
     [TestCase(@"r4\p\f", @"1:15: a rest has at most one dynamic, and this one has \p already")]
     [TestCase(@"r4\p-.", "1:15: a rest cannot have a -., only a note can")]
-    // It needs a space after it too
     [TestCase(@"c4\pd", @"1:13: '\pd'" + NotInMusic)]
     [TestCase(
         @"c4\ppppp c\pppp c\ffff c\fffff c\sf c\sfz c\fz c\rfz c\fp c\sfp",
@@ -160,7 +158,6 @@ public class LunaSignTest : LunaTranslatorTest
     // Nothing in them is a comment, a brace or a note
     [TestCase(
         @"c4^""50% {c4} %{"" \tempo ""a"" d", "C3 Quarter over '50% {c4} %{', D3 Quarter 'a'")]
-    // Only the first bar of several has them
     [TestCase(@"R1*2^""tacet""", "- Bar4_Quarter over 'tacet', - Bar4_Quarter")]
     [TestCase(@"\relative c' { c4^""a"" b }", "C4 Quarter over 'a', B3 Quarter")]
     // Without words these are articulations
@@ -246,7 +243,6 @@ public class LunaSignTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Ornaments and what string players do: in the order they are written
     [TestCase(
         @"c4\trill d\prall e\mordent f\turn g\reverseturn",
         "C3 Quarter Trill, D3 Quarter ShortTrill, E3 Quarter Mordent, F3 Quarter Turn,"
@@ -314,7 +310,6 @@ public class LunaSignTest : LunaTranslatorTest
         @"c4 \breathe <d f>\p \breathe r2 \breathe | R1 \breathe \bar ""||"" c1",
         "C3 Quarter breath, <D3 F3> Quarter p breath, - Half breath,"
             + " - Bar4_Quarter breath then Double, C3 Whole")]
-    // Also behind the bar check, and in between anything
     [TestCase(
         @"c1 | \breathe \tuplet 3/2 { c8 \breathe d e } \breathe \grace f8 g4",
         "C3 Whole breath, C3 Eighth/3 breath, D3 Eighth/3, E3 Eighth/3! breath,"

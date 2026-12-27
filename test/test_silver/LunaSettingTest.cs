@@ -16,19 +16,16 @@ public class LunaSettingTest : LunaTranslatorTest
         @"c1~ \tempo 2 = 40 | c4( \tempo 4 = 90 d) \tuplet 3/2 { e8 \tempo 4 = 80 f g }",
         "C3 Whole~, C3 Quarter( at 40 Half, D3 Quarter) at 90 Quarter, E3 Eighth/3,"
             + " F3 Eighth/3 at 80 Quarter, G3 Eighth/3!")]
-    // Again in every pass, or only before the first one
     [TestCase(
         @"\repeat unfold 2 { \tempo 4 = 90 c4\p d }",
         "C3 Quarter p at 90 Quarter, D3 Quarter, C3 Quarter p at 90 Quarter, D3 Quarter")]
     [TestCase(@"\tempo 4 = 90 \repeat unfold 2 { c4 }", "C3 Quarter at 90 Quarter, C3 Quarter")]
     [TestCase(@"\relative { c4 \tempo 4 = 90 g }", "C3 Quarter, G2 Quarter at 90 Quarter")]
-    // The same one twice is one
     [TestCase(@"\tempo 4 = 90 \tempo 4 = 90 c4", "C3 Quarter at 90 Quarter")]
     [TestCase(
         @"\tempo 4 = 90 \tempo 4 = 60 c4",
         @"1:25: another \tempo starts at the same time, on line 1: all staves of a score share"
             + @" one")]
-    // It is not a length for the notes
     [TestCase(@"c2 \tempo 8 = 90 d", "C3 Half, D3 Half at 90 Eighth")]
     [TestCase(@"\tempo 4 = 90 c", "1:25: 'c' needs a length, like c4" + NoLength)]
     [TestCase(@"c4 \tempo 4 = 90", "1:14" + NothingPlayed)]
@@ -74,7 +71,6 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(
         @"\key d \major \tempo ""a"" \clef bass c4 \repeat unfold 2 { \tempo ""b"" d }",
         "C3 Quarter 'a' in D major in Bass, D3 Quarter 'b', D3 Quarter 'b'")]
-    // The same ones twice are one
     [TestCase(@"\tempo ""a"" 4 = 90 \tempo ""a"" 4 = 90 c4", "C3 Quarter at 90 Quarter 'a'")]
     [TestCase(
         @"\tempo ""a"" \tempo ""b"" c4",
@@ -199,7 +195,6 @@ public class LunaSettingTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Words that end where a note does, also inside a bar and at the very end
     [TestCase(
         @"c1 \textEndMark ""D.S. al Coda"" d4 \textEndMark ""a"" e2. \textEndMark ""Fine""",
         "C3 Whole until 'D.S. al Coda', D3 Quarter until 'a', E3 Half. until 'Fine'")]
@@ -258,7 +253,6 @@ public class LunaSettingTest : LunaTranslatorTest
         "C3 Quarter in G major, D3 Quarter, C3 Quarter in G major, D3 Quarter")]
     // The key does not change the notes: f is F
     [TestCase(@"\key g \major f4", "F3 Quarter in G major")]
-    // The same one twice is one
     [TestCase(@"c4 \key g \major \key g \major d", "C3 Quarter, D3 Quarter in G major")]
     [TestCase(
         @"c4 \key g \major \key e \minor d",
@@ -281,7 +275,6 @@ public class LunaSettingTest : LunaTranslatorTest
         "C3 Whole~, C3 Half( in D major in Bass, D3 Half) at 90 Quarter in C major in Alto")]
     [TestCase(
         @"\tuplet 3/2 { c8 \clef alto d e }", "C3 Eighth/3, D3 Eighth/3 in Alto, E3 Eighth/3!")]
-    // It does not change the octaves
     [TestCase(@"\relative { c4 \clef treble b }", "C3 Quarter, B2 Quarter in Treble")]
     [TestCase(@"\repeat unfold 2 { \clef alto c4 }", "C3 Quarter in Alto, C3 Quarter in Alto")]
     [TestCase(@"c4 \clef alto \clef alto d", "C3 Quarter, D3 Quarter in Alto")]
@@ -312,7 +305,6 @@ public class LunaSettingTest : LunaTranslatorTest
         @"\clef ""treble_8"" c4 \clef ""bass^8"" d \clef ""alto_15"" e \clef ""C^15"" f",
         "C3 Quarter in Treble(-1), D3 Quarter in Bass(1), E3 Quarter in Alto(-2),"
             + " F3 Quarter in Alto(2)")]
-    // The same clef by another name, and the same one with a number
     [TestCase(@"c4 \clef treble \clef violin d", "C3 Quarter, D3 Quarter in Treble")]
     [TestCase(
         @"c4 \clef treble \clef ""treble_8"" d",
@@ -377,7 +369,6 @@ public class LunaSettingTest : LunaTranslatorTest
         "C3 Half. in 3/4, D3 Half in 2/4, C3 Half. in 3/4, D3 Half in 2/4")]
     [TestCase(@"\relative { c1 \time 3/4 b2. }", "C3 Whole, B2 Half. in 3/4")]
     [TestCase(@"c1~ \time 3/4 c2.", "C3 Whole~, C3 Half. in 3/4")]
-    // The same one again is written again
     [TestCase(@"c1 \time 4/4 \time 4/4 d", "C3 Whole, D3 Whole in 4/4")]
     [TestCase(@"c1 \time 3/4 d1 | e2.", "1:27: bar check failed: this | comes 1/4 into a 3/4 bar")]
     [TestCase(
@@ -404,7 +395,6 @@ public class LunaSettingTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // \numericTimeSignature: every time signature from there on is only numbers
     [TestCase(
         @"\numericTimeSignature c1 \defaultTimeSignature \time 2/2 d",
         "numbers C3 Whole, signs D3 Whole in 2/2")]
@@ -429,7 +419,6 @@ public class LunaSettingTest : LunaTranslatorTest
         @"\ottava 2 c1 \ottava 3 c \ottava -1 c \ottava -2 r \ottava -3 R",
         "(2) C3 Whole, (3) C3 Whole, (-1) C3 Whole, (-2) - Whole, (-3) - Bar4_Quarter")]
     [TestCase(@"c1 \clef alto \time 3/4 \ottava 1 c2.", "C3 Whole, (1) C3 Half. in Alto in 3/4")]
-    // Only the last of two in a row counts; the end of the music ends it too
     [TestCase(@"\ottava 1 \ottava -1 c1 \ottava 0", "(-1) C3 Whole")]
     [TestCase(
         @"\repeat unfold 2 { \ottava 1 c4 } \transpose c d { \ottava 0 c }",

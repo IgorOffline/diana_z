@@ -12,7 +12,6 @@ use crate::{Engraver, smufl};
 /// All in staff spaces: how far the hooks go down, and between them and what is under them
 const HOOK: f32 = 2.0;
 const CLEARANCE: f32 = 0.5;
-/// The hooks stay at least this far away from the staff
 const STAFF_CLEARANCE: f32 = 1.0;
 const THICKNESS: f32 = 0.16;
 /// From the hook and the line to the number
@@ -21,7 +20,6 @@ const NUMBER_UNDER: f32 = 0.4;
 const DIGIT_GAP: f32 = 0.08;
 /// The dot after a number is this much smaller than the font has it
 const DOT_SCALE: f32 = 0.5;
-/// Between two numbers, which is also how long the dash between them is
 const NUMBER_GAP: f32 = 0.6;
 
 /// Where an ending is, in ticks
@@ -30,7 +28,6 @@ pub(super) struct EndingSpan {
     pub(super) ending: Ending,
     pub(super) start: u32,
     pub(super) end: u32,
-    /// How many endings of other repeats it is in
     pub(super) depth: usize,
 }
 
@@ -45,7 +42,6 @@ pub(super) struct Edge {
 pub(super) fn endings(parts: &[Part]) -> BTreeMap<u32, EndingSpan> {
     let mut endings: BTreeMap<u32, EndingSpan> = BTreeMap::new();
     for part in parts {
-        // Those that are not over yet, the innermost one last
         let mut open: Vec<EndingSpan> = Vec::new();
         for (&tick, placed) in &part.voices[0].placed.events {
             let end = tick + placed.event.ticks();
@@ -180,7 +176,6 @@ impl Engraver {
         Some(())
     }
 
-    /// One number and its dot; returns where they end
     fn pass(&self, canvas: &mut Canvas, pass: u32, x: f32, y: f32, space: f32) -> Option<f32> {
         let mut end = x;
         let mut base = y;
@@ -200,7 +195,6 @@ impl Engraver {
     }
 }
 
-/// The brackets that this system has a part of, from left to right
 fn brackets(system: &System, edges: &BTreeMap<u32, Edge>, line_end: f32) -> Vec<Bracket> {
     let mut brackets: Vec<Bracket> = Vec::new();
     for span in system.endings.values() {
@@ -218,7 +212,6 @@ fn brackets(system: &System, edges: &BTreeMap<u32, Edge>, line_end: f32) -> Vec<
             Some(edge) => edge.right,
             None => 0.0,
         };
-        // The last one goes on, unless a repeat around it ends there too
         let goes_back = system
             .repeat_signs
             .get(&span.end)

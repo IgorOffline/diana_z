@@ -17,7 +17,6 @@ const GRACE_PART: f64 = 9.0 / 40.0;
 /// How much, at most, all the grace notes at one place take of the event they take their time from
 const MOST_TAKEN: f64 = 0.5;
 
-/// Plays one part
 pub struct Musician {
     name: String,
     /// With every stroke of a tremolo as one of its own
@@ -67,7 +66,6 @@ impl Musician {
         }
     }
 
-    /// How long the whole part takes to play, from its first event to the end of its last
     pub fn duration(&self) -> Duration {
         self.at(self.ticks())
     }
@@ -125,15 +123,12 @@ impl Musician {
         notes
     }
 
-    /// The moment `ticks` after the start
     fn at(&self, ticks: u32) -> Duration {
         self.timeline.at(f64::from(ticks))
     }
 
     /// How much of its length an event sounds that starts `start` ticks after the music does:
     /// 1 is all of it
-    ///
-    /// The tempo at its start decides, even when another one begins during it
     fn sounding_part(&self, event: &Event, start: u32) -> f64 {
         let ticks = f64::from(event.ticks());
         let tempo = self.timeline.tempo(start);
@@ -149,7 +144,6 @@ impl Musician {
     /// written after, which is as much shorter; the notes of an ornament share the time of theirs
     pub fn play(&mut self, waiter: &mut dyn Waiter) {
         let start = self.meter.start();
-        // As musicians count them: bar 1 is the first whole one, after the pickup
         let pickup_bars = if start == 0 { 0 } else { 1 };
         let bar_count = self.meter.bars(start + self.ticks()).len() - pickup_bars as usize;
         info!("{}: playing {} notes", self.name, self.note_count());
@@ -179,7 +173,6 @@ impl Musician {
                 // There is nothing before it, so it starts later itself
                 let times = (0.0, grace_ticks(&grace.notes, event));
                 let velocity = velocities[0].grace_velocity;
-                // Those of this event come with its own notes, after these
                 let mut no_pedals = PedalState::new(Vec::new());
                 if !play_grace(
                     &mut self.player,

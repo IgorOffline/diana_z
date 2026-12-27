@@ -12,7 +12,6 @@ public class OrnamentTest : MusicTest
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
     }
 
-    // Each note of an ornament ends when the next one starts, and takes a tenth of a second
     [Test]
     public void EachNoteOfAnOrnamentEndsWhenTheNextOneStarts_Play()
     {
@@ -58,7 +57,6 @@ public class OrnamentTest : MusicTest
         Assert.That(StruckNotes(notes), Is.EqualTo(expected));
     }
 
-    // They are as fast in any tempo, but shorter notes have faster ones
     [TestCase(@"\tempo 4 = 120 d4\prall", "50 at 0, 52 at 0.1, 50 at 0.2")]
     [TestCase(@"d16\turn", "52 at 0, 50 at 0.0625, 48 at 0.125, 50 at 0.1875")]
     [TestCase(@"d8\staccato\turn", "52 at 0, 50 at 0.0625, 48 at 0.125, 50 at 0.1875")]
@@ -78,7 +76,6 @@ public class OrnamentTest : MusicTest
         Assert.That(StruckNotes(notes), Is.EqualTo(expected));
     }
 
-    // It goes on through a tie, and with a wavy line up to the end of that
     [TestCase(
         @"d16~\trill d16 e",
         "50 at 0, 52 at 0.08333, 50 at 0.16667, 52 at 0.33333, 50 at 0.41667, 52 at 0.5")]
@@ -104,8 +101,6 @@ public class OrnamentTest : MusicTest
         Assert.That(StruckNotes(notes), Is.EqualTo(expected));
     }
 
-    // Only the highest note of a chord has it, and what it shares with the chord is not struck
-    // again
     [TestCase(
         @"<d a>4\prall",
         "1 seconds: on 50, on 57, off 57, on 59, off 59, on 57, off 50, off 57; waits for 0.1,"
@@ -118,7 +113,6 @@ public class OrnamentTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
-    // A turn over a note that a tie holds on starts with the note above it anyway
     [Test]
     public void TurnOverANoteThatATieHoldsOnStartsWithTheNoteAboveItAnyway()
     {
@@ -129,7 +123,6 @@ public class OrnamentTest : MusicTest
                     + " off 50; waits for 1, 1.1, 1.2, 1.3, 2"));
     }
 
-    // Stopped in the middle of an ornament, it still ends the note that sounds
     [Test]
     public void MusicianStoppedInTheMiddleOfAnOrnamentEndsItsNote()
     {

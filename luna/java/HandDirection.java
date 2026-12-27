@@ -89,7 +89,6 @@ final class HandDirection {
             + " too, which is not supported yet");
   }
 
-  /** Adds the sides of the stem, slur and so on that this event has */
   void addTo(Event event, List<SignSide> sides) {
     newStem = null;
     newSlur = null;

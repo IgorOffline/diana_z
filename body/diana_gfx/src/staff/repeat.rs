@@ -9,7 +9,6 @@ use super::{Part, System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
 use crate::smufl::REPEAT_DOT;
 
-/// Between the dots and the line next to them, in staff spaces
 const DOT_GAP: f32 = 0.35;
 
 /// What is repeated from here on, or up to here, or both
@@ -29,7 +28,6 @@ pub(super) fn repeat_signs(parts: &[Part], start: u32) -> BTreeMap<u32, RepeatSi
     };
     let mut signs: BTreeMap<u32, RepeatSign> = BTreeMap::new();
     for part in parts {
-        // Those that are not over yet, the innermost one last
         let mut endings: Vec<Ending> = Vec::new();
         for (&tick, placed) in &part.voices[0].placed.events {
             let event = &placed.event;
@@ -66,7 +64,6 @@ impl Engraver {
     ) -> Option<f32> {
         let lines = system.lines;
         let gap = DOT_GAP * lines.space;
-        // The thick line is on the outside
         let (first, second) = match (sign.ends, sign.starts) {
             (true, true) => (THICK_BARLINE, THICK_BARLINE),
             (true, false) => (THIN_BARLINE, THICK_BARLINE),
@@ -88,7 +85,6 @@ impl Engraver {
     fn repeat_dots(&self, canvas: &mut Canvas, system: &System, x: f32) -> Option<f32> {
         let bounds = self.outline(REPEAT_DOT)?.bounds;
         let middle = system.lines.middle_position();
-        // Lines have even positions; with an even number of them the middle is in a space
         let away = if middle % 2 == 0 { 1 } else { 2 };
         for &staff in &system.staves {
             for position in [middle - away, middle + away] {

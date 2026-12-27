@@ -149,7 +149,6 @@ final class StaffCheck {
     }
   }
 
-  /** Adds each \key and \clef of these items, the first of which starts at this position */
   private static void addKeysAndClefs(
       List<Item> items,
       int position,

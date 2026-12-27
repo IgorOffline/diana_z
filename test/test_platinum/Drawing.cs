@@ -171,7 +171,6 @@ public class Drawing
     /// where it starts</summary>
     public readonly double RightMargin;
 
-    /// <summary>Where each line of the staves ends</summary>
     public readonly List<double> LineEnds = new List<double>();
 
     /// <summary>Where the upright boxes are; beamed notes and chords have upright stems too, so
@@ -192,7 +191,6 @@ public class Drawing
 
     public Drawing(string svg)
     {
-        // There is none when the score cannot be drawn
         if (svg == "") return;
         Top = -Number(viewBox.Match(svg), 1);
         Match sides = viewBoxSides.Match(svg);
@@ -335,7 +333,6 @@ public class Drawing
     /// <summary>The code points of the music font</summary>
     static string Code(string name)
     {
-        // A letter of the text font
         if (name.StartsWith("letter ")) return ((int)name[7]).ToString("X");
         switch (name)
         {

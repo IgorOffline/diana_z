@@ -10,7 +10,6 @@ use super::line::LineGroup;
 use super::note::has_stem_on;
 use crate::{Engraver, smufl};
 
-/// Between one of them and what is next to it, in staff spaces
 const CLEARANCE: f32 = 0.45;
 /// Two that are not this far apart stand at different heights
 const GAP: f32 = 0.2;
@@ -18,9 +17,7 @@ const GAP: f32 = 0.2;
 /// Which of them are drawn
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum MarkChoice {
-    /// The articulations at the ends of the stems
     AtStem,
-    /// All others
     Beyond,
 }
 
@@ -43,7 +40,6 @@ pub(super) const fn fermata_reach(fermata: Fermata) -> f32 {
 }
 
 impl Place {
-    /// The same this far from the staff
     pub(super) fn at(self, near: f32) -> Place {
         Place {
             near,
@@ -134,8 +130,6 @@ impl Engraver {
 
 /// The glyphs of these marks on one side of the event, from the notes outward: the techniques, but
 /// a harmonic after the others and a trill after the fingers, then the fermata and the bow stroke
-///
-/// They are over it unless the music says otherwise, or are fingers of a chord's lower notes
 pub(super) fn outer_marks(event: &Event, side: Side) -> Vec<char> {
     let above = side == Side::Above;
     let mut marks: Vec<char> = Vec::new();
@@ -172,7 +166,6 @@ pub(super) fn outer_marks(event: &Event, side: Side) -> Vec<char> {
     marks
 }
 
-/// The articulations at the end of the stem, from there outward
 pub(super) fn stem_marks(event: &Event, stem_up: bool) -> Vec<Articulation> {
     let side = if stem_up { Side::Above } else { Side::Below };
     if has_stem_on(event, stem_up, side) {
@@ -182,7 +175,6 @@ pub(super) fn stem_marks(event: &Event, stem_up: bool) -> Vec<Articulation> {
     }
 }
 
-/// Whether a sign that is usually over its event is on this side
 fn is_on(event: &Event, sign: Sign, side: Side) -> bool {
     event.side(sign).unwrap_or(Side::Above) == side
 }

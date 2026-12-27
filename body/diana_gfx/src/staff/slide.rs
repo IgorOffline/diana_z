@@ -3,7 +3,6 @@
 use super::System;
 use super::canvas::Canvas;
 
-/// Between a slide and what it starts or ends at, in staff spaces
 const GAP: f32 = 0.5;
 const THICKNESS: f32 = 0.16;
 /// The least room for one from the end of a note, in staff spaces: two gaps and a short line
@@ -20,9 +19,7 @@ pub(super) struct SlideEnd {
     pub(super) x: f32,
     /// The height of each head over the staff's bottom line, in the order the notes are written
     pub(super) heads: Vec<f32>,
-    /// The height of that line
     pub(super) staff: f32,
-    /// The index of its system
     pub(super) system: usize,
 }
 

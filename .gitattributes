@@ -1,5 +1,6 @@
 *.cs text eol=lf
 *.diana text eol=lf linguist-language=COBOL linguist-detectable
+*.dini text eol=lf
 *.luna text eol=lf linguist-language=COBOL linguist-detectable
 
 tool.sha256 text eol=lf

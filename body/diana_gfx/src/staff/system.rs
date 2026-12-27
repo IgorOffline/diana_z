@@ -11,13 +11,11 @@ use super::part::Part;
 use super::repeat::RepeatSign;
 
 pub(super) const STAFF_DISTANCE: f32 = 9.0;
-/// Under the last staff of a piano
 const PIANO_DISTANCE: f32 = 10.5;
 const SYSTEM_DISTANCE: f32 = 11.0;
 /// At least this much between what is under one staff and what is over the next
 const STAFF_CLEARANCE: f32 = 0.8;
 
-/// One line of music, across all staves
 #[derive(Clone)]
 pub(super) struct System {
     pub(super) index: usize,
@@ -26,13 +24,11 @@ pub(super) struct System {
     pub(super) lines: LineGroup,
     /// The height of each staff's bottom line, from the top staff down
     pub(super) staves: Vec<f32>,
-    /// Which of them their barlines join
     pub(super) groups: Vec<StaffGroup>,
     pub(super) bars: Vec<Bar>,
     /// The tick that its music starts at, which is later than the start of its first bar when
     /// that bar is a pickup
     pub(super) start: u32,
-    /// The tick after its last bar
     pub(super) end: u32,
     /// The tick after the last note or rest of the score, which may be inside the last bar
     pub(super) music_end: u32,
@@ -46,9 +42,7 @@ pub(super) struct System {
     pub(super) repeat_signs: BTreeMap<u32, RepeatSign>,
     /// The barlines that the music asks for itself, by their ticks
     pub(super) barlines: BTreeMap<u32, Barline>,
-    /// By their first ticks
     pub(super) endings: BTreeMap<u32, EndingSpan>,
-    /// The music ends here
     pub(super) is_last: bool,
     /// It is only drawn to see how much room each staff needs
     pub(super) is_trial: bool,
@@ -56,7 +50,6 @@ pub(super) struct System {
     pub(super) stretch: f32,
 }
 
-/// Whether this staff is the last one of a piano
 pub(super) fn ends_piano(groups: &[StaffGroup], staff: usize) -> bool {
     for group in groups {
         if group.is_piano && group.last == staff {
@@ -102,7 +95,6 @@ impl System {
         last
     }
 
-    /// The time signature that starts at this tick; None when none does
     pub(super) fn time_at(&self, tick: u32) -> Option<Time> {
         for new in &self.new_times {
             if new.position == tick {
@@ -121,10 +113,8 @@ impl System {
     }
 }
 
-/// The staff above the next one
 pub(super) struct LastStaff {
     pub(super) y: f32,
-    /// How far it reaches under its bottom line
     pub(super) under: f32,
 }
 

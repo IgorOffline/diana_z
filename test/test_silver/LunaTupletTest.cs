@@ -78,7 +78,6 @@ public class LunaTupletTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Several voices may be in a tuplet, for all of it or for a part
     [TestCase(
         @"\tuplet 3/2 { << { c'4 d' e' } \\ { e4 f g } >> }",
         "C4 Quarter/3 with {E3 Quarter/3, F3 Quarter/3, G3 Quarter/3!}, D4 Quarter/3,"
@@ -174,7 +173,6 @@ public class LunaTupletTest : LunaTranslatorTest
             @"\tuplet 3/2 2 { \repeat unfold 3 { c4 d8 } }",
             "C3 Quarter/3, D3 Eighth/3, C3 Quarter/3, D3 Eighth/3!, C3 Quarter/3, D3 Eighth/3!"),
         new TestCaseData(@"\tuplet 3/2 1 { c8 d e }", "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!"),
-        // They may go on over a barline where one of them starts
         new TestCaseData(
             @"c2. \tuplet 3/2 4 { c8 d e | f g a }",
             "C3 Half., C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Eighth/3, G3 Eighth/3,"

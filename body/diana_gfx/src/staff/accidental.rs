@@ -30,7 +30,6 @@ impl AccidentalMemory {
         }
     }
 
-    /// Whether the notes that come now are the first ones of a line
     pub(super) fn set_line_start(&mut self, starts_line: bool) {
         self.starts_line = starts_line;
     }
@@ -82,7 +81,6 @@ impl AccidentalMemory {
             return None;
         }
         self.written.insert(line, pitch);
-        // Where it is not sure what holds, there is nothing for a natural in front to cancel
         let before = if is_unsure { 0 } else { current };
         Some(sign(pitch.accidental, before))
     }

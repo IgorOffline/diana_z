@@ -18,7 +18,6 @@ impl Mark {
             Mark::Words(words) => return words.clone(),
         };
         let mut text = String::new();
-        // From the last letter to the first
         while rest > 0 {
             let letter = LETTERS[(rest - 1) % LETTERS.len()];
             text.insert(0, char::from(letter));

@@ -16,7 +16,6 @@ use super::placed::PlacedEvent;
 use crate::smufl::{AUGMENTATION_DOT, grace_slash};
 use crate::{Engraver, smufl};
 
-/// How large they are next to other notes
 const SCALE: f32 = 0.7;
 
 /// All in staff spaces: after the head of each, and after its flag or dots, which reach farther
@@ -24,16 +23,13 @@ const AFTER_HEAD: f32 = 0.6;
 const AFTER_FLAG: f32 = 0.2;
 /// From the end of a stem down to the middle of the line through its flag
 const SLASH_FROM_END: f32 = 0.9;
-/// Between a head and the slur under it
 const SLUR_CLEARANCE: f32 = 0.2;
 const SLUR_HEIGHT: f32 = 0.5;
 const SLUR_HEIGHT_PER_SPACE: f32 = 0.06;
 /// How far the slur of one grace note at the ends of the stems goes up or down on its way
 const MAX_SLUR_SLANT: f32 = 0.5;
-/// From the middle of a head to its edge
 const HALF_HEAD: f32 = 0.5;
 
-/// The grace notes of one note or chord, ready to be drawn
 pub(super) struct GraceLayout {
     notes: Vec<GraceNote>,
     beams: Vec<BeamGroup>,
@@ -55,7 +51,6 @@ pub(super) enum GracePlace {
 /// The grace notes at one tick in each voice of a staff
 pub(super) struct GraceGroup {
     pub(super) voices: Vec<Option<GraceLayout>>,
-    /// From left to right
     columns: Vec<GraceColumn>,
 }
 
@@ -79,9 +74,7 @@ struct GraceNote {
 
 /// The room that grace notes take once they are drawn
 pub(super) struct GraceRoom {
-    /// Of all of them together
     pub(super) around: ChangeBox,
-    /// Of each one, without its accidentals
     pub(super) notes: Vec<SmallNote>,
 }
 
@@ -123,7 +116,6 @@ impl Engraver {
         }
         let columns = grace_columns(&events);
         for column in &columns {
-            // All go by the same accidentals: those from before this column
             let before = written.clone();
             let mut pitches: Vec<Pitch> = Vec::new();
             for (index, note) in column.notes.iter().enumerate() {
@@ -206,9 +198,7 @@ impl Engraver {
             for (index, &place) in places.iter().enumerate() {
                 if let (Some(grace), Some(note)) = (&mut graces.voices[index], column.notes[index])
                 {
-                    // The note may stand beside its own column
                     grace.notes[note].x = -(reach + width) - place;
-                    // The last one that comes here is the first one from the left
                     grace.room = reach + width + room + place;
                 }
             }
@@ -309,7 +299,6 @@ impl Engraver {
             });
         }
         for beam in &grace.beams {
-            // Their stems need not reach the middle line, as others do
             let beamed = &stems[beam.start..beam.end];
             let middle = if grace.stem_up {
                 f32::NEG_INFINITY
@@ -325,7 +314,6 @@ impl Engraver {
         Some(GraceRoom { around, notes })
     }
 
-    /// Its heads with their ledger lines, dots and accidentals
     fn grace_heads(
         &self,
         canvas: &mut Canvas,
@@ -357,7 +345,6 @@ impl Engraver {
         Some(())
     }
 
-    /// Where the stem of the grace note at `index` starts
     fn grace_stem(
         &self,
         lines: LineGroup,
@@ -437,7 +424,6 @@ impl Engraver {
         let half_head = SCALE * self.width(smufl::notehead(first.length.duration))? / 2.0;
         let from_x = at.x + first.x + half_head;
         let from_y = under(&first.heads, SCALE);
-        // A stem that goes down starts at the left edge of its head
         let to_x = if layout.stem_up {
             at.x + half_head
         } else {
@@ -479,7 +465,6 @@ impl Engraver {
         let head = self.width(smufl::notehead(layout.placed.event.length().duration))?;
         let small_head = SCALE * self.width(smufl::notehead(grace.notes[0].length.duration))?;
         let from_x = at.x + grace.notes[0].x + small_head / 2.0;
-        // A stem that goes down starts at the left edge of its head
         let (toward, nearest, stems, to_x) = match side {
             Side::Above => {
                 let nearest = layout.heads[layout.heads.len() - 1].position;
@@ -490,7 +475,6 @@ impl Engraver {
                 (-1.0, layout.heads[0].position, around.low, to_x)
             }
         };
-        // Counted away from the heads, so that it is the same above and below
         let mut from_y = toward * stems + SLUR_CLEARANCE * space;
         let mut to_y = toward * lines.y(at.staff, nearest) + (HALF_HEAD + SLUR_CLEARANCE) * space;
         let run = to_x - from_x;
@@ -552,7 +536,6 @@ impl GraceLayout {
 /// belong to share one, unless their heads would touch
 fn grace_columns(voices: &[&[Event]]) -> Vec<GraceColumn> {
     let mut columns: Vec<GraceColumn> = Vec::new();
-    // The grace note that is next in each voice
     let mut next = vec![0; voices.len()];
     loop {
         let mut most = 0;
@@ -562,7 +545,6 @@ fn grace_columns(voices: &[&[Event]]) -> Vec<GraceColumn> {
         if most == 0 {
             return columns;
         }
-        // Those that start here, from left to right
         let mut here: Vec<GraceColumn> = Vec::new();
         for (index, voice) in voices.iter().enumerate() {
             if ticks(&voice[next[index]..]) < most {

@@ -13,7 +13,6 @@ impl Event {
             return vec![self.clone()];
         };
         let stroke = self.length.before_end(each);
-        // A tuplet that ends with the event ends with its last stroke
         let last = Length {
             duration: each,
             dots: 0,

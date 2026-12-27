@@ -64,7 +64,6 @@ class PageReader : IDrawingReader
             // A line that ends within a tenth of a space is at the margin
             ends.Add(Math.Abs(fromMargin) < 0.1 ? 0 : Math.Round(fromMargin));
         }
-        // Each staff has five lines
         return drawing.LineEnds.Count / 5 + " lines, " + string.Join(" and ", ends)
             + " from the margin";
     }
@@ -145,7 +144,6 @@ class SignReader : IDrawingReader
             bool isThick = drawing.BarlineWidths[i] > Drawing.StaffSpace / 3;
             parts[drawing.Barlines[i]] = isThick ? "#" : "|";
         }
-        // One of the two dots is above the other
         foreach (Glyph dot in drawing.Glyphs("repeat dot")) parts[dot.X] = ":";
         string signs = "";
         double last = double.NegativeInfinity;

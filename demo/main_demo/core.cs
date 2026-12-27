@@ -6,7 +6,7 @@
 // Builds Diana from scratch and shows it, run by demo.cs once the tools are checked:
 // 1. Formats the Java, the Rust, the TOML and the C#
 // 2. Cleans up what is generated
-// 3. Builds the translators and translates the modules
+// 3. Builds the translators and translates regina.dini and the modules
 // 4. Runs the C# tests; unless all of them pass, it stops here
 // 5. Compiles the programs
 // 6. Shows the demo: the gfx slideshow, four presses on the note's rectangles, the rhythm music;
@@ -25,7 +25,8 @@ using System.Threading;
 static class Core
 {
     const int MusicAfterMs = 1800;
-    const int CloseAfterMs = 4750;
+    // regina.dini, the settings that the demos share
+    const string Setting = "regina";
 
     static readonly string[] languages = { "diana", "luna" };
 
@@ -121,7 +122,7 @@ static class Core
         Say("the music of rhythm.luna");
         picker.Kill();
         PlayRhythm();
-        Thread.Sleep(CloseAfterMs);
+        Thread.Sleep(ReadSetting("demo", "gfx_close_after"));
     }
 
     static string Rooted(string path)
@@ -273,7 +274,6 @@ static class Core
     // anything else, such as the .gitignore next to those and Diana's compiled crates, is kept
     static void Clean()
     {
-        // true: with everything in them
         if (Directory.Exists(javaBuild)) Directory.Delete(javaBuild, true);
         if (Directory.Exists(testBuild)) Directory.Delete(testBuild, true);
         foreach (string language in languages)
@@ -314,12 +314,45 @@ static class Core
         {
             names.Add(Path.GetFileNameWithoutExtension(module));
         }
+        // First, so that a mistake in it is reported once, and not by the translator of each module
+        if (language == "diana") TranslateSetting();
+        Translate(language, names);
+        if (language == "diana") names.Add(Setting);
         names.Sort(StringComparer.Ordinal);
 
-        Translate(language, names);
         WriteLib(language, names);
         List<string> rust = Files(Crate(language), ".rs");
         Rustfmt(rust);
+    }
+
+    // regina.dini becomes regina.rs in Diana's crate
+    static void TranslateSetting()
+    {
+        Run(java, "-cp", classes + Path.PathSeparator + antlr, "diana.Main",
+            "--module", SettingFile(), Path.Combine(Crate("diana"), Setting + ".rs"));
+    }
+
+    static string SettingFile()
+    {
+        return Rooted(Setting + ".dini");
+    }
+
+    // The whole number of a line such as gfx_close_after: 4_750_u32, below its [section];
+    // C# cannot use the Rust of the file, so it reads the line itself, once Diana's translator
+    // has found no mistakes in it
+    static int ReadSetting(string section, string name)
+    {
+        string current = "";
+        foreach (string line in File.ReadAllLines(SettingFile()))
+        {
+            string text = line.Trim();
+            if (text.StartsWith("[")) current = text;
+            if (current != "[" + section + "]" || !text.StartsWith(name + ":")) continue;
+            string value = text.Substring(name.Length + 1).Trim();
+            return int.Parse(value.Substring(0, value.LastIndexOf('_')).Replace("_", ""));
+        }
+        Fail("no " + name + " in the [" + section + "] of " + SettingFile());
+        return 0;
     }
 
     // A mistake in a module is reported by the translator, and stops the demo
@@ -332,9 +365,11 @@ static class Core
         {
             string module = Path.Combine(Home(language), "module", name + "." + language);
             string target = Path.Combine(Crate(language), name + ".rs");
-            translators.Add(Start(Command(java, "-XX:-UsePerfData",
-                "-cp", classes + Path.PathSeparator + antlr,
-                language + ".Main", "--module", module, target)));
+            ProcessStartInfo translator = Command(java, "-XX:-UsePerfData",
+                "-cp", classes + Path.PathSeparator + antlr, language + ".Main");
+            if (language == "diana") AddArguments(translator, new[] { "--setting", SettingFile() });
+            AddArguments(translator, new[] { "--module", module, target });
+            translators.Add(Start(translator));
         }
         bool failed = false;
         foreach (Process translator in translators)
@@ -394,7 +429,6 @@ static class Core
         return "no tests ran";
     }
 
-    // Starts one of Diana's programs
     static Process StartProgram(string name)
     {
         ProcessStartInfo info = Command(Rooted("target/debug/" + name));

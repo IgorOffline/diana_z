@@ -133,7 +133,6 @@ final class LineCheck {
   static void checkSlurs(List<Item> items) {
     Token open = null;
     Token graceSlur = null;
-    // Now, and where the open slur started
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : withSmallNotes(items)) {
@@ -200,7 +199,6 @@ final class LineCheck {
     for (Line line : Line.values()) {
       String example = ", like d4" + exampleStart(line) + " e" + line.end();
       Token open = null;
-      // Now, and where the open one started
       boolean isInVoices = false;
       boolean isOpenInVoices = false;
       for (Item item : items) {
@@ -255,7 +253,6 @@ final class LineCheck {
     return line == Line.WORDS ? MarkReader.WORDS_LINE_EXAMPLE : line.start();
   }
 
-  /** The first of these that is there, or null */
   private static Token firstOf(Token... tokens) {
     for (Token token : tokens) {
       if (token != null) {
@@ -344,7 +341,6 @@ final class LineCheck {
    */
   static void checkHairpins(List<Item> items) {
     Token open = null;
-    // Now, and where the open one started
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : items) {
@@ -422,7 +418,6 @@ final class LineCheck {
     }
   }
 
-  /** Adds when this pedal goes up and down in these items, the first of which is at position */
   private static void addPedals(
       List<Item> items,
       int position,
@@ -442,7 +437,6 @@ final class LineCheck {
     }
   }
 
-  /** The first of these tokens with this text, or null */
   private static Token withText(List<Token> tokens, String text) {
     for (Token token : tokens) {
       if (token.getText().equals(text)) {

@@ -141,7 +141,6 @@ final class DianaType {
     return given.equals(wanted) || (given + "?").equals(wanted);
   }
 
-  /** The Rust of a value that fits, as the wanted type */
   static String as(String wanted, String given, String rust) {
     return given.equals(wanted) ? rust : "Some(" + rust + ")";
   }

@@ -87,7 +87,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", "d4 d4 d4 d4 d4 d4 d4 d4"), Is.EqualTo("d4 d4 d4 d4 d4 d4 d4 d4"));
     }
 
-    // A note across the barline becomes tied notes, in the fewest written lengths
     [TestCase("d2 d1", "d2 d2~ d2")]
     [TestCase("r2 d2. r4 r2", "r2 d2~ d4 r4 r2")]
     public void NoteAcrossTheBarlineBecomesTiedNotes(string notes, string expected)
@@ -95,7 +94,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // A note longer than a bar is cut at every barline
     [Test]
     public void NoteLongerThanABarIsCutAtEveryBarline()
     {
@@ -120,7 +118,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split(meter, notes), Is.EqualTo(expected));
     }
 
-    // And as long as a double whole
     [Test]
     public void PiecesMayBeAsLongAsADoubleWhole()
     {
@@ -134,7 +131,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("1/16", "d64.. d64.. d64.. r8"), Is.EqualTo("d64.. d64.. d64.. r8"));
     }
 
-    // A slur goes over all the pieces of its notes, but two slurs on one note do not overlap
     [TestCase("r2. d2( e2)", "r2. d4~( d4 e4~ e4)")]
     [TestCase("d2.( d2)( e4)", "d2.( d4~) d4( e4)")]
     public void SlurGoesOverAllThePiecesOfItsNotes(string notes, string expected)
@@ -142,8 +138,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // So does a longer slur, but a trill with a wavy line ends where its last note starts, and so
-    // do words with a dashed one
     [TestCase(@"r2. d2\( e2\)", @"r2. d4~\( d4 e4~ e4\)")]
     [TestCase(@"d2.\( d2\)\( e4\)", @"d2.\( d4~\) d4\( e4\)")]
     [TestCase(
@@ -163,7 +157,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Sides(@"\stemUp \tieDown r2. d2"), Is.EqualTo("- Above/Below Above/Below"));
     }
 
-    // The dynamic of a note that is cut is only at its start
     [TestCase(@"r2. d2\p", @"r2. d4~\p d4")]
     [TestCase(@"r2. r2\p", @"r2. r4\p r4")]
     [TestCase(@"r2. d2\< e2\!", @"r2. d4~\< d4 e4~\! e4")]
@@ -183,7 +176,6 @@ public class WrittenMusicTest : MusicTest
             Is.EqualTo(@"r2. d4~ d4\fermata r4 r4 r4 r4\fermata"));
     }
 
-    // So are the small notes there
     [Test]
     public void SmallNotesAreAtTheEndOfANoteThatIsCut()
     {
@@ -192,14 +184,12 @@ public class WrittenMusicTest : MusicTest
             Is.EqualTo("r2. d4~ d4{e16 fis16} r4 r2"));
     }
 
-    // So are its ornaments
     [Test]
     public void OrnamentsAreAtTheStartOfANoteThatIsCut()
     {
         Assert.That(Split("4/4", @"r2. d2\trill\open"), Is.EqualTo("r2. d4~TrillOpen d4"));
     }
 
-    // A rest that fills its bar stays whole, however long the bar is
     [TestCase("4/4", "R1*2 r1", "rbar4 rbar4 r1")]
     [TestCase("5/4", @"\time 5/4 R1*5/4 d1", @"\time 5/4 rbar5 d1")]
     [TestCase("4/4", @"r2. d2\longfermata r2.", @"r2. d4~ d4\longfermata r4 r2")]
@@ -218,7 +208,6 @@ public class WrittenMusicTest : MusicTest
             Is.EqualTo("r2. d4~-1-2 d4 <c-1 e-3>4~ <c e>4"));
     }
 
-    // A bow stroke is at its start
     [TestCase("r2. d!2 <c e?>2", "r2. d!4~ d4 <c e?>4~ <c e>4")]
     [TestCase(@"r2. d2\sustainOn e\sustainOff", @"r2. d4~\sustainOn d4 e4~\sustainOff e4")]
     [TestCase(
@@ -253,14 +242,12 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // A chord is cut like a note, all of it at once
     [Test]
     public void ChordIsCutLikeANote()
     {
         Assert.That(Split("4/4", "r2. <c e>2"), Is.EqualTo("r2. <c e>4~ <c e>4"));
     }
 
-    // A note across the middle of an even bar is cut there, unless it starts the bar
     [TestCase("4/4", "d4 d2 d4", "d4 d4~ d4 d4")]
     [TestCase("4/4", "d2. r4 d1", "d2. r4 d1")]
     [TestCase("2/4", "d8 d4 d8", "d8 d8~ d8 d8")]
@@ -271,7 +258,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split(meter, notes), Is.EqualTo(expected));
     }
 
-    // A bar with an odd number of beats has no middle
     [TestCase("3/4", "d4 d2", "d4 d2")]
     [TestCase("7/4", "d4 d4 d1 d4", "d4 d4 d1 d4")]
     public void BarWithAnOddNumberOfBeatsHasNoMiddle(string meter, string notes, string expected)
@@ -279,7 +265,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split(meter, notes), Is.EqualTo(expected));
     }
 
-    // The first barline comes after the pickup
     [TestCase("d4 d1 d2", "d4 d1 d2")]
     [TestCase("d2 d1", "d4~ d4 d4~ d2~ d4")]
     public void FirstBarlineComesAfterThePickup(string notes, string expected)
@@ -287,7 +272,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split(@"4/4 \partial 4", notes), Is.EqualTo(expected));
     }
 
-    // What starts the pickup is not cut at the middle, but what comes after it is
     [TestCase(@"4/4 \partial 2.", "d2. d1", "d2. d1")]
     [TestCase(@"4/4 \partial 2..", "d4 d2 d8", "d4 d8~ d4. d8")]
     public void WhatStartsThePickupIsNotCutAtTheMiddle(string meter, string notes, string expected)
@@ -303,7 +287,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // Also right after a pickup, which a music block cannot have
     [Test]
     public void NewTimeRightAfterAPickup_Split()
     {
@@ -323,7 +306,6 @@ public class WrittenMusicTest : MusicTest
             bars, Is.EqualTo("0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600"));
     }
 
-    // A tempo, a key and a clef start at the first piece
     [TestCase(@"d2. \clef alto e2", @"d2. \clef alto e4~ e4")]
     [TestCase(@"d2. \key g \major e2", @"d2. \key g \major e4~ e4")]
     [TestCase(@"d2. \tempo 4. = 90 e2", @"d2. \tempo 4. = 90 e4~ e4")]
@@ -343,7 +325,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // So does a note whose pieces would be no longer than the strokes of its tremolo
     [TestCase("d4. d4:16 d4.", "d4. d8~ d8 d4.")]
     [TestCase("d4. d4:8 d4.", "d4. d4 d4.")]
     public void NoteWithATremoloStaysWholeWhenItsPiecesWouldBeTooShort(
@@ -352,7 +333,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // The repeat signs stay around all pieces of a note
     [Test]
     public void RepeatSignsStayAroundAllPiecesOfANote()
     {
@@ -361,7 +341,6 @@ public class WrittenMusicTest : MusicTest
             Is.EqualTo("|: d2. e4~ e4 :| 2 d4~ d2"));
     }
 
-    // Each ending but the first starts a bar; [1-2 is an ending for passes 1 and 2, and ] ends one
     [TestCase(
         @"\repeat volta 2 { d1 } \alternative { { d2. } { e2. } } e2",
         "|: d1 [1 d2. ] [2 e2. ] e4~ e4")]
@@ -407,7 +386,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Unfold(notes), Is.EqualTo(expected));
     }
 
-    // A repeat inside another one is played as often in each pass
     [TestCase(
         @"\repeat volta 2 { d4 \repeat volta 2 { e4 } fis4 } r4",
         "d4 e4 e4 fis4 d4 e4 e4 fis4 r4")]
@@ -425,7 +403,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Unfold(notes), Is.EqualTo(expected));
     }
 
-    // Either of the two may have endings, or both
     [TestCase(
         @"\repeat volta 2 { \repeat volta 2 { d1 } \alternative { { e1 } { fis1 } } } r1",
         "d1 e1 d1 fis1 d1 e1 d1 fis1 r1")]
@@ -447,7 +424,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Unfold(notes), Is.EqualTo(expected));
     }
 
-    // Eighths in one beat are grouped, and a rest or a lone one is not
     [TestCase("d8 d8 d4 r8 d8 d4", "d8[ d8] d4 r8 d8 d4")]
     [TestCase("<c e>8 d8 <d f>4 r2", "<c e>8[ d8] <d f>4 r2")]
     public void EighthsInOneBeatAreGrouped(string notes, string expected)
@@ -455,7 +431,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams("4/4", notes), Is.EqualTo(expected));
     }
 
-    // Plain eighths share a beam for half a bar of 4/4, and otherwise they go by the beat
     [TestCase("4/4", "d8 d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8 d8] d8[ d8 d8 d8]")]
     [TestCase("4/4", "d4 d8 d8 d8 d8 r8 d8", "d4 d8[ d8] d8[ d8] r8 d8")]
     [TestCase("4/4", "r8 d8 d8 d8 d2", "r8 d8[ d8 d8] d2")]
@@ -465,7 +440,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // A partial bar has the beats at the end of a whole one, and no beam goes on from before it
     [TestCase(@"d2 d4 d8 d8 \partial 4. d8 d8 d8 d1", "d2 d4 d8[ d8] d8[ d8 d8] d1")]
     [TestCase(@"d4 \partial 4 d8 d8 d8 d8 d2", "d4 d8[ d8] d8[ d8] d2")]
     public void PartialBarHasTheBeatsAtTheEndOfAWholeOne(string notes, string expected)
@@ -473,7 +447,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams("4/4", notes), Is.EqualTo(expected));
     }
 
-    // Before one, the notes are on the beats where they were
     [Test]
     public void NotesBeforeAPartialBarAreOnTheBeatsWhereTheyWere()
     {
@@ -492,7 +465,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Where there are sixteenths they go by the beat, also the eighths before them
     [TestCase("d8. d16 d16 d16 d8", "d8.[ d16] d16[ d16 d8]")]
     [TestCase("d8 d8 d16 d16 d8 d2", "d8[ d8] d16[ d16 d8] d2")]
     [TestCase("d8 d8 d8 d8 d16 d16 d4.", "d8[ d8 d8 d8] d16[ d16] d4.")]
@@ -513,7 +485,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // These have beats of unequal length, and in 7/8 each eighth is one
     [TestCase("5/8", "d8 d8 d8 d8 d8", "d8[ d8 d8] d8[ d8]")]
     [TestCase("8/8", "d8 d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8] d8[ d8 d8] d8[ d8]")]
     [TestCase("7/8", "d8 d8 d8 d8 d8 d16 d16 d8", "d8 d8 d8 d8 d8 d16[ d16] d8")]
@@ -542,7 +513,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Thirty-seconds and 64ths go a quarter at a time, even in 2/2 and 3/2, and in 9/4 and 12/4
     [TestCase(
         "4/4",
         "d32 d32 d32 d32 d64 d64 d64 d64 d16 d2.",
@@ -558,7 +528,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // A repeat sign ends a beam, also in the middle of a bar
     [TestCase("4/4", @"d2 \repeat volta 2 { d8 d8 } d8 d8", "d2 |: d8[ d8 :| 2] d8[ d8]")]
     [TestCase("3/4", @"d8 d8 d8 \repeat volta 2 { d8 d8 d8 }", "d8[ d8 d8] |: d8[ d8 d8 :| 2]")]
     public void RepeatSignEndsABeam(string meter, string notes, string expected)
@@ -577,14 +546,12 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams("4/4", notes), Is.EqualTo(expected));
     }
 
-    // The dotted eighth goes on over the start of beat 2, where no note starts to end the beam
     [Test]
     public void DottedEighthGoesOnOverTheStartOfBeat2()
     {
         Assert.That(Beams("2/4", "d8 d8. d16 d8"), Is.EqualTo("d8[ d8. d16 d8]"));
     }
 
-    // The pickup is the end of a bar, so it has the beats of that end
     [TestCase(@"4/4 \partial 4.", "d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8] d8[ d8 d8 d8]")]
     [TestCase(@"6/8 \partial 8", "d8 d8 d8 d8", "d8 d8[ d8 d8]")]
     public void PickupIsTheEndOfABar(string meter, string notes, string expected)
@@ -592,8 +559,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Five eighths in the time of four share a beam for half a bar, and seven sixteenths one for a
-    // beat
     [TestCase("4/4", @"\tuplet 5/4 { d8 d d d d } d8 d d d", "d8t[ d8t d8t d8t d8T] d8[ d8 d8 d8]")]
     [TestCase(
         "4/4",
@@ -607,7 +572,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Ten sixteenths in the time of eight fill two beats, each with a beam of its own
     [Test]
     public void TenSixteenthsInTheTimeOfEightFillTwoBeats()
     {
@@ -616,7 +580,6 @@ public class WrittenMusicTest : MusicTest
             Is.EqualTo("d16t[ d16t d16t d16t d16t] d16t[ d16t d16t d16t d16T] d2"));
     }
 
-    // Three eighths of a triplet fill a beat; they do not count as plain eighths
     [TestCase(@"\tuplet 3/2 { d8 d d } d8 d d d", "d8t[ d8t d8T] d8[ d8] d8[ d8]")]
     [TestCase(@"\tuplet 3/2 { d8 r d } \tuplet 3/2 { d4 d8 }", "d8t r8t d8T d4t d8T")]
     public void ThreeEighthsOfATripletFillABeat(string notes, string expected)
@@ -624,7 +587,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams("4/4", notes), Is.EqualTo(expected));
     }
 
-    // A dotted eighth off the beat does not go on over the next beat
     [TestCase("3/4", "r4 d16 d8. d8 r8", "r4 d16[ d8.] d8 r8")]
     [TestCase("3/4", "r4 r16 d8. d8 d8", "r4 r16 d8. d8[ d8]")]
     [TestCase("3/8", "r16 d8. d8", "r16 d8. d8")]
@@ -642,7 +604,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams("4/4", @"d8 \grace { e16 f } d8 d d d2"), Is.EqualTo("d8[ d8 d8 d8] d2"));
     }
 
-    // Those set by hand, also over rests, and the others go around them
     [TestCase("4/4", "d8[ d] d d d[ d d d]", "d8[ d8] d8[ d8] d8[ d8 d8 d8]")]
     [TestCase("4/4", "d8 d[ d] d d2", "d8 d8[ d8] d8 d2")]
     [TestCase("4/4", "d8 d d[ r d] d d4", "d8[ d8] d8[ r8 d8] d8 d4")]
@@ -674,7 +635,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Bars("4/4", upper, @"d1 \time 3/4 d2."), Is.EqualTo(expected));
     }
 
-    // An ending may stop inside a bar, but the next one starts a bar, in every staff
     [Test]
     public void EndingMayStopInsideABar_Bars()
     {
@@ -696,8 +656,6 @@ public class WrittenMusicTest : MusicTest
                 "0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600, 3: 201600 to 262080"));
     }
 
-    // A bar ends as much later as its \partial says, sooner or later than its time would, in all
-    // staves
     [TestCase(@"d1 \partial 4 d4 d1", "0: 0 to 80640, 1: 80640 to 100800, 2: 100800 to 181440")]
     [TestCase(
         @"d2. \partial 2 d2 d1 d", "0: 0 to 100800, 1: 100800 to 181440, 2: 181440 to 262080")]
@@ -739,7 +697,6 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Bars("4/4", notes), Is.EqualTo(expected));
     }
 
-    // It is for all staves, but two of them at the same time must be the same
     [TestCase(
         "d1 d4 d1", @"d2 \cadenzaOn d4 \cadenzaOff d2 d1", "0: 0 to 100800, 1: 100800 to 181440")]
     [TestCase(

@@ -11,7 +11,6 @@ final class DianaVal {
   /** How the Rust reads it */
   final String rust;
 
-  /** Whether it can be set again */
   final boolean isVar;
 
   DianaVal(String name, String type, String rust, boolean isVar) {

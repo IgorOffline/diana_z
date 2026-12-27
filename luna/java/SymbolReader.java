@@ -298,7 +298,6 @@ final class SymbolReader {
     return new Key(letter(tonic), accidental(tonic), MODES.get(ctx.SCALE().getText()));
   }
 
-  /** \time 7/4 */
   static Time time(LunaParser.TimeSignatureContext ctx) {
     Token fraction = ctx.FRACTION().getSymbol();
     String[] parts = fraction.getText().split("/");

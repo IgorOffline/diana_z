@@ -10,22 +10,6 @@ pub struct BeamGroup {
 
 /// Which events are beamed together: two or more notes or chords in a row that are
 /// eighths or shorter, grouped by the time signature
-///
-/// A rest, a longer note, a comma for a breath, a repeat sign or a barline ends a group, and so
-/// does a note that starts where the time signature begins a new stretch of the bar; how long the
-/// stretches are depends on the shortest note of the group, so in 3/4 six eighths share one beam,
-/// but sixteenths go by the beat
-///
-/// So does a barline that the music asks for itself, inside a bar and in any staff; `barlines` are
-/// the positions of those
-///
-/// In a cadenza there are only the beams that the music asks for
-///
-/// No beam goes from a single voice into the first one of two, or back
-///
-/// Where the events say themselves that a beam starts and ends, it is as they say, also over rests
-///
-/// The events are expected to be cut at barlines already, as split_by_bar leaves them
 pub fn beam_groups(events: &[Event], meter: &Meter, barlines: &[u32]) -> Vec<BeamGroup> {
     beam_groups_from(events, meter.start(), meter, barlines)
 }
@@ -111,7 +95,6 @@ fn has_beams(event: &Event) -> bool {
 #[derive(Clone, Copy)]
 struct BeamedNote {
     index: usize,
-    /// In its bar
     place: u32,
     ticks: u32,
 }
@@ -125,7 +108,6 @@ impl OpenGroup {
     fn add(&mut self, note: BeamedNote, time: Time, groups: &mut Vec<BeamGroup>) {
         let shortest_before = self.shortest();
         let shortest = shortest_before.min(note.ticks);
-        // Also where only the notes before it end their stretch, such as a dotted eighth on its own
         let ends_before =
             !self.notes.is_empty() && starts_stretch(note.place, time, shortest_before);
         if ends_before || starts_stretch(note.place, time, shortest) {
@@ -189,7 +171,6 @@ fn stretch_ticks(time: Time, shortest: u32) -> u32 {
     let eighth = Duration::Eighth.ticks();
     let sixteenth = Duration::Sixteenth.ticks();
     let thirty_second = Duration::ThirtySecond.ticks();
-    // An eighth of a triplet is shorter than a plain one, and a dotted one is longer
     let is_plain_eighth = shortest == eighth;
     match (time.beats, time.beat) {
         (3, Duration::Quarter) if is_plain_eighth => 3 * quarter,

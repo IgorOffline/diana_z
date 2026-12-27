@@ -8,8 +8,6 @@ use zgui::prelude::*;
 use zgui::reactive::RenderEffect;
 
 /// The keys held down in a window, kept up to date by its key listeners
-///
-/// A clone shares the same keys, so each listener can have one
 #[derive(Clone, Default)]
 pub(crate) struct KeyboardState {
     keys: Rc<RefCell<HashSet<Key>>>,

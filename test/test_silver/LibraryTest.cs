@@ -167,7 +167,6 @@ public class LibraryTest
         if (member == null) throw new Exception("Diana has no crate " + crate);
         foreach (string need in member.Members)
         {
-            // Add returns false when the crate is already in the set, so each is looked at once
             if (needs.Add(need)) AddNeeds(need, needs);
         }
     }

@@ -15,7 +15,6 @@ use crate::Engraver;
 const SCALE: f32 = 1.25;
 /// In staff spaces: between a mark and what is under it
 const CLEARANCE: f32 = 0.8;
-/// Between two marks next to each other
 const GAP: f32 = 0.4;
 
 impl Engraver {

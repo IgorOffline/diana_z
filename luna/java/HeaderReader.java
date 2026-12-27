@@ -62,7 +62,6 @@ final class HeaderReader {
     return name;
   }
 
-  /** Refuses a second title in the same \header, for example */
   private static void checkOnce(List<LunaParser.FieldContext> fields, String where) {
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.FieldContext field : fields) {

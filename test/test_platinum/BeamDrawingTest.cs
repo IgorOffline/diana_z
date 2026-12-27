@@ -14,7 +14,6 @@ public class BeamDrawingTest : DrawingTest
             Is.EqualTo("1 quarter stem up, 3 quarter stem down, 1 whole"));
     }
 
-    // Eighths in one beat are beamed as bare heads, and a lone one keeps its flag
     [Test]
     public void EighthsInOneBeatAreBeamedAsBareHeads()
     {
@@ -23,7 +22,6 @@ public class BeamDrawingTest : DrawingTest
             Is.EqualTo("1 beam, 2 head, 1 eighth stem down"));
     }
 
-    // Sixteenths get a second beam, and a lone one a short one
     [TestCase("d16 d16 d16 d16", "2 beam")]
     [TestCase("d8. d16", "2 beam")]
     public void SixteenthsGetASecondBeam(string notes, string expected)
@@ -54,7 +52,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A note that is cut stays under its beam
     [Test]
     public void NoteThatIsCutStaysUnderItsBeam_Count()
     {
@@ -128,7 +125,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new LongestStemReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A lone one has all of its flags in its glyph
     [TestCase(
         "c32 r r16 r8 e64 r r32 r16 r8 r2",
         "1 thirty-second stem up, 2 thirty-second rest, 1 64th stem down, 1 64th rest")]
@@ -143,8 +139,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The flags of a chord are where those of a sixteenth would be, and reach past that by
-    // themselves
     [Test]
     public void FlagsOfAChordAreWhereThoseOfASixteenthWouldBe_FlagsOfThirtySeconds()
     {
@@ -161,7 +155,6 @@ public class BeamDrawingTest : DrawingTest
             Is.EqualTo("3.5 spaces over the head"));
     }
 
-    // The dot of a rest is next to its highest hook
     [Test]
     public void DotOfARestIsNextToItsHighestHook_DotOfASixteenthRest()
     {
@@ -186,8 +179,6 @@ public class BeamDrawingTest : DrawingTest
             Is.EqualTo("2.5 spaces up"));
     }
 
-    // Four eighths that fill half a bar share a beam, and those that start on beat 2 one for each
-    // beat
     [TestCase("4/4", "d8 d8 d8 d8 d8 d8 d8 d8", "2 beam")]
     [TestCase("2/4", "d8 d8 d8 d8", "2 beam")]
     [TestCase("4/4", "d4 d8 d8 d8 d8 d4", "2 beam")]
@@ -196,7 +187,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
     }
 
-    // Only plain eighths share it: one beam over beat 1, and two over beat 2
     [TestCase("4/4", "d8 d8 d16 d16 d8 r2", "3 beam")]
     [TestCase("3/4", "d8 d8 d8 d8 d8 d8", "1 beam")]
     public void OnlyPlainEighthsShareABeamForHalfABar(string meter, string notes, string expected)
@@ -314,7 +304,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Both pieces of a note that is cut have theirs
     [Test]
     public void BothPiecesOfANoteThatIsCutHaveTheirTremolo_Count()
     {
@@ -409,7 +398,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new BeamReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // With as many up as down, the notes farther away in all decide
     [TestCase("b,8[ b, f e] r2", "above 4 heads", Description = "beam of low notes")]
     [TestCase("b,8[ c f f] r2", "below 4 heads", Description = "beam of high notes")]
     [TestCase("b,8[ f] r4 r2", "below 2 heads", Description = "beam of b, and f")]
@@ -418,7 +406,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new BeamReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A rest counts as a stem down, but an s does not
     [TestCase("c8[ <b, f> c] r r2", "above 4 heads", Description = "beam without a rest")]
     [TestCase("c8[ r <b, f> c] r2", "below 4 heads", Description = "beam with a rest")]
     [TestCase("c8[ s <b, f> c] r2", "above 4 heads", Description = "beam with an s")]

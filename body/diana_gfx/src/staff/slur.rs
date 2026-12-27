@@ -16,7 +16,6 @@ const MIN_HEIGHT: f32 = 0.6;
 const HEIGHT_PER_SPACE: f32 = 0.06;
 const MAX_HEIGHT: f32 = 2.0;
 const MAX_HEIGHT_OVER_NOTES: f32 = 3.0;
-/// From its end to a stem beside it
 const BESIDE_STEM: f32 = 0.2;
 /// How far it reaches out in front of the first note, when it comes from the system before
 const FROM_BEFORE: f32 = 1.2;
@@ -50,7 +49,6 @@ impl SlurKind {
         }
     }
 
-    /// The side of the one that starts at this event of the system
     fn side_at(self, event: &EventBox) -> Option<Side> {
         match self {
             SlurKind::Slur => event.slur,
@@ -104,10 +102,8 @@ impl SlurKind {
     }
 }
 
-/// An event, or one of the small notes at its end
 #[derive(Clone)]
 struct SlurNote {
-    /// The place of the event in the system
     index: usize,
     is_small: bool,
     staff: usize,
@@ -128,7 +124,6 @@ impl SlurNote {
         (self.left + self.right) / 2.0
     }
 
-    /// How far it reaches on that side
     fn edge(&self, side: Side) -> f32 {
         match side {
             Side::Above => self.high,
@@ -137,12 +132,9 @@ impl SlurNote {
     }
 }
 
-/// Which slurs of a system are drawn
 pub(super) struct SlurGroup {
     pub(super) kind: SlurKind,
-    /// The one that comes from the system before
     pub(super) open: Option<Side>,
-    /// Where the system ends
     pub(super) end_x: f32,
 }
 
@@ -192,7 +184,6 @@ pub(super) fn slurs(
                 from_x,
                 end,
             );
-            // How far the staves are apart does not depend on what goes from one to another
             if !(system.is_trial && is_across(joined)) {
                 reached.extend(reach(lines, joined, &curve));
             }
@@ -248,12 +239,10 @@ struct SlurEnd {
     edge: f32,
 }
 
-/// Whether some of these notes are on another staff than the others
 fn is_across(notes: &[SlurNote]) -> bool {
     notes.iter().any(|note| note.staff != notes[0].staff)
 }
 
-/// Whether a slur over these goes from a small note to the note right after it
 fn is_from_small_to_next(joined: &[SlurNote]) -> bool {
     let last = &joined[joined.len() - 1];
     joined[0].is_small && !last.is_small && joined[0].index + 1 == last.index
@@ -266,7 +255,6 @@ fn end_at_head(event: &EventBox, side: Side, space: f32) -> SlurEnd {
             x: event.center(),
             edge: event.heads_high,
         },
-        // A stem that goes down starts at the left edge of its head
         Side::Below if event.stem_up == Some(false) => SlurEnd {
             x: event.left - BESIDE_STEM * space,
             edge: event.heads_low,
@@ -296,7 +284,6 @@ fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(usize, f3
         let mut left = event.left;
         let mut right = event.right;
         if let Some(fermata) = event.fermata {
-            // The slur has to be under all of it
             let reach = fermata_reach(fermata) * lines.space;
             left = event.center() - reach;
             right = event.center() + reach;

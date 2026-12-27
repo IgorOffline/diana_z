@@ -16,7 +16,6 @@ pub struct Meter {
     /// In order; each of them starts a bar
     pub changes: Vec<TimeChange>,
 
-    /// In order
     pub partials: Vec<Partial>,
 
     /// In order, and none of them overlap
@@ -39,7 +38,6 @@ pub struct Cadenza {
     pub end: u32,
 }
 
-/// The music has this time signature from here on
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TimeChange {
     pub position: u32,
@@ -100,7 +98,6 @@ impl Meter {
                 .peek()
                 .map_or(u32::MAX, |next| self.counted(next.position));
             let ticks = time.bar_ticks().max(1);
-            // The bars that nothing changes
             let until = next_change.min(next_partial).min(position);
             let whole_bars = until.saturating_sub(start) / ticks;
             index += whole_bars;
@@ -206,12 +203,10 @@ impl Meter {
         end - start == bar.time.bar_ticks()
     }
 
-    /// How long this bar is without the time in cadenzas
     pub fn counted_ticks(&self, bar: &Bar) -> u32 {
         self.counted(bar.end) - self.counted(bar.start)
     }
 
-    /// The position without the time in the cadenzas before it
     fn counted(&self, position: u32) -> u32 {
         let mut counted = position;
         for cadenza in &self.cadenzas {

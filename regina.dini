@@ -1,4 +1,4 @@
-// regina.dini
+// The settings that the demos share; run demo.cs after a change, as it translates this file
 
 [demo]
 gfx_close_after: 4_750_u32

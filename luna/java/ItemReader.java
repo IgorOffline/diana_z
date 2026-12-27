@@ -27,14 +27,10 @@ import org.antlr.v4.runtime.tree.ParseTree;
 
 /**
  * Reads the notes, rests and settings of the music in a staff or music block, one after the other
- *
- * <p>It keeps what the next note may repeat, such as the length and the chord before it, and what
- * is around the music it reads, such as a \transpose or \tuplet
  */
 final class ItemReader {
   private static final int MAX_VOICES = 4;
 
-  /** A note has at most this many sharps or flats */
   private static final int MAX_SHARPS = 2;
 
   /**
@@ -82,12 +78,10 @@ final class ItemReader {
   /** How far every \transpose around the music moves it, all together */
   private Interval transposed = Interval.NONE;
 
-  /** How many \tuplet are around the music that is read */
   private int tupletsAround = 0;
 
   private boolean isInGrace = false;
 
-  /** Whether these grace notes are those of an \afterGrace */
   private boolean isInAfterGrace = false;
 
   /** Every music block of the file by its name, for the places that use it, such as \melody */
@@ -165,7 +159,6 @@ final class ItemReader {
       } else if (event.repeat() != null) {
         items.addAll(repeat(event.repeat()));
       } else if (event.endings() != null) {
-        // The \repeat it belongs to reads it
         if (RepeatReader.repeatOf(event.endings()) == null) {
           throw CompileError.at(
               event,
@@ -293,7 +286,6 @@ final class ItemReader {
     return all;
   }
 
-  /** What is in each of these endings, in order */
   private List<List<Item>> endingItems(LunaParser.EndingsContext ctx) {
     List<List<Item>> endings = new ArrayList<List<Item>>();
     for (LunaParser.EndingContext ending : ctx.ending()) {
@@ -460,7 +452,6 @@ final class ItemReader {
     return items;
   }
 
-  /** Refuses what one of several voices cannot have */
   private void checkVoice(ParseTree tree) {
     if (tree instanceof LunaParser.VoicesContext) {
       throw CompileError.at(
@@ -499,7 +490,6 @@ final class ItemReader {
         throw CompileError.at(
             item.marks.slurStart, "only the first grace note can start a slur: it goes over all");
       }
-      // The Grace has it
       item.event.marks.startsSlur = false;
       notes.add(item.event);
     }
@@ -732,12 +722,7 @@ final class ItemReader {
     return item;
   }
 
-  /**
-   * <c e g>4-. q8 -> the same three notes as an eighth, without the dot
-   *
-   * <p>They are as high as they were, whatever \transpose or \relative is around the q, and what
-   * comes after it in \relative is near what came before it
-   */
+  /** <c e g>4-. q8 -> the same three notes as an eighth, without the dot */
   private Item sameChord(LunaParser.SameChordContext ctx) {
     if (lastChord == null) {
       throw CompileError.at(
@@ -767,7 +752,6 @@ final class ItemReader {
     return Item.event(new Note(pitches, length, marks), tokens);
   }
 
-  /** Whether a grace note can have this mark */
   private boolean isForGraceNotes(Token mark) {
     switch (mark.getType()) {
       case LunaLexer.SLUR_END:
@@ -866,7 +850,6 @@ final class ItemReader {
     } else {
       int up = Math.floorMod(SymbolReader.pitch(ctx, 0).steps() - previous, 7);
       if (up > 3) {
-        // More than a fourth up, so going down is nearer
         up -= 7;
       }
       int nearest = previous + up;
@@ -939,7 +922,6 @@ final class ItemReader {
   /** \key d \major inside \transpose c d -> E major */
   private KeyMark transposedKey(LunaParser.KeySignatureContext ctx) {
     Key key = SymbolReader.key(ctx);
-    // The octave does not matter
     Pitch tonic = new Pitch(key.letter, key.accidental, 0);
     Pitch moved = transposed(tonic, ctx.NOTE_NAME().getSymbol());
     return new KeyMark(new Key(moved.letter, moved.accidental, key.mode), ctx);

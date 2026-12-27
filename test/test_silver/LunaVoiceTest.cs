@@ -272,7 +272,6 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(
         @"<< { \repeat volta 2 { c'1 } d' } \\ { e1 f\! } >>",
         @"1:54: this \! ends no hairpin: an earlier note or rest needs a \< or \>, like d4\< e\!")]
-    // Only at its real start and end nothing goes into it or out of it
     [TestCase(
         @"<< { \repeat volta 2 { c'1 } d'( } \\ { e1 f } >> d)",
         "1:42: a ( cannot go into or out of the voices of a << >>")]
@@ -304,7 +303,6 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(
         @"<< { c'4 } \\ { \tuplet 3/2 { e8 f } } >>",
         @"1:27: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }")]
-    // They belong to a note of the same voice
     [TestCase(
         @"<< { c'4 \grace d'8 } \\ { e4 } >> c'",
         @"1:20: a note or chord must be right after this \grace: write a \clef, for example,"
@@ -337,7 +335,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Words, tremolos and arpeggios
     [TestCase(
         @"<< { c'4^""dolce"" } \\ { e4_""arco"" } >> r2.",
         "C4 Quarter over 'dolce' with {E3 Quarter under 'arco'}, - Half.")]
@@ -537,7 +534,6 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(
         @"<< { c'4 } \\ { e8[ f\noBeam] } >> r2.",
         @"1:32: a note under a beam cannot have a \noBeam")]
-    // They end in the voice that they start in
     [TestCase(
         @"c'8[ << { d'8] } \\ { e } >> r2.",
         "1:14: a beam cannot go into or out of the voices of a << >>")]
@@ -568,7 +564,6 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(
         @"c'4\< << { d'4 e' } \\ { e4\p f } >> c'\!",
         "C4 Quarter <, D4 Quarter with {E3 Quarter p, F3 Quarter}, E4 Quarter, C4 Quarter !")]
-    // They end in the voice that they start in
     [TestCase(
         @"c'4( << { d'4( e') } \\ { e4 f } >> c')",
         "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first")]

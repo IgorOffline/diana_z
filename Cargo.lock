@@ -2252,6 +2252,7 @@ name = "luna_visual_demo"
 version = "0.1.0"
 dependencies = [
  "diana_app",
+ "diana_generated",
  "diana_gfx",
  "diana_music",
  "diana_rastral_spi",

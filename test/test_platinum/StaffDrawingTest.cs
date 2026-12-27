@@ -14,8 +14,6 @@ public class StaffDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // Only the line at the start joins all staves; a piano has a brace, unless it is a single
-    // staff, and barlines through all of its staves, and is a bit away from the next one
     [TestCase("", 2, "start 13; brace ; end 4 4; apart 9")]
     [TestCase("(0, 1)", 2, "start 13; brace 13; end 13; apart 9")]
     [TestCase("(1, 2)", 3, "start 22; brace 13; end 4 13; apart 9 9")]
@@ -114,7 +112,6 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(DrawPiano(new CrossingBeamReader(), rightHand, "s1"), Is.EqualTo(expected));
     }
 
-    // Staves do not move apart for them, but for the notes themselves
     [TestCase(@"c''8 \left c \right c'' \left c r2", "9 spaces", Description = "room for a beam")]
     [TestCase(@"c''2( \left c)", "9 spaces", Description = "room for a slur")]
     [TestCase(@"\left c'''1", "more than 9 spaces", Description = "room for a high note")]
@@ -136,7 +133,6 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(DrawPiano(new CrossingMarkReader(), rightHand, "s1"), Is.EqualTo(expected));
     }
 
-    // A score has to have the staff that a note goes to
     [TestCase(1, "start 13; brace ; end 4 4; apart 9")]
     [TestCase(2, "nothing is drawn")]
     public void ScoreHasToHaveTheStaffThatANoteGoesTo(int staff, string expected)

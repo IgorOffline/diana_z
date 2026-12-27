@@ -87,7 +87,6 @@ static class LunaRust
     {
         string[] parts = rust.Split(" Staff {");
         List<string> staves = new List<string>();
-        // The first part is what comes before the first staff
         for (int i = 1; i < parts.Length; i++)
         {
             staves.Add(Staff(parts[i]) + " " + Notes(parts[i]));
@@ -160,7 +159,6 @@ static class LunaRust
     /// </summary>
     public static string Notes(string rust)
     {
-        // Then it looks like the other rests
         rust = barRest.Replace(rust, "Event::rest(Length::new(Duration::Bar$1_$2, 0))");
         List<string> notes = new List<string>();
         foreach (string line in rust.Split('\n'))

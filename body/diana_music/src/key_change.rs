@@ -1,6 +1,5 @@
 use crate::{Event, Key};
 
-/// The music is in this key from here on
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct KeyChange {
     /// In ticks after the start of the music

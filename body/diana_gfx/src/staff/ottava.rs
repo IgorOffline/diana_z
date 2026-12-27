@@ -10,15 +10,12 @@ use crate::{Engraver, smufl};
 /// everything stays away from the notes and the staff
 const HOOK: f32 = 0.8;
 const CLEARANCE: f32 = 0.5;
-/// Between the number and the first dash
 const NUMBER_GAP: f32 = 0.3;
 const DASH: f32 = 0.6;
 const DASH_GAP: f32 = 0.4;
 const THICKNESS: f32 = 0.12;
 
-/// The part of a bracket that is in one system
 struct Bracket {
-    /// How many octaves lower the notes are written; below 0 they are written higher
     octaves: i32,
     left: f32,
     right: f32,
@@ -45,7 +42,6 @@ impl Engraver {
             let bounds = self.outline(number)?.bounds;
             let height = bounds.y_max - bounds.y_min;
             let first_dash = bracket.left + bounds.x_max - bounds.x_min + NUMBER_GAP * space;
-            // Over a short note there is still one dash
             let right = bracket.right.max(first_dash + DASH * space);
 
             let half_height = (height / 2.0).max(HOOK * space);
@@ -90,7 +86,6 @@ fn brackets(events: &[EventBox], open_end: Option<f32>) -> Vec<Bracket> {
             is_open = false;
             continue;
         }
-        // Two voices share the sign, whichever of them has it
         let mut starts = false;
         let mut left = f32::INFINITY;
         let mut right = f32::NEG_INFINITY;

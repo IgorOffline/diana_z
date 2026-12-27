@@ -27,7 +27,6 @@ final class CutVoice {
     this.items = items;
   }
 
-  /** All that is left */
   List<Item> takeRest() {
     List<Item> part = goingOn();
     part.addAll(items.subList(next, items.size()));
@@ -55,7 +54,6 @@ final class CutVoice {
     if (last.tuplet != null && !last.event.length.tuplet.isLast) {
       throw goesOn(repeat);
     }
-    // What belongs to the last note goes with it, and the rest is for the next part
     int i = next;
     while (i < items.size() && items.get(i).event == null) {
       if (items.get(i).isAfterNote()) {

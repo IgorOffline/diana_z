@@ -8,7 +8,6 @@ use crate::timeline::Timeline;
 
 /// The pedals of a staff, which each of its musicians presses for the notes of their own voice
 pub(crate) struct PedalState {
-    /// In order
     changes: Vec<PedalChange>,
     /// The index of the next change
     next: usize,

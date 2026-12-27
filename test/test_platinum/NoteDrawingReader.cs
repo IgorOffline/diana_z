@@ -223,13 +223,11 @@ class BarRestReader : IDrawingReader
 
     public string Read(Drawing drawing)
     {
-        // Every staff has the same ones
         List<double> barlines = drawing.Barlines.FindAll(x => x > 0);
         double first = barlines[0];
         double second = barlines.Find(x => x > first);
         double middle = (first + second) / 2;
         double distance = drawing.Glyphs("whole rest")[0].X + Width / 2 - middle;
-        // The barline has a thickness too
         if (Math.Abs(distance) < 25) return "in the middle of bar 2";
         return distance < 0 ? "left of the middle" : "right of the middle";
     }

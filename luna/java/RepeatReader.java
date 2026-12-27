@@ -88,7 +88,6 @@ final class RepeatReader {
     return null;
   }
 
-  /** What is this many places after it in the same braces, or null */
   private static ParseTree sibling(ParserRuleContext ctx, int places) {
     ParserRuleContext parent = ctx.getParent();
     int index = parent.children.indexOf(ctx) + places;
@@ -134,7 +133,6 @@ final class RepeatReader {
   /** Every \repeat volta in these items, in the order they start */
   static List<Volta> voltas(List<Item> items) {
     List<Volta> voltas = new ArrayList<Volta>();
-    // Those that are not over yet, the innermost one last
     List<Volta> open = new ArrayList<Volta>();
     int position = 0;
     for (Item item : items) {
@@ -205,7 +203,6 @@ final class RepeatReader {
     }
   }
 
-  /** Adds each \bar of these items, the first of which starts at this position */
   private static void addBarlines(
       int position,
       List<Item> items,

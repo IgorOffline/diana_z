@@ -27,7 +27,6 @@ pub(super) struct Voice {
     pub(super) ties: Vec<TieStart>,
     /// Where a slide starts that waits for the note it goes to
     pub(super) slide: Option<SlideEnd>,
-    /// The notes of a beamed group so far
     pub(super) beam: Vec<BeamedNote>,
     /// The room each event of the system takes, for its tuplets and slurs
     pub(super) boxes: Vec<EventBox>,
@@ -65,7 +64,6 @@ impl Voice {
         }
     }
 
-    /// Whether the first event from this tick on ends a hairpin
     pub(super) fn ends_hairpin_from(&self, tick: u32) -> bool {
         match self.placed.events.range(tick..).next() {
             Some((_, placed)) => placed.event.ends_hairpin(),
@@ -77,9 +75,7 @@ impl Voice {
 /// One staff's music, and what is still open while it is drawn
 #[derive(Clone)]
 pub(super) struct Part {
-    /// How its notes are written, all the time
     pub(super) readings: ReadingGroup,
-    /// The clef and the key that hold where the drawing is
     pub(super) clef: Clef,
     pub(super) key: Key,
     /// The first one has all of the staff's music but for the others, which have gaps where the
@@ -93,7 +89,6 @@ pub(super) struct Part {
     pub(super) written: Option<AccidentalMemory>,
     /// How far the last word in place of a hairpin reaches in this system; 0 without one
     pub(super) word_end: f32,
-    /// The same for the last sign of the middle pedal
     pub(super) pedal_end: f32,
     /// Whether the middle pedal is down where the next system starts
     pub(super) is_sostenuto_down: bool,
@@ -170,7 +165,6 @@ impl Part {
         breaths
     }
 
-    /// The clef that holds at this tick
     pub(super) fn clef_at(&self, tick: u32) -> Clef {
         self.readings.at(tick).clef
     }

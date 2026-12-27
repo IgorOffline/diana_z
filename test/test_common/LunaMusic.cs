@@ -137,7 +137,6 @@ public class LunaMusic
         {
             throw new Exception(questions.Length + " questions got " + answers.Length + " answers");
         }
-        // Drops the : that every line starts with
         for (int i = 0; i < answers.Length; i++) answers[i] = answers[i].Substring(1);
         return answers;
     }

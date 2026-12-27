@@ -6,7 +6,6 @@ use diana_music::{Tempo, TempoChange};
 
 /// Turns ticks into time, through all changes of tempo
 pub(crate) struct Timeline {
-    /// In order
     changes: Vec<TempoChange>,
 }
 
@@ -32,7 +31,6 @@ impl Timeline {
         Duration::from_secs_f64(seconds + (ticks - from) * tempo.seconds_per_tick())
     }
 
-    /// The tempo of what starts at this tick
     pub(crate) fn tempo(&self, tick: u32) -> Tempo {
         let mut tempo = Tempo::DEFAULT;
         for change in &self.changes {

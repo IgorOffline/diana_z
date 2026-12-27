@@ -1,15 +1,11 @@
 use crate::Duration;
 
 /// How long a note or rest lasts: its duration and up to two dots, and whether it is in a tuplet
-///
-/// Each dot adds half of what the previous one added: 4. is a quarter and an eighth
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Length {
     pub duration: Duration,
     pub dots: u8,
-    /// None outside of a tuplet
     pub tuplet: Option<Tuplet>,
-    /// The one inside of that; None without one
     pub inner_tuplet: Option<Tuplet>,
 }
 
@@ -63,7 +59,6 @@ impl Length {
         }
     }
 
-    /// The same length as the last one of a tuplet
     pub const fn ends_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             tuplet: Some(Tuplet::new(notes, normal, true)),
@@ -71,7 +66,6 @@ impl Length {
         }
     }
 
-    /// The same length as the last one of a voice that has only a part of the tuplet
     pub const fn ends_part_of_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             tuplet: Some(Tuplet::new(notes, normal, true).part()),
@@ -87,7 +81,6 @@ impl Length {
         }
     }
 
-    /// The same length as the last one of the inner tuplet
     pub const fn ends_inner_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             inner_tuplet: Some(Tuplet::new(notes, normal, true)),
@@ -95,7 +88,6 @@ impl Length {
         }
     }
 
-    /// The same length as the last one of a voice that has only a part of the inner tuplet
     pub const fn ends_part_of_inner_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             inner_tuplet: Some(Tuplet::new(notes, normal, true).part()),

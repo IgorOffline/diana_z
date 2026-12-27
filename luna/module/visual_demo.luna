@@ -1,7 +1,5 @@
 % The pages of demo/luna_visual_demo
 
-% Clefs
-
 music frere_jacques_start { c4 d e c }
 music frere_jacques_middle { e4 f g2 }
 music frere_jacques_run { g8 a g f e4 c }
@@ -29,8 +27,6 @@ score clefs \header { title = "Clefs" composer = "French round, 18th century: Fr
   }
 >>
 
-% Keys: every signature, from no signs to seven sharps and seven flats, and every mode
-
 score keys \header { title = "Keys and modes" composer = "Scales" } <<
   \new Staff {
     \clef treble \key c \major \time 4/4
@@ -53,8 +49,6 @@ score keys \header { title = "Keys and modes" composer = "Scales" } <<
   }
 >>
 
-% Lengths, each with its rest
-
 score lengths \header { title = "Notes and rests" composer = "Scales" } <<
   \new Staff {
     \clef treble \key c \major \time 4/2
@@ -65,8 +59,6 @@ score lengths \header { title = "Notes and rests" composer = "Scales" } <<
     r4.. d'16 e'2 | \time 3/4 R2. | c''2 s4 | \skip 2 g'4 |
   }
 >>
-
-% Time signatures
 
 score times \header { title = "Time signatures" composer = "Famous beginnings, 1723 to 1824" } <<
   \new Staff {
@@ -85,8 +77,6 @@ score times \header { title = "Time signatures" composer = "Famous beginnings, 1
   }
 >>
 
-% Dynamics
-
 score dynamics \header { title = "Dynamics" composer = "Ludwig van Beethoven: Ode to Joy, 1824" } <<
   \new Staff {
     \clef treble \key d \major \time 4/4
@@ -99,8 +89,6 @@ score dynamics \header { title = "Dynamics" composer = "Ludwig van Beethoven: Od
     }
   }
 >>
-
-% Articulations, fermatas and pauses
 
 score articulations \header { title = "Articulations and fermatas" composer = "Joseph Haydn: Surprise Symphony, 1791" } <<
   \new Staff {
@@ -116,8 +104,6 @@ score articulations \header { title = "Articulations and fermatas" composer = "J
   }
 >>
 
-% Ornaments
-
 score ornaments \header { title = "Ornaments" composer = "French song, 18th century: Au clair de la lune" } <<
   \new Staff {
     \clef treble \key g \major \time 4/4
@@ -130,8 +116,6 @@ score ornaments \header { title = "Ornaments" composer = "French song, 18th cent
   }
 >>
 
-% Grace notes
-
 score graces \header { title = "Grace notes" composer = "French song, 18th century: Au clair de la lune" } <<
   \new Staff {
     \clef treble \key g \major \time 4/4
@@ -143,8 +127,6 @@ score graces \header { title = "Grace notes" composer = "French song, 18th centu
     }
   }
 >>
-
-% What a violinist does
 
 score violin \header { title = "Bows, fingers and slides" composer = "Antonio Vivaldi: Spring, 1725" } <<
   \new Staff \with { instrumentName = "Violin" shortInstrumentName = "Vln." } {
@@ -159,8 +141,6 @@ score violin \header { title = "Bows, fingers and slides" composer = "Antonio Vi
   }
 >>
 
-% Ties, slurs and phrases
-
 score slurs \header { title = "Ties, slurs and phrases" composer = "Johannes Brahms: Lullaby, 1868" } <<
   \new Staff {
     \clef treble \key es \major \time 3/4 \partial 4
@@ -173,8 +153,6 @@ score slurs \header { title = "Ties, slurs and phrases" composer = "Johannes Bra
     }
   }
 >>
-
-% The pedals of a piano, and tuplets that fill every bar
 
 score pedals \header { title = "Tuplets and pedals" composer = "Ludwig van Beethoven: Moonlight Sonata, 1801" } <<
   \new PianoStaff \with { instrumentName = "Piano" shortInstrumentName = "Pno." } <<
@@ -196,8 +174,6 @@ score pedals \header { title = "Tuplets and pedals" composer = "Ludwig van Beeth
   >>
 >>
 
-% Voices, and notes that change staves
-
 score voices \header { title = "Voices and staves" composer = "Johann Sebastian Bach: Prelude in C major, 1722" } <<
   \new PianoStaff <<
     \new Staff = "right" {
@@ -214,8 +190,6 @@ score voices \header { title = "Voices and staves" composer = "Johann Sebastian 
     }
   >>
 >>
-
-% Chords, and octaves that are written lower or higher than they sound
 
 score chords \header { title = "Chords and octaves" composer = "Franz Xaver Gruber: Silent Night, 1818" } <<
   \new PianoStaff <<
@@ -234,8 +208,6 @@ score chords \header { title = "Chords and octaves" composer = "Franz Xaver Grub
   >>
 >>
 
-% Beams, stems and tremolos
-
 score beams \header { title = "Beams, stems and tuplets" composer = "French song, 1761: Ah! vous dirai-je, Maman" } <<
   \new Staff {
     \clef treble \key c \major \time 4/4
@@ -250,8 +222,6 @@ score beams \header { title = "Beams, stems and tuplets" composer = "French song
   }
 >>
 
-% Accidentals
-
 score accidentals \header { title = "Accidentals" composer = "B-A-C-H in German note names, and scales" } <<
   \new Staff {
     \clef treble \key c \major \time 4/4
@@ -262,8 +232,6 @@ score accidentals \header { title = "Accidentals" composer = "B-A-C-H in German 
     \transpose c des { <c' e' g'>2 <c'! es'! ges'! bes'!> | }
   }
 >>
-
-% Repeats
 
 score repeats \header { title = "Repeats and endings" composer = "English song, 16th century: Greensleeves" } <<
   \new Staff {
@@ -283,8 +251,6 @@ score repeats \header { title = "Repeats and endings" composer = "English song, 
   }
 >>
 
-% Barlines, and music without bars
-
 score barlines \header { title = "Barlines and free music" composer = "Chant, 13th century: Dies irae" } <<
   \new Staff {
     \clef treble \key d \dorian \time 4/4
@@ -294,8 +260,6 @@ score barlines \header { title = "Barlines and free music" composer = "Chant, 13
     \defaultTimeSignature \time 2/2 e'2 c' | d' d' | d'1 \bar "|." |
   }
 >>
-
-% Words and signs over the music
 
 score words \header { title = "Tempo, words and jumps" composer = "Scottish song, 1799: Auld Lang Syne" } <<
   \new Staff {
@@ -313,8 +277,6 @@ score words \header { title = "Tempo, words and jumps" composer = "Scottish song
     }
   }
 >>
-
-% Several instruments, with rests of more than one bar
 
 music canon_melody {
   \relative { fis''2 e | d cis | b a | b cis | d cis | b a | g fis | g e | }

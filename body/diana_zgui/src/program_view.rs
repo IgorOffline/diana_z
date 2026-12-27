@@ -11,8 +11,6 @@ const FRAME: Duration = Duration::from_micros(16_667);
 
 /// A Diana gfx_main: its slides on a canvas, its key hook every frame,
 /// and a timer that runs its on_close and closes the window
-///
-/// zgui calls back into the program through closures; each function below hands it one or two
 pub(crate) fn program_view(program: Program) -> AnyView {
     let held = KeyboardState::default();
     let shown: RwSignal<usize> = RwSignal::new(0);

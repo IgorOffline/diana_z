@@ -11,9 +11,7 @@ use crate::Engraver;
 
 /// All in staff spaces: the height of a line of words, from one to the next
 const LETTER_SIZE: f32 = 2.2;
-/// Between words and what they are over or under
 const CLEARANCE: f32 = 0.4;
-/// Free room at both ends of words
 const GAP: f32 = 0.15;
 /// How far a tall letter reaches over the line it stands on, and a p under it; so words next to
 /// each other are on one line, whatever their letters are
@@ -134,7 +132,6 @@ pub(super) fn text(
         high: base,
     };
     for letter in words.chars() {
-        // There is nothing to draw for a space
         if letter != ' ' {
             let outline = font.outline(letter)?;
             canvas.outline(&outline, size.right, base, scale);

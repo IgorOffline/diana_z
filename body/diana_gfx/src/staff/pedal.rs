@@ -9,10 +9,8 @@ use crate::{Engraver, smufl};
 
 /// Between the signs and the staff or what is above them, in staff spaces
 const CLEARANCE: f32 = 1.0;
-/// Between a star and the Ped. after it
 const GAP: f32 = 0.2;
 
-/// What is drawn at one event
 struct PedalMark {
     glyphs: Vec<char>,
     left: f32,
@@ -33,7 +31,6 @@ pub(super) fn pedal_glyphs(event: &Event) -> Vec<char> {
 
 /// Each of these gives None when the font has no such glyph
 impl Engraver {
-    /// How wide these glyphs are together; 0 without any
     pub(super) fn pedal_width(&self, lines: LineGroup, glyphs: &[char]) -> Option<f32> {
         let mut width = 0.0;
         for (index, &glyph) in glyphs.iter().enumerate() {
@@ -73,7 +70,6 @@ impl Engraver {
             });
         }
 
-        // The Ped. is the higher one of the two
         let height = self.outline(smufl::PEDAL_DOWN)?.bounds.y_max;
         let y = above - CLEARANCE * lines.space - height;
         for mark in marks {
