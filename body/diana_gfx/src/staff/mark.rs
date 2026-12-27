@@ -6,8 +6,9 @@ use diana_music::Mark;
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
+use super::part::all_events;
 use super::text::text;
-use super::{Part, PlaceMap, System, all_events};
+use super::{Part, PlaceMap, System};
 use crate::Engraver;
 
 /// They are this much larger than other words

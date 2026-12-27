@@ -1,0 +1,326 @@
+package luna;
+
+import compiler.CompileError;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import luna.Music.Clef;
+import luna.Music.Key;
+import luna.Music.Length;
+import luna.Music.Pitch;
+import luna.Music.Tempo;
+import luna.Music.Time;
+import org.antlr.v4.runtime.Token;
+
+/** Reads what is written with one sign or word: a pitch, length, key, clef, time or tempo */
+final class SymbolReader {
+  static final int OCTAVE_WITHOUT_MARKS = 3;
+
+  private static final int MAX_FACTOR = 9999;
+  private static final int MAX_BEATS = 64;
+  private static final int MAX_DOTS = 2;
+
+  /** The fewest beats a minute that any \tempo may have */
+  private static final int MIN_PER_MINUTE = 20;
+
+  /**
+   * A short beat needs more of them, so that the music still fits in a MIDI file, which holds no
+   * tempo slower than about 3.6 quarters a minute
+   */
+  private static final int MIN_QUARTERS_PER_MINUTE = 4;
+
+  private static final int MAX_PER_MINUTE = 999;
+
+  /** The shortest note there is, without dots */
+  static final int TICKS_PER_128TH = 630;
+
+  static final int TICKS_PER_QUARTER = 20160;
+  static final int TICKS_PER_WHOLE = 80640;
+
+  /** What a time signature may count */
+  private static final List<String> BEATS = Arrays.asList("1", "2", "4", "8", "16", "32", "64");
+
+  /** What words may have besides letters, all of it in the fonts they are drawn with */
+  private static final String PUNCTUATION =
+      "\u2013\u2014\u2018\u2019\u201a\u201c\u201d\u201e\u2026";
+
+  /** What \clef may have after it, and the constants of the diana_music Clef */
+  private static final Map<String, String> CLEFS = new HashMap<String, String>();
+
+  /** What may be after such a name, all of it between quotes, and how many octaves higher it is */
+  private static final Map<String, Integer> CLEF_NUMBERS = new HashMap<String, Integer>();
+
+  /** What \key may have after its tonic, and the diana_music Mode; two modes have two names */
+  private static final Map<String, String> MODES = new HashMap<String, String>();
+
+  static {
+    CLEFS.put("treble", "TREBLE");
+    CLEFS.put("violin", "TREBLE");
+    CLEFS.put("G", "TREBLE");
+    CLEFS.put("G2", "TREBLE");
+    CLEFS.put("french", "FRENCH");
+    CLEFS.put("soprano", "SOPRANO");
+    CLEFS.put("mezzosoprano", "MEZZO_SOPRANO");
+    CLEFS.put("alto", "ALTO");
+    CLEFS.put("C", "ALTO");
+    CLEFS.put("tenor", "TENOR");
+    CLEFS.put("baritone", "BARITONE");
+    CLEFS.put("varbaritone", "F_BARITONE");
+    CLEFS.put("bass", "BASS");
+    CLEFS.put("F", "BASS");
+    CLEFS.put("subbass", "SUBBASS");
+
+    CLEF_NUMBERS.put("_8", -1);
+    CLEF_NUMBERS.put("^8", 1);
+    CLEF_NUMBERS.put("_15", -2);
+    CLEF_NUMBERS.put("^15", 2);
+
+    MODES.put("\\major", "Major");
+    MODES.put("\\ionian", "Major");
+    MODES.put("\\minor", "Minor");
+    MODES.put("\\aeolian", "Minor");
+    MODES.put("\\dorian", "Dorian");
+    MODES.put("\\phrygian", "Phrygian");
+    MODES.put("\\lydian", "Lydian");
+    MODES.put("\\mixolydian", "Mixolydian");
+    MODES.put("\\locrian", "Locrian");
+  }
+
+  /** d'' -> 2, d, -> -1; d,' is an error */
+  static int marks(List<LunaParser.OctaveContext> octave) {
+    int marks = 0;
+    for (LunaParser.OctaveContext mark : octave) {
+      if (mark.start.getType() != octave.get(0).start.getType()) {
+        throw CompileError.at(mark, "a note goes up with ' or down with , but not both");
+      }
+      marks += mark.OCTAVE_UP() != null ? 1 : -1;
+    }
+    return marks;
+  }
+
+  /** Lengths without dots that are as long together, from the longest to the shortest */
+  static List<Length> lengths(int ticks, Token factor) {
+    if (ticks % TICKS_PER_128TH != 0) {
+      throw CompileError.at(
+          factor, "this is not as long as some number of 128ths, so it cannot be skipped");
+    }
+    List<Length> lengths = new ArrayList<Length>();
+    int left = ticks;
+    for (int number = 1; number <= 128; number *= 2) {
+      Length length = new Length(Music.DURATIONS.get(String.valueOf(number)), 0);
+      while (left >= length.ticks()) {
+        lengths.add(length);
+        left -= length.ticks();
+      }
+    }
+    return lengths;
+  }
+
+  /** 80640 * 5/4 -> 100800; what does not divide evenly gives -1, which is no length at all */
+  static int multiplied(int ticks, Token factor) {
+    String[] parts = factor.getText().split("/");
+    long times = factor(parts[0]);
+    long part = parts.length == 1 ? 1 : factor(parts[1]);
+    if (times < 1 || times > MAX_FACTOR || part < 1 || part > MAX_FACTOR) {
+      throw CompileError.at(
+          factor, "a length can be multiplied by 1 to " + MAX_FACTOR + ", not " + factor.getText());
+    }
+    return ticks * times % part == 0 ? (int) (ticks * times / part) : -1;
+  }
+
+  static int factor(String digits) {
+    return digits.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(digits);
+  }
+
+  /** fis' -> F#4, whatever is around it */
+  static Pitch absolute(LunaParser.PitchContext ctx) {
+    return pitch(ctx, OCTAVE_WITHOUT_MARKS + marks(ctx.octave()));
+  }
+
+  static Pitch pitch(LunaParser.PitchContext ctx, int octave) {
+    Token name = ctx.NOTE_NAME().getSymbol();
+    return new Pitch(letter(name), accidental(name), octave);
+  }
+
+  /** 4. -> a dotted quarter */
+  static Length written(LunaParser.LengthContext ctx) {
+    String number = ctx.duration.getText();
+    String duration = Music.DURATIONS.get(number);
+    if (duration == null) {
+      throw CompileError.at(
+          ctx.duration,
+          "duration " + number + " is not supported: use \\breve, 1, 2, 4, 8, 16, 32, 64 or 128");
+    }
+    if (ctx.DOT().size() > MAX_DOTS) {
+      throw CompileError.at(
+          ctx.DOT(MAX_DOTS).getSymbol(), "at most " + MAX_DOTS + " dots, like d4..");
+    }
+    if (duration.equals("HundredTwentyEighth") && ctx.DOT().size() > 1) {
+      throw CompileError.at(ctx.DOT(1).getSymbol(), "a 128th has at most one dot, like d128.");
+    }
+    return new Length(duration, ctx.DOT().size());
+  }
+
+  /** "Allegro" -> what is between the quotes */
+  static String words(Token string) {
+    String words = string.getText().substring(1, string.getText().length() - 1);
+    if (words.trim().isEmpty()) {
+      throw CompileError.at(string, "there are no words between these quotes, as in \"Allegro\"");
+    }
+    for (int character : words.codePoints().toArray()) {
+      if (!isDrawable(character)) {
+        throw CompileError.at(
+            string,
+            "words cannot have a "
+                + CompileError.show(new String(Character.toChars(character)))
+                + ": only letters, digits and punctuation can be drawn");
+      }
+    }
+    return words;
+  }
+
+  /** Whether it is in the font; a backslash and a tab are refused as well */
+  private static boolean isDrawable(int character) {
+    boolean isPlain = character >= ' ' && character <= '~' && character != '\\';
+    // From an inverted exclamation mark to a long s, but not the hyphen that is not seen
+    boolean isAccented = character >= 0xA1 && character <= 0x17F && character != 0xAD;
+    boolean isCyrillic = character >= 0x400 && character <= 0x45F;
+    return isPlain || isAccented || isCyrillic || PUNCTUATION.indexOf(character) >= 0;
+  }
+
+  /** 4. = 60; its beat is not a length for the notes after it */
+  static Tempo tempo(String words, LunaParser.SpeedContext ctx) {
+    Length beat = written(ctx.beat);
+    if (beat.duration.equals("SixtyFourth") || beat.duration.equals("HundredTwentyEighth")) {
+      throw CompileError.at(
+          ctx.beat,
+          "a tempo cannot count "
+              + ctx.beat.duration.getText()
+              + "ths: use a beat of \\breve, 1, 2, 4, 8, 16 or 32");
+    }
+    // How many of these beats a minute are as fast as those quarters, rounded up
+    int slowest = (MIN_QUARTERS_PER_MINUTE * TICKS_PER_QUARTER + beat.ticks() - 1) / beat.ticks();
+    int least = Math.max(MIN_PER_MINUTE, slowest);
+    String text = ctx.perMinute.getText();
+    int perMinute = text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
+    if (perMinute < least || perMinute > MAX_PER_MINUTE) {
+      throw CompileError.at(
+          ctx.perMinute,
+          "a tempo needs " + least + " to " + MAX_PER_MINUTE + " beats a minute, not " + text);
+    }
+    return new Tempo(words, beat, perMinute);
+  }
+
+  /** \ottava -1 -> -1 */
+  static int octaves(LunaParser.OttavaContext ctx) {
+    switch (ctx.octaves.getText()) {
+      case "0":
+        return 0;
+      case "1":
+        return 1;
+      case "2":
+        return 2;
+      case "3":
+        return 3;
+      case "-1":
+        return -1;
+      case "-2":
+        return -2;
+      case "-3":
+        return -3;
+      default:
+        throw CompileError.at(
+            ctx.octaves,
+            "an \\ottava is 1, 2 or 3 for octaves up, -1, -2 or -3 for octaves down, or 0 to end"
+                + " it, not "
+                + ctx.octaves.getText());
+    }
+  }
+
+  /** \bar "||" -> Double */
+  static String barline(LunaParser.BarlineContext ctx) {
+    String text = ctx.kind.getText();
+    switch (text.substring(1, text.length() - 1)) {
+      case "|":
+        return "Single";
+      case "||":
+        return "Double";
+      case "|.":
+        return "Final";
+      case "!":
+        return "Dashed";
+      case ";":
+        return "Dotted";
+      case "'":
+        return "Tick";
+      default:
+        throw CompileError.at(
+            ctx.kind,
+            "\\bar "
+                + text
+                + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots"
+                + " or \"'\" for a tick; repeat signs come from \\repeat volta 2 { }");
+    }
+  }
+
+  /** \clef bass -> BASS, and \clef "treble_8" -> TREBLE an octave lower */
+  static Clef clef(LunaParser.ClefContext ctx) {
+    if (ctx.CLEF_NAME() != null) {
+      if (ctx.FINGER() != null) {
+        String name = ctx.CLEF_NAME().getText() + ctx.FINGER().getText();
+        throw CompileError.at(
+            ctx.CLEF_NAME().getSymbol(),
+            "a clef with a number needs quotes, like \\clef \"" + name + "\"");
+      }
+      return new Clef(CLEFS.get(ctx.CLEF_NAME().getText()), 0);
+    }
+    String written = ctx.name.getText();
+    String name = written.substring(1, written.length() - 1);
+    int octaves = 0;
+    for (Map.Entry<String, Integer> number : CLEF_NUMBERS.entrySet()) {
+      if (name.endsWith(number.getKey())) {
+        name = name.substring(0, name.length() - number.getKey().length());
+        octaves = number.getValue();
+        break;
+      }
+    }
+    if (!CLEFS.containsKey(name)) {
+      throw CompileError.at(ctx.name, "clef " + written + LunaError.UNKNOWN_CLEF);
+    }
+    return new Clef(CLEFS.get(name), octaves);
+  }
+
+  /** \key d \major -> D major */
+  static Key key(LunaParser.KeySignatureContext ctx) {
+    Token tonic = ctx.NOTE_NAME().getSymbol();
+    return new Key(letter(tonic), accidental(tonic), MODES.get(ctx.SCALE().getText()));
+  }
+
+  /** \time 7/4 */
+  static Time time(LunaParser.TimeSignatureContext ctx) {
+    Token fraction = ctx.FRACTION().getSymbol();
+    String[] parts = fraction.getText().split("/");
+    int beats = parts[0].length() > 2 ? Integer.MAX_VALUE : Integer.parseInt(parts[0]);
+    if (beats < 1 || beats > MAX_BEATS) {
+      throw CompileError.at(
+          fraction, "a time signature needs 1 to " + MAX_BEATS + " beats, not " + parts[0]);
+    }
+    if (!BEATS.contains(parts[1])) {
+      throw CompileError.at(
+          fraction, "\\time " + fraction.getText() + ": the beat must be 1, 2, 4, 8, 16, 32 or 64");
+    }
+    return new Time(beats, parts[1]);
+  }
+
+  /** fis -> F */
+  private static String letter(Token name) {
+    return name.getText().substring(0, 1).toUpperCase();
+  }
+
+  /** fis -> Sharp, bes -> Flat, d -> Natural */
+  private static String accidental(Token name) {
+    return Music.ACCIDENTALS.get(name.getText().substring(1));
+  }
+}

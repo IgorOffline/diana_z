@@ -1,0 +1,179 @@
+using NUnit.Framework;
+
+/// <summary>Several staves, such as those of a piano, and notes that go from one to another
+/// </summary>
+[TestFixture]
+public class StaffDrawingTest : DrawingTest
+{
+    [TestCase("d1", "9 spaces", Description = "staves")]
+    [TestCase(@"d1\p", "9 spaces", Description = "staves with a p")]
+    public void StavesMoveApartToMakeRoomForWhatIsBetweenThem(string upper, string expected)
+    {
+        Assert.That(
+            Draw(new StaffDistanceReader(), CMajor, "4/4", upper, "d1"),
+            Is.EqualTo(expected));
+    }
+
+    // Only the line at the start joins all staves; a piano has a brace, unless it is a single
+    // staff, and barlines through all of its staves, and is a bit away from the next one
+    [TestCase("", 2, "start 13; brace ; end 4 4; apart 9")]
+    [TestCase("(0, 1)", 2, "start 13; brace 13; end 13; apart 9")]
+    [TestCase("(1, 2)", 3, "start 22; brace 13; end 4 13; apart 9 9")]
+    [TestCase("(0, 1)", 3, "start 23.5; brace 13; end 13 4; apart 9 10.5")]
+    [TestCase("(0, 1), (2, 4)", 5, "start 41.5; brace 13 22; end 13 22; apart 9 10.5 9 9")]
+    [TestCase("(0, 0)", 2, "start 14.5; brace ; end 4 4; apart 10.5")]
+    public void OnlyTheLineAtTheStartJoinsAllStaves(string pianos, int staves, string expected)
+    {
+        Assert.That(JoinStaves(pianos, staves), Is.EqualTo(expected));
+    }
+
+    // Notes on the other staff go by its clef, 18 steps down, and so do rests, also after a barline
+    // and after a new system starts
+    [TestCase(
+        @"c''4 \left c d \right e'",
+        "s1",
+        "quarter stem up: -15 0, quarter stem down: 5 -14",
+        Description = "notes")]
+    [TestCase(
+        @"c''2. \left c4 | \break c4 r2.",
+        "s1 s1",
+        "quarter stem up: -15 -55, quarter stem down:",
+        Description = "over a new system")]
+    [TestCase(
+        @"<< { c''4 \left e } \\ { c'4 c' } >> r2",
+        "s1",
+        "quarter stem up: 5 -17.6, quarter stem down: -2 -2",
+        Description = "two voices")]
+    public void NotesOnTheOtherStaff_StepQuarterStemUpAndQuarterStemDown(
+        string rightHand, string leftHand, string expected)
+    {
+        Assert.That(
+            DrawPiano(new StepReader("quarter stem up", "quarter stem down"), rightHand, leftHand),
+            Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void NotesOnTheOtherStaff_OverABarline()
+    {
+        Assert.That(
+            DrawPiano(
+                new StepReader("half stem up", "half stem down"), @"c''2. \left c2 c'2.", "s1 s1"),
+            Is.EqualTo("half stem up:, half stem down: 5 -8"));
+    }
+
+    [Test]
+    public void EveryStaffHasAccidentalsOfItsOwn_TheSameNoteTwice()
+    {
+        Assert.That(
+            DrawPiano(new CountReader("2 sharp"), @"fis'4 \left fis' fis' \right fis'", "s1"),
+            Is.EqualTo("2 sharp"));
+    }
+
+    [Test]
+    public void EveryStaffHasAccidentalsOfItsOwn_AfterTheOtherHand()
+    {
+        Assert.That(
+            DrawPiano(new CountReader("1 sharp, 1 natural"), @"r2 \left f4 f4", "fis2 s2"),
+            Is.EqualTo("1 sharp, 1 natural"));
+    }
+
+    [TestCase(@"\left gis1", "two columns", Description = "beside the other hand")]
+    [TestCase(@"\left gis'1", "one column", Description = "far from the other hand")]
+    public void EveryStaffHasAccidentalsOfItsOwn_CrossingSign(string rightHand, string expected)
+    {
+        Assert.That(DrawPiano(new CrossingSignReader(), rightHand, "eis1"), Is.EqualTo(expected));
+    }
+
+    // Beams go between the staves when there is room for them, and else on one side
+    [TestCase(
+        @"c''8 \left c \right c'' \left c r2",
+        "down up down up with 1 of 1 beams between",
+        Description = "far apart")]
+    [TestCase(
+        @"c''16 \left c c c r2.",
+        "down up up up with 2 of 2 beams between",
+        Description = "sixteenths")]
+    [TestCase(
+        @"e'8 \left d \right e' \left d r2",
+        "down up down up with 1 of 1 beams between",
+        Description = "just far enough")]
+    [TestCase(
+        @"e'8 \left e \right e' \left e r2",
+        "up up up up with 0 of 1 beams between",
+        Description = "too near")]
+    [TestCase(
+        @"b'8 \left b \right b' \left b r2",
+        "down down down down with 0 of 1 beams between",
+        Description = "too near, but higher")]
+    [TestCase(
+        @"<< { c'''4 c''' } \\ { c''8 \left c \right c'' \left c } >> r2",
+        "down down down down with 0 of 1 beams between",
+        Description = "one of two voices")]
+    public void BeamsBetweenStaves(string rightHand, string expected)
+    {
+        Assert.That(DrawPiano(new CrossingBeamReader(), rightHand, "s1"), Is.EqualTo(expected));
+    }
+
+    // Staves do not move apart for them, but for the notes themselves
+    [TestCase(@"c''8 \left c \right c'' \left c r2", "9 spaces", Description = "room for a beam")]
+    [TestCase(@"c''2( \left c)", "9 spaces", Description = "room for a slur")]
+    [TestCase(@"\left c'''1", "more than 9 spaces", Description = "room for a high note")]
+    public void StavesDoNotMoveApartForBeams(string rightHand, string expected)
+    {
+        Assert.That(DrawPiano(new StaffDistanceReader(), rightHand, "s1"), Is.EqualTo(expected));
+    }
+
+    // Marks are around the staff that their note is on, and a hairpin under the lower one of two
+    [TestCase(@"c''2 \left c\fermata\p", "fermata between, p under", Description = "marks")]
+    [TestCase(
+        @"c''2\fermata\p \left c",
+        "fermata over, p between",
+        Description = "marks on the right staff")]
+    [TestCase(@"c''2\p\< \left c\!", "p under", Description = "a hairpin")]
+    [TestCase(@"\tuplet 3/2 { c''8 \left c c } r2.", "triplet between", Description = "a triplet")]
+    public void MarksOfNotesOnTheOtherStaff(string rightHand, string expected)
+    {
+        Assert.That(DrawPiano(new CrossingMarkReader(), rightHand, "s1"), Is.EqualTo(expected));
+    }
+
+    // A score has to have the staff that a note goes to
+    [TestCase(1, "start 13; brace ; end 4 4; apart 9")]
+    [TestCase(2, "nothing is drawn")]
+    public void ScoreHasToHaveTheStaffThatANoteGoesTo(int staff, string expected)
+    {
+        Assert.That(DrawNoteOnStaff(staff), Is.EqualTo(expected));
+    }
+
+    // A stem that points away from the other staff keeps the whole beam on one side
+    [TestCase(
+        @"c''8 \left \stemUp c \right \stemNeutral c'' \left c r2",
+        "down up down up with 1 of 1 beams between",
+        Description = "stem into the gap")]
+    [TestCase(
+        @"c''8 \left \stemDown c \right \stemNeutral c'' \left c r2",
+        "down down down down with 0 of 1 beams between",
+        Description = "stem away from the gap")]
+    public void StemThatPointsAwayFromTheOtherStaff(string rightHand, string expected)
+    {
+        Assert.That(DrawPiano(new CrossingBeamReader(), rightHand, "s1"), Is.EqualTo(expected));
+    }
+
+    // Pianos that are not in order, or have staves that are not there
+    [TestCase("(2, 3), (0, 1)", 4, "nothing is drawn")]
+    [TestCase("(0, 1), (1, 2)", 3, "nothing is drawn")]
+    [TestCase("(1, 0)", 2, "nothing is drawn")]
+    [TestCase("(1, 2)", 2, "nothing is drawn")]
+    public void PianosWithWrongStavesAreNotDrawn_JoinStaves(
+        string pianos, int staves, string expected)
+    {
+        Assert.That(JoinStaves(pianos, staves), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void PianosWithWrongStavesAreNotDrawn_StavesFarApart()
+    {
+        Assert.That(
+            Draw(new StaffDistanceReader(), CMajor, "4/4", @"c,1\p", "a'1"),
+            Is.EqualTo("more than 9 spaces"));
+    }
+}

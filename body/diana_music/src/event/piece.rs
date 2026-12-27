@@ -1,0 +1,216 @@
+//! An event as several: its parts across barlines, and the strokes of its tremolo
+
+use super::Event;
+use crate::{Length, Pitch};
+
+impl Event {
+    /// Every stroke of its tremolo as an event of its own; only the event itself when it has none,
+    /// or one that does not fill it exactly
+    ///
+    /// Each stroke is as short as the event's articulations say, but only the first one is harder
+    pub fn strokes(&self) -> Vec<Event> {
+        let Some(each) = self.tremolo else {
+            return vec![self.clone()];
+        };
+        let stroke = self.length.before_end(each);
+        // A tuplet that ends with the event ends with its last stroke
+        let last = Length {
+            duration: each,
+            dots: 0,
+            ..self.length
+        };
+        let count = self.ticks() / stroke.ticks();
+        if count == 0 || count * stroke.ticks() != self.ticks() {
+            return vec![self.clone()];
+        }
+        let mut lengths = vec![stroke; count as usize - 1];
+        lengths.push(last);
+
+        let mut strokes = self.pieces(&lengths);
+        let last_index = strokes.len() - 1;
+        for (index, stroke) in strokes.iter_mut().enumerate() {
+            stroke.tremolo = None;
+            if index < last_index {
+                stroke.is_tied = false;
+            }
+            if index > 0 {
+                for &articulation in &self.articulations {
+                    if !articulation.is_harder() {
+                        stroke.articulations.push(articulation);
+                    }
+                }
+            }
+        }
+        strokes
+    }
+
+    /// The pitches that are held on into `next`: none unless this event is tied
+    pub fn held_into(&self, next: &Event) -> Vec<Pitch> {
+        let mut held: Vec<Pitch> = Vec::new();
+        if !self.is_tied {
+            return held;
+        }
+        for &pitch in &self.pitches {
+            if next.pitches.contains(&pitch) {
+                held.push(pitch);
+            }
+        }
+        held
+    }
+
+    /// The same event as several, one after another, with these lengths: a note or chord is tied
+    /// from each to the next, and the last one is tied on as the event itself was; the first one
+    /// has its other voices, grace notes, tempo, mark, key, clef, staff, octave sign, time
+    /// signature, dynamic, hairpins, pedals, bow stroke, fingers, shown accidentals, techniques,
+    /// arpeggio, open tie before it and articulations, and the last one its fermata, slide, open
+    /// tie after it, small notes at its end, breath mark, line break and barline;
+    /// repeat signs and endings stay around all of them, and each has its tremolo
+    ///
+    /// A slur goes over all of them, but where one slur ends and another starts they do not
+    /// overlap: the first one ends at the first piece, and the second one starts at the last;
+    /// other lines start at the first piece, and those before them end there
+    pub(crate) fn pieces(&self, lengths: &[Length]) -> Vec<Event> {
+        let has_both = self.starts_slur && self.ends_slur;
+        let has_both_phrases = self.starts_phrase && self.ends_phrase;
+        let mut pieces: Vec<Event> = Vec::new();
+        for (index, &length) in lengths.iter().enumerate() {
+            let is_first = index == 0;
+            let is_last = index == lengths.len() - 1;
+            let starts_here = if has_both { is_last } else { is_first };
+            let ends_here = if has_both { is_first } else { is_last };
+            let starts_phrase = if has_both_phrases { is_last } else { is_first };
+            let ends_phrase = if has_both_phrases { is_first } else { is_last };
+            pieces.push(Event {
+                pitches: self.pitches.clone(),
+                length,
+                bar_rest: None,
+                is_skip: self.is_skip,
+                tempo: if is_first { self.tempo } else { None },
+                mark: if is_first { self.mark.clone() } else { None },
+                words_before: if is_first {
+                    self.words_before.clone()
+                } else {
+                    None
+                },
+                tempo_words: if is_first {
+                    self.tempo_words.clone()
+                } else {
+                    None
+                },
+                key: if is_first { self.key } else { None },
+                clef: if is_first { self.clef } else { None },
+                staff: if is_first { self.staff } else { None },
+                time: if is_first { self.time } else { None },
+                numeric_times: if is_first { self.numeric_times } else { None },
+                ottava: if is_first { self.ottava } else { None },
+                grace: if is_first { self.grace.clone() } else { None },
+                other_voices: if is_first {
+                    self.other_voices.clone()
+                } else {
+                    Vec::new()
+                },
+                is_in_voices: self.is_in_voices,
+                partial: if is_first { self.partial } else { None },
+                starts_cadenza: self.starts_cadenza && is_first,
+                ends_cadenza: self.ends_cadenza && is_last,
+                repeat_starts: if is_first { self.repeat_starts } else { 0 },
+                repeat_passes: if is_last {
+                    self.repeat_passes.clone()
+                } else {
+                    Vec::new()
+                },
+                ending: if is_first { self.ending } else { None },
+                ending_ends: if is_last { self.ending_ends } else { 0 },
+                after_grace: if is_last {
+                    self.after_grace.clone()
+                } else {
+                    None
+                },
+                breath: if is_last { self.breath } else { None },
+                has_line_break: self.has_line_break && is_last,
+                has_page_break: self.has_page_break && is_last,
+                sign_after: if is_last { self.sign_after } else { None },
+                words_after: if is_last {
+                    self.words_after.clone()
+                } else {
+                    None
+                },
+                barline: if is_last { self.barline } else { None },
+                is_tied: self.is_tied || !is_last && !self.is_rest(),
+                slides: self.slides && is_last,
+                has_arpeggio: self.has_arpeggio && is_first,
+                has_open_tie_after: self.has_open_tie_after && is_last,
+                has_open_tie_before: self.has_open_tie_before && is_first,
+                starts_beam: self.starts_beam && is_first,
+                ends_beam: self.ends_beam && is_last,
+                has_no_beam: self.has_no_beam,
+                starts_slur: self.starts_slur && starts_here,
+                ends_slur: self.ends_slur && ends_here,
+                starts_phrase: self.starts_phrase && starts_phrase,
+                ends_phrase: self.ends_phrase && ends_phrase,
+                starts_trill_line: self.starts_trill_line && is_first,
+                ends_trill_line: self.ends_trill_line && is_first,
+                words_with_line: if is_first {
+                    self.words_with_line.clone()
+                } else {
+                    None
+                },
+                ends_words_line: self.ends_words_line && is_first,
+                dynamic: if is_first { self.dynamic } else { None },
+                hairpin: if is_first { self.hairpin } else { None },
+                hairpin_word: if is_first { self.hairpin_word } else { None },
+                has_hairpin_end: self.has_hairpin_end && is_first,
+                lifted_pedals: if is_first {
+                    self.lifted_pedals.clone()
+                } else {
+                    Vec::new()
+                },
+                pressed_pedals: if is_first {
+                    self.pressed_pedals.clone()
+                } else {
+                    Vec::new()
+                },
+                fermata: if is_last { self.fermata } else { None },
+                bow: if is_first { self.bow } else { None },
+                fingers: if is_first {
+                    self.fingers.clone()
+                } else {
+                    Vec::new()
+                },
+                note_fingers: if is_first {
+                    self.note_fingers.clone()
+                } else {
+                    Vec::new()
+                },
+                shown_accidentals: if is_first {
+                    self.shown_accidentals.clone()
+                } else {
+                    Vec::new()
+                },
+                texts_over: if is_first {
+                    self.texts_over.clone()
+                } else {
+                    Vec::new()
+                },
+                texts_under: if is_first {
+                    self.texts_under.clone()
+                } else {
+                    Vec::new()
+                },
+                techniques: if is_first {
+                    self.techniques.clone()
+                } else {
+                    Vec::new()
+                },
+                tremolo: self.tremolo,
+                sides: self.sides.clone(),
+                articulations: if is_first {
+                    self.articulations.clone()
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+        pieces
+    }
+}

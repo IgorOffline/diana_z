@@ -1,0 +1,457 @@
+//! What can be added to an event, or taken away from it
+
+use super::Event;
+use crate::{
+    Articulation, Barline, Bow, BreathMark, Clef, Duration, Dynamic, Ending, Fermata, Grace,
+    Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, ShownAccidental, Side,
+    Sign, Technique, Tempo, Time,
+};
+
+impl Event {
+    /// The same, with a new tempo from here on
+    pub fn with_tempo(mut self, tempo: Tempo) -> Event {
+        self.tempo = Some(tempo);
+        self
+    }
+
+    /// The same, with words such as Allegro over it, in front of its new tempo if it has one; alone
+    /// they are only drawn: the music stays as fast as it was
+    pub fn with_tempo_words(mut self, words: &str) -> Event {
+        self.tempo_words = Some(words.to_string());
+        self
+    }
+
+    /// The same, with words over the staff that start where it does, or at the barline in front of
+    /// it, such as Trio
+    pub fn with_words_before(mut self, words: &str) -> Event {
+        self.words_before = Some(words.to_string());
+        self
+    }
+
+    /// The same, with the rehearsal mark of this number at its start: 1 is A
+    pub fn with_mark(mut self, number: u32) -> Event {
+        self.mark = Some(Mark::Number(number));
+        self
+    }
+
+    /// The same, with a rehearsal mark that has words of its own, such as Solo
+    pub fn with_mark_words(mut self, words: &str) -> Event {
+        self.mark = Some(Mark::Words(words.to_string()));
+        self
+    }
+
+    /// The same, with a new key from here on
+    pub fn with_key(mut self, key: Key) -> Event {
+        self.key = Some(key);
+        self
+    }
+
+    /// The same, on another staff of its score from here on, where 0 is the highest one: that is
+    /// where the notes are written, but they still belong to the music of their own staff
+    ///
+    /// The other voices start on their own staff, wherever the first one is
+    pub fn with_staff(mut self, staff: usize) -> Event {
+        self.staff = Some(staff);
+        self
+    }
+
+    /// The same, with a new clef from here on
+    pub fn with_clef(mut self, clef: Clef) -> Event {
+        self.clef = Some(clef);
+        self
+    }
+
+    /// The same, with a new time signature from here on, in all staves of its score; it is at the
+    /// start of a bar
+    pub fn with_time(mut self, time: Time) -> Event {
+        self.time = Some(time);
+        self
+    }
+
+    /// The same, where time signatures start to be written as numbers, also 4/4 and 2/2, or with
+    /// false as a C again; it is for all staves of its score, and changes none that is before it
+    pub fn with_numeric_times(mut self, is_numeric: bool) -> Event {
+        self.numeric_times = Some(is_numeric);
+        self
+    }
+
+    /// The same, with these small notes just before it; it is a note or chord
+    pub fn with_grace(mut self, grace: Grace) -> Event {
+        self.grace = Some(grace);
+        self
+    }
+
+    /// The same, where another voice starts on the same staff: these events are played one after
+    /// another while the event itself, and those after it, go on as the first voice
+    ///
+    /// Used once it adds the second voice, and used again the third and the fourth; each ends
+    /// together with one of the events of the first, and starts no other voices
+    pub fn with_voice(mut self, events: Vec<Event>) -> Event {
+        self.other_voices.push(events);
+        self
+    }
+
+    /// The same with only these voices next to the first one
+    pub(crate) fn with_other_voices(mut self, voices: Vec<Vec<Event>>) -> Event {
+        self.other_voices = voices;
+        self
+    }
+
+    /// The same, where the bar that it is in ends so long after its start, in all staves; at the
+    /// start of the music this is the pickup of its staff instead
+    pub fn with_partial(mut self, length: Length) -> Event {
+        self.partial = Some(length);
+        self
+    }
+
+    /// The same, as the first event of a cadenza: free music without bars, in all staves
+    pub fn cadenza_start(mut self) -> Event {
+        self.starts_cadenza = true;
+        self
+    }
+
+    /// The same, as the last event of a cadenza
+    pub fn cadenza_end(mut self) -> Event {
+        self.ends_cadenza = true;
+        self
+    }
+
+    /// The same, with a repeat sign before it: the next repeat sign that ends a repeat goes back
+    /// to here
+    ///
+    /// Used once more for each repeat inside that one that starts here too
+    pub fn repeat_start(mut self) -> Event {
+        self.repeat_starts += 1;
+        self
+    }
+
+    /// The same, with a repeat sign after it: what is between the two signs is played this many
+    /// times in all
+    ///
+    /// Used once more for each repeat around that one that ends here too
+    pub fn repeat_end(mut self, passes: u32) -> Event {
+        self.repeat_passes.push(passes);
+        self
+    }
+
+    /// The same, as the first event of an ending: the repeat it belongs to started before it, and
+    /// the endings of one repeat follow each other
+    ///
+    /// Each of them starts a bar, even when the one before it is shorter than its bars
+    pub fn ending_start(mut self, ending: Ending) -> Event {
+        self.ending = Some(ending);
+        self
+    }
+
+    /// The same, as the last event of an ending; used once more for each one around it that ends
+    /// here too
+    pub fn ending_end(mut self) -> Event {
+        self.ending_ends += 1;
+        self
+    }
+
+    /// The same, without repeat signs around it and in no ending
+    pub(crate) fn without_repeat(&self) -> Event {
+        let mut plain = self.clone();
+        plain.repeat_starts = 0;
+        plain.repeat_passes = Vec::new();
+        plain.ending = None;
+        plain.ending_ends = 0;
+        plain
+    }
+
+    /// A rest as long as this event, with the dynamic and hairpins that it has, as these are for
+    /// all voices of a staff, and the end of a trill, which may have started on this staff
+    pub(crate) fn silent(&self) -> Event {
+        let mut silent = Event::rest(self.length);
+        silent.bar_rest = self.bar_rest;
+        silent.dynamic = self.dynamic;
+        silent.hairpin = self.hairpin;
+        silent.hairpin_word = self.hairpin_word;
+        silent.has_hairpin_end = self.has_hairpin_end;
+        silent.is_in_voices = self.is_in_voices;
+        silent.ends_trill_line = self.ends_trill_line;
+        silent
+    }
+
+    /// The same, where the notes start to be written this many octaves lower than they sound, under
+    /// a bracket with an 8, 15 or 22; below 0 they are written higher, over one, and with 0 as they
+    /// sound; at most three octaves can be drawn
+    pub fn with_ottava(mut self, octaves: i32) -> Event {
+        self.ottava = Some(octaves);
+        self
+    }
+
+    /// The same, with these small notes at its end, such as after a trill; it is a note or chord
+    pub fn with_after_grace(mut self, after_grace: Grace) -> Event {
+        self.after_grace = Some(after_grace);
+        self
+    }
+
+    /// The same, with this breath mark after it
+    pub fn with_breath_after(mut self, breath: BreathMark) -> Event {
+        self.breath = Some(breath);
+        self
+    }
+
+    /// The same, as the last event of its line of music, in all staves of a score; it must be the
+    /// last one of its bar
+    pub fn with_line_break_after(mut self) -> Event {
+        self.has_line_break = true;
+        self
+    }
+
+    /// The same, but the next line is on a new page too, where there are pages
+    pub fn with_page_break_after(mut self) -> Event {
+        self.has_page_break = true;
+        self.with_line_break_after()
+    }
+
+    /// The same, with this sign at the barline after it
+    pub fn with_sign_after(mut self, sign: JumpSign) -> Event {
+        self.sign_after = Some(sign);
+        self
+    }
+
+    /// The same, with words over the staff that end where it does, such as D.S. al Coda
+    pub fn with_words_after(mut self, words: &str) -> Event {
+        self.words_after = Some(words.to_string());
+        self
+    }
+
+    /// The same, with this barline right after it, in place of the usual one if there is one; it is
+    /// for all staves of a score
+    pub fn with_barline_after(mut self, barline: Barline) -> Event {
+        self.barline = Some(barline);
+        self
+    }
+
+    /// The same, held on into the next note or chord: each pitch that the next one has too
+    pub fn tied(mut self) -> Event {
+        self.is_tied = true;
+        self
+    }
+
+    /// The same, with a short tie to nothing after each of its notes, which asks to let them ring
+    /// on; it is only drawn: when played they are as long as they were
+    pub fn with_open_tie_after(mut self) -> Event {
+        self.has_open_tie_after = true;
+        self
+    }
+
+    /// The same, with a short tie from nothing before each of its notes, such as at the start of a
+    /// second ending, where the note that they go on from is not the one before them; it is only
+    /// drawn: when played they start again
+    pub fn with_open_tie_before(mut self) -> Event {
+        self.has_open_tie_before = true;
+        self
+    }
+
+    /// The same, with its notes played one after another, the lowest first; it is only drawn: when
+    /// played they still start together
+    pub fn with_arpeggio(mut self) -> Event {
+        self.has_arpeggio = true;
+        self
+    }
+
+    /// The same, sliding on to the next note or chord; it is only drawn: when played it sounds
+    /// the same
+    pub fn with_slide(mut self) -> Event {
+        self.slides = true;
+        self
+    }
+
+    /// The same, as the first one under a beam: see [`Event::starts_beam`]
+    pub fn beam_start(mut self) -> Event {
+        self.starts_beam = true;
+        self
+    }
+
+    /// The same, as the last one under that beam
+    pub fn beam_end(mut self) -> Event {
+        self.ends_beam = true;
+        self
+    }
+
+    /// The same, with a flag and no beam
+    pub fn without_beam(mut self) -> Event {
+        self.has_no_beam = true;
+        self
+    }
+
+    /// The same, with a slur from it to the next event that ends one
+    pub fn slur_start(mut self) -> Event {
+        self.starts_slur = true;
+        self
+    }
+
+    /// The same, with the slur before it ending here; it may start the next one too
+    pub fn slur_end(mut self) -> Event {
+        self.ends_slur = true;
+        self
+    }
+
+    /// The same, with a longer slur, around others, from it to the next event that ends one
+    pub fn phrase_start(mut self) -> Event {
+        self.starts_phrase = true;
+        self
+    }
+
+    /// The same, with that slur ending here; it may start the next one too
+    pub fn phrase_end(mut self) -> Event {
+        self.ends_phrase = true;
+        self
+    }
+
+    /// The same, with a trill from it up to the next event that ends one, which is not in it
+    pub fn trill_line_start(mut self) -> Event {
+        self.starts_trill_line = true;
+        self
+    }
+
+    /// The same, with the trill before it ending here; it may start the next one too
+    pub fn trill_line_end(mut self) -> Event {
+        self.ends_trill_line = true;
+        self
+    }
+
+    /// The same, with these words, such as rit., and a dashed line from it to the next event that
+    /// ends one; they do not change the tempo
+    pub fn words_line_start(mut self, words: &str) -> Event {
+        self.words_with_line = Some(words.to_string());
+        self
+    }
+
+    /// The same, with the dashed line before it ending here; it may start the next one too
+    pub fn words_line_end(mut self) -> Event {
+        self.ends_words_line = true;
+        self
+    }
+
+    /// The same, this loud, and so is what follows until the next dynamic, unless it is a sudden
+    /// one: see [`Dynamic::is_sudden`]
+    pub fn with_dynamic(mut self, dynamic: Dynamic) -> Event {
+        self.dynamic = Some(dynamic);
+        self
+    }
+
+    /// The same, getting louder or softer until the next event that ends a hairpin
+    pub fn hairpin_start(mut self, hairpin: Hairpin) -> Event {
+        self.hairpin = Some(hairpin);
+        self
+    }
+
+    /// The same as [`Event::hairpin_start`], but drawn as this word and a dashed line
+    pub fn hairpin_word_start(mut self, word: HairpinWord) -> Event {
+        self.hairpin = Some(word.hairpin());
+        self.hairpin_word = Some(word);
+        self
+    }
+
+    /// The same, with the hairpin before it ending here; it may start the next one too
+    pub fn hairpin_end(mut self) -> Event {
+        self.has_hairpin_end = true;
+        self
+    }
+
+    /// The same, with this pedal of the piano going down here until it goes up again; an event
+    /// with both has it go up first
+    pub fn pedal_down(mut self, pedal: Pedal) -> Event {
+        self.pressed_pedals.push(pedal);
+        self
+    }
+
+    /// The same, with this pedal going up here, which ends the notes that only it held
+    pub fn pedal_up(mut self, pedal: Pedal) -> Event {
+        self.lifted_pedals.push(pedal);
+        self
+    }
+
+    /// Moves what the pedals do at the other event, which starts at the same time, to this one
+    pub fn take_pedals(&mut self, other: &mut Event) {
+        for pedal in other.lifted_pedals.drain(..) {
+            if !self.lifted_pedals.contains(&pedal) {
+                self.lifted_pedals.push(pedal);
+            }
+        }
+        for pedal in other.pressed_pedals.drain(..) {
+            if !self.pressed_pedals.contains(&pedal) {
+                self.pressed_pedals.push(pedal);
+            }
+        }
+    }
+
+    /// The same, held for as long as the musicians like; it is only drawn: when played it is not
+    /// longer
+    pub fn with_fermata(mut self, fermata: Fermata) -> Event {
+        self.fermata = Some(fermata);
+        self
+    }
+
+    /// The same, played with this stroke of the bow; it is only drawn: when played it sounds
+    /// the same
+    pub fn bowed(mut self, bow: Bow) -> Event {
+        self.bow = Some(bow);
+        self
+    }
+
+    /// The same, played with this finger, or with one more for a chord: 1 to 5, or 0 for none, as
+    /// on an open string; it is only drawn
+    pub fn with_finger(mut self, finger: u8) -> Event {
+        self.fingers.push(finger);
+        self
+    }
+
+    /// The same, with a finger for one note of the chord: that of `pitches()[note]`
+    pub fn with_note_finger(mut self, note: usize, finger: u8) -> Event {
+        self.note_fingers.push(NoteFinger { note, finger });
+        self
+    }
+
+    /// The same, with the accidental of `pitches()[note]` drawn in any case, maybe in parentheses
+    pub fn with_shown_accidental(mut self, note: usize, has_parentheses: bool) -> Event {
+        self.shown_accidentals.push(ShownAccidental {
+            note,
+            has_parentheses,
+        });
+        self
+    }
+
+    /// The same, with words such as pizz. over it, or over those it has there already;
+    /// they are only drawn
+    pub fn with_text_over(mut self, words: &str) -> Event {
+        self.texts_over.push(words.to_string());
+        self
+    }
+
+    /// The same, with words under it, or under those it has there already
+    pub fn with_text_under(mut self, words: &str) -> Event {
+        self.texts_under.push(words.to_string());
+        self
+    }
+
+    /// The same, with this sign over it too; it is only drawn: when played it sounds the same
+    pub fn with_technique(mut self, technique: Technique) -> Event {
+        self.techniques.push(technique);
+        self
+    }
+
+    /// The same, but struck again and again for as long as it lasts: a quarter with a tremolo of
+    /// sixteenths sounds like four of them; `each` is shorter than the note
+    pub fn with_tremolo(mut self, each: Duration) -> Event {
+        self.tremolo = Some(each);
+        self
+    }
+
+    /// The same, played this way too
+    pub fn articulated(mut self, articulation: Articulation) -> Event {
+        self.articulations.push(articulation);
+        self
+    }
+
+    /// The same, with this sign of it on this side, wherever it would be otherwise
+    pub fn on_side(mut self, sign: Sign, side: Side) -> Event {
+        self.sides.push((sign, side));
+        self
+    }
+}
