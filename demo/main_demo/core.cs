@@ -1,7 +1,7 @@
 #:property LangVersion=11
 #:property PublishAot=false
 #:property NoWarn=$(NoWarn);CA2266
-#:include ../test/test_common/Project.cs
+#:include ../../test/test_common/Project.cs
 
 // Builds Diana from scratch and shows it, run by demo.cs once the tools are checked:
 // 1. Formats the Java, the Rust, the TOML and the C#
@@ -34,7 +34,7 @@ static class Core
     static readonly string java = Project.JdkTool("java");
 
     // C# has no mouse of its own, and Java's works on every system
-    static readonly string robot = Rooted("demo/Robot.java");
+    static readonly string robot = Rooted("demo/main_demo/Robot.java");
 
     // The generated lexers and parsers, and all the compiled Java
     static readonly string javaBuild = Rooted("target/java");
@@ -56,8 +56,12 @@ static class Core
     static readonly string[] rustSource =
     {
         Rooted("body"), Rooted("diana/diana_math"), Rooted("diana/diana_program_spi"),
+        Rooted("demo"),
     };
-    static readonly string[] tomlSource = { Rooted("body"), Rooted("diana"), Rooted("luna") };
+    static readonly string[] tomlSource =
+    {
+        Rooted("body"), Rooted("demo"), Rooted("diana"), Rooted("luna"),
+    };
 
     // Diana's programs that this one has started; they are stopped when it ends
     static readonly List<Process> started = new List<Process>();
@@ -89,7 +93,8 @@ static class Core
         Test();
 
         Say("compiling the programs");
-        Run("cargo", "build", "--quiet", "--bins");
+        // luna_visual_demo is only compiled here, and shown on its own: see README.md
+        Run("cargo", "build", "--quiet", "--bins", "-p", "diana_app", "-p", "luna_visual_demo");
 
         if (showsWindows)
         {

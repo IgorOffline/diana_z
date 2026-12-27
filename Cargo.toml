@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["body/diana_*", "diana/diana_*", "diana/generated", "luna/generated"]
+members = [
+  "body/diana_*",
+  "demo/luna_visual_demo",
+  "diana/diana_*",
+  "diana/generated",
+  "luna/generated",
+]
 default-members = ["body/diana_app"]
 
 [workspace.package]
@@ -9,6 +15,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+diana_app = { path = "body/diana_app" }
 diana_audio = { path = "body/diana_audio" }
 diana_clock_spi = { path = "body/diana_clock_spi" }
 diana_env_logger = { path = "body/diana_env_logger" }

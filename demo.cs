@@ -3,7 +3,7 @@
 #:property NoWarn=$(NoWarn);CA2266
 #:include test/test_common/Project.cs
 
-// Checks the tools against tool/tool.sha256, then runs demo/core.cs,
+// Checks the tools against tool/tool.sha256, then runs demo/main_demo/core.cs,
 // which builds Diana from scratch and shows it:
 // tool/dotnet-sdk-11.0.101/dotnet run demo.cs
 // With --no-window after it, it stops before the part that opens windows and presses the mouse
@@ -31,12 +31,12 @@ static class Demo
         return RunCore(args);
     }
 
-    // Runs demo/core.cs with the same options, and returns its exit code
+    // Runs demo/main_demo/core.cs with the same options, and returns its exit code
     static int RunCore(string[] args)
     {
         ProcessStartInfo core = new ProcessStartInfo(Project.Dotnet);
         core.ArgumentList.Add("run");
-        core.ArgumentList.Add(Path.Combine(Project.Root, "demo", "core.cs"));
+        core.ArgumentList.Add(Path.Combine(Project.Root, "demo", "main_demo", "core.cs"));
         foreach (string arg in args) core.ArgumentList.Add(arg);
         // Turns off .NET's reports to Microsoft, its welcome text and its web server certificate
         core.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
