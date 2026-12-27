@@ -51,7 +51,11 @@ pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
     }
     // Playing stops when the window is closed
     let _ensemble = Ensemble::perform(musicians, &ThreadScheduler);
-    ZguiUi.show(Screen::SheetMusic(SheetMusic { pages, turns }))
+    ZguiUi.show(Screen::SheetMusic(SheetMusic {
+        pages,
+        turns,
+        close_at: None,
+    }))
 }
 
 /// They play the events of their voice, dots and ties included, each with a MIDI connection of

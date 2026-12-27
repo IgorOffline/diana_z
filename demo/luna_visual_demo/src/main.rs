@@ -1,5 +1,5 @@
 //! Shows luna/module/visual_demo.luna, whose pages have every sign that Luna can draw; they turn
-//! by themselves, and the keys turn them too
+//! by themselves, and the keys turn them too; after the last one the window closes
 
 use std::time::{Duration, Instant};
 
@@ -12,19 +12,25 @@ use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui, WINDOW_HEIGHT_PX, W
 use diana_zgui::ZguiUi;
 use luna_generated::visual_demo;
 
-/// How much of the window stays empty on each side of a page, at least
 const MARGIN_PX: f32 = 16.0;
 
-/// How long each page is shown before the next one
 const PAGE_TIME: Duration = Duration::from_millis(1750);
-
-/// About how long the window takes to open, so that the first page is not shown for a shorter time
+const CLOSE_AFTER: Duration = Duration::from_millis(4750);
 const OPENING_TIME: Duration = Duration::from_millis(900);
 
 fn main() -> Result<(), String> {
     let pages = draw(&scores())?;
-    let turns = turns(pages.len(), Instant::now() + OPENING_TIME);
-    ZguiUi.show(Screen::SheetMusic(SheetMusic { pages, turns }))
+    let start = Instant::now() + OPENING_TIME;
+    let turns = turns(pages.len(), start);
+    let last_shown = match turns.last() {
+        Some(turn) => turn.at,
+        None => start,
+    };
+    ZguiUi.show(Screen::SheetMusic(SheetMusic {
+        pages,
+        turns,
+        close_at: Some(last_shown + CLOSE_AFTER),
+    }))
 }
 
 /// In the order they are shown in
@@ -84,7 +90,7 @@ fn enlarge(page: Sheet) -> Sheet {
     }
 }
 
-/// When each page after the first one is shown, which is there from `start` on; the last one stays until the window is closed
+/// When each page after the first one is shown, which is there from `start` on
 fn turns(count: usize, start: Instant) -> Vec<TimedTurn> {
     let mut turns: Vec<TimedTurn> = Vec::new();
     let mut at = start;

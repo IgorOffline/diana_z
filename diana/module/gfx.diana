@@ -48,7 +48,7 @@ gfx_main as gfx
 di
   val number to 10_i32
   call gfx_next_slide_after with ms: 1_450_u32
-  call gfx_close_after with ms: 3_850_u32
+  call gfx_close_after with ms: 4_750_u32
     with
     di
       call print_line with s: number_i32

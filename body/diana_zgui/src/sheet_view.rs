@@ -17,6 +17,9 @@ pub(crate) fn sheet_view(music: SheetMusic) -> AnyView {
     for turn in music.turns {
         turn_later(shown, turn);
     }
+    if let Some(at) = music.close_at {
+        close_later(at);
+    }
 
     let svg = move || {
         let page = shown.get();
@@ -45,19 +48,23 @@ pub(crate) fn sheet_view(music: SheetMusic) -> AnyView {
     })
 }
 
-/// Shows the page at its moment, or right away when that has passed already
 fn turn_later(shown: RwSignal<usize>, turn: TimedTurn) {
     let after = turn.at.saturating_duration_since(Instant::now());
     let timer = set_timeout(after, move || show(shown, turn.page));
     on_cleanup_local(move || drop(timer));
 }
 
-/// Turns the page as the key says; at the first or last page there may be nothing to turn
+fn close_later(at: Instant) {
+    let window = use_window();
+    let after = at.saturating_duration_since(Instant::now());
+    let timer = set_timeout(after, move || window.close());
+    on_cleanup_local(move || drop(timer));
+}
+
 fn turn_page(shown: RwSignal<usize>, turn: PageTurn, count: usize) {
     show(shown, turn.from(shown.get_untracked(), count));
 }
 
-/// Shows this page; nothing is drawn again when it is shown already
 fn show(shown: RwSignal<usize>, page: usize) {
     if shown.get_untracked() != page {
         shown.set(page);

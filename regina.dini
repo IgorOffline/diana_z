@@ -1,0 +1,4 @@
+// regina.dini
+
+[demo]
+gfx_close_after: 4_750_u32
