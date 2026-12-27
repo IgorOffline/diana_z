@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use diana_music::{Bar, Barline, Meter};
 
-use super::{Part, all_events};
+use super::Part;
+use super::part::all_events;
 
 /// The bars, with those that have a cadenza cut where the cadenza has a barline or a line break,
 /// but not under a beam or inside a tuplet; the last one ends with the music when it has one

@@ -6,7 +6,8 @@ use diana_rastral_spi::Rastral;
 
 use super::canvas::Canvas;
 use super::heading::NameColumn;
-use super::{PX_PER_MM, Part, STAFF_DISTANCE, Staff, System};
+use super::system::STAFF_DISTANCE;
+use super::{PX_PER_MM, Part, Staff, System};
 use crate::Engraver;
 
 /// How many times, at most, a line is drawn again to make it as wide as the page

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 /// <summary>A glyph of the music font, and where it is drawn</summary>
-class Glyph
+public class Glyph
 {
     public readonly string Code;
     public readonly double X;
@@ -23,7 +23,7 @@ class Glyph
 
 /// <summary>Where a tie starts and ends, the height it starts at, and the height it is pulled to
 /// </summary>
-class Tie
+public class Tie
 {
     public readonly double FromX;
     public readonly double ToX;
@@ -41,7 +41,7 @@ class Tie
 
 /// <summary>The outer edge of a slur: where it starts and ends, and the heights that it is pulled
 /// to at one and at two thirds of the way</summary>
-class Slur
+public class Slur
 {
     public readonly double FromX;
     public readonly double ToX;
@@ -65,7 +65,7 @@ class Slur
 }
 
 /// <summary>The wavy line in front of a chord, around X</summary>
-class Arpeggio
+public class Arpeggio
 {
     public readonly double X;
     public readonly double Low;
@@ -82,7 +82,7 @@ class Arpeggio
 }
 
 /// <summary>A straight line from one note to the next</summary>
-class Slide
+public class Slide
 {
     public readonly double FromX;
     public readonly double FromY;
@@ -99,7 +99,7 @@ class Slide
 }
 
 /// <summary>Where a hairpin starts and ends, and how far its lines are apart there</summary>
-class Hairpin
+public class Hairpin
 {
     public readonly double FromX;
     public readonly double ToX;
@@ -116,7 +116,7 @@ class Hairpin
 }
 
 /// <summary>What was drawn, read from the SVG</summary>
-class Drawing
+public class Drawing
 {
     static readonly Regex glyphPath =
         new Regex(@"<path transform=""translate\((\S+) (\S+)\)(?: scale\((\S+)\))?[^""]*"""

@@ -21,12 +21,14 @@ mod other_pedal;
 mod ottava;
 mod outer_mark;
 mod page;
+mod part;
 mod pedal;
 mod placed;
 mod repeat;
 mod signature;
 mod slide;
 mod slur;
+mod system;
 mod tempo;
 mod text;
 mod trill_line;
@@ -36,37 +38,34 @@ mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{
-    Bar, Barline, BreathMark, Clef, Duration, Event, Key, Pedal, Score, Side, Time, TimeChange,
-    split_by_bar,
-};
+use diana_music::{Bar, Duration, Event, Score, TimeChange, split_by_bar};
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
 use accidental::AccidentalMemory;
-use barline::{StaffGroup, final_barline, own_barlines, staff_groups};
-use beam::BeamedNote;
+use barline::{final_barline, own_barlines, staff_groups};
 use cadenza::bar_parts;
 use canvas::Canvas;
-use dynamic::HairpinStyle;
 use dynamic::SystemEnd;
-use ending::{Edge, EndingSpan, endings};
+use ending::{Edge, endings};
 use event_box::{ChangeBox, EventBox};
 use heading::{NameColumn, count_bars};
 use layout::Layout;
 use line::LineGroup;
-use note::{Spot, TieStart, rest_glyph};
-use other_pedal::{PedalEndPair, PedalMove};
+use note::{Spot, rest_glyph};
+use other_pedal::PedalEndPair;
 use outer_mark::MarkChoice;
 use page::Page;
 pub use page::Paper;
-use placed::{Placed, PlacedEvent, ReadingGroup};
+use part::{
+    Part, Voice, are_keys_drawable, are_on_staves, line_breaks, most_other_voices, note_barlines,
+    numeric_times, page_breaks, room_of_staves,
+};
+use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
-use slide::SlideEnd;
 use slur::{SlurGroup, SlurKind};
-use trill_line::OpenTrill;
+use system::{LastStaff, System, columns};
 use voice::make_room_for_visitors;
-use words_line::OpenText;
 
 const PX_PER_MM: f32 = 96.0 / 25.4;
 
@@ -75,15 +74,6 @@ const THICK_BARLINE: f32 = 0.55;
 const THIN_THICK_SEPARATION: f32 = 0.37;
 /// At most; the music may ask for a new system earlier
 const BARS_PER_SYSTEM: usize = 4;
-const STAFF_DISTANCE: f32 = 9.0;
-/// Under the last staff of a piano
-const PIANO_DISTANCE: f32 = 10.5;
-const SYSTEM_DISTANCE: f32 = 11.0;
-/// At least this much between what is under one staff and what is over the next
-const STAFF_CLEARANCE: f32 = 0.8;
-
-/// Every letter with a double sharp or double flat; no sign is triple
-const MAX_KEY_ACCIDENTALS: i32 = 14;
 
 /// Room after a column whose next column is a quarter later, in staff spaces;
 /// twice as long until the next column adds half of this, and half as long takes half away
@@ -107,193 +97,6 @@ fn gap(ticks: u32) -> f32 {
     (QUARTER_GAP * (1.0 + 0.5 * quarters.log2())).max(MIN_GAP)
 }
 
-/// One voice of a staff from start to end, and what is still open while it is drawn
-#[derive(Clone)]
-struct Voice {
-    placed: Placed,
-    /// Ties waiting for the notes they hold on to: more than one after a chord
-    ties: Vec<TieStart>,
-    /// Where a slide starts that waits for the note it goes to
-    slide: Option<SlideEnd>,
-    /// The notes of a beamed group so far
-    beam: Vec<BeamedNote>,
-    /// The room each event of the system takes, for its tuplets and slurs
-    boxes: Vec<EventBox>,
-    /// A slur that goes on in the next system
-    slur: Option<Side>,
-    /// The same for a longer one, around others
-    phrase: Option<Side>,
-    /// The same for a trill with a wavy line, and for words with a dashed one
-    trill_line: Option<OpenTrill>,
-    words_line: Option<OpenText>,
-    /// A hairpin that goes on in the next system
-    hairpin: Option<HairpinStyle>,
-}
-
-impl Voice {
-    fn new(placed: Placed) -> Voice {
-        Voice {
-            placed,
-            ties: Vec::new(),
-            slide: None,
-            beam: Vec::new(),
-            boxes: Vec::new(),
-            slur: None,
-            phrase: None,
-            trill_line: None,
-            words_line: None,
-            hairpin: None,
-        }
-    }
-
-    /// Adds what its events take to the room of the staves that they are on
-    fn add_to(&self, room: &mut [Vec<ChangeBox>]) {
-        for event in &self.boxes {
-            room[event.staff].extend(event.room());
-        }
-    }
-
-    /// Whether the first event from this tick on ends a hairpin
-    fn ends_hairpin_from(&self, tick: u32) -> bool {
-        match self.placed.events.range(tick..).next() {
-            Some((_, placed)) => placed.event.ends_hairpin(),
-            None => false,
-        }
-    }
-}
-
-/// One staff's music, and what is still open while it is drawn
-#[derive(Clone)]
-struct Part {
-    /// How its notes are written, all the time
-    readings: ReadingGroup,
-    /// The clef and the key that hold where the drawing is
-    clef: Clef,
-    key: Key,
-    /// The first one has all of the staff's music but for the others, which have gaps where the
-    /// staff has fewer voices
-    voices: Vec<Voice>,
-    /// The room of the system's small clefs, changes of key and words
-    changes: Vec<ChangeBox>,
-    /// The room of the grace notes and breath marks on this staff, which slurs go around
-    graces: Vec<ChangeBox>,
-    /// What the bar has so far, for one that goes on
-    written: Option<AccidentalMemory>,
-    /// How far the last word in place of a hairpin reaches in this system; 0 without one
-    word_end: f32,
-    /// The same for the last sign of the middle pedal
-    pedal_end: f32,
-    /// Whether the middle pedal is down where the next system starts
-    is_sostenuto_down: bool,
-    /// How far the system that was drawn last reaches over the top line and under the bottom one
-    over: f32,
-    under: f32,
-}
-
-/// One line of music, across all staves
-#[derive(Clone)]
-struct System {
-    index: usize,
-    /// The one of its first bar: 1 for the first bar of the music that is not a pickup
-    bar_number: usize,
-    lines: LineGroup,
-    /// The height of each staff's bottom line, from the top staff down
-    staves: Vec<f32>,
-    /// Which of them their barlines join
-    groups: Vec<StaffGroup>,
-    bars: Vec<Bar>,
-    /// The tick that its music starts at, which is later than the start of its first bar when
-    /// that bar is a pickup
-    start: u32,
-    /// The tick after its last bar
-    end: u32,
-    /// The tick after the last note or rest of the score, which may be inside the last bar
-    music_end: u32,
-    /// Every time signature of the score where it starts
-    new_times: Vec<TimeChange>,
-    /// Whether time signatures are only numbers, by the ticks from which on that holds
-    numeric_times: BTreeMap<u32, bool>,
-    /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
-    bars_go_on: BTreeSet<u32>,
-    /// The repeat signs of the whole score, by their ticks
-    repeat_signs: BTreeMap<u32, RepeatSign>,
-    /// The barlines that the music asks for itself, by their ticks
-    barlines: BTreeMap<u32, Barline>,
-    /// By their first ticks
-    endings: BTreeMap<u32, EndingSpan>,
-    /// The music ends here
-    is_last: bool,
-    /// It is only drawn to see how much room each staff needs
-    is_trial: bool,
-    /// How many times as much room as usual its notes have after them, to fill a page
-    stretch: f32,
-}
-
-/// Whether this staff is the last one of a piano
-fn ends_piano(groups: &[StaffGroup], staff: usize) -> bool {
-    for group in groups {
-        if group.is_piano && group.last == staff {
-            return true;
-        }
-    }
-    false
-}
-
-impl System {
-    /// Only the first ones of its bars
-    fn with_bars(&self, count: usize) -> System {
-        let mut shorter = self.clone();
-        shorter.bars.truncate(count);
-        shorter.end = shorter.bars[count - 1].end;
-        shorter.is_last = self.is_last && count == self.bars.len();
-        shorter
-    }
-
-    /// Puts its staves under the last one that is drawn, or at the top without one, with enough
-    /// room for what is around each of them in `parts`; returns its own last one
-    fn place_staves(&mut self, parts: &[Part], above: Option<&LastStaff>) -> LastStaff {
-        let mut last = LastStaff { y: 0.0, under: 0.0 };
-        for (staff, part) in parts.iter().enumerate() {
-            let distance = if staff == 0 {
-                SYSTEM_DISTANCE
-            } else if ends_piano(&self.groups, staff - 1) {
-                PIANO_DISTANCE
-            } else {
-                STAFF_DISTANCE
-            };
-            let y = match above {
-                _ if staff > 0 => last.next(part, distance, self.lines),
-                Some(above) => above.next(part, distance, self.lines),
-                None => 0.0,
-            };
-            self.staves[staff] = y;
-            last = LastStaff {
-                y,
-                under: part.under,
-            };
-        }
-        last
-    }
-
-    /// The time signature that starts at this tick; None when none does
-    fn time_at(&self, tick: u32) -> Option<Time> {
-        for new in &self.new_times {
-            if new.position == tick {
-                return Some(new.time);
-            }
-        }
-        None
-    }
-
-    /// Whether a time signature at this tick is only numbers, not a C
-    fn has_numeric_time(&self, tick: u32) -> bool {
-        match self.numeric_times.range(..=tick).next_back() {
-            Some((_, &is_numeric)) => is_numeric,
-            None => false,
-        }
-    }
-}
-
 /// Where some things of the system that is being drawn are, for what goes over them
 struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
@@ -311,21 +114,6 @@ struct AfterBarline {
     x: f32,
     /// Where that barline starts
     barline: f32,
-}
-
-/// The staff above the next one
-struct LastStaff {
-    y: f32,
-    /// How far it reaches under its bottom line
-    under: f32,
-}
-
-impl LastStaff {
-    /// Where the next staff goes: `distance` staff spaces down, or more when the two would touch
-    fn next(&self, part: &Part, distance: f32, lines: LineGroup) -> f32 {
-        let needed = self.under + part.over + lines.height() + STAFF_CLEARANCE * lines.space;
-        self.y - needed.max(distance * lines.space)
-    }
 }
 
 impl Engraver {
@@ -1096,21 +884,6 @@ impl Engraver {
     }
 }
 
-/// Tells every event that has a barline right in front of it where that is
-fn note_barlines(parts: &mut [Part], after_barlines: &[AfterBarline]) {
-    for part in parts {
-        for voice in &mut part.voices {
-            for event in &mut voice.boxes {
-                for after in after_barlines {
-                    if (event.column_x() - after.x).abs() < 1.0 {
-                        event.barline_before = Some(after.barline);
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// A rest that fills a bar, until it is drawn
 struct BarRest {
     /// The one whose music it is in
@@ -1118,196 +891,4 @@ struct BarRest {
     /// The place of its voice there
     voice: usize,
     layout: Layout,
-}
-
-impl Part {
-    /// The key that starts at this tick, in any voice; None when none does
-    fn key_at(&self, tick: u32) -> Option<Key> {
-        for voice in &self.voices {
-            if let Some(placed) = voice.placed.events.get(&tick)
-                && placed.event.key().is_some()
-            {
-                return placed.event.key();
-            }
-        }
-        None
-    }
-
-    fn ends_hairpin_at(&self, tick: u32) -> bool {
-        for voice in &self.voices {
-            if let Some(placed) = voice.placed.events.get(&tick)
-                && placed.event.ends_hairpin()
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// What the middle pedal does next, from this tick on; None when it does nothing
-    fn sostenuto_from(&self, tick: u32) -> Option<PedalMove> {
-        let mut next: Option<(u32, PedalMove)> = None;
-        for voice in &self.voices {
-            for (&start, placed) in voice.placed.events.range(tick..) {
-                if let Some(moves) = PedalMove::of(&placed.event, Pedal::Sostenuto) {
-                    if next.is_none_or(|(before, _)| start < before) {
-                        next = Some((start, moves));
-                    }
-                    break;
-                }
-            }
-        }
-        next.map(|(_, moves)| moves)
-    }
-
-    /// The breath marks after what ends at this tick, with their staves
-    fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark)> {
-        let mut breaths: Vec<(usize, BreathMark)> = Vec::new();
-        for voice in &self.voices {
-            if let Some(placed) = voice.placed.ended_at(tick)
-                && let Some(breath) = placed.event.breath()
-            {
-                breaths.push((placed.staff, breath));
-            }
-        }
-        breaths
-    }
-
-    /// The clef that holds at this tick
-    fn clef_at(&self, tick: u32) -> Clef {
-        self.readings.at(tick).clef
-    }
-}
-
-/// How many voices the staff has next to the first one where it has the most of them
-fn most_other_voices(events: &[Event]) -> usize {
-    let mut most = 0;
-    for event in events {
-        most = most.max(event.other_voices().len());
-    }
-    most
-}
-
-/// Whether no key of the staff needs triple sharps or triple flats, such as D double sharp major
-fn are_keys_drawable(staff: &diana_music::Staff) -> bool {
-    let mut keys = vec![staff.key];
-    for event in &staff.events {
-        keys.extend(event.key());
-        for each in event.other_voices().iter().flatten() {
-            keys.extend(each.key());
-        }
-    }
-    for key in keys {
-        if key.fifths().abs() > MAX_KEY_ACCIDENTALS {
-            return false;
-        }
-    }
-    true
-}
-
-/// Whether a score with this many staves has all of those that the notes of this one are on
-fn are_on_staves(staff: &diana_music::Staff, count: usize) -> bool {
-    for event in &staff.events {
-        for each in [event]
-            .into_iter()
-            .chain(event.other_voices().iter().flatten())
-        {
-            if each.staff().is_some_and(|staff| staff >= count) {
-                return false;
-            }
-        }
-    }
-    true
-}
-
-/// What is on each staff of the system so far, whichever part it is from
-fn room_of_staves(parts: &mut [Part]) -> Vec<Vec<ChangeBox>> {
-    let mut room: Vec<Vec<ChangeBox>> = Vec::new();
-    for part in parts.iter_mut() {
-        let mut own = std::mem::take(&mut part.changes);
-        own.append(&mut part.graces);
-        room.push(own);
-    }
-    for part in parts.iter() {
-        for voice in &part.voices {
-            voice.add_to(&mut room);
-        }
-    }
-    room
-}
-
-/// Every tick where the music asks for a new system: whichever staff says so, it is for all of them
-fn line_breaks(parts: &[Part]) -> BTreeSet<u32> {
-    let mut breaks: BTreeSet<u32> = BTreeSet::new();
-    for part in parts {
-        for voice in &part.voices {
-            for (&start, placed) in &voice.placed.events {
-                if placed.event.has_line_break() {
-                    breaks.insert(start + placed.event.ticks());
-                }
-            }
-        }
-    }
-    breaks
-}
-
-/// The same for the ticks where the music asks for a new page; each of them is a line break too
-fn page_breaks(parts: &[Part]) -> BTreeSet<u32> {
-    let mut breaks: BTreeSet<u32> = BTreeSet::new();
-    for (start, placed) in all_events(parts) {
-        if placed.event.has_page_break() {
-            breaks.insert(start + placed.event.ticks());
-        }
-    }
-    breaks
-}
-
-/// The events of every voice of these parts with the ticks they start at, one voice after another
-fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
-    let mut all: Vec<(u32, &PlacedEvent)> = Vec::new();
-    for part in parts {
-        for voice in &part.voices {
-            for (&start, placed) in &voice.placed.events {
-                all.push((start, placed));
-            }
-        }
-    }
-    all
-}
-
-/// Whether time signatures are only numbers, by the ticks from which on that holds; where two
-/// staves do not agree, the lower one decides
-fn numeric_times(parts: &[Part]) -> BTreeMap<u32, bool> {
-    let mut numeric: BTreeMap<u32, bool> = BTreeMap::new();
-    for (start, placed) in all_events(parts) {
-        if let Some(is_numeric) = placed.event.numeric_times() {
-            numeric.insert(start, is_numeric);
-        }
-    }
-    numeric
-}
-
-/// Every moment in the bar where some part starts a note or rest, or where there is a barline
-/// or breath mark, or small notes at the end of a note, before the music ends, in order
-fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
-    let mut starts: BTreeSet<u32> = BTreeSet::new();
-    for part in parts {
-        for voice in &part.voices {
-            for (&start, placed) in voice.placed.events.range(bar.start..bar.end) {
-                starts.insert(start);
-                let end = start + placed.event.ticks();
-                let has_more =
-                    placed.event.breath().is_some() || placed.event.after_grace().is_some();
-                if has_more && end < bar.end.min(system.music_end) {
-                    starts.insert(end);
-                }
-            }
-        }
-    }
-    for &tick in system.barlines.keys() {
-        if tick > bar.start && tick < bar.end.min(system.music_end) {
-            starts.insert(tick);
-        }
-    }
-    Vec::from_iter(starts)
 }

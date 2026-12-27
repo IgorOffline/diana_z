@@ -8,8 +8,9 @@ use diana_music::JumpSign;
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::mark::{centered, free_height};
+use super::part::all_events;
 use super::text::text;
-use super::{Part, PlaceMap, System, all_events};
+use super::{Part, PlaceMap, System};
 use crate::{Engraver, smufl};
 
 /// The signs are this much smaller than the font has them

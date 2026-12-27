@@ -6,10 +6,10 @@ use std::slice;
 
 use diana_music::{Clef, Duration, Event, Meter, Pitch, Side, Sign, beam_groups_from};
 
-use super::STAFF_DISTANCE;
 use super::beam::BeamRole;
 use super::line::{Reading, staff_position};
 use super::slur::SlurKind;
+use super::system::STAFF_DISTANCE;
 
 /// The beams of a group on two staves are between them when its nearest notes there are at least
 /// this many staff positions apart

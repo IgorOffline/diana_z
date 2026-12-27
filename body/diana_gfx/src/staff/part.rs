@@ -1,0 +1,285 @@
+//! The music of each staff, and what is still open in it while it is drawn
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use diana_music::{BreathMark, Clef, Event, Key, Pedal, Side};
+
+use super::AfterBarline;
+use super::accidental::AccidentalMemory;
+use super::beam::BeamedNote;
+use super::dynamic::HairpinStyle;
+use super::event_box::{ChangeBox, EventBox};
+use super::note::TieStart;
+use super::other_pedal::PedalMove;
+use super::placed::{Placed, PlacedEvent, ReadingGroup};
+use super::slide::SlideEnd;
+use super::trill_line::OpenTrill;
+use super::words_line::OpenText;
+
+/// Every letter with a double sharp or double flat; no sign is triple
+const MAX_KEY_ACCIDENTALS: i32 = 14;
+
+/// One voice of a staff from start to end, and what is still open while it is drawn
+#[derive(Clone)]
+pub(super) struct Voice {
+    pub(super) placed: Placed,
+    /// Ties waiting for the notes they hold on to: more than one after a chord
+    pub(super) ties: Vec<TieStart>,
+    /// Where a slide starts that waits for the note it goes to
+    pub(super) slide: Option<SlideEnd>,
+    /// The notes of a beamed group so far
+    pub(super) beam: Vec<BeamedNote>,
+    /// The room each event of the system takes, for its tuplets and slurs
+    pub(super) boxes: Vec<EventBox>,
+    /// A slur that goes on in the next system
+    pub(super) slur: Option<Side>,
+    /// The same for a longer one, around others
+    pub(super) phrase: Option<Side>,
+    /// The same for a trill with a wavy line, and for words with a dashed one
+    pub(super) trill_line: Option<OpenTrill>,
+    pub(super) words_line: Option<OpenText>,
+    /// A hairpin that goes on in the next system
+    pub(super) hairpin: Option<HairpinStyle>,
+}
+
+impl Voice {
+    pub(super) fn new(placed: Placed) -> Voice {
+        Voice {
+            placed,
+            ties: Vec::new(),
+            slide: None,
+            beam: Vec::new(),
+            boxes: Vec::new(),
+            slur: None,
+            phrase: None,
+            trill_line: None,
+            words_line: None,
+            hairpin: None,
+        }
+    }
+
+    /// Adds what its events take to the room of the staves that they are on
+    pub(super) fn add_to(&self, room: &mut [Vec<ChangeBox>]) {
+        for event in &self.boxes {
+            room[event.staff].extend(event.room());
+        }
+    }
+
+    /// Whether the first event from this tick on ends a hairpin
+    pub(super) fn ends_hairpin_from(&self, tick: u32) -> bool {
+        match self.placed.events.range(tick..).next() {
+            Some((_, placed)) => placed.event.ends_hairpin(),
+            None => false,
+        }
+    }
+}
+
+/// One staff's music, and what is still open while it is drawn
+#[derive(Clone)]
+pub(super) struct Part {
+    /// How its notes are written, all the time
+    pub(super) readings: ReadingGroup,
+    /// The clef and the key that hold where the drawing is
+    pub(super) clef: Clef,
+    pub(super) key: Key,
+    /// The first one has all of the staff's music but for the others, which have gaps where the
+    /// staff has fewer voices
+    pub(super) voices: Vec<Voice>,
+    /// The room of the system's small clefs, changes of key and words
+    pub(super) changes: Vec<ChangeBox>,
+    /// The room of the grace notes and breath marks on this staff, which slurs go around
+    pub(super) graces: Vec<ChangeBox>,
+    /// What the bar has so far, for one that goes on
+    pub(super) written: Option<AccidentalMemory>,
+    /// How far the last word in place of a hairpin reaches in this system; 0 without one
+    pub(super) word_end: f32,
+    /// The same for the last sign of the middle pedal
+    pub(super) pedal_end: f32,
+    /// Whether the middle pedal is down where the next system starts
+    pub(super) is_sostenuto_down: bool,
+    /// How far the system that was drawn last reaches over the top line and under the bottom one
+    pub(super) over: f32,
+    pub(super) under: f32,
+}
+
+/// Tells every event that has a barline right in front of it where that is
+pub(super) fn note_barlines(parts: &mut [Part], after_barlines: &[AfterBarline]) {
+    for part in parts {
+        for voice in &mut part.voices {
+            for event in &mut voice.boxes {
+                for after in after_barlines {
+                    if (event.column_x() - after.x).abs() < 1.0 {
+                        event.barline_before = Some(after.barline);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Part {
+    /// The key that starts at this tick, in any voice; None when none does
+    pub(super) fn key_at(&self, tick: u32) -> Option<Key> {
+        for voice in &self.voices {
+            if let Some(placed) = voice.placed.events.get(&tick)
+                && placed.event.key().is_some()
+            {
+                return placed.event.key();
+            }
+        }
+        None
+    }
+
+    pub(super) fn ends_hairpin_at(&self, tick: u32) -> bool {
+        for voice in &self.voices {
+            if let Some(placed) = voice.placed.events.get(&tick)
+                && placed.event.ends_hairpin()
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// What the middle pedal does next, from this tick on; None when it does nothing
+    pub(super) fn sostenuto_from(&self, tick: u32) -> Option<PedalMove> {
+        let mut next: Option<(u32, PedalMove)> = None;
+        for voice in &self.voices {
+            for (&start, placed) in voice.placed.events.range(tick..) {
+                if let Some(moves) = PedalMove::of(&placed.event, Pedal::Sostenuto) {
+                    if next.is_none_or(|(before, _)| start < before) {
+                        next = Some((start, moves));
+                    }
+                    break;
+                }
+            }
+        }
+        next.map(|(_, moves)| moves)
+    }
+
+    /// The breath marks after what ends at this tick, with their staves
+    pub(super) fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark)> {
+        let mut breaths: Vec<(usize, BreathMark)> = Vec::new();
+        for voice in &self.voices {
+            if let Some(placed) = voice.placed.ended_at(tick)
+                && let Some(breath) = placed.event.breath()
+            {
+                breaths.push((placed.staff, breath));
+            }
+        }
+        breaths
+    }
+
+    /// The clef that holds at this tick
+    pub(super) fn clef_at(&self, tick: u32) -> Clef {
+        self.readings.at(tick).clef
+    }
+}
+
+/// How many voices the staff has next to the first one where it has the most of them
+pub(super) fn most_other_voices(events: &[Event]) -> usize {
+    let mut most = 0;
+    for event in events {
+        most = most.max(event.other_voices().len());
+    }
+    most
+}
+
+/// Whether no key of the staff needs triple sharps or triple flats, such as D double sharp major
+pub(super) fn are_keys_drawable(staff: &diana_music::Staff) -> bool {
+    let mut keys = vec![staff.key];
+    for event in &staff.events {
+        keys.extend(event.key());
+        for each in event.other_voices().iter().flatten() {
+            keys.extend(each.key());
+        }
+    }
+    for key in keys {
+        if key.fifths().abs() > MAX_KEY_ACCIDENTALS {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a score with this many staves has all of those that the notes of this one are on
+pub(super) fn are_on_staves(staff: &diana_music::Staff, count: usize) -> bool {
+    for event in &staff.events {
+        for each in [event]
+            .into_iter()
+            .chain(event.other_voices().iter().flatten())
+        {
+            if each.staff().is_some_and(|staff| staff >= count) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// What is on each staff of the system so far, whichever part it is from
+pub(super) fn room_of_staves(parts: &mut [Part]) -> Vec<Vec<ChangeBox>> {
+    let mut room: Vec<Vec<ChangeBox>> = Vec::new();
+    for part in parts.iter_mut() {
+        let mut own = std::mem::take(&mut part.changes);
+        own.append(&mut part.graces);
+        room.push(own);
+    }
+    for part in parts.iter() {
+        for voice in &part.voices {
+            voice.add_to(&mut room);
+        }
+    }
+    room
+}
+
+/// Every tick where the music asks for a new system: whichever staff says so, it is for all of them
+pub(super) fn line_breaks(parts: &[Part]) -> BTreeSet<u32> {
+    let mut breaks: BTreeSet<u32> = BTreeSet::new();
+    for part in parts {
+        for voice in &part.voices {
+            for (&start, placed) in &voice.placed.events {
+                if placed.event.has_line_break() {
+                    breaks.insert(start + placed.event.ticks());
+                }
+            }
+        }
+    }
+    breaks
+}
+
+/// The same for the ticks where the music asks for a new page; each of them is a line break too
+pub(super) fn page_breaks(parts: &[Part]) -> BTreeSet<u32> {
+    let mut breaks: BTreeSet<u32> = BTreeSet::new();
+    for (start, placed) in all_events(parts) {
+        if placed.event.has_page_break() {
+            breaks.insert(start + placed.event.ticks());
+        }
+    }
+    breaks
+}
+
+/// The events of every voice of these parts with the ticks they start at, one voice after another
+pub(super) fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
+    let mut all: Vec<(u32, &PlacedEvent)> = Vec::new();
+    for part in parts {
+        for voice in &part.voices {
+            for (&start, placed) in &voice.placed.events {
+                all.push((start, placed));
+            }
+        }
+    }
+    all
+}
+
+/// Whether time signatures are only numbers, by the ticks from which on that holds; where two
+/// staves do not agree, the lower one decides
+pub(super) fn numeric_times(parts: &[Part]) -> BTreeMap<u32, bool> {
+    let mut numeric: BTreeMap<u32, bool> = BTreeMap::new();
+    for (start, placed) in all_events(parts) {
+        if let Some(is_numeric) = placed.event.numeric_times() {
+            numeric.insert(start, is_numeric);
+        }
+    }
+    numeric
+}

@@ -82,7 +82,7 @@ CODA        : '\\codaMark' ;
 END_WORDS   : '\\textEndMark' ;
 START_WORDS : '\\textMark' ;  // \textMark "Trio": words that start there
 EQUALS      : '=' ;
-// "Allegro", on one line; MusicReader.java refuses what cannot be drawn, such as a backslash
+// "Allegro", on one line; SymbolReader.java refuses what cannot be drawn, such as a backslash
 STRING          : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
 UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuses it
 // d, fis (sharp), bes (flat), fisis and beses (double); es and as are short for ees and aes

@@ -101,7 +101,7 @@ public class RustMusic {
         + " }";
   }
 
-  /** MusicReader refuses the characters that would need a backslash */
+  /** SymbolReader refuses the characters that would need a backslash */
   private static String optional(String words) {
     return words == null ? "None" : "Some(\"" + words + "\".to_string())";
   }
@@ -190,7 +190,7 @@ public class RustMusic {
         imports.add("Tempo");
         rust += ".with_tempo(Tempo::new(" + length(tempo.beat) + ", " + tempo.perMinute + "))";
       }
-      // MusicReader refuses the characters that would need a backslash
+      // SymbolReader refuses the characters that would need a backslash
       rust += tempo.words == null ? "" : ".with_tempo_words(\"" + tempo.words + "\")";
     }
     if (changes.key != null) {

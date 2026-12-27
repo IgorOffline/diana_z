@@ -1,0 +1,350 @@
+using NUnit.Framework;
+
+/// <summary>Dynamics, hairpins and pedals, which are under the staff</summary>
+[TestFixture]
+public class DynamicDrawingTest : DrawingTest
+{
+    // The pedal is under everything else, and all of its signs in a line are equally low
+    [Test]
+    public void PedalIsUnderEverythingElse_Count()
+    {
+        Assert.That(
+            Count(
+                "2 pedal, 2 star",
+                CMajor,
+                "4/4",
+                @"c4\sustainOn d e\sustainOff\sustainOn f\sustainOff"),
+            Is.EqualTo("2 pedal, 2 star"));
+    }
+
+    [Test]
+    public void PedalIsUnderEverythingElse_PedalUnderAStem()
+    {
+        Assert.That(
+            Draw(new UnderReader("pedal"), CMajor, "4/4", @"d8\sustainOn r r4 r2"),
+            Is.EqualTo("under all"));
+    }
+
+    [Test]
+    public void PedalIsUnderEverythingElse_PedalUnderAP()
+    {
+        Assert.That(
+            Draw(new HeightReader("pedal", "p"), CMajor, "4/4", @"c4\p\sustainOn r r2"),
+            Is.EqualTo("under"));
+    }
+
+    [Test]
+    public void PedalIsUnderEverythingElse_PedalUnderWords()
+    {
+        Assert.That(
+            Draw(new HeightReader("pedal", "letter a"), CMajor, "4/4", @"c4_""a""\sustainOn r r2"),
+            Is.EqualTo("under"));
+    }
+
+    [Test]
+    public void PedalIsUnderEverythingElse_PedalAndStar()
+    {
+        Assert.That(
+            Draw(
+                new HeightReader("pedal", "star"),
+                CMajor,
+                "4/4",
+                @"c,,4\sustainOn r r c'\sustainOff"),
+            Is.EqualTo("same height"));
+    }
+
+    [Test]
+    public void PedalIsUnderEverythingElse_StarBeforeAPedal()
+    {
+        Assert.That(
+            Draw(
+                new LeftReader("star", "pedal"),
+                CMajor,
+                "4/4",
+                @"c4\sustainOn r c\sustainOff\sustainOn r"),
+            Is.EqualTo("farther right"));
+    }
+
+    // The words for the left pedal; where it goes up and down again it stays soft
+    [TestCase(@"c4\unaCorda d e\treCorde\unaCorda f", "1 letter u, 0 letter t")]
+    [TestCase(@"c4\unaCorda d e f\treCorde", "1 letter u, 1 letter t")]
+    [TestCase(@"c4\unaCorda d e f\unaCorda", "2 letter u, 0 letter t")]
+    public void WordsForTheLeftPedal_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void WordsForTheLeftPedal_UnaCordaUnderALowNote()
+    {
+        Assert.That(
+            Draw(new UnderReader("letter u"), CMajor, "4/4", @"d8\unaCorda r r4 r2"),
+            Is.EqualTo("under all"));
+    }
+
+    [Test]
+    public void WordsForTheLeftPedal_UnaCordaUnderAPedal()
+    {
+        Assert.That(
+            Draw(
+                new HeightReader("letter u", "pedal"),
+                CMajor,
+                "4/4",
+                @"c4\sustainOn\unaCorda r r2"),
+            Is.EqualTo("under"));
+    }
+
+    [TestCase(@"c4\unaCorda c\treCorde r2", "under", Description = "una corda and tre corde")]
+    [TestCase(
+        @"c1\unaCorda c c\treCorde",
+        "same height",
+        Description = "una corda and a later tre corde")]
+    public void WordsForTheLeftPedal_HeightLetterTAndLetterU(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new HeightReader("letter t", "letter u"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
+    }
+
+    // They do not move the notes
+    [Test]
+    public void PedalSignsDoNotMoveTheNotes_NotesOverUnaCorda()
+    {
+        Assert.That(
+            Draw(new DistanceReader(), CMajor, "4/4", @"d4\unaCorda d\treCorde r2"),
+            Is.EqualTo("2.7 spaces"));
+    }
+
+    [Test]
+    public void PedalSignsDoNotMoveTheNotes_TreCordeAtTheEnd()
+    {
+        Assert.That(
+            Draw(new BarlineReader("letter e"), CMajor, "4/4", @"c4\unaCorda r r d\treCorde"),
+            Is.EqualTo("barlines after it: 2"));
+    }
+
+    // The bracket for the middle pedal ends where the note starts at which the pedal goes up, and
+    // has a peak where it goes down again
+    [TestCase(
+        @"d4\sostenutoOn d\sostenutoOff d r",
+        "S note line hook note note",
+        Description = "Sost. Ped.")]
+    [TestCase(
+        @"d4\sostenutoOn d d\sostenutoOff\sostenutoOn d\sostenutoOff",
+        "S note note line peak note line hook note",
+        Description = "Sost. Ped. again")]
+    [TestCase(
+        @"d4\sostenutoOn d\sostenutoOff d\sostenutoOn d\sostenutoOff",
+        "S note line hook note S note line hook note",
+        Description = "two Sost. Ped.")]
+    [TestCase(
+        @"d4 d d\sostenutoOn r",
+        "note S note note line hook",
+        Description = "Sost. Ped. without an end")]
+    [TestCase(
+        @"d4\sostenutoOn r d\sostenutoOn r",
+        "S note S note line hook",
+        Description = "Sost. Ped. twice")]
+    public void BracketForTheMiddlePedal_Pedal(string notes, string expected)
+    {
+        Assert.That(Draw(new PedalReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void BracketForTheMiddlePedal_SostPedUnderAPedal()
+    {
+        Assert.That(
+            Draw(
+                new HeightReader("letter S", "pedal"),
+                CMajor,
+                "4/4",
+                @"c4\sustainOn\sostenutoOn r r2"),
+            Is.EqualTo("under"));
+    }
+
+    [Test]
+    public void BracketForTheMiddlePedal_SostPedUnderUnaCorda()
+    {
+        Assert.That(
+            Draw(
+                new HeightReader("letter S", "letter u"),
+                CMajor,
+                "4/4",
+                @"c4\unaCorda\sostenutoOn r r2"),
+            Is.EqualTo("under"));
+    }
+
+    // It goes on in the next line, but has its words only once
+    [TestCase(@"c1\sostenutoOn \break c\sostenutoOff c", "1 letter S, 2 pedal line, 1 octave hook")]
+    [TestCase(
+        @"c1\sostenutoOn \break c \break c\sostenutoOff",
+        "1 letter S, 3 pedal line, 1 octave hook")]
+    public void PedalBracketGoesOnInTheNextLine(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A dynamic is one glyph under its note, also when a stem, a slur or a 3 is there
+    [Test]
+    public void DynamicIsOneGlyphUnderItsNote_Count()
+    {
+        Assert.That(
+            Count("1 p, 1 mf, 1 fff", CMajor, "4/4", @"d4\p d d\mf d\fff"),
+            Is.EqualTo("1 p, 1 mf, 1 fff"));
+    }
+
+    [TestCase(@"c4\p r r2", "under all", Description = "p under the staff")]
+    [TestCase(@"d8\p r r4 r2", "under all", Description = "p under a stem")]
+    [TestCase(@"c,4\p r r2", "under all", Description = "p under a low note")]
+    [TestCase(@"g,4( a,\p g,) r", "under all", Description = "p under a slur")]
+    [TestCase(Triplet + @"f4 f\p f } r2", "under all", Description = "p under a 3")]
+    public void DynamicIsOneGlyphUnderItsNote_UnderP(string notes, string expected)
+    {
+        Assert.That(Draw(new UnderReader("p"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A hairpin opens one way and closes the other, also when a dynamic or another one ends it
+    [TestCase(@"d4\< d d\! r", "opens", Description = "louder")]
+    [TestCase(@"d4\> d d\! r", "closes", Description = "softer")]
+    [TestCase(@"d4\p\< d d\> d\pp", "opens, closes", Description = "both")]
+    public void HairpinOpensOneWayAndClosesTheOther(string notes, string expected)
+    {
+        Assert.That(Draw(new HairpinReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Even between two sixteenths it is long enough to see
+    [Test]
+    public void HairpinBetweenTwoSixteenthsIsLongEnoughToSee()
+    {
+        Assert.That(
+            Draw(new HairpinReader(), CMajor, "4/4", @"d16\p\< d\f d8 d4 r2"),
+            Is.EqualTo("opens"));
+    }
+
+    // One that ends right after a barline or repeat sign ends in front of it, whatever is there,
+    // but not when there are grace notes in between, and a barline during its last note does not
+    // matter
+    [TestCase(@"d2 d\< d1\!", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2 d\< d1\f", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2 d\< d1\> d\!", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2 d\< R1\!", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2 d\< r\! d", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2 d\< \key d \major d1\!", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d2\< \bar ""||"" d\! d1", "at a barline", Description = "hairpin in")]
+    [TestCase(@"d1 d2 d\< \break d1\!", "at a barline", Description = "hairpin in")]
+    [TestCase(@"<< { d'1\< d'\! } \\ { e'1 e' } >>", "at a barline", Description = "hairpin in")]
+    [TestCase(
+        @"d1 \repeat volta 2 { d2 d\< } \repeat volta 2 { d1\! }",
+        "at a barline",
+        Description = "hairpin up to a repeat sign")]
+    [TestCase(@"d2\< d\! d1", "at a note", Description = "hairpin in")]
+    [TestCase(@"d2 d\< \grace e8 d1\!", "at a note", Description = "hairpin in")]
+    [TestCase(
+        @"<< { d'2.\< d'4\! } \\ { d2 \bar ""||"" d } >>",
+        "at a note",
+        Description = "hairpin in")]
+    public void OneThatEndsRightAfterABarlineOrRepeatSignEndsInFrontOfIt(
+        string notes, string expected)
+    {
+        Assert.That(Draw(new HairpinEndReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // It goes on in the next line, partly open, but not when it ends at the first note there
+    [TestCase(
+        @"d1\< d d d d d d d d d\!",
+        "opens, stays open, opens",
+        Description = "over a line break")]
+    [TestCase(@"d1\< d d d d\!", "opens", Description = "up to a line break")]
+    public void HairpinGoesOnInTheNextLine(string notes, string expected)
+    {
+        Assert.That(Draw(new HairpinReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A word in its place has dashes after it, up to its end, also in the next line; without room
+    // for one there is only the word
+    [TestCase(@"c4\cresc d d d\!", "2 words, dashes after them", Description = "cresc.")]
+    [TestCase(@"d16\cresc d\f d8 d4 r2", "2 words, no dashes", Description = "short cresc.")]
+    public void HairpinWrittenAsAWordHasDashes_DashLetterC(string notes, string expected)
+    {
+        Assert.That(Draw(new DashReader("letter c"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void HairpinWrittenAsAWordHasDashes_DimAndP()
+    {
+        Assert.That(
+            Draw(new DashReader("letter d", "p"), CMajor, "4/4", @"d4\dim d d d\p"),
+            Is.EqualTo("1 words, dashes after them, up to p"));
+    }
+
+    // Only what ends it is moved away from it, so the notes over it are as far apart as without it
+    [TestCase("d4 d d d", "2.7 spaces")]
+    [TestCase(@"d4\decresc d d d\!", "2.7 spaces")]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_DistanceIn(string notes, string expected)
+    {
+        Assert.That(Draw(new DistanceReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_PAfterDim()
+    {
+        Assert.That(
+            Draw(new LeftReader("p", "letter ."), CMajor, "4/4", @"d16\dim d\p d8 d4 r2"),
+            Is.EqualTo("farther right"));
+    }
+
+    [Test]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_CrescBeforeABarline()
+    {
+        Assert.That(
+            Draw(new BarlineReader("letter ."), CMajor, "4/4", @"d1 d d d2.. d8\decresc d1\!"),
+            Is.EqualTo("barlines after it: 1"));
+    }
+
+    [TestCase(
+        @"d1\dim d d d d d d d d d\!",
+        "1 words, dashes after them, dashes in front of them",
+        Description = "cresc. over a line break")]
+    [TestCase(
+        @"d1\dim d d d d\!",
+        "1 words, dashes after them",
+        Description = "cresc. up to a line break")]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_DashLetterD(string notes, string expected)
+    {
+        Assert.That(Draw(new DashReader("letter d"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_PAndCresc()
+    {
+        Assert.That(
+            Draw(new HeightReader("p", "letter m"), CMajor, "4/4", @"d4\p\dim d a,, d\!"),
+            Is.EqualTo("same height"));
+    }
+
+    [Test]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_PBeforeCresc()
+    {
+        Assert.That(
+            Draw(new LeftReader("p", "letter d"), CMajor, "4/4", @"d4\p\dim d d d\!"),
+            Is.EqualTo("farther left"));
+    }
+
+    [Test]
+    public void OnlyWhatEndsItIsMovedAwayFromIt_CrescUnderALowNote()
+    {
+        Assert.That(
+            Draw(new HeightReader("letter m", "pedal"), CMajor, "4/4", @"d4\dim\sustainOn d d d\!"),
+            Is.EqualTo("over"));
+    }
+
+    // It ends where a rest begins, and letters are under the rest, whether or not it has dots
+    [TestCase(@"d4\< d r8\! d d4", "a hairpin ends at it", Description = "up to a rest")]
+    [TestCase(@"r8\p d d4 d2", "p is under it", Description = "p under a rest")]
+    [TestCase(@"r8.\p d16 d4 d2", "p is under it", Description = "p under a dotted rest")]
+    [TestCase(@"d4\< d r8\p d d4", "p is under it", Description = "up to a p under a rest")]
+    public void HairpinWordsEndWhereARestBegins(string notes, string expected)
+    {
+        Assert.That(Draw(new RestReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+}
