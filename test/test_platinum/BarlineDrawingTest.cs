@@ -159,6 +159,93 @@ public class BarlineDrawingTest : DrawingTest
             Is.EqualTo("barlines after it: 4"));
     }
 
+    // A \repeat segno has plain barlines, no brackets over its endings, a segno where it starts and
+    // a coda before each ending; the first coda is one sign, and the second two
+    [Test]
+    public void RepeatSegnoHasPlainBarlines()
+    {
+        Assert.That(
+            Draw(new SignReader(), CMajor, "4/4", @"r1 \repeat segno 2 { r1 r1 } r1"),
+            Is.EqualTo("| | | |#"));
+    }
+
+    [Test]
+    public void RepeatSegnoHasNoBrackets()
+    {
+        Assert.That(
+            Draw(
+                new EndingReader(),
+                CMajor,
+                "4/4",
+                @"r1 \repeat segno 2 { r1 } \alternative { { r1 } { r1 } } r1"),
+            Is.EqualTo(""));
+    }
+
+    [Test]
+    public void RepeatSegnoHasASegnoAndCodas()
+    {
+        Assert.That(
+            Draw(
+                new CountReader("1 segno, 3 coda, 1 letter D, 1 letter S"),
+                CMajor,
+                "4/4",
+                @"r1 \repeat segno 2 { r1 } \alternative { { r1 } { r1 } } r1"),
+            Is.EqualTo("1 segno, 3 coda, 1 letter D, 1 letter S"));
+    }
+
+    // Its D.S. is under the staff, and under a low note before it
+    [TestCase(@"r1 \repeat segno 2 { r1 } r1")]
+    [TestCase(@"r1 \repeat segno 2 { c,1 } r1")]
+    public void RepeatSegnoHasItsDSUnderTheStaff(string notes)
+    {
+        Assert.That(
+            Draw(new UnderReader("letter S"), CMajor, "4/4", notes), Is.EqualTo("under all"));
+    }
+
+    // \section is a double barline, and \fine a final one; in a \repeat segno the Fine is under
+    // the staff, and so is the D.C. al Fine at its end
+    [Test]
+    public void SectionAndFineHaveTheirBarlines()
+    {
+        Assert.That(
+            Draw(new SignReader(), CMajor, "4/4", @"r1 \section r1 \fine"),
+            Is.EqualTo("|| |#"));
+    }
+
+    // The music ends at the Fine, which keeps its final barline after a \section, and not at the
+    // plain barline at the end
+    [Test]
+    public void FineEndsTheMusic()
+    {
+        Assert.That(
+            Draw(
+                new SignReader(),
+                CMajor,
+                "4/4",
+                @"\repeat segno 2 { r1 \volta 2 \fine \volta 1 { \section r1 } }"),
+            Is.EqualTo("|# |"));
+    }
+
+    [Test]
+    public void RepeatSegnoHasItsFine()
+    {
+        Assert.That(
+            Draw(
+                new CountReader("1 letter D, 1 letter C, 2 letter F"),
+                CMajor,
+                "4/4",
+                @"\repeat segno 2 { r1 \volta 2 \fine \volta 1 r1 }"),
+            Is.EqualTo("1 letter D, 1 letter C, 2 letter F"));
+    }
+
+    [TestCase(@"\repeat segno 2 { r1 \volta 2 \fine \volta 1 r1 }")]
+    [TestCase(@"\repeat segno 2 { c,1 \volta 2 \fine \volta 1 c,1 }")]
+    public void RepeatSegnoHasItsFineUnderTheStaff(string notes)
+    {
+        Assert.That(
+            Draw(new UnderReader("letter F"), CMajor, "4/4", notes), Is.EqualTo("under all"));
+    }
+
     // Endings have brackets with the passes they are for: [ is a hook on either side
     [TestCase(@"\repeat volta 2 { r1 } \alternative { { r1 } { r1 } } r1", "[1.[ [2.")]
     [TestCase(@"\repeat volta 3 { r1 } \alternative { { r1 } { r1 } }", "[1.2.[ [3.")]

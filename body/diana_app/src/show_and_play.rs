@@ -13,7 +13,7 @@ use diana_zgui::ZguiUi;
 use crate::engraver;
 
 /// Shows the score in a window and plays it with a musician for each voice on each staff that it
-/// goes to; returns when the window is closed, which also stops the music
+/// goes to, and one for each line of chord names; returns when the window is closed, which also stops the music
 ///
 /// `parts` has a name for each staff, from the top down, which the log calls its musicians by
 pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
@@ -79,6 +79,22 @@ fn musicians(score: &Score, parts: &[&str]) -> Result<Vec<Musician>, String> {
                 MidiPlayer::new(MidirOut::connect("diana")),
             ));
         }
+    }
+    for line in &played.chord_lines {
+        let name = format!(
+            "Musician {} (chords over {})",
+            musicians.len() + 1,
+            parts[line.staff]
+        );
+        musicians.push(Musician::new(
+            &name,
+            line.events.clone(),
+            meter.clone(),
+            played.tempo_changes(),
+            Vec::new(),
+            played.staves[line.staff].key_changes(),
+            MidiPlayer::new(MidirOut::connect("diana")),
+        ));
     }
     Ok(musicians)
 }

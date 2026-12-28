@@ -106,6 +106,21 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
+    // The music ends at a \fine in all staves at once
+    [TestCase(
+        @"\new Staff { c1 \fine } \new Staff { d1 \fine }",
+        InC + "C3 Whole fine then Final\n" + InC + "D3 Whole fine then Final")]
+    [TestCase(
+        @"\new Staff { c1 \fine } \new Staff { d1 }",
+        @"1:28: every staff needs this \fine, at the same time, as the music ends there")]
+    [TestCase(
+        @"\new Staff { c1 } \new Staff { d1 \fine }",
+        @"1:46: every staff needs this \fine, at the same time, as the music ends there")]
+    public void FineIsForTheWholeScore(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(expected));
+    }
+
     // Every staff may have marks: they are counted together, and one at the same time is the same
     // one
     [TestCase(
@@ -207,8 +222,8 @@ public class LunaScoreTest : LunaTranslatorTest
             "1:36: mismatched input 'PianoStaff' expecting 'Staff'"),
         new TestCaseData(
             @"\new StaffGroup << \new Staff { c1 } >>",
-            @"1:17: \new StaffGroup is not supported: use \new Staff { },"
-                + @" or \new PianoStaff << >> with the staves of a piano"),
+            @"1:17: \new StaffGroup is not supported: use \new Staff { }, \new PianoStaff << >>"
+                + @" with the staves of a piano, or \new ChordNames \chordmode { } over a staff"),
     };
 
     [TestCaseSource(nameof(StavesOfAPianoAreAmongTheOthersCases))]

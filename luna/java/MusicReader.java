@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import luna.Music.Block;
 import luna.Music.ChangeGroup;
+import luna.Music.ChordLine;
 import luna.Music.Clef;
 import luna.Music.Event;
 import luna.Music.InstrumentName;
@@ -52,6 +53,10 @@ public class MusicReader {
   private final Map<Integer, Token> startWords = new HashMap<Integer, Token>();
 
   private final Map<Integer, Token> endWords = new HashMap<Integer, Token>();
+
+  /** Where each staff has a \fine, in the order the staves are read */
+  private final List<TreeMap<Integer, Token>> finesOfStaves =
+      new ArrayList<TreeMap<Integer, Token>>();
 
   private final ItemReader reader;
 
@@ -114,7 +119,21 @@ public class MusicReader {
   public Score score(LunaParser.ScoreContext ctx) {
     List<LunaParser.StaffContext> written = new ArrayList<LunaParser.StaffContext>();
     List<PianoStaff> pianos = new ArrayList<PianoStaff>();
+    // Each line of chord names, by the place of the staff after it
+    TreeMap<Integer, LunaParser.ChordNamesContext> chordNames =
+        new TreeMap<Integer, LunaParser.ChordNamesContext>();
+    LunaParser.ChordNamesContext lastChords = null;
     for (LunaParser.ScorePartContext part : ctx.scorePart()) {
+      if (part.chordNames() != null) {
+        if (lastChords != null) {
+          throw CompileError.at(
+              part, "a staff has one line of chord names at most: join these to the ones before");
+        }
+        lastChords = part.chordNames();
+        chordNames.put(written.size(), lastChords);
+        continue;
+      }
+      lastChords = null;
       if (part.staff() != null) {
         written.add(part.staff());
       } else {
@@ -157,15 +176,32 @@ public class MusicReader {
       Clef clef = staff.clef == null ? DEFAULT_CLEF : SymbolReader.clef(staff.clef);
       Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
       List<Event> events = events(music.get(i), bars, staff);
+      LyricsReader.add(written.get(i).lyrics(), events);
       InstrumentName name = HeaderReader.instrumentName(written.get(i).with());
       staves.add(new Staff(name, clef, key, BarReader.firstTime(times), pickup, events));
     }
     for (List<Item> items : music) {
       checkTemposBeforeRepeats(items);
     }
+    checkSameFines();
     numberMarks();
     numberSigns();
-    return new Score(ctx.name.getText(), HeaderReader.header(ctx.header()), staves, pianos);
+    if (lastChords != null) {
+      throw CompileError.at(
+          lastChords, "chord names go right before the staff that they are over, not after it");
+    }
+    List<ChordLine> chordLines = new ArrayList<ChordLine>();
+    int staffTicks = 0;
+    for (List<Item> items : music) {
+      staffTicks = Math.max(staffTicks, Item.ticks(items));
+    }
+    for (Map.Entry<Integer, LunaParser.ChordNamesContext> line : chordNames.entrySet()) {
+      List<Event> under = staves.get(line.getKey()).events;
+      List<Event> chords = ChordReader.events(line.getValue(), bars, staffTicks, under);
+      chordLines.add(new ChordLine(line.getKey(), chords));
+    }
+    return new Score(
+        ctx.name.getText(), HeaderReader.header(ctx.header()), staves, pianos, chordLines);
   }
 
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
@@ -245,11 +281,23 @@ public class MusicReader {
     Token lastMark = null;
     Token lastWords = null;
     Token lastSign = null;
+    // The \fine that the music ends at, after which nothing may be played, and why
+    Token endsAt = null;
+    String whyEnds = null;
+    Token lastFine = null;
+    TreeMap<Integer, Token> fines = new TreeMap<Integer, Token>();
+    finesOfStaves.add(fines);
     int staff = settings.index;
+    boolean isInVoices = false;
     // Where the staff goes on after several voices
     int staffAround = staff;
     HandDirection around = new HandDirection(false);
     HandDirection directions = around;
+    // The repeats with signs that are open here, where each one starts, and how many endings each
+    // of them has had
+    List<LunaParser.RepeatContext> openRepeats = new ArrayList<LunaParser.RepeatContext>();
+    List<Integer> repeatPositions = new ArrayList<Integer>();
+    List<Integer> endingCounts = new ArrayList<Integer>();
     for (Item item : items) {
       if (item.rehearsalMark != null) {
         lastMark = item.rehearsalMark.start;
@@ -272,6 +320,7 @@ public class MusicReader {
         changes.grace = item.grace.grace;
         noteGrace(position, changes.mark == null ? null : lastMark, lastSign);
       } else if (!item.otherVoices.isEmpty()) {
+        isInVoices = true;
         staffAround = staff;
         directions = new HandDirection(true);
         int start = bars.start + position;
@@ -286,6 +335,7 @@ public class MusicReader {
           }
         }
       } else if (item.isVoicesEdge) {
+        isInVoices = false;
         directions = around;
         if (staff != staffAround) {
           staff = staffAround;
@@ -293,12 +343,60 @@ public class MusicReader {
         }
       } else if (item.repeatStart != null) {
         changes.repeatStarts++;
-      } else if (item.repeatEnd != null && RepeatReader.endings(item.repeatEnd) == null) {
-        checked.get(checked.size() - 1).changes.passes.add(RepeatReader.passes(item.repeatEnd));
+        openRepeats.add(item.repeatStart);
+        repeatPositions.add(position);
+        endingCounts.add(0);
+        if (RepeatReader.isSegno(item.repeatStart)) {
+          changes.bySegno = true;
+          if (position > 0) {
+            lastSign = item.repeatStart.kind;
+            checkSegnoPlace(lastSign, "a \\repeat segno", position, bars);
+            checked.get(checked.size() - 1).changes.sign =
+                sharedSign("Segno", 0, lastSign, position);
+          }
+        }
+      } else if (item.repeatEnd != null) {
+        LunaParser.RepeatContext repeat = openRepeats.remove(openRepeats.size() - 1);
+        boolean isAtStart = repeatPositions.remove(repeatPositions.size() - 1) == 0;
+        int endingCount = endingCounts.remove(endingCounts.size() - 1);
+        Event last = checked.get(checked.size() - 1);
+        if (endingCount == 0) {
+          last.changes.passes.add(RepeatReader.passes(repeat));
+        }
+        if (RepeatReader.isSegno(repeat)) {
+          last.changes.bySegno = true;
+          if (endingCount == 0) {
+            addJumpWords(repeat, false, isAtStart, checked);
+          }
+          if (RepeatReader.hasFine(repeat)) {
+            endsAt = lastFine;
+            whyEnds =
+                "the music ends at this \\fine, in the last pass: nothing can come after the"
+                    + " \\repeat segno that has it";
+          }
+        }
       } else if (item.endingStart != null) {
         changes.ending = item.endingStart;
+        LunaParser.RepeatContext repeat = openRepeats.get(openRepeats.size() - 1);
+        int endingCount = endingCounts.get(endingCounts.size() - 1) + 1;
+        endingCounts.set(endingCounts.size() - 1, endingCount);
+        if (RepeatReader.isSegno(repeat)) {
+          changes.bySegno = true;
+          if (endingCount == 1) {
+            boolean isAtStart = repeatPositions.get(repeatPositions.size() - 1) == 0;
+            addJumpWords(repeat, true, isAtStart, checked);
+          }
+          lastSign = repeat.kind;
+          checkSegnoPlace(lastSign, "an ending of a \\repeat segno", position, bars);
+          checked.get(checked.size() - 1).changes.sign =
+              sharedSign("Coda", endingCount, lastSign, position);
+        }
       } else if (item.isEndingEnd) {
-        checked.get(checked.size() - 1).changes.endingEnds++;
+        Event last = checked.get(checked.size() - 1);
+        last.changes.endingEnds++;
+        if (RepeatReader.isSegno(openRepeats.get(openRepeats.size() - 1))) {
+          last.changes.bySegno = true;
+        }
       } else if (item.ottava != null) {
         changes.ottava = SymbolReader.octaves(item.ottava);
       } else if (item.startsCadenza()) {
@@ -311,7 +409,7 @@ public class MusicReader {
         addLineBreak(item.lineBreak, checked);
       } else if (item.jumpSign != null) {
         lastSign = item.jumpSign.start;
-        checkSignPlace(item.jumpSign, position, bars);
+        checkSignPlace(lastSign, position, bars);
         checked.get(checked.size() - 1).changes.sign = sharedSign(item.jumpSign, position);
       } else if (item.startWords != null) {
         lastWords = item.startWords.start;
@@ -323,13 +421,30 @@ public class MusicReader {
         addBreath(item.breath, checked);
       } else if (item.afterGrace != null) {
         checked.get(checked.size() - 1).changes.afterGrace = item.afterGrace;
+      } else if (item.fine != null) {
+        addFine(item, checked);
+        lastFine = item.fine;
+        fines.put(position, item.fine);
+        if (!item.isPassFine) {
+          endsAt = item.fine;
+          whyEnds = "the music ends at this \\fine: nothing can come after it";
+        }
       } else if (item.barline != null) {
-        checked.get(checked.size() - 1).changes.barline = SymbolReader.barline(item.barline);
+        ChangeGroup last = checked.get(checked.size() - 1).changes;
+        // A \section after a \fine leaves its final barline
+        if (!last.isFine || item.barline.SECTION() == null) {
+          last.barline = SymbolReader.barline(item.barline);
+        }
       } else if (item.direction != null) {
         directions.change(item.direction, item.goesOn);
       } else if (item.event != null) {
+        if (endsAt != null) {
+          throw CompileError.at(endsAt, whyEnds);
+        }
         directions.addTo(item.event, changes.sides);
-        checked.add(item.event.withChanges(changes));
+        Event event = item.event.withChanges(changes);
+        event.isInVoices = isInVoices;
+        checked.add(event);
         changes = new ChangeGroup();
         lastSign = null;
         position += item.ticks();
@@ -389,7 +504,7 @@ public class MusicReader {
         addEndWords(item.endWords, position, events);
       } else if (item.jumpSign != null) {
         lastSign = item.jumpSign.start;
-        checkSignPlace(item.jumpSign, position, bars);
+        checkSignPlace(lastSign, position, bars);
         events.get(events.size() - 1).changes.sign = sharedSign(item.jumpSign, position);
       } else if (item.timeStyle != null) {
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
@@ -495,18 +610,33 @@ public class MusicReader {
     return Integer.parseInt(text);
   }
 
-  private static void checkSignPlace(
-      LunaParser.JumpSignContext ctx, int position, BarCounter bars) {
-    String name = ctx.kind.getText();
-    if (position == 0) {
+  /** The segno or coda of a \repeat segno is at a barline: what has it starts a bar */
+  private static void checkSegnoPlace(Token start, String what, int position, BarCounter bars) {
+    int intoBar = bars.intoBar(bars.start + position);
+    if (intoBar != 0) {
+      Time time = bars.time(bars.start + position);
       throw CompileError.at(
-          ctx.start, "a " + name + " comes after a bar of music, not at the start");
+          start,
+          what
+              + " starts a bar: this one starts "
+              + BarCheck.fraction(intoBar, time)
+              + " into a "
+              + time
+              + " bar");
+    }
+  }
+
+  /** A segno or coda sign is at a barline after some music; {@code start} is the word for it */
+  private static void checkSignPlace(Token start, int position, BarCounter bars) {
+    String name = start.getText();
+    if (position == 0) {
+      throw CompileError.at(start, "a " + name + " comes after a bar of music, not at the start");
     }
     int intoBar = bars.intoBar(bars.start + position);
     if (intoBar != 0) {
       Time time = bars.time(bars.start + position);
       throw CompileError.at(
-          ctx.start,
+          start,
           "a "
               + name
               + " must be at the end of a bar: this one comes "
@@ -521,15 +651,20 @@ public class MusicReader {
   private JumpSign sharedSign(LunaParser.JumpSignContext ctx, int position) {
     String kind = ctx.kind.getType() == LunaLexer.SEGNO ? "Segno" : "Coda";
     int number = ctx.number == null ? 0 : markNumber(ctx.number, ctx.kind, "the first one");
+    return sharedSign(kind, number, ctx.start, position);
+  }
+
+  /** The same for a sign of this kind and number, 0 for the next one, written at {@code start} */
+  private JumpSign sharedSign(String kind, int number, Token start, int position) {
     JumpSign sign = new JumpSign(kind, number);
     SharedSign shared = jumpSigns.get(position);
     if (shared == null) {
-      jumpSigns.put(position, new SharedSign(sign, ctx.start));
+      jumpSigns.put(position, new SharedSign(sign, start));
       return sign;
     }
     if (!shared.sign.isSame(sign)) {
       throw CompileError.at(
-          ctx.start,
+          start,
           "another "
               + shared.start.getText()
               + " is at the same time, on line "
@@ -537,7 +672,7 @@ public class MusicReader {
               + ": there is only one sign at a time");
     }
     shared.count++;
-    checkSignAndGrace(shared, ctx.start);
+    checkSignAndGrace(shared, start);
     return shared.sign;
   }
 
@@ -566,6 +701,45 @@ public class MusicReader {
     }
     checkOnlyWords(endWords, ctx.start, position);
     events.get(events.size() - 1).changes.endWords = SymbolReader.words(ctx.words);
+  }
+
+  /**
+   * The D.S. or D.C. under the staff at the end of the body of a \repeat segno, for the last of
+   * these events
+   */
+  private static void addJumpWords(
+      LunaParser.RepeatContext repeat, boolean hasEndings, boolean isAtStart, List<Event> events) {
+    events.get(events.size() - 1).changes.jumpWords =
+        RepeatReader.jumpWords(
+            RepeatReader.passes(repeat), hasEndings, RepeatReader.hasFine(repeat), isAtStart);
+  }
+
+  /** A final barline after the last of these events, and with a \volta also the word Fine */
+  private static void addFine(Item item, List<Event> events) {
+    if (events.isEmpty()) {
+      throw CompileError.at(item.fine, "a \\fine comes after a note or rest, not at the start");
+    }
+    ChangeGroup changes = events.get(events.size() - 1).changes;
+    changes.barline = "Final";
+    changes.isFine = true;
+    if (item.isPassFine) {
+      changes.jumpWords = "Fine";
+    }
+  }
+
+  /** Every staff ends at the same \fine, or none of them does */
+  private void checkSameFines() {
+    for (TreeMap<Integer, Token> fines : finesOfStaves) {
+      for (TreeMap<Integer, Token> others : finesOfStaves) {
+        for (Map.Entry<Integer, Token> fine : fines.entrySet()) {
+          if (!others.containsKey(fine.getKey())) {
+            throw CompileError.at(
+                fine.getValue(),
+                "every staff needs this \\fine, at the same time, as the music ends there");
+          }
+        }
+      }
+    }
   }
 
   /** Adds this \textMark or \textEndMark to those of its kind: there is only one at a time */
@@ -650,7 +824,9 @@ public class MusicReader {
         if (hasSpeed && hasTempoBetween(volta.start, volta.lastPart())) {
           throw CompileError.at(
               before.start,
-              "the tempo changes during the \\repeat volta after this \\tempo: write this one"
+              "the tempo changes during the "
+                  + RepeatReader.name(volta.ctx)
+                  + " after this \\tempo: write this one"
                   + " inside its { }, so that every pass starts with it");
         }
         before = null;

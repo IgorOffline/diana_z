@@ -44,6 +44,9 @@ pub(super) fn endings(parts: &[Part]) -> BTreeMap<u32, EndingSpan> {
     for part in parts {
         let mut open: Vec<EndingSpan> = Vec::new();
         for (&tick, placed) in &part.voices[0].placed.events {
+            if placed.event.is_by_segno() {
+                continue;
+            }
             let end = tick + placed.event.ticks();
             if let Some(ending) = placed.event.ending() {
                 open.push(EndingSpan {

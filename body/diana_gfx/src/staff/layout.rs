@@ -2,15 +2,17 @@
 
 use std::slice;
 
-use diana_music::{Event, Pedal, Pitch, ShownAccidental, Side};
+use diana_music::{Event, Pedal, Pitch, ShownAccidental, Side, SyllableEnd};
 
 use super::accidental::AccidentalMemory;
 use super::arpeggio::ARPEGGIO_ROOM;
 use super::beam::STEM_THICKNESS;
 use super::canvas::Canvas;
+use super::chord_name::NAME_GAP;
 use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
 use super::line::{LineGroup, Reading, staff_position};
+use super::lyrics::{HYPHEN_ROOM, WORD_GAP};
 use super::note::{
     DOT_ADVANCE, DOT_GAP, OPEN_TIE_ROOM, Spot, dot_positions, rest_glyph, rest_position,
 };
@@ -185,6 +187,21 @@ impl Engraver {
         if let Some(fermata) = placed.event.fermata() {
             // As much as another one after it needs, so that the two can stand side by side
             marks_end = marks_end.max(2.0 * fermata_reach(fermata) * lines.space);
+        }
+        // The syllables of lyrics are centered under it, with room for a hyphen after them
+        for syllable in placed.event.syllables() {
+            let width = self.syllable_width(lines, &syllable.text)?;
+            let after = match syllable.end {
+                SyllableEnd::Hyphen => HYPHEN_ROOM,
+                _ => WORD_GAP,
+            };
+            room = room.max((width - over) / 2.0);
+            marks_end = marks_end.max((width + over) / 2.0 + after * lines.space);
+        }
+        // A chord name over it starts where it does
+        if let Some(name) = placed.event.chord_name() {
+            let width = self.chord_name_width(lines, name)?;
+            marks_end = marks_end.max(width + NAME_GAP * lines.space);
         }
         let mut dots_left = 0.0_f32;
         for each in &heads {

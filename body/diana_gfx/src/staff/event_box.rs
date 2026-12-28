@@ -1,6 +1,8 @@
 //! The room that each note, chord or rest takes, for what goes over or under several of them
 
-use diana_music::{Articulation, Dynamic, Fermata, Pedal, Side, Sign, Tempo, Tuplet};
+use diana_music::{
+    Articulation, ChordName, Dynamic, Fermata, Pedal, Side, Sign, Syllable, Tempo, Tuplet,
+};
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
 use super::dynamic::HairpinStyle;
@@ -114,6 +116,14 @@ pub(super) struct EventBox {
     pub(super) texts_over: Vec<String>,
     /// The same under it
     pub(super) texts_under: Vec<String>,
+    /// Where the head of a note or chord, or a rest, is: lyrics are centered under it
+    pub(super) head_left: f32,
+    pub(super) head_right: f32,
+    pub(super) syllables: Vec<Syllable>,
+    pub(super) held_verses: Vec<usize>,
+    pub(super) held_after: Vec<usize>,
+    /// Drawn over the staff from `head_left`
+    pub(super) chord_name: Option<ChordName>,
 }
 
 impl EventBox {
@@ -185,6 +195,12 @@ impl EventBox {
             marks_under: outer_marks(event, Side::Below),
             texts_over: event.texts_over().to_vec(),
             texts_under: event.texts_under().to_vec(),
+            head_left: at.x,
+            head_right: at.x + width,
+            syllables: event.syllables().to_vec(),
+            held_verses: event.held_verses().to_vec(),
+            held_after: layout.placed.held_after.clone(),
+            chord_name: event.chord_name().cloned(),
         };
         let has_own_stem =
             !event.is_rest() && event.length().duration.has_stem() && layout.placed.beam.is_none();

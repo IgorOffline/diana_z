@@ -145,6 +145,10 @@ public final class Music {
       this.semitones = semitones;
     }
 
+    static Interval of(int steps, int semitones) {
+      return new Interval(steps, semitones);
+    }
+
     static Interval between(Pitch from, Pitch to) {
       return new Interval(to.steps() - from.steps(), to.semitones() - from.semitones());
     }
@@ -297,6 +301,9 @@ public final class Music {
 
     public final ChangeGroup changes;
 
+    /** Whether it is in the first voice of << >>, which gets no syllables of lyrics */
+    boolean isInVoices;
+
     Event(Length length, MarkGroup marks, ChangeGroup changes) {
       this.length = length;
       this.marks = marks;
@@ -368,6 +375,12 @@ public final class Music {
     /** How many endings of repeats end after it */
     public int endingEnds;
 
+    /** Whether its repeat starts, ends and endings belong to a \repeat segno */
+    public boolean bySegno;
+
+    /** Whether the music ends after it, the last time it is played */
+    public boolean isFine;
+
     public boolean hasLineBreak;
 
     public boolean hasPageBreak;
@@ -379,6 +392,9 @@ public final class Music {
     public String startWords;
 
     public String endWords;
+
+    /** The D.S. or D.C. under the staff that ends where it does, or null */
+    public String jumpWords;
 
     /** What is played at its end, or null */
     public Grace afterGrace;
@@ -420,6 +436,22 @@ public final class Music {
       this.first = first;
       this.last = last;
       this.passes = passes;
+    }
+  }
+
+  /** One syllable of lyrics, sung to a note */
+  public static class Syllable {
+    /** Which \addlyrics it is in, from 0 */
+    public final int verse;
+
+    public final String text;
+
+    /** Plain, Hyphen to the next syllable, or Extender: a line under the notes it is held for */
+    public String end = "Plain";
+
+    Syllable(int verse, String text) {
+      this.verse = verse;
+      this.text = text;
     }
   }
 
@@ -534,6 +566,15 @@ public final class Music {
     public final List<String> textsOver = new ArrayList<String>();
 
     public final List<String> textsUnder = new ArrayList<String>();
+
+    /** The name of the chord or N.C., in a line of chord names; null for anything else */
+    public ChordName chordName;
+
+    /** One for each verse that has a syllable here */
+    public final List<Syllable> syllables = new ArrayList<Syllable>();
+
+    /** The verses whose syllable from a note before is held over this one */
+    public final List<Integer> heldVerses = new ArrayList<Integer>();
 
     /** Only for signs with a ^ or _ in front of them */
     public final List<SignSide> sides = new ArrayList<SignSide>();
@@ -792,12 +833,58 @@ public final class Music {
     public final Header header;
     public final List<Staff> staves;
     public final List<PianoStaff> pianos;
+    public final List<ChordLine> chordLines;
 
-    public Score(String name, Header header, List<Staff> staves, List<PianoStaff> pianos) {
+    public Score(
+        String name,
+        Header header,
+        List<Staff> staves,
+        List<PianoStaff> pianos,
+        List<ChordLine> chordLines) {
       this.name = name;
       this.header = header;
       this.staves = staves;
       this.pianos = pianos;
+      this.chordLines = chordLines;
+    }
+  }
+
+  /** The names of chords over a staff, whose chords are played too */
+  public static class ChordLine {
+    /** The place of the staff in the score, from 0 */
+    public final int staff;
+
+    /** Chords, each with its name, rests for N.C. and skips */
+    public final List<Event> events;
+
+    ChordLine(int staff, List<Event> events) {
+      this.staff = staff;
+      this.events = events;
+    }
+  }
+
+  /** How a chord is named, such as Dm7 or C/E; one without a root is N.C., for no chord */
+  public static class ChordName {
+    /** A letter such as D, and a diana_music Accidental such as Natural; null for N.C. */
+    public final String letter;
+
+    public final String accidental;
+
+    /** Right after the root: m for minor, + for augmented, or nothing */
+    public String quality = "";
+
+    /**
+     * Smaller and higher after that: words such as 7 and sus4, or the signs Diminished,
+     * HalfDiminished and MajorSeventh
+     */
+    public final List<String> raised = new ArrayList<String>();
+
+    /** The note in the bass after a /, or null */
+    public Pitch bass;
+
+    ChordName(String letter, String accidental) {
+      this.letter = letter;
+      this.accidental = accidental;
     }
   }
 }

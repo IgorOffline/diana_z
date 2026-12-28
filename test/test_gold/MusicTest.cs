@@ -92,6 +92,12 @@ public abstract class MusicTest : BatchedTest
         return Answer("plays(" + LunaMusic.Meter("4/4") + ", &[" + staves + "], true)");
     }
 
+    /// <summary>What the musician of the first line of chord names in the score plays</summary>
+    protected string PlayChords(string staves)
+    {
+        return Answer("plays_chords(" + music.Score(staves) + ")");
+    }
+
     protected string PlaySecondVoice(string notes)
     {
         return Answer(
@@ -420,7 +426,7 @@ public abstract class MusicTest : BatchedTest
                 pickup: meter.pickup,
                 events: events.to_vec(),
             }).collect();
-            Score { title: None, composer: None, staves, pianos: Vec::new() }
+            Score { title: None, composer: None, staves, pianos: Vec::new(), chord_lines: Vec::new() }
         }
 
         /// The meter that music starts with, together with the changes in these staves
@@ -528,6 +534,29 @@ public abstract class MusicTest : BatchedTest
         /// The first voice of the first of the staves, at the tempos of all of them
         fn plays(meter: Meter, staves: &[&[Event]], goes_on: bool) -> String {
             plays_voice(meter, staves, 0, goes_on)
+        }
+
+        fn plays_chords(score: &Score) -> String {
+            let recorder = Recorder::default();
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())));
+            let played = score.unfolded();
+            let meter = played.meter().expect("the staves agree");
+            let line = &played.chord_lines[0];
+            let keys = played.staves[line.staff].key_changes();
+            let mut musician = diana_audio::Musician::new(
+                "test",
+                line.events.clone(),
+                meter,
+                played.tempo_changes(),
+                Vec::new(),
+                keys,
+                player,
+            );
+            let lasts = seconds(musician.duration());
+            let mut clock = Clock { moments: Vec::new(), goes_on: true };
+            musician.play(&mut clock);
+            let sent = recorder.0.lock().unwrap().join(", ");
+            format!("{lasts} seconds: {sent}; waits for {}", clock.moments.join(", "))
         }
 
         fn plays_voice(meter: Meter, staves: &[&[Event]], voice: usize, goes_on: bool) -> String {

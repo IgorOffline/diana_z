@@ -125,7 +125,20 @@ pub(super) fn text(
     base: f32,
     space: f32,
 ) -> Option<TextBox> {
-    let scale = LETTER_SIZE * space / font.units_per_em();
+    sized_text(canvas, font, words, x, base, space, LETTER_SIZE)
+}
+
+/// The same with letters of this size, in staff spaces
+pub(super) fn sized_text(
+    canvas: &mut Canvas,
+    font: &dyn GlyphSource,
+    words: &str,
+    x: f32,
+    base: f32,
+    space: f32,
+    letter_size: f32,
+) -> Option<TextBox> {
+    let scale = letter_size * space / font.units_per_em();
     let mut size = TextBox {
         right: x,
         low: base,

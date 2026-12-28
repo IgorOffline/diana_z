@@ -50,6 +50,8 @@ pub(super) struct PlacedEvent {
     pub(super) side: Option<Side>,
     /// The place of its voice in the part: 0 for the first one, or where there is only one
     pub(super) voice: usize,
+    /// The verses of lyrics whose syllable is held over the event after it, also in the next system
+    pub(super) held_after: Vec<usize>,
 }
 
 /// Neighboring events of one voice, and what is known about each of them
@@ -224,6 +226,10 @@ impl Placed {
                 beam: roles[index],
                 side: run.sides[index],
                 voice: run.voice,
+                held_after: match run.events.get(index + 1) {
+                    Some(next) => next.held_verses().to_vec(),
+                    None => Vec::new(),
+                },
             };
             self.events.insert(position, placed);
             position += event.ticks();

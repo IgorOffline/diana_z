@@ -11,7 +11,7 @@ event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | ba
           | transpose | tuplet | grace | afterGrace | breath | ottava | lineBreak
           | timeStyle | cadenza | rehearsalMark | jumpSign | startWords | endWords
           | skipLength | voices | staffChange | direction | named
-          | pickup ;
+          | pickup | fine | inPasses ;
 // A missing length repeats the one before it, so a staff or music block starts with a length
 note      : pitch shown* length? mark* ;
 sameNote  : length mark* ;  // c4 8. 16: the last note or chord again, with this length
@@ -53,7 +53,7 @@ direction : DIRECTION ;  // \stemUp, also inside a beam
 lineBreak : BREAK | PAGE_BREAK ;
 // \breathe or \caesura, after a note or rest; one with marks gets a clear error
 breath    : kind=( BREATHE | CAESURA ) mark* ;
-barline   : BAR kind=STRING ;  // \bar "||", also inside a bar
+barline   : BAR kind=STRING | SECTION ;  // \bar "||", also inside a bar
 // \tempo 4. = 60, \tempo "Allegro" 4 = 120, or \tempo "Allegro", which is as fast as before
 tempo     : TEMPO ( words=STRING speed? | speed ) ;
 speed     : beat=length EQUALS perMinute=NUMBER ;
@@ -61,19 +61,32 @@ speed     : beat=length EQUALS perMinute=NUMBER ;
 rehearsalMark : MARK ( DEFAULT | number=NUMBER | words=STRING ) ;
 // \segnoMark \default is the next one, and \segnoMark 2 the second one
 jumpSign  : kind=( SEGNO | CODA ) ( DEFAULT | number=NUMBER ) ;
-startWords : START_WORDS words=STRING ;  // Before a note or rest
+startWords : kind=( START_WORDS | SECTION_LABEL ) words=STRING ;  // Before a note or rest
 endWords  : END_WORDS words=STRING ;  // After a note or rest
+// After a note or rest: a final barline, and the end of the music
+fine      : FINE ;
+// \volta 2 \fine or \volta 1,2 { e4 }, only at the end of a \repeat segno
+inPasses  : IN_PASSES passes+=NUMBER ( OCTAVE_DOWN passes+=NUMBER )*
+            ( MUSIC_LBRACE event* RBRACE | event ) ;
 // \melody plays music melody { ... }; a mark after it gets a clear error
 named     : MUSIC_NAME mark* ;
 score     : SCORE name=ID header? SIM_START scorePart+ SIM_END ;  // staves played at the same time
 header    : HEADER field* RBRACE ;  // \header { title = "Little Waltz" composer = "Anna Example" }
 // Without words between quotes it gets a clear error
 field     : name=FIELD ( EQUALS value=STRING? )? ;
-scorePart : staff | pianoStaff ;
+scorePart : staff | pianoStaff | chordNames ;
+// \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }, right before the staff that they
+// are over
+chordNames : ( NEW CHORD_NAMES CHORD_MODE | CHORDS ) chordEvent* RBRACE ;
+chordEvent : pitch length? kind=CHORD_KIND? bass=CHORD_BASS? | REST length? | SKIP_REST length?
+           | BAR_CHECK ;
 pianoStaff : NEW PIANO_STAFF with? SIM_START staff+ SIM_END ;  // joined by a brace
 // With a name, such as \new Staff = "left" { ... }, notes of other staves can go to it
 staff     : NEW STAFF ( EQUALS name=STRING )? with? ( named | MUSIC_LBRACE
-            ( setting | tempo | timeStyle | rehearsalMark | startWords )* event* RBRACE ) ;
+            ( setting | tempo | timeStyle | rehearsalMark | startWords )* event* RBRACE ) lyrics* ;
+// \addlyrics { Twin -- kle twin -- kle }: one for each verse, under the one before
+lyrics    : ADD_LYRICS syllable* RBRACE ;
+syllable  : SYLLABLE | STRING | LYRICS_SKIP | HYPHEN | EXTENDER ;
 // \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, with either or both
 with      : WITH field* RBRACE ;
 setting   : clef | keySignature | timeSignature | pickup ;
@@ -94,9 +107,9 @@ transpose : TRANSPOSE from=pitch to=pitch body ;
 body      : MUSIC_LBRACE event* RBRACE | relative | fixed | transpose | named ;
 // << { c'4 d' } \\ { e4 f } >>: two, three or four voices on one staff, played at the same time
 voices    : SIM_START body ( NEXT_VOICE body )* SIM_END ;
-// Played `times` times in a row; unfold writes it out as often, and volta has repeat signs; one may
-// be inside another
-repeat    : REPEAT kind=( UNFOLD | VOLTA ) times=NUMBER
+// Played `times` times in a row; unfold writes it out as often, volta has repeat signs, and segno
+// has a segno sign, D.S. and codas instead; one may be inside another, but not in or around a segno
+repeat    : REPEAT kind=( UNFOLD | VOLTA | SEGNO_REPEAT ) times=NUMBER
             ( MUSIC_LBRACE event* RBRACE | named ) ;
 // \alternative { { d4 } { e4 } }: a first and a second ending, right after a repeat or last in it
 endings   : ALTERNATIVE MUSIC_LBRACE ending* RBRACE ;

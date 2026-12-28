@@ -3,8 +3,10 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import luna.Music.BarRest;
 import luna.Music.Ending;
 import luna.Music.Event;
@@ -79,6 +81,15 @@ final class ItemReader {
   private Interval transposed = Interval.NONE;
 
   private int tupletsAround = 0;
+
+  /** How many repeats the music that is read now is in, and how many << >> of voices */
+  private int repeatsAround = 0;
+
+  private int voicesAround = 0;
+
+  /** The \volta 2 \fine and \volta 1 { ... } at the ends of segno repeats, which may be read */
+  private final Set<LunaParser.InPassesContext> fineParts =
+      new HashSet<LunaParser.InPassesContext>();
 
   private boolean isInGrace = false;
 
@@ -216,6 +227,19 @@ final class ItemReader {
         items.add(Item.pickup(event.pickup()));
       } else if (event.named() != null) {
         items.addAll(named(event.named()));
+      } else if (event.fine() != null) {
+        if (voicesAround > 0) {
+          throw CompileError.at(event, "a \\fine is for all voices: write it after their >>");
+        }
+        if (repeatsAround > 0) {
+          throw CompileError.at(
+              event,
+              "a \\fine in a repeat is for its last pass: write it \\volta 2 \\fine, at the end of"
+                  + " a \\repeat segno");
+        }
+        items.add(Item.fine(event.start, false));
+      } else if (event.inPasses() != null) {
+        items.addAll(inPasses(event.inPasses()));
       }
     }
     return items;
@@ -263,16 +287,18 @@ final class ItemReader {
    * into them is the same in every pass; with an \alternative each pass ends in its own ending
    */
   private List<Item> repeat(LunaParser.RepeatContext ctx) {
-    if (ctx.kind.getType() == LunaLexer.VOLTA) {
+    if (RepeatReader.hasSigns(ctx)) {
       return volta(ctx);
     }
     int times = RepeatReader.passes(ctx);
     LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    repeatsAround++;
     List<Item> once = items(ctx.event(), ctx.named());
     List<List<Item>> endings = new ArrayList<List<Item>>();
     if (alternative != null) {
       endings = endingItems(alternative);
     }
+    repeatsAround--;
     List<Item> all = new ArrayList<Item>();
     for (int pass = 1; pass <= times; pass++) {
       all.addAll(once);
@@ -301,27 +327,37 @@ final class ItemReader {
   /**
    * \repeat volta 2 { d e } -> d e, between two repeat signs; with an \alternative the endings are
    * after it, and there is a repeat sign after each of them but the last
+   *
+   * <p>\repeat segno is read the same way, and MusicReader writes its signs
    */
   private List<Item> volta(LunaParser.RepeatContext ctx) {
     int passes = RepeatReader.passes(ctx);
+    String name = RepeatReader.name(ctx);
     if (tupletsAround > 0) {
-      throw CompileError.at(ctx, "\\repeat volta inside \\tuplet is not supported");
+      throw CompileError.at(ctx, name + " inside \\tuplet is not supported");
     }
     LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    fineParts.addAll(RepeatReader.fineParts(ctx));
+    repeatsAround++;
     List<Item> body = items(ctx.event(), ctx.named());
     List<List<Item>> endings = new ArrayList<List<Item>>();
     if (alternative != null) {
       endings = endingItems(alternative);
     }
+    repeatsAround--;
 
     if (!Item.hasEvent(body)) {
       throw CompileError.at(
-          ctx, "this \\repeat volta has nothing to repeat: it needs a note or rest");
+          ctx, "this " + name + " has nothing to repeat: it needs a note or rest");
+    }
+    checkNoSegnoAround(ctx, body);
+    for (List<Item> ending : endings) {
+      checkNoSegnoAround(ctx, ending);
     }
     RepeatReader.checkNoTempoAtEnd(
         body,
         alternative == null
-            ? "a \\tempo at the end of a \\repeat volta goes after its }"
+            ? "a \\tempo at the end of a " + name + " goes after its }"
             : "a \\tempo right before the endings goes into each of them");
     List<Item> items = new ArrayList<Item>();
     items.add(Item.repeatStart(ctx));
@@ -339,6 +375,43 @@ final class ItemReader {
     }
     items.add(Item.repeatEnd(ctx));
     return items;
+  }
+
+  /**
+   * \volta 2 \fine -> where the music ends in the last pass; \volta 1 { e4 } -> e4, which the last
+   * pass does not get to
+   */
+  private List<Item> inPasses(LunaParser.InPassesContext ctx) {
+    if (!fineParts.contains(ctx)) {
+      throw RepeatReader.onlyForFine(ctx);
+    }
+    List<Item> items = new ArrayList<Item>();
+    if (RepeatReader.isFine(ctx)) {
+      items.add(Item.fine(ctx.event(0).start, true));
+      return items;
+    }
+    items.addAll(items(ctx.event()));
+    if (!Item.hasEvent(items)) {
+      throw CompileError.at(ctx, "this \\volta has nothing to play: it needs a note or rest");
+    }
+    return items;
+  }
+
+  /** A \repeat segno has no repeat with signs inside it, and is inside none */
+  private static void checkNoSegnoAround(LunaParser.RepeatContext outer, List<Item> inside) {
+    for (Item item : inside) {
+      LunaParser.RepeatContext inner = item.repeatStart;
+      if (inner == null) {
+        continue;
+      }
+      if (RepeatReader.isSegno(outer)) {
+        throw CompileError.at(
+            inner, "a \\repeat segno has no " + RepeatReader.name(inner) + " inside it");
+      }
+      if (RepeatReader.isSegno(inner)) {
+        throw CompileError.at(inner, "a \\repeat segno cannot be inside a \\repeat volta");
+      }
+    }
   }
 
   /**
@@ -428,7 +501,9 @@ final class ItemReader {
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
     for (LunaParser.BodyContext body : ctx.body()) {
+      voicesAround++;
       voices.add(voice(body));
+      voicesAround--;
       int ticks = Item.ticks(voices.get(0));
       int otherTicks = Item.ticks(voices.get(voices.size() - 1));
       if (ticks != otherTicks) {

@@ -2,9 +2,9 @@
 
 use super::Event;
 use crate::{
-    Articulation, Barline, Bow, BreathMark, Clef, Duration, Dynamic, Ending, Fermata, Grace,
-    Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, ShownAccidental, Side,
-    Sign, Technique, Tempo, Time,
+    Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration, Dynamic, Ending, Fermata,
+    Grace, Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, ShownAccidental,
+    Side, Sign, Syllable, SyllableEnd, Technique, Tempo, Time,
 };
 
 impl Event {
@@ -138,6 +138,20 @@ impl Event {
         self
     }
 
+    /// The same, with its repeat starts, ends and endings written with a segno: see
+    /// [`Event::is_by_segno`]
+    pub fn by_segno(mut self) -> Event {
+        self.by_segno = true;
+        self
+    }
+
+    /// The same, as the last event of the music, the last time it is played: see
+    /// [`Event::is_fine`]
+    pub fn fine(mut self) -> Event {
+        self.is_fine = true;
+        self
+    }
+
     /// The same, without repeat signs around it and in no ending
     pub(crate) fn without_repeat(&self) -> Event {
         let mut plain = self.clone();
@@ -145,6 +159,7 @@ impl Event {
         plain.repeat_passes = Vec::new();
         plain.ending = None;
         plain.ending_ends = 0;
+        plain.by_segno = false;
         plain
     }
 
@@ -202,6 +217,12 @@ impl Event {
     /// The same, with words over the staff that end where it does, such as D.S. al Coda
     pub fn with_words_after(mut self, words: &str) -> Event {
         self.words_after = Some(words.to_string());
+        self
+    }
+
+    /// The same, with a D.S. or D.C. under the staff that ends where it does
+    pub fn with_jump_after(mut self, words: &str) -> Event {
+        self.jump_after = Some(words.to_string());
         self
     }
 
@@ -407,6 +428,28 @@ impl Event {
     /// The same, with words under it, or under those it has there already
     pub fn with_text_under(mut self, words: &str) -> Event {
         self.texts_under.push(words.to_string());
+        self
+    }
+
+    /// The same, with a syllable of this verse that is sung to it: see [`Event::syllables`]
+    pub fn with_syllable(mut self, verse: usize, text: &str, end: SyllableEnd) -> Event {
+        self.syllables.push(Syllable {
+            verse,
+            text: text.to_string(),
+            end,
+        });
+        self
+    }
+
+    /// The same, with the name of its chord: see [`Event::chord_name`]
+    pub fn with_chord_name(mut self, name: ChordName) -> Event {
+        self.chord_name = Some(name);
+        self
+    }
+
+    /// The same, with the syllable of this verse from a note before held over it
+    pub fn held_in_verse(mut self, verse: usize) -> Event {
+        self.held_verses.push(verse);
         self
     }
 

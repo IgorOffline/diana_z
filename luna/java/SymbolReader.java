@@ -241,6 +241,9 @@ final class SymbolReader {
 
   /** \bar "||" -> Double */
   static String barline(LunaParser.BarlineContext ctx) {
+    if (ctx.SECTION() != null) {
+      return "Double";
+    }
     String text = ctx.kind.getText();
     switch (text.substring(1, text.length() - 1)) {
       case "|":

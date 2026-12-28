@@ -277,6 +277,102 @@ public class LunaBarTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
+    // \repeat segno: played like \repeat volta, but written with a segno, D.S. and codas; the D.S. is
+    // under the staff, so a \textEndMark over it may end there too
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 e } f",
+        "C3 Whole Segno(1), |: D3 Whole by segno, E3 Whole by segno jump 'D.S.' :| 2, F3 Whole")]
+    [TestCase(
+        @"\repeat segno 2 { c1 d } e",
+        "|: C3 Whole by segno, D3 Whole by segno jump 'D.C.' :| 2, E3 Whole")]
+    [TestCase(
+        @"c1 \repeat segno 3 { d1 } e",
+        "C3 Whole Segno(1), |: D3 Whole by segno jump 'D.S. 2 V.' :| 3, E3 Whole")]
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 } \alternative { { e1 } { f1 } } g",
+        "C3 Whole Segno(1), |: D3 Whole by segno Coda(1) jump 'D.S. al Coda',"
+            + " [1/2 E3 Whole ] by segno Coda(2), [2/2 F3 Whole ] by segno, G3 Whole")]
+    [TestCase(
+        @"c4 \repeat segno 2 { d2. }",
+        @"1:22: a \repeat segno starts a bar: this one starts 1/4 into a 4/4 bar")]
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 \repeat volta 2 { e1 } }",
+        @"1:35: a \repeat segno has no \repeat volta inside it")]
+    [TestCase(
+        @"\repeat volta 2 { c1 \repeat segno 2 { d1 } }",
+        @"1:32: a \repeat segno cannot be inside a \repeat volta")]
+    [TestCase(
+        @"c1 \segnoMark \default \repeat segno 2 { d1 }",
+        "C3 Whole Segno(1), |: D3 Whole by segno jump 'D.S.' :| 2")]
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 \textEndMark ""Fine"" }",
+        "C3 Whole Segno(1), |: D3 Whole by segno until 'Fine' jump 'D.S.' :| 2")]
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 } \textEndMark ""Fine""",
+        "C3 Whole Segno(1), |: D3 Whole by segno until 'Fine' jump 'D.S.' :| 2")]
+    [TestCase(@"c1 \repeat segno 1 { d1 }", @"1:28: \repeat segno needs 2 to 9999 passes, not 1")]
+    [TestCase(
+        @"c1 \repeat unfold 2 { \repeat segno 2 { d1 } }",
+        "C3 Whole Segno(1), |: D3 Whole by segno Segno(2) jump 'D.S.' :| 2,"
+            + " |: D3 Whole by segno jump 'D.S.' :| 2")]
+    public void RepeatSegno(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string OnlyForFine =
+        @"\volta is only for the end of a \repeat segno, as in"
+        + @" \repeat segno 2 { c1 d \volta 2 \fine \volta 1 { e } }";
+
+    // \fine: the music ends there, with a final barline; \section is a double barline, and
+    // \sectionLabel has words over where a part starts
+    [TestCase(@"c1 d \fine", "C3 Whole, D3 Whole fine then Final")]
+    [TestCase(
+        @"c1 \section \sectionLabel ""Trio"" d",
+        "C3 Whole then Double, D3 Whole from 'Trio'")]
+    [TestCase(@"\section c1", @"1:11: a \section comes after a note or rest, not at the start")]
+    [TestCase(@"\fine c1", @"1:11: a \fine comes after a note or rest, not at the start")]
+    [TestCase(@"c1 \fine d", @"1:14: the music ends at this \fine: nothing can come after it")]
+    [TestCase(@"c1 \fine \bar ""||""", "C3 Whole fine then Double")]
+    // In the last pass of a \repeat segno the music ends at its \fine; the others go on after it
+    [TestCase(
+        @"c1 \repeat segno 2 { d1 \volta 2 \fine \volta 1 e }",
+        "C3 Whole Segno(1), |: D3 Whole by segno fine jump 'Fine' then Final,"
+            + " E3 Whole by segno jump 'D.S. al Fine' :| 2")]
+    [TestCase(
+        @"\repeat segno 3 { c1 \volta 3 \fine \volta 1,2 { d1 e } }",
+        "|: C3 Whole by segno fine jump 'Fine' then Final, D3 Whole,"
+            + " E3 Whole by segno jump 'D.C. 2 V. al Fine' :| 3")]
+    [TestCase(
+        @"\repeat segno 2 { c1 \volta 2 \fine \volta 1 e } f",
+        @"1:41: the music ends at this \fine, in the last pass: nothing can come after the"
+            + @" \repeat segno that has it")]
+    [TestCase(
+        @"\repeat segno 3 { c1 \volta 2 \fine \volta 1 e }",
+        @"1:32: the \fine is for the last pass: write \volta 3 \fine")]
+    [TestCase(
+        @"\repeat segno 3 { c1 \volta 3 \fine \volta 1 e }",
+        @"1:47: what comes after the \fine is for the other passes: write \volta 1,2 { ... }")]
+    [TestCase(@"\repeat segno 2 { c1 \volta 2 \fine }", "1:32: " + OnlyForFine)]
+    [TestCase(@"\repeat segno 2 { c1 \volta 1 d \volta 2 \fine }", "1:32: " + OnlyForFine)]
+    [TestCase(@"\repeat volta 2 { c1 \volta 2 \fine \volta 1 e }", "1:32: " + OnlyForFine)]
+    [TestCase(@"c1 \volta 2 \fine", "1:14: " + OnlyForFine)]
+    [TestCase(
+        @"\repeat segno 2 { c1 \volta 2 \fine \volta 1 { } }",
+        @"1:47: this \volta has nothing to play: it needs a note or rest")]
+    [TestCase(
+        @"\repeat segno 2 { c1 \fine d }",
+        @"1:32: a \fine in a repeat is for its last pass: write it \volta 2 \fine, at the end of"
+            + @" a \repeat segno")]
+    [TestCase(
+        @"\repeat segno 2 { c1 \volta 2 \fine \volta 1 d } \alternative { { e1 } { f1 } }",
+        @"1:32: a \repeat segno with a \fine has no \alternative")]
+    [TestCase(@"<< { c1 \fine } \\ { e1 } >>", @"1:19: a \fine is for all voices: write it after their >>")]
+    public void Fine(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
     private const string Misplaced =
         @"an \alternative must be right after a \repeat, or the last thing in its { }";
 

@@ -1,7 +1,7 @@
 //! An event as several: its parts across barlines, and the strokes of its tremolo
 
 use super::Event;
-use crate::{Length, Pitch};
+use crate::{Length, Pitch, SyllableEnd};
 
 impl Event {
     /// Every stroke of its tremolo as an event of its own; only the event itself when it has none,
@@ -120,6 +120,8 @@ impl Event {
                 },
                 ending: if is_first { self.ending } else { None },
                 ending_ends: if is_last { self.ending_ends } else { 0 },
+                by_segno: self.by_segno,
+                is_fine: self.is_fine && is_last,
                 after_grace: if is_last {
                     self.after_grace.clone()
                 } else {
@@ -131,6 +133,11 @@ impl Event {
                 sign_after: if is_last { self.sign_after } else { None },
                 words_after: if is_last {
                     self.words_after.clone()
+                } else {
+                    None
+                },
+                jump_after: if is_last {
+                    self.jump_after.clone()
                 } else {
                     None
                 },
@@ -196,6 +203,21 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                syllables: if is_first {
+                    self.syllables.clone()
+                } else {
+                    Vec::new()
+                },
+                chord_name: if is_first {
+                    self.chord_name.clone()
+                } else {
+                    None
+                },
+                held_verses: if is_first {
+                    self.held_verses.clone()
+                } else {
+                    self.verses_held_on()
+                },
                 techniques: if is_first {
                     self.techniques.clone()
                 } else {
@@ -211,5 +233,17 @@ impl Event {
             });
         }
         pieces
+    }
+
+    /// What a later piece of it holds on: the verses that it holds, and those whose syllable it has
+    /// with a line after it
+    fn verses_held_on(&self) -> Vec<usize> {
+        let mut verses = self.held_verses.clone();
+        for syllable in &self.syllables {
+            if syllable.end == SyllableEnd::Extender {
+                verses.push(syllable.verse);
+            }
+        }
+        verses
     }
 }

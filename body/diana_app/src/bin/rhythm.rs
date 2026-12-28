@@ -14,6 +14,7 @@ fn main() -> Result<(), String> {
         composer: None,
         staves: vec![bass_staff(dotted_and_tied())],
         pianos: Vec::new(),
+        chord_lines: Vec::new(),
     };
     show_and_play(&score, &["rhythm"])
 }

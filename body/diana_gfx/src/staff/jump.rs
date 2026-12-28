@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use diana_music::JumpSign;
 
 use super::canvas::Canvas;
-use super::event_box::ChangeBox;
+use super::event_box::{ChangeBox, lowest};
 use super::mark::{centered, free_height};
 use super::part::all_events;
 use super::text::text;
@@ -19,6 +19,8 @@ const SIGN_SCALE: f32 = 0.65;
 const NUMBER_SCALE: f32 = 1.25;
 /// In staff spaces: between the signs, and between them and the number
 const GAP: f32 = 0.2;
+/// In staff spaces: between a D.S. and the staff or what is under it
+const CLEARANCE: f32 = 0.6;
 
 /// Each of these draws at the top staff, whichever staff the music has it in, and returns how high
 /// that reaches; None when a font has no such glyph
@@ -56,6 +58,42 @@ impl Engraver {
             reach = reach.max(drawn.high);
         }
         Some(reach)
+    }
+
+    /// The D.S. and D.C. of this system under the bottom staff, in italics, each ending where its
+    /// barline does; `room` is what is under that staff already, and gets them too
+    pub(super) fn jump_words(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        parts: &[Part],
+        places: &PlaceMap,
+        room: &mut Vec<ChangeBox>,
+    ) -> Option<()> {
+        let space = system.lines.space;
+        let font = self.fonts.italic_text.as_ref();
+        let Some(&staff) = system.staves.last() else {
+            return Some(());
+        };
+        for BarlineText { tick, words, .. } in jump_words(parts, system) {
+            let at_zero = text(&mut Canvas::new(), font, &words, 0.0, 0.0, space)?;
+            let left = match places.edges.get(&tick) {
+                Some(edge) => (edge.right - at_zero.right).max(0.0),
+                None => 0.0,
+            };
+            let right = left + at_zero.right;
+            let gap = GAP * space;
+            let mut over = staff.min(lowest_of_all(parts, room, left - gap, right + gap));
+            over -= CLEARANCE * space;
+            let drawn = text(canvas, font, &words, left, over - at_zero.high, space)?;
+            room.push(ChangeBox {
+                left,
+                right,
+                low: drawn.low,
+                high: over,
+            });
+        }
+        Some(())
     }
 
     pub(super) fn jump_signs(
@@ -159,6 +197,36 @@ fn end_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
         }
     }
     all
+}
+
+/// The D.S., D.C. and Fine words that end in this system, once for all staves
+fn jump_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
+    let mut all: Vec<BarlineText> = Vec::new();
+    for (start, placed) in all_events(parts) {
+        let tick = start + placed.event.ticks();
+        if (system.start..system.end).contains(&start)
+            && let Some(words) = placed.event.jump_after()
+            && !all.iter().any(|other| other.tick == tick)
+        {
+            all.push(BarlineText {
+                tick,
+                words: words.to_string(),
+                ends: true,
+            });
+        }
+    }
+    all
+}
+
+/// How low what is drawn already reaches between `left` and `right`, in every voice
+fn lowest_of_all(parts: &[Part], room: &[ChangeBox], left: f32, right: f32) -> f32 {
+    let mut low = lowest(&[], room, left, right);
+    for part in parts {
+        for voice in &part.voices {
+            low = low.min(lowest(&voice.boxes, &[], left, right));
+        }
+    }
+    low
 }
 
 /// The signs of all parts that are in this system, by their ticks, those at the same tick only
