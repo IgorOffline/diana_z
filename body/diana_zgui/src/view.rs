@@ -1,11 +1,20 @@
 use std::rc::Rc;
 
-use diana_ui_spi::SymbolPicker;
+use diana_ui_spi::{SymbolPicker, WindowSize};
 use zgui::prelude::*;
 
-use crate::corner::CornersProps;
+use crate::corner::{CornerSize, CornersProps};
+use crate::window::pixels;
 
-pub(crate) fn picker_view(picker: &SymbolPicker) -> AnyView {
+/// How large the note is, before the scale
+const NOTE_PX: f32 = 400.0;
+
+pub(crate) fn picker_view(
+    picker: &SymbolPicker,
+    window: WindowSize,
+    corner: CornerSize,
+    scale: f32,
+) -> AnyView {
     let shown = RwSignal::new(picker.first);
     let svgs = picker.svgs.clone();
     let top = picker.top_choices;
@@ -13,7 +22,12 @@ pub(crate) fn picker_view(picker: &SymbolPicker) -> AnyView {
     let random = Rc::clone(&picker.random);
 
     AnyView::new(view! {
-        vector(class = "note", prop:svg = move || PropValue::from(svgs[&shown.get()].as_str()))
-        Corners(shown = shown, top_choices = top, bottom_choices = bottom, random = random)
+        vector(
+            class = "note",
+            prop:svg = move || PropValue::from(svgs[&shown.get()].as_str()),
+            style:width = {pixels(NOTE_PX * scale)},
+            style:height = {pixels(NOTE_PX * scale)}
+        )
+        Corners(shown = shown, top_choices = top, bottom_choices = bottom, random = random, window = window, size = corner)
     })
 }

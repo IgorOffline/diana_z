@@ -1,4 +1,29 @@
-// The settings that the demos share; run demo.cs after a change, as it translates this file
+// The settings of Diana's app and demos; run demo.cs after a change, as it translates this file
 
+// Every _px setting is multiplied by scale, and so are the pixels of each millimeter: 2_f32
+// draws everything twice as large, with the same line breaks
+[window]
+width_px: 1_152_f32
+height_px: 648_f32
+scale: 1_f32
+px_per_inch: 96_f32
+// Around the music of a page
+side_margin_mm: 8_f32
+end_margin_mm: 5_f32
+
+// Rastral II: the staff size of all music
+[staff]
+height_mm: 7d4_f32
+line_count: 5_usize
+line_thickness_mm: 0d24_f32
+
+// The times are in milliseconds
 [demo]
 gfx_close_after: 4_750_u32
+page_margin_px: 16_f32
+page_time: 1_750_u32
+opening_time: 900_u32
+// The four rectangles in the corners of the diana window, and how far they are from its sides
+corner_width_px: 60_f32
+corner_height_px: 40_f32
+corner_margin_px: 30_f32

@@ -8,12 +8,8 @@ description = "Shows every sign that Luna can draw, page after page"
 [dependencies]
 diana_app.workspace = true
 diana_generated.workspace = true
-diana_gfx.workspace = true
 diana_music.workspace = true
-diana_rastral_spi.workspace = true
-diana_roxmltree.workspace = true
 diana_ui_spi.workspace = true
-diana_zgui.workspace = true
 luna_generated.workspace = true
 
 [lints]

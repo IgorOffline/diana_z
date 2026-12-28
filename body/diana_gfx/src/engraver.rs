@@ -16,14 +16,22 @@ pub struct FontGroup {
     pub italic_text: Box<dyn GlyphSource>,
 }
 
+/// How long an inch is
+const MM_PER_INCH: f32 = 25.4;
+
 pub struct Engraver {
     pub(crate) fonts: FontGroup,
+    /// How large what is drawn is on screen
+    pub(crate) px_per_mm: f32,
 }
 
 /// The methods give None when the font has no such glyph
 impl Engraver {
-    pub fn new(fonts: FontGroup) -> Engraver {
-        Engraver { fonts }
+    pub fn new(fonts: FontGroup, px_per_inch: f32) -> Engraver {
+        Engraver {
+            fonts,
+            px_per_mm: px_per_inch / MM_PER_INCH,
+        }
     }
 
     /// Each symbol in a square of its own, all drawn at the same scale

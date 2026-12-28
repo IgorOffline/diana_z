@@ -30,7 +30,6 @@ diana_music = { path = "body/diana_music" }
 diana_program_spi = { path = "diana/diana_program_spi" }
 diana_random_spi = { path = "body/diana_random_spi" }
 diana_rastral_spi = { path = "body/diana_rastral_spi" }
-diana_roxmltree = { path = "body/diana_roxmltree" }
 diana_skrifa = { path = "body/diana_skrifa" }
 diana_std_clock = { path = "body/diana_std_clock" }
 diana_ui_spi = { path = "body/diana_ui_spi" }

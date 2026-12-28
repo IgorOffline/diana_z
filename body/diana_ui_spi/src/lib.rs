@@ -12,4 +12,4 @@ pub use sheet::Sheet;
 pub use sheet_music::{SheetMusic, TimedTurn};
 pub use symbol_picker::{SymbolPicker, other_symbol};
 pub use ui::Ui;
-pub use window::{WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX};
+pub use window::WindowSize;

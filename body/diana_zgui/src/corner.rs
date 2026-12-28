@@ -2,14 +2,18 @@ use std::rc::Rc;
 
 use diana_music::Symbol;
 use diana_random_spi::RandomSource;
-use diana_ui_spi::{WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX, other_symbol};
+use diana_ui_spi::{WindowSize, other_symbol};
 use zgui::prelude::*;
 
 use crate::window::pixels;
 
-const RECT_WIDTH: f32 = 60.0;
-const RECT_HEIGHT: f32 = 40.0;
-const MARGIN: f32 = 30.0;
+/// How large each of the four rectangles is, and how far it is from the sides of the window
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct CornerSize {
+    pub width_px: f32,
+    pub height_px: f32,
+    pub margin_px: f32,
+}
 
 const RED: &str = "#f38ba8";
 const GREEN: &str = "#a6e3a1";
@@ -21,6 +25,7 @@ const MAUVE: &str = "#cba6f7";
 fn ColorRect(
     x: f32,
     y: f32,
+    size: CornerSize,
     color: &'static str,
     symbols: &'static [Symbol],
     shown: RwSignal<Symbol>,
@@ -31,8 +36,8 @@ fn ColorRect(
             class = "color-rect",
             style:left = {pixels(x)},
             style:top = {pixels(y)},
-            style:width = {pixels(RECT_WIDTH)},
-            style:height = {pixels(RECT_HEIGHT)},
+            style:width = {pixels(size.width_px)},
+            style:height = {pixels(size.height_px)},
             style:background-color = color,
             on:click = move |_| shown.set(other_symbol(&*random, symbols, shown.get_untracked()))
         )
@@ -45,16 +50,18 @@ pub(crate) fn Corners(
     top_choices: &'static [Symbol],
     bottom_choices: &'static [Symbol],
     random: Rc<dyn RandomSource>,
+    window: WindowSize,
+    size: CornerSize,
 ) -> AnyView {
-    let left = MARGIN;
-    let top = MARGIN;
-    let right = WINDOW_WIDTH_PX - MARGIN - RECT_WIDTH;
-    let bottom = WINDOW_HEIGHT_PX - MARGIN - RECT_HEIGHT;
+    let left = size.margin_px;
+    let top = size.margin_px;
+    let right = window.width_px - size.margin_px - size.width_px;
+    let bottom = window.height_px - size.margin_px - size.height_px;
 
     AnyView::new(view! {
-        ColorRect(x = left, y = top, color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(x = right, y = top, color = GREEN, symbols = top_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(x = left, y = bottom, color = BLUE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
-        ColorRect(x = right, y = bottom, color = MAUVE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = left, y = top, size = size, color = RED, symbols = top_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = right, y = top, size = size, color = GREEN, symbols = top_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = left, y = bottom, size = size, color = BLUE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
+        ColorRect(x = right, y = bottom, size = size, color = MAUVE, symbols = bottom_choices, shown = shown, random = Rc::clone(&random))
     })
 }

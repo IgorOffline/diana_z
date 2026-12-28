@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use diana_ui_spi::{PageTurn, SheetMusic, TimedTurn};
+use diana_ui_spi::{PageTurn, SheetMusic, TimedTurn, WindowSize};
 use zgui::prelude::*;
 
 use crate::key::{hear_all_keys, page_turn};
@@ -9,7 +9,7 @@ use crate::window::pixels;
 /// One page of music at a time, in the middle of the window; keys turn it, and so does the music
 ///
 /// A page that a key turned to stays until the music gets to the next page
-pub(crate) fn sheet_view(music: SheetMusic) -> AnyView {
+pub(crate) fn sheet_view(music: SheetMusic, window: WindowSize) -> AnyView {
     let count = music.pages.len();
     let sheets = StoredValue::new(music.pages);
     let shown: RwSignal<usize> = RwSignal::new(0);
@@ -32,6 +32,8 @@ pub(crate) fn sheet_view(music: SheetMusic) -> AnyView {
         column(
             class = "sheet-root",
             node_ref = root,
+            style:width = {pixels(window.width_px)},
+            style:height = {pixels(window.height_px)},
             on:key_down = move |event| {
                 if let Some(turn) = page_turn(event.physical) {
                     turn_page(shown, turn, count);

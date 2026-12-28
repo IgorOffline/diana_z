@@ -3,25 +3,25 @@
 
 use std::time::{Duration, Instant};
 
-use diana_app::engraver;
-use diana_generated::regina::DEMO_GFX_CLOSE_AFTER;
-use diana_gfx::RASTRAL_II_XML;
+use diana_app::{engraver, rastral, ui, window_paper, window_size};
+use diana_generated::regina::{
+    DEMO_GFX_CLOSE_AFTER, DEMO_OPENING_TIME, DEMO_PAGE_MARGIN_PX, DEMO_PAGE_TIME, WINDOW_SCALE,
+};
 use diana_music::Score;
-use diana_rastral_spi::RastralReader;
-use diana_roxmltree::RoxmlRastralReader;
-use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui, WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX};
-use diana_zgui::ZguiUi;
+use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui};
 use luna_generated::visual_demo;
 
+// The sizes and times are those in regina.dini
+
 /// How much of the window stays empty on each side of a page, at least
-const MARGIN_PX: f32 = 16.0;
+const MARGIN_PX: f32 = DEMO_PAGE_MARGIN_PX * WINDOW_SCALE;
 
 /// How long each page but the last is shown
-const PAGE_TIME: Duration = Duration::from_millis(1750);
-/// How long the last page is shown before the window closes, as regina.dini says
+const PAGE_TIME: Duration = Duration::from_millis(DEMO_PAGE_TIME as u64);
+/// How long the last page is shown before the window closes
 const CLOSE_AFTER: Duration = Duration::from_millis(DEMO_GFX_CLOSE_AFTER as u64);
 /// About how long the window takes to open, so that the first page is not shown for a shorter time
-const OPENING_TIME: Duration = Duration::from_millis(900);
+const OPENING_TIME: Duration = Duration::from_millis(DEMO_OPENING_TIME as u64);
 
 fn main() -> Result<(), String> {
     let pages = draw(&scores())?;
@@ -31,7 +31,7 @@ fn main() -> Result<(), String> {
         Some(turn) => turn.at,
         None => start,
     };
-    ZguiUi.show(Screen::SheetMusic(SheetMusic {
+    ui().show(Screen::SheetMusic(SheetMusic {
         pages,
         turns,
         close_at: Some(last_shown + CLOSE_AFTER),
@@ -70,11 +70,11 @@ fn scores() -> Vec<Score> {
 /// Each score on a page of its own, or on more when it does not fit
 fn draw(scores: &[Score]) -> Result<Vec<Sheet>, String> {
     let engraver = engraver()?;
-    let rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
+    let rastral = rastral();
     let mut pages: Vec<Sheet> = Vec::new();
     for score in scores {
         let drawings = engraver
-            .window_pages(&rastral, score, WINDOW_WIDTH_PX, WINDOW_HEIGHT_PX)
+            .window_pages(&rastral, score, window_paper())
             .ok_or_else(|| format!("Rastral II and Leland cannot draw {:?}", score.title))?;
         for drawing in drawings {
             pages.push(enlarge(Sheet {
@@ -89,8 +89,9 @@ fn draw(scores: &[Score]) -> Result<Vec<Sheet>, String> {
 
 /// The same page as large as the window lets it be, with some room around it
 fn enlarge(page: Sheet) -> Sheet {
-    let wider = (WINDOW_WIDTH_PX - 2.0 * MARGIN_PX) / page.width_px;
-    let higher = (WINDOW_HEIGHT_PX - 2.0 * MARGIN_PX) / page.height_px;
+    let window = window_size();
+    let wider = (window.width_px - 2.0 * MARGIN_PX) / page.width_px;
+    let higher = (window.height_px - 2.0 * MARGIN_PX) / page.height_px;
     let scale = wider.min(higher);
     Sheet {
         svg: page.svg,

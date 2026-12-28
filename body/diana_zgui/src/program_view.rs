@@ -1,9 +1,11 @@
 use std::time::Duration;
 
 use diana_program_spi::{Keyboard, Painter, Program};
+use diana_ui_spi::WindowSize;
 use zgui::prelude::*;
 
 use crate::key::{KeyboardState, hear_all_keys};
+use crate::window::pixels;
 use crate::zgui_painter::ZguiPainter;
 
 /// How often gfx_key_down runs: about once a frame on a 60 Hz display
@@ -11,7 +13,9 @@ const FRAME: Duration = Duration::from_micros(16_667);
 
 /// A Diana gfx_main: its slides on a canvas, its key hook every frame,
 /// and a timer that runs its on_close and closes the window
-pub(crate) fn program_view(program: Program) -> AnyView {
+///
+/// What it draws is `scale` times as large as its numbers say
+pub(crate) fn program_view(program: Program, window: WindowSize, scale: f32) -> AnyView {
     let held = KeyboardState::default();
     let shown: RwSignal<usize> = RwSignal::new(0);
 
@@ -25,13 +29,15 @@ pub(crate) fn program_view(program: Program) -> AnyView {
 
     let root = NodeRef::new();
     hear_all_keys(root);
-    let canvas = slide_canvas(program.slides, shown);
+    let canvas = slide_canvas(program.slides, shown, window, scale);
     let pressed = held.clone();
     let released = held;
     AnyView::new(view! {
         column(
             class = "program-root",
             node_ref = root,
+            style:width = {pixels(window.width_px)},
+            style:height = {pixels(window.height_px)},
             on:key_down = move |event| pressed.press(event.physical),
             on:key_up = move |event| released.release(event.physical)
         ) {
@@ -84,11 +90,23 @@ fn release_when_unfocused(held: KeyboardState) {
     on_cleanup_local(move || drop(listener));
 }
 
-fn slide_canvas(slides: &'static [fn(&mut dyn Painter)], shown: RwSignal<usize>) -> AnyView {
-    let canvas = zgui::elements::canvas().class("program").draw(move |cx| {
-        if let Some(slide) = slides.get(shown.get()) {
-            slide(&mut ZguiPainter { scene: cx.scene });
-        }
-    });
+fn slide_canvas(
+    slides: &'static [fn(&mut dyn Painter)],
+    shown: RwSignal<usize>,
+    window: WindowSize,
+    scale: f32,
+) -> AnyView {
+    let canvas = zgui::elements::canvas()
+        .class("program")
+        .style_property("width", pixels(window.width_px))
+        .style_property("height", pixels(window.height_px))
+        .draw(move |cx| {
+            if let Some(slide) = slides.get(shown.get()) {
+                slide(&mut ZguiPainter {
+                    scene: cx.scene,
+                    scale,
+                });
+            }
+        });
     AnyView::new(canvas.into_view())
 }

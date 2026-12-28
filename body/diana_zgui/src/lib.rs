@@ -7,4 +7,5 @@ mod window;
 mod zgui_painter;
 mod zgui_ui;
 
+pub use corner::CornerSize;
 pub use zgui_ui::ZguiUi;
