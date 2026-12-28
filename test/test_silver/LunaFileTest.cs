@@ -46,6 +46,7 @@ public class LunaFileTest : LunaTranslatorTest
                     },
                 ],
                 pianos: Vec::new(),
+                chord_lines: Vec::new(),
             }
         }
 

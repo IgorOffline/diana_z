@@ -138,6 +138,8 @@ public class Drawing
     static readonly Regex beamPath = new Regex(@"<path d=""M (\S+) (\S+) L (\S+) ");
 
     static readonly Regex box = new Regex(@"<rect x=""(\S+)"" [^>]*width=""(\S+)"" height=""(\S+)""");
+    static readonly Regex fullBox =
+        new Regex(@"<rect x=""(\S+)"" y=""(\S+)"" width=""(\S+)"" height=""(\S+)""");
 
     // 0.12 staff spaces thick
     static readonly Regex pedalLine =
@@ -163,6 +165,11 @@ public class Drawing
 
     /// <summary>Where the brackets for the middle pedal start, which are under the staff</summary>
     public readonly List<double> PedalLines = new List<double>();
+
+    /// <summary>The hyphens of lyrics, 0.12 staff spaces thick, and their lines under held notes,
+    /// 0.08 thick: where each starts and ends, from left to right, and the SVG's height</summary>
+    public readonly List<double[]> Hyphens = new List<double[]>();
+    public readonly List<double[]> HeldLines = new List<double[]>();
 
     /// <summary>The upper edge of the picture; the SVG measures down, and the glyphs up</summary>
     public readonly double Top;
@@ -242,6 +249,15 @@ public class Drawing
                 Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
         }
         foreach (Match match in pedalLine.Matches(svg)) PedalLines.Add(Number(match, 1));
+        foreach (Match match in fullBox.Matches(svg))
+        {
+            double width = Number(match, 3);
+            double height = Number(match, 4);
+            if (width < height) continue;
+            double[] line = { Number(match, 1), Number(match, 1) + width, Number(match, 2) };
+            if (Math.Abs(height - 0.12 * StaffSpace) < 0.01) Hyphens.Add(line);
+            if (Math.Abs(height - 0.08 * StaffSpace) < 0.01) HeldLines.Add(line);
+        }
         foreach (Match match in box.Matches(svg))
         {
             boxHeights.Add(Number(match, 3));
@@ -428,6 +444,9 @@ public class Drawing
             case "fermata below": return "E4C1";
             case "pedal": return "E650";
             case "segno": return "E047";
+            case "chord diminished": return "E870";
+            case "chord half diminished": return "E871";
+            case "chord major seventh": return "E873";
             case "coda": return "E048";
             case "star": return "E655";
             case "long fermata": return "E4C8";

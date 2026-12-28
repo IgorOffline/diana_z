@@ -22,7 +22,7 @@ static class LunaRust
         + @"(?<clef>\.with_clef\(Clef::(?<sort>\w+)(?:\.with_octaves\((?<raised>-?\d)\))?\))?"
         + @"(?<time>\.with_time\(Time \{ beats: (?<beats>\d+), beat: Duration::(?<unit>\w+) \}\))?"
         + @"((?:\.\w+\((?:[\w:, -]*|Sign::\w+\([\w:]+\), Side::\w+|JumpSign::\w+\(\d+\)|"
-        + @"Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*"""
+        + @"Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*""|\d+, ""[^""]*"", SyllableEnd::\w+"
         + @"|Ending \{[^}]*\})\))*)");
     static readonly Regex barRest = new Regex(
         @"Event::bar_rest\(Time \{ beats: (\d+), beat: Duration::(\w+) \}\)");
@@ -53,6 +53,15 @@ static class LunaRust
     static readonly Regex jumpSign = new Regex(@"\.with_sign_after\(JumpSign::(\w+\(\d+\))\)");
     static readonly Regex startWords = new Regex(@"\.with_words_before\(""([^""]*)""\)");
     static readonly Regex endWords = new Regex(@"\.with_words_after\(""([^""]*)""\)");
+    static readonly Regex jumpWords = new Regex(@"\.with_jump_after\(""([^""]*)""\)");
+    static readonly Regex syllableMark =
+        new Regex(@"\.with_syllable\((\d+), ""([^""]*)"", SyllableEnd::(\w+)\)");
+    static readonly Regex heldMark = new Regex(@"\.held_in_verse\((\d+)\)");
+    static readonly Regex chordName = new Regex(
+        @"\.with_chord_name\(ChordName::(?:no_chord\(\)|of\(Letter::(\w), Accidental::(\w+)\)"
+        + @"((?:\.\w+\([^()]*(?:\([^()]*\))?[^()]*\))*))\)");
+    static readonly Regex chordNamePart = new Regex(@"\.(\w+)\(([^)]*)\)");
+    static readonly Regex chordStaff = new Regex(@"ChordLine \{\s*staff: (\d+),");
     static readonly Regex rehearsalMark =
         new Regex(@"\.with_mark(?:_words)?\((\d+|""[^""]*"")\)");
     static readonly Regex otherStaff = new Regex(@"\.with_staff\((\d+)\)");
@@ -99,12 +108,64 @@ static class LunaRust
     {
         // Without a function it is the mistake in the score
         if (!rust.Contains("pub fn ")) return rust;
-        string score = Staves(rust);
+        string[] parts = rust.Split("chord_lines: vec![");
+        string score = Staves(parts[0]);
+        if (parts.Length > 1) score += ChordLines(parts[1]);
         foreach (Match piano in pianoStaff.Matches(rust))
         {
             score += "\npiano from " + piano.Groups[1].Value + " to " + piano.Groups[2].Value;
         }
         return score;
+    }
+
+    /// <summary>Each line of chord names as the staff that it is over and its chords, as in
+    /// chords over 0: &lt;c' e' g'&gt;1 C, r1 N.C.</summary>
+    static string ChordLines(string rust)
+    {
+        string all = "";
+        string[] lines = rust.Split("ChordLine {");
+        for (int i = 1; i < lines.Length; i++)
+        {
+            string staff = chordStaff.Match("ChordLine {" + lines[i]).Groups[1].Value;
+            List<string> chords = new List<string>();
+            foreach (string line in lines[i].Split('\n'))
+            {
+                Match name = chordName.Match(line);
+                string notes = Notes(chordName.Replace(line, ""));
+                if (notes == "") continue;
+                chords.Add(name.Success ? notes + " " + NameOf(name) : notes);
+            }
+            all += "\nchords over " + staff + ": " + string.Join(", ", chords);
+        }
+        return all;
+    }
+
+    // Such as Dm^7, E^°, F#m or C/E
+    static string NameOf(Match name)
+    {
+        if (!name.Groups[1].Success) return "N.C.";
+        string text = name.Groups[1].Value + Sign(name.Groups[2].Value);
+        List<string> raised = new List<string>();
+        string bass = "";
+        foreach (Match part in chordNamePart.Matches(name.Groups[3].Value))
+        {
+            string value = part.Groups[2].Value;
+            if (part.Groups[1].Value == "with_quality") text += value.Trim('"');
+            if (part.Groups[1].Value == "with_raised_words") raised.Add(value.Trim('"'));
+            if (part.Groups[1].Value == "with_raised")
+            {
+                if (value == "ChordSign::Diminished") raised.Add("°");
+                if (value == "ChordSign::HalfDiminished") raised.Add("ø");
+                if (value == "ChordSign::MajorSeventh") raised.Add("Δ");
+            }
+            if (part.Groups[1].Value == "over")
+            {
+                Match note = Regex.Match(value, @"Letter::(\w), Accidental::(\w+)");
+                bass = "/" + note.Groups[1].Value + Sign(note.Groups[2].Value);
+            }
+        }
+        if (raised.Count > 0) text += "^" + string.Join(" ", raised);
+        return text + bass;
     }
 
     /// <summary>The last block of a file: the notes of music, or the staves of a score</summary>
@@ -346,6 +407,8 @@ static class LunaRust
             pitches = "[" + passes + "/" + start.Groups[3].Value + " " + pitches;
         }
         loudness += Repeat(" ]", Regex.Matches(marks, @"\.ending_end\(\)").Count);
+        if (marks.Contains(".by_segno()")) loudness += " by segno";
+        if (marks.Contains(".fine()")) loudness += " fine";
         Match place = otherStaff.Match(marks);
         if (place.Success) pitches = "to staff " + place.Groups[1].Value + " " + pitches;
         Match octaves = ottava.Match(marks);
@@ -370,6 +433,19 @@ static class LunaRust
         if (from.Success) loudness += " from '" + from.Groups[1].Value + "'";
         Match until = endWords.Match(marks);
         if (until.Success) loudness += " until '" + until.Groups[1].Value + "'";
+        Match jumpAfter = jumpWords.Match(marks);
+        if (jumpAfter.Success) loudness += " jump '" + jumpAfter.Groups[1].Value + "'";
+        // Sings 'Twin' -- in the first verse, and holds 2 the syllable of the second one
+        foreach (Match sung in syllableMark.Matches(marks))
+        {
+            loudness += " sings " + Verse(sung.Groups[1].Value) + "'" + sung.Groups[2].Value + "'";
+            if (sung.Groups[3].Value == "Hyphen") loudness += " --";
+            if (sung.Groups[3].Value == "Extender") loudness += " __";
+        }
+        foreach (Match on in heldMark.Matches(marks))
+        {
+            loudness += " holds" + Verse(on.Groups[1].Value).TrimEnd().Insert(0, " ").TrimEnd();
+        }
         Match own = barline.Match(marks);
         if (own.Success) loudness += " then " + own.Groups[1].Value;
         foreach (Match end in repeatEnd.Matches(marks)) loudness += " :| " + end.Groups[1].Value;
@@ -431,6 +507,13 @@ static class LunaRust
     }
 
     /// <summary>The same text a number of times in a row</summary>
+    /// "" for the first verse, "2 " for the second one
+    private static string Verse(string verse)
+    {
+        int number = int.Parse(verse) + 1;
+        return number == 1 ? "" : number + " ";
+    }
+
     private static string Repeat(string text, int times)
     {
         string all = "";

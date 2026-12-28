@@ -163,7 +163,7 @@ public abstract class DrawingTest : BatchedTest
                 last,
                 name: InstrumentName::default(),
             }).collect();
-            svg_of(&Score { title: None, composer: None, staves, pianos })
+            svg_of(&Score { title: None, composer: None, staves, pianos, chord_lines: Vec::new() })
         }
 
         /// The score with the only note of its first staff on this one

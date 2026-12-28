@@ -39,6 +39,8 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" \partial 4,"
         + @" \numericTimeSignature, \cadenzaOn, \repeat unfold 2 { },"
         + @" \repeat volta 2 { } \alternative { { } { } },"
+        + @" \repeat segno 2 { c d \volta 2 \fine \volta 1 { e } }, \fine, \section,"
+        + @" \sectionLabel ""Trio"","
         + @" \tuplet 3/2 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
         + @" << { c'4 } \\ { e4 } >>,"
         + @" \relative { }, \fixed c' { }, \transpose c d { }, \change Staff = ""left"","

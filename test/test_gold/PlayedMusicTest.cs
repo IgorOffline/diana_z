@@ -343,9 +343,59 @@ public class PlayedMusicTest : MusicTest
         @"\repeat volta 2 { d1 } \alternative { { e4 } { fis4 } }",
         "10 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 54, off 54; waits for 4, 5,"
             + " 9, 10")]
+    // A \repeat segno is played the same way
+    [TestCase(
+        @"\repeat segno 2 { d1 } \alternative { { e4 } { fis4 } }",
+        "10 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 54, off 54; waits for 4, 5,"
+            + " 9, 10")]
+    // In the last pass it ends at the \fine
+    [TestCase(
+        @"\repeat segno 2 { d4 e \volta 2 \fine \volta 1 fis }",
+        "5 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 50, off 50, on 52, off 52;"
+            + " waits for 1, 2, 3, 4, 5")]
+    [TestCase(
+        @"d1 \repeat segno 3 { e4 \volta 3 \fine \volta 1,2 { fis4 } }",
+        "9 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 52, off 52, on 54, off 54,"
+            + " on 52, off 52; waits for 4, 5, 6, 7, 8, 9")]
     public void RepeatIsPlayedAgain(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    // Chord names are played as chords from the root up; N.C. and s are silent
+    [TestCase(
+        @"\chords { c2 g4:7 r } \new Staff { c2 d4 e }",
+        "4 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 67, on 71, on 74, on 77,"
+            + " off 67, off 71, off 74, off 77; waits for 2, 3, 4")]
+    [TestCase(
+        @"\chords { s2 c4/e a:m/+g } \new Staff { c2 d4 e }",
+        "4 seconds: on 52, on 55, on 60, off 52, off 55, off 60, on 67, on 69, on 72, on 76,"
+            + " off 67, off 69, off 72, off 76; waits for 2, 3, 4")]
+    // They are played again with the repeats of the staves, and stop at a \fine
+    [TestCase(
+        @"\chords { c1 | d | e } \new Staff { \repeat volta 2 { c1 } \alternative { { d1 } { e1 } } }",
+        "16 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 62, on 66, on 69, off 62,"
+            + " off 66, off 69, on 60, on 64, on 67, off 60, off 64, off 67, on 64, on 68, on 71,"
+            + " off 64, off 68, off 71; waits for 4, 8, 12, 16")]
+    [TestCase(
+        @"\chords { c2 d e } \new Staff { \repeat segno 2 { c2 d \volta 2 \fine \volta 1 e } }",
+        "10 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 62, on 66, on 69, off 62,"
+            + " off 66, off 69, on 64, on 68, on 71, off 64, off 68, off 71, on 60, on 64, on 67,"
+            + " off 60, off 64, off 67, on 62, on 66, on 69, off 62, off 66, off 69;"
+            + " waits for 2, 4, 6, 8, 10")]
+    // A repeat that ends inside a chord cuts it there, and the last pass holds it on
+    [TestCase(
+        @"\chords { c1 } \new Staff { \repeat volta 2 { c2 } d2 }",
+        "6 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 60, on 64, on 67, off 60,"
+            + " off 64, off 67; waits for 2, 6")]
+    // Where a jump lands inside a chord, it is silent until the next one
+    [TestCase(
+        @"\chords { c1 d } \new Staff { c2 \repeat volta 2 { c2 } \alternative { { d1 } { e1 } } }",
+        "10 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 62, on 66, on 69, off 62,"
+            + " off 66, off 69; waits for 4, 8, 10")]
+    public void ChordNamesArePlayed(string staves, string expected)
+    {
+        Assert.That(PlayChords(staves), Is.EqualTo(expected));
     }
 
     // The tempo is that of the pass, also when another staff has it

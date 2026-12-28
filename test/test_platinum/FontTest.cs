@@ -145,6 +145,20 @@ public class FontTest : BatchedTest
         Assert.That(AllGlyphsOf(notes), Is.EqualTo(expected));
     }
 
+    // Leland has the signs of chord names, and its accidentals stand in them too
+    [Test]
+    public void ChordNamesHaveTheirGlyphs()
+    {
+        string score = music.Score(
+            @"\chords { fis1:m7.5- ees:dim bes:maj7 } \new Staff { \clef bass c1 c c }");
+
+        Assert.That(
+            Answer("drawn_score(" + score + ")"),
+            Is.EqualTo(
+                "fClef timeSigCommon noteWhole F accidentalSharp csymHalfDiminished E"
+                    + " accidentalFlat csymDiminished B csymMajorSeventh"));
+    }
+
     // Every character that Luna accepts in words, see isDrawable in SymbolReader.java
     [TestCase(' ', '~')]
     [TestCase('\u00A1', '\u017F')]
@@ -560,6 +574,13 @@ public class FontTest : BatchedTest
             drawn_with(events, 2, vec![piano])
         }
 
+        fn drawn_score(score: &Score) -> String {
+            match engraver().score(&rastral(), score) {
+                Some(drawing) => names(&drawing.svg),
+                None => "a glyph is missing".to_string(),
+            }
+        }
+
         fn drawn_with(events: &[Event], count: usize, pianos: Vec<PianoStaff>) -> String {
             match engraver().score(&rastral(), &score_of(events, count, pianos)) {
                 Some(drawing) => names(&drawing.svg),
@@ -576,7 +597,7 @@ public class FontTest : BatchedTest
                 pickup: None,
                 events: events.to_vec(),
             };
-            Score { title: None, composer: None, staves: vec![staff; count], pianos }
+            Score { title: None, composer: None, staves: vec![staff; count], pianos, chord_lines: Vec::new() }
         }
 
         fn rastral() -> diana_rastral_spi::Rastral {
