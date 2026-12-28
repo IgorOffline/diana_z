@@ -59,6 +59,10 @@ fn scores() -> Vec<Score> {
         visual_demo::repeats(),
         visual_demo::barlines(),
         visual_demo::words(),
+        visual_demo::segno(),
+        visual_demo::fine(),
+        visual_demo::song(),
+        visual_demo::chord_names(),
         visual_demo::canon(),
     ]
 }

@@ -2,9 +2,9 @@ mod addition;
 mod piece;
 
 use crate::{
-    Articulation, Barline, Bow, BreathMark, Clef, Duration, Dynamic, Ending, Fermata, Grace,
-    Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, Pitch, ShownAccidental,
-    Side, Sign, Technique, Tempo, Time,
+    Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration, Dynamic, Ending, Fermata,
+    Grace, Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, Pitch,
+    ShownAccidental, Side, Sign, Syllable, Technique, Tempo, Time,
 };
 
 /// One thing a musician plays: a note, a chord or a rest, with its length
@@ -35,6 +35,8 @@ pub struct Event {
     repeat_passes: Vec<u32>,
     ending: Option<Ending>,
     ending_ends: u32,
+    by_segno: bool,
+    is_fine: bool,
     barline: Option<Barline>,
     after_grace: Option<Grace>,
     breath: Option<BreathMark>,
@@ -42,6 +44,7 @@ pub struct Event {
     has_page_break: bool,
     sign_after: Option<JumpSign>,
     words_after: Option<String>,
+    jump_after: Option<String>,
     is_tied: bool,
     slides: bool,
     has_arpeggio: bool,
@@ -71,6 +74,9 @@ pub struct Event {
     shown_accidentals: Vec<ShownAccidental>,
     texts_over: Vec<String>,
     texts_under: Vec<String>,
+    syllables: Vec<Syllable>,
+    held_verses: Vec<usize>,
+    chord_name: Option<ChordName>,
     techniques: Vec<Technique>,
     tremolo: Option<Duration>,
     articulations: Vec<Articulation>,
@@ -110,6 +116,8 @@ impl Event {
             repeat_passes: Vec::new(),
             ending: None,
             ending_ends: 0,
+            by_segno: false,
+            is_fine: false,
             barline: None,
             after_grace: None,
             breath: None,
@@ -117,6 +125,7 @@ impl Event {
             has_page_break: false,
             sign_after: None,
             words_after: None,
+            jump_after: None,
             is_tied: false,
             slides: false,
             has_arpeggio: false,
@@ -146,6 +155,9 @@ impl Event {
             shown_accidentals: Vec::new(),
             texts_over: Vec::new(),
             texts_under: Vec::new(),
+            syllables: Vec::new(),
+            held_verses: Vec::new(),
+            chord_name: None,
             techniques: Vec::new(),
             tremolo: None,
             articulations: Vec::new(),
@@ -279,6 +291,17 @@ impl Event {
         self.ending_ends
     }
 
+    /// Whether its repeat starts, ends and endings are written with a segno, D.S. and codas,
+    /// without repeat signs and ending brackets; they are played the same
+    pub fn is_by_segno(&self) -> bool {
+        self.by_segno
+    }
+
+    /// Whether the music ends after it, the last time it is played: a Fine
+    pub fn is_fine(&self) -> bool {
+        self.is_fine
+    }
+
     /// Whether time signatures are only numbers from here on; None when it stays as before
     pub fn numeric_times(&self) -> Option<bool> {
         self.numeric_times
@@ -312,6 +335,11 @@ impl Event {
 
     pub fn words_after(&self) -> Option<&str> {
         self.words_after.as_deref()
+    }
+
+    /// The D.S. or D.C. under the staff that ends where it does, which a \repeat segno writes
+    pub fn jump_after(&self) -> Option<&str> {
+        self.jump_after.as_deref()
     }
 
     /// The barline that the music asks for right after it;
@@ -461,6 +489,21 @@ impl Event {
 
     pub fn texts_under(&self) -> &[String] {
         &self.texts_under
+    }
+
+    /// The syllables of lyrics that are sung to it, one for each verse that has one here
+    pub fn syllables(&self) -> &[Syllable] {
+        &self.syllables
+    }
+
+    /// The verses whose syllable from a note before is held over this one, under a line
+    pub fn held_verses(&self) -> &[usize] {
+        &self.held_verses
+    }
+
+    /// The name of its chord, or N.C., in a [`crate::ChordLine`]
+    pub fn chord_name(&self) -> Option<&ChordName> {
+        self.chord_name.as_ref()
     }
 
     pub fn techniques(&self) -> &[Technique] {

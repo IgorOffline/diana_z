@@ -99,6 +99,12 @@ final class Item {
 
   boolean isEndingEnd;
 
+  /** The \fine that ends the music after the event before it, or null */
+  Token fine;
+
+  /** Whether that \fine is written \volta 2 \fine, for the last pass of a \repeat segno */
+  boolean isPassFine;
+
   /** Null for anything that is between events */
   final MarkTokenGroup marks;
 
@@ -296,6 +302,13 @@ final class Item {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.endings = endings;
     item.endingStart = ending;
+    return item;
+  }
+
+  static Item fine(Token fine, boolean isPassFine) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.fine = fine;
+    item.isPassFine = isPassFine;
     return item;
   }
 

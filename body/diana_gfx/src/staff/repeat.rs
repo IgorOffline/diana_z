@@ -31,6 +31,9 @@ pub(super) fn repeat_signs(parts: &[Part], start: u32) -> BTreeMap<u32, RepeatSi
         let mut endings: Vec<Ending> = Vec::new();
         for (&tick, placed) in &part.voices[0].placed.events {
             let event = &placed.event;
+            if event.is_by_segno() {
+                continue;
+            }
             if event.repeat_starts() > 0 && tick != start {
                 signs.entry(tick).or_insert(none).starts = true;
             }

@@ -44,6 +44,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " \"Fine\", \\key d \\major, \\clef bass, \\ottava 1, directions like \\stemUp,"
           + " \\slurDown or \\tieNeutral, \\time 3/4, \\partial 4, \\numericTimeSignature,"
           + " \\cadenzaOn, \\repeat unfold 2 { }, \\repeat volta 2 { } \\alternative { { } { } },"
+          + " \\repeat segno 2 { c d \\volta 2 \\fine \\volta 1 { e } }, \\fine, \\section,"
+          + " \\sectionLabel \"Trio\","
           + " \\tuplet 3/2 { }, \\grace d8 c4, \\afterGrace c2 { d16 e }, << { c'4 } \\\\ { e4 }"
           + " >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\","
           + " or \\melody for what is in music melody { }, and close with }";
@@ -60,7 +62,34 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterStaffEquals = false;
     NameIndex names = new NameIndex(tokens.getTokens());
     boolean isAfterTonic = false;
+    // How many braces and << are open, and how many were where the last \new Staff is
+    int depth = 0;
+    int staffDepth = -1;
     for (Token token : tokens.getTokens()) {
+      if (token.getText().equals("\\addlyrics")) {
+        throw CompileError.at(
+            token, "\\addlyrics has its syllables in braces, as in \\addlyrics { Hel -- lo }");
+      }
+      if (token.getText().equals("\\chordmode") || token.getText().equals("\\chords")) {
+        throw CompileError.at(
+            token,
+            token.getText()
+                + " has its chords in braces, as in "
+                + token.getText()
+                + " { c1 g:7 }");
+      }
+      if (token.getType() == LunaLexer.ADD_LYRICS && depth != staffDepth) {
+        throw CompileError.at(
+            token,
+            "\\addlyrics comes right after the } of a staff, as in \\new Staff { c'4 d' }"
+                + " \\addlyrics { Hel -- lo }");
+      }
+      if (token.getType() == LunaLexer.STAFF
+          && before != null
+          && before.getType() == LunaLexer.NEW) {
+        staffDepth = depth;
+      }
+      depth += depthChange(token);
       boolean isAfterClef = before != null && before.getType() == LunaLexer.CLEF;
       if (isAfterClef && !canBeClef(token)) {
         throw CompileError.at(token, "clef '" + token.getText() + "'" + UNKNOWN_CLEF);
@@ -102,6 +131,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       isAfterStaffEquals = isEquals && before != null && before.getType() == LunaLexer.STAFF;
       boolean isAfterNew = before != null && before.getType() == LunaLexer.NEW;
       boolean isAfterEquals = before != null && before.getType() == LunaLexer.EQUALS;
+      boolean isAfterChordNames = before != null && before.getType() == LunaLexer.CHORD_NAMES;
       before = token;
       boolean isSide = token.getType() == LunaLexer.OVER || token.getType() == LunaLexer.UNDER;
       side = isSide ? token : null;
@@ -110,8 +140,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
             token,
             "\\new "
                 + token.getText()
-                + " is not supported: use \\new Staff { }, or \\new PianoStaff << >> with the"
-                + " staves of a piano");
+                + " is not supported: use \\new Staff { }, \\new PianoStaff << >> with the"
+                + " staves of a piano, or \\new ChordNames \\chordmode { } over a staff");
       }
       if (isStaffName && token.getType() != LunaLexer.STRING) {
         throw CompileError.at(
@@ -130,6 +160,24 @@ public final class LunaError implements CompileError.LexerErrorWording {
       if (token.getType() == LunaLexer.WORD) {
         throw CompileError.at(token, "'" + token.getText() + "'" + NOT_IN_MUSIC);
       }
+      if (token.getType() == LunaLexer.CHORD_OTHER) {
+        throw CompileError.at(
+            token,
+            "'"
+                + token.getText()
+                + "' is not allowed in chord names: write chords like c1, g4:7, a:m/c or"
+                + " fis2:m7.5-, r for no chord, s for nothing, and bar checks |");
+      }
+      if (isAfterChordNames && token.getType() != LunaLexer.CHORD_MODE) {
+        throw CompileError.at(
+            token, "chord names are in \\chordmode, as in \\new ChordNames \\chordmode { c1 g:7 }");
+      }
+      if (token.getType() == LunaLexer.LYRICS_OTHER) {
+        throw CompileError.at(
+            token,
+            "lyrics have only syllables, --, __ and _: commands and braces are not supported"
+                + " there, and a number needs quotes, as in \"3\"");
+      }
       if (token.getType() == LunaLexer.UNCLOSED_STRING) {
         throw CompileError.at(token, "these words never end: close them with \" on the same line");
       }
@@ -144,6 +192,26 @@ public final class LunaError implements CompileError.LexerErrorWording {
     return type == LunaLexer.CLEF_NAME
         || type == LunaLexer.STRING
         || type == LunaLexer.UNCLOSED_STRING;
+  }
+
+  /** 1 for what opens braces or <<, -1 for what closes them, and 0 for anything else */
+  private static int depthChange(Token token) {
+    switch (token.getType()) {
+      case LunaLexer.LBRACE:
+      case LunaLexer.MUSIC_LBRACE:
+      case LunaLexer.SIM_START:
+      case LunaLexer.HEADER:
+      case LunaLexer.WITH:
+      case LunaLexer.ADD_LYRICS:
+      case LunaLexer.CHORD_MODE:
+      case LunaLexer.CHORDS:
+        return 1;
+      case LunaLexer.RBRACE:
+      case LunaLexer.SIM_END:
+        return -1;
+      default:
+        return token.getText().equals("{") ? 1 : 0;
+    }
   }
 
   /** The names of the blocks in a file, to check each use of one, such as \melody */

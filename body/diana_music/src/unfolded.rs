@@ -32,8 +32,22 @@ pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
     played
 }
 
-/// The same as the place of each of them in `events`, so one that is repeated is there more often
+/// The same as the place of each of them in `events`, so one that is repeated is there more often;
+/// the music ends where it gets to a Fine the last time
 pub(crate) fn played_order(events: &[Event]) -> Vec<usize> {
+    let mut played = played_through(events);
+    let mut end = played.len();
+    for (place, &index) in played.iter().enumerate() {
+        if events[index].is_fine() {
+            end = place + 1;
+        }
+    }
+    played.truncate(end);
+    played
+}
+
+/// The same, as far as the written music goes
+fn played_through(events: &[Event]) -> Vec<usize> {
     let mut played: Vec<usize> = Vec::new();
     // The innermost one is the last
     let mut repeats: Vec<Repeat> = Vec::new();

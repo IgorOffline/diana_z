@@ -55,12 +55,15 @@ fn add_alone(groups: &mut Vec<StaffGroup>, first: usize, end: usize) {
     }
 }
 
-/// Every one of these barlines by its tick: whichever staff one is in, it is for all of them
+/// Every one of these barlines by its tick: whichever staff one is in, it is for all of them;
+/// when the music ends at a Fine before the end, that end has a plain barline
 pub(super) fn own_barlines(score: &Score, meter: &Meter) -> BTreeMap<u32, Barline> {
     let mut barlines: BTreeMap<u32, Barline> = BTreeMap::new();
+    let mut fine_ends_earlier = false;
+    let mut end = meter.start();
     for staff in &score.staves {
         let mut position = meter.start();
-        for event in &staff.events {
+        for (index, event) in staff.events.iter().enumerate() {
             for voice in event.other_voices() {
                 let mut voice_position = position;
                 for each in voice {
@@ -74,7 +77,12 @@ pub(super) fn own_barlines(score: &Score, meter: &Meter) -> BTreeMap<u32, Barlin
             if let Some(barline) = event.barline() {
                 barlines.insert(position, barline);
             }
+            fine_ends_earlier |= event.is_fine() && index + 1 < staff.events.len();
         }
+        end = end.max(position);
+    }
+    if fine_ends_earlier {
+        barlines.entry(end).or_insert(Barline::Single);
     }
     barlines
 }

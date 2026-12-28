@@ -19,6 +19,10 @@ pub const NATURAL: char = '\u{E261}';
 pub const SHARP: char = '\u{E262}';
 pub const DOUBLE_SHARP: char = '\u{E263}';
 pub const DOUBLE_FLAT: char = '\u{E264}';
+/// After the root of a chord name: a circle, the same with a slash through it, and a triangle
+pub const CHORD_DIMINISHED: char = '\u{E870}';
+pub const CHORD_HALF_DIMINISHED: char = '\u{E871}';
+pub const CHORD_MAJOR_SEVENTH: char = '\u{E873}';
 /// A natural and then a flat, and below a natural and then a sharp: after a double flat or
 /// double sharp, only one of its two is left
 pub const NATURAL_FLAT: char = '\u{E267}';

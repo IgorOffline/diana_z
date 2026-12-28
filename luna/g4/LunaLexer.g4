@@ -32,6 +32,7 @@ MUSIC_LBRACE: '{' -> pushMode(MUSIC_MODE) ;  // \repeat unfold 12 { ... } nests 
 REPEAT      : '\\repeat' ;
 UNFOLD      : 'unfold' ;
 VOLTA       : 'volta' ;
+SEGNO_REPEAT : 'segno' ;
 ALTERNATIVE : '\\alternative' ;
 RELATIVE    : '\\relative' ;
 FIXED       : '\\fixed' ;
@@ -40,14 +41,26 @@ NEW         : '\\new' ;
 STAFF       : 'Staff' ;
 // \new Staff \with { instrumentName = "Violin" } { ... }
 WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
+// \new Staff { c'4 d } \addlyrics { Hel -- lo }: the words that are sung, one syllable a note
+ADD_LYRICS  : '\\addlyrics' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
 // \change Staff = "left": the notes from here on are on the staff \new Staff = "left" { ... }
 CHANGE      : '\\change' ;
-PIANO_STAFF : 'PianoStaff' ;  // \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
+PIANO_STAFF : 'PianoStaff' ;
+// \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }: the names of chords over the
+// staff after them, whose chords are played too
+CHORD_NAMES : 'ChordNames' ;
+CHORD_MODE  : '\\chordmode' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
+CHORDS      : '\\chords' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;  // \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
 BREAK       : '\\break' ;  // \break, at the end of a bar: the next one starts a new line
 PAGE_BREAK  : '\\pageBreak' ;  // the same, but it starts a new page too
 BREATHE     : '\\breathe' ;  // c4 \breathe d has a comma between the notes
 CAESURA     : '\\caesura' ;  // c4 \caesura d has two strokes there, for a sudden pause
 BAR         : '\\bar' ;  // \bar "||" is a barline of two lines
+SECTION     : '\\section' ;  // The same as \bar "||", where a part of the piece ends
+SECTION_LABEL : '\\sectionLabel' ;  // \sectionLabel "Trio": words over where a part starts
+FINE        : '\\fine' ;  // Where the music ends, the last time it gets there
+// \volta 2 \fine \volta 1 { e4 }: what is only played in these passes of a \repeat segno
+IN_PASSES   : '\\volta' ;
 CLEF        : '\\clef' ;
 CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
             | 'baritone' | 'varbaritone' | 'bass' | 'subbass' ;
@@ -186,3 +199,47 @@ FIELDS_WS       : [ \t\r\n]+ -> skip ;
 FIELDS_LINE_COMMENT     : LINE -> skip ;
 FIELDS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 FIELDS_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside \addlyrics { ... }: Twin -- kle has a hyphen between its syllables, Ah __ a line under
+// the notes that it is held for, _ skips a note, and a_b or "a b" is one syllable with a space
+mode LYRICS_MODE;
+
+LYRICS_END      : [}] -> type(RBRACE), popMode ;
+HYPHEN          : '--' ;
+EXTENDER        : '__' ;
+LYRICS_SKIP     : '_' ;
+LYRICS_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
+SYLLABLE        : ~[ \t\r\n{}"%\\0-9]+ ;
+// A command, a number or braces; LunaError.java refuses it
+LYRICS_OTHER    : '\\' [a-zA-Z]* | [0-9]+ ;
+LYRICS_LBRACE   : [{] -> type(LYRICS_OTHER), pushMode(LYRICS_MODE) ;
+LYRICS_WS       : [ \t\r\n]+ -> skip ;
+LYRICS_LINE_COMMENT     : LINE -> skip ;
+LYRICS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+LYRICS_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside \chordmode { ... }: c1 is a C major chord, g4:7 a seventh chord on G, a:m/c an A minor
+// one with C in the bass, and fis:m7.5- a half-diminished one; r is no chord, and s nothing at all
+mode CHORD_MODE_NOTES;
+
+CHORDS_END      : [}] -> type(RBRACE), popMode ;
+CHORD_ROOT      : ( [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ) -> type(NOTE_NAME) ;
+CHORD_REST      : 'r' -> type(REST) ;
+CHORD_SKIP      : 's' -> type(SKIP_REST) ;
+CHORD_NUMBER    : [0-9]+ -> type(NUMBER) ;
+CHORD_BREVE     : '\\breve' -> type(BREVE) ;
+CHORD_DOT       : '.' -> type(DOT) ;
+CHORD_UP        : '\'' -> type(OCTAVE_UP) ;
+CHORD_DOWN      : ',' -> type(OCTAVE_DOWN) ;
+CHORD_BAR_CHECK : '|' -> type(BAR_CHECK) ;
+// :m7 after the root and its length; ChordReader.java says which ones Luna has
+CHORD_KIND      : ':' [a-z0-9.+\-]* ;
+// /e has E in the bass, and /+e adds it under the chord
+CHORD_BASS      : '/' '+'? ( [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ) ;
+// Anything else; LunaError.java refuses it
+CHORD_OTHER     : '\\' [a-zA-Z]* | ~[ \t\r\n}%] ;
+CHORD_WS        : [ \t\r\n]+ -> skip ;
+CHORD_LINE_COMMENT     : LINE -> skip ;
+CHORD_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+CHORD_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;

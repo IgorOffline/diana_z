@@ -278,6 +278,49 @@ score words \header { title = "Tempo, words and jumps" composer = "Scottish song
   }
 >>
 
+score segno \header { title = "D.S. al Coda" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 3/4
+    \relative {
+      g'4 b d | g2. |
+      \repeat segno 2 { e4 d c | b2 a4 | }
+      \alternative { { g4 a b | a2. | } { g4 b a | g2. | } }
+      d'4 c b | g2. \bar "|." |
+    }
+  }
+>>
+
+score fine \header { title = "D.C. al Fine" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key f \major \time 2/4
+    \relative {
+      \repeat segno 2 {
+        \sectionLabel "A" f'8 a c a | g4 c, | f8 a c f | e4 f |
+        \volta 2 \fine
+        \volta 1 { \section \sectionLabel "B" d8 c bes a | g4 c | bes8 a g e | f2 | }
+      }
+    }
+  }
+>>
+
+score song \header { title = "Morning Song" composer = "An exercise" } <<
+  \chords { g2. | g2 d4 | e2:m d4/fis | c2. | g2. | d2:7 d4:7 | g2. | g2. | }
+  \new Staff {
+    \clef treble \key g \major \time 3/4
+    \relative { d'4 g a | b2 a4 | g( a) b | c2. | b4 a g | a2 d,4 | g2.~ | g2. \bar "|." | }
+  }
+  \addlyrics { Morn -- ing comes ear -- ly, light __ on hills, birds sing a song for me __ }
+  \addlyrics { Eve -- ning falls slow -- ly, gold __ on fields, stars come out one by one __ }
+>>
+
+score chord_names \header { title = "Chord Names" composer = "Each played as it is named" } <<
+  \new ChordNames \chordmode {
+    c1 | a:m | g:7 | f:maj7 | d:m7 | e:dim | b:dim7 | c:aug | d:sus4 | d:sus2 | c:6 | a:m6 |
+    c:9 | b:m7.5- | c/e | c/+g | fis:m | bes | ees:7/g | r | c:maj9 | c:7sus4 | c:5 | c |
+  }
+  \new Staff { \clef treble \time 4/4 \repeat unfold 24 { c'1 | } }
+>>
+
 music canon_melody {
   \relative { fis''2 e | d cis | b a | b cis | d cis | b a | g fis | g e | }
 }

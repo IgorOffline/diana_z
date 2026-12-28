@@ -8,6 +8,8 @@ import java.util.Set;
 import luna.Music.BarRest;
 import luna.Music.Block;
 import luna.Music.ChangeGroup;
+import luna.Music.ChordLine;
+import luna.Music.ChordName;
 import luna.Music.Clef;
 import luna.Music.Ending;
 import luna.Music.Event;
@@ -26,6 +28,7 @@ import luna.Music.ShownAccidental;
 import luna.Music.SignSide;
 import luna.Music.Skip;
 import luna.Music.Staff;
+import luna.Music.Syllable;
 import luna.Music.Tempo;
 import luna.Music.Time;
 import luna.Music.Tuplet;
@@ -81,9 +84,50 @@ public class RustMusic {
       }
       lines.add("        ],");
     }
+    if (score.chordLines.isEmpty()) {
+      lines.add("        chord_lines: Vec::new(),");
+    } else {
+      imports.add("ChordLine");
+      lines.add("        chord_lines: vec![");
+      for (ChordLine line : score.chordLines) {
+        lines.add("            ChordLine {");
+        lines.add("                staff: " + line.staff + ",");
+        lines.addAll(eventVec("                ", "events: ", line.events));
+        lines.set(lines.size() - 1, lines.get(lines.size() - 1) + ",");
+        lines.add("            },");
+      }
+      lines.add("        ],");
+    }
     lines.add("    }");
     lines.add("}");
     return lines;
+  }
+
+  /** ChordName::of(Letter::D, Accidental::Natural).with_quality("m").with_raised_words("7") */
+  private String chordName(ChordName name) {
+    imports.add("ChordName");
+    if (name.letter == null) {
+      return "ChordName::no_chord()";
+    }
+    imports.addAll(Arrays.asList("Letter", "Accidental"));
+    String rust = "ChordName::of(Letter::" + name.letter + ", Accidental::" + name.accidental + ")";
+    if (!name.quality.isEmpty()) {
+      rust += ".with_quality(\"" + name.quality + "\")";
+    }
+    for (String raised : name.raised) {
+      if (raised.equals("Diminished")
+          || raised.equals("HalfDiminished")
+          || raised.equals("MajorSeventh")) {
+        imports.add("ChordSign");
+        rust += ".with_raised(ChordSign::" + raised + ")";
+      } else {
+        rust += ".with_raised_words(\"" + raised + "\")";
+      }
+    }
+    if (name.bass != null) {
+      rust += ".over(Letter::" + name.bass.letter + ", Accidental::" + name.bass.accidental + ")";
+    }
+    return rust;
   }
 
   /** InstrumentName { full: Some("Violin".to_string()), short: None } */
@@ -245,6 +289,12 @@ public class RustMusic {
               + " })";
     }
     rust += ".ending_end()".repeat(changes.endingEnds);
+    if (changes.bySegno) {
+      rust += ".by_segno()";
+    }
+    if (changes.isFine) {
+      rust += ".fine()";
+    }
     if (changes.hasPageBreak) {
       rust += ".with_page_break_after()";
     } else if (changes.hasLineBreak) {
@@ -255,6 +305,7 @@ public class RustMusic {
       rust += ".with_sign_after(JumpSign::" + changes.sign.kind + "(" + changes.sign.number + "))";
     }
     rust += changes.endWords == null ? "" : ".with_words_after(\"" + changes.endWords + "\")";
+    rust += changes.jumpWords == null ? "" : ".with_jump_after(\"" + changes.jumpWords + "\")";
     rust +=
         changes.afterGrace == null ? "" : ".with_after_grace(" + grace(changes.afterGrace) + ")";
     if (changes.breath != null) {
@@ -344,6 +395,23 @@ public class RustMusic {
     }
     for (String words : marks.textsUnder) {
       rust += ".with_text_under(\"" + words + "\")";
+    }
+    for (Syllable syllable : marks.syllables) {
+      imports.add("SyllableEnd");
+      rust +=
+          ".with_syllable("
+              + syllable.verse
+              + ", \""
+              + syllable.text
+              + "\", SyllableEnd::"
+              + syllable.end
+              + ")";
+    }
+    if (marks.chordName != null) {
+      rust += ".with_chord_name(" + chordName(marks.chordName) + ")";
+    }
+    for (int verse : marks.heldVerses) {
+      rust += ".held_in_verse(" + verse + ")";
     }
     for (String technique : marks.techniques) {
       imports.add("Technique");

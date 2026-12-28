@@ -14,18 +14,130 @@ import org.antlr.v4.runtime.tree.ParseTree;
 final class RepeatReader {
   private static final int MAX_PASSES = 9999;
 
-  /** How many times a \repeat is played; with volta, once would be no repeat at all */
+  /** How many times a \repeat is played; with volta or segno, once would be no repeat at all */
   static int passes(LunaParser.RepeatContext ctx) {
-    boolean isVolta = ctx.kind.getType() == LunaLexer.VOLTA;
+    boolean isVolta = hasSigns(ctx);
     int least = isVolta ? 2 : 1;
     String text = ctx.times.getText();
     int times = text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
     if (times < least || times > MAX_PASSES) {
-      String what = isVolta ? "\\repeat volta" : "a repeat";
+      String what = isVolta ? name(ctx) : "a repeat";
       throw CompileError.at(
           ctx.times, what + " needs " + least + " to " + MAX_PASSES + " passes, not " + text);
     }
     return times;
+  }
+
+  /** Whether it is written with signs: a volta or a segno, which are played where they are */
+  static boolean hasSigns(LunaParser.RepeatContext ctx) {
+    return ctx.kind.getType() == LunaLexer.VOLTA || isSegno(ctx);
+  }
+
+  static boolean isSegno(LunaParser.RepeatContext ctx) {
+    return ctx.kind.getType() == LunaLexer.SEGNO_REPEAT;
+  }
+
+  /**
+   * The \volta 2 \fine and \volta 1 { ... } that this repeat ends with, which ItemReader may read;
+   * checks that they are written so, and only in a \repeat segno without endings
+   */
+  static List<LunaParser.InPassesContext> fineParts(LunaParser.RepeatContext ctx) {
+    List<LunaParser.InPassesContext> parts = new ArrayList<LunaParser.InPassesContext>();
+    List<LunaParser.EventContext> events = ctx.event();
+    for (int i = 0; i < events.size(); i++) {
+      LunaParser.InPassesContext part = events.get(i).inPasses();
+      if (part == null) {
+        continue;
+      }
+      if (!isSegno(ctx)) {
+        throw onlyForFine(part);
+      }
+      if (endings(ctx) != null) {
+        throw CompileError.at(part, "a \\repeat segno with a \\fine has no \\alternative");
+      }
+      boolean isFine = isFine(part);
+      boolean isRight = parts.isEmpty() ? isFine && i == events.size() - 2 : !isFine;
+      if (!isRight) {
+        throw onlyForFine(part);
+      }
+      parts.add(part);
+    }
+    if (parts.isEmpty()) {
+      return parts;
+    }
+    int passes = passes(ctx);
+    LunaParser.InPassesContext fine = parts.get(0);
+    if (fine.passes.size() != 1 || number(fine.passes.get(0)) != passes) {
+      throw CompileError.at(
+          fine, "the \\fine is for the last pass: write \\volta " + passes + " \\fine");
+    }
+    LunaParser.InPassesContext after = parts.get(1);
+    String others = "1";
+    for (int pass = 2; pass < passes; pass++) {
+      others += "," + pass;
+    }
+    boolean isOthers = after.passes.size() == passes - 1;
+    for (int i = 0; isOthers && i < after.passes.size(); i++) {
+      isOthers = number(after.passes.get(i)) == i + 1;
+    }
+    if (!isOthers) {
+      throw CompileError.at(
+          after,
+          "what comes after the \\fine is for the other passes: write \\volta "
+              + others
+              + " { ... }");
+    }
+    return parts;
+  }
+
+  /** \volta 2 \fine, without braces */
+  static boolean isFine(LunaParser.InPassesContext part) {
+    return part.MUSIC_LBRACE() == null && part.event(0).fine() != null;
+  }
+
+  private static int number(Token token) {
+    String text = token.getText();
+    return text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
+  }
+
+  static CompileError onlyForFine(ParserRuleContext part) {
+    return CompileError.at(
+        part,
+        "\\volta is only for the end of a \\repeat segno, as in"
+            + " \\repeat segno 2 { c1 d \\volta 2 \\fine \\volta 1 { e } }");
+  }
+
+  /** Whether the music of this \repeat segno ends at a \fine in its last pass */
+  static boolean hasFine(LunaParser.RepeatContext ctx) {
+    for (LunaParser.EventContext event : ctx.event()) {
+      if (event.inPasses() != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** \repeat volta or \repeat segno, for error messages */
+  static String name(LunaParser.RepeatContext ctx) {
+    return "\\repeat " + ctx.kind.getText();
+  }
+
+  /**
+   * The words at the end of a \repeat segno: D.S. goes back to the segno, and D.C. to the start of
+   * the music; 2 V. says to go back twice
+   */
+  static String jumpWords(int passes, boolean hasEndings, boolean hasFine, boolean isAtStart) {
+    String words = isAtStart ? "D.C." : "D.S.";
+    if (hasEndings) {
+      return words + " al Coda";
+    }
+    if (passes > 2) {
+      words += " " + (passes - 1) + " V.";
+    }
+    if (hasFine) {
+      words += " al Fine";
+    }
+    return words;
   }
 
   /** The \alternative of a \repeat, in its braces or after them; null without one */
@@ -130,7 +242,7 @@ final class RepeatReader {
     }
   }
 
-  /** Every \repeat volta in these items, in the order they start */
+  /** Every \repeat volta or segno in these items, in the order they start */
   static List<Volta> voltas(List<Item> items) {
     List<Volta> voltas = new ArrayList<Volta>();
     List<Volta> open = new ArrayList<Volta>();
@@ -215,17 +327,23 @@ final class RepeatReader {
       }
       String kind = SymbolReader.barline(item.barline);
       if (position == 0) {
-        throw CompileError.at(item.barline, "a \\bar comes after a note or rest, not at the start");
+        throw CompileError.at(
+            item.barline,
+            "a " + item.barline.start.getText() + " comes after a note or rest, not at the start");
       }
       if (repeatSigns.contains(position)) {
         throw CompileError.at(
-            item.barline, "there is a repeat sign here already, in place of this \\bar");
+            item.barline,
+            "there is a repeat sign here already, in place of this "
+                + item.barline.start.getText());
       }
       LunaParser.BarlineContext other = barlines.get(position);
       if (other != null && !SymbolReader.barline(other).equals(kind)) {
         throw CompileError.at(
             item.barline,
-            "another \\bar is at the same time, on line "
+            "another "
+                + other.start.getText()
+                + " is at the same time, on line "
                 + other.start.getLine()
                 + ": all staves of a score share one");
       }

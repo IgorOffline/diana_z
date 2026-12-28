@@ -1,7 +1,8 @@
+use crate::chord_name::played_chords;
 use crate::passage::passages;
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
-use crate::{InstrumentName, Meter, Passage, Staff, TempoChange};
+use crate::{Event, InstrumentName, Meter, Passage, Staff, TempoChange};
 
 /// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
 /// their barlines
@@ -14,6 +15,18 @@ pub struct PianoStaff {
     pub name: InstrumentName,
 }
 
+/// The names of chords over a staff; their chords are played too
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ChordLine {
+    /// The place of the staff that they are over, from 0
+    pub staff: usize,
+    /// A chord or a rest for each name, from [`Event::with_chord_name`], and skips where there is
+    /// none
+    ///
+    /// [`Event::with_chord_name`]: crate::Event::with_chord_name
+    pub events: Vec<Event>,
+}
+
 /// Staves played at the same time
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Score {
@@ -22,6 +35,8 @@ pub struct Score {
     pub staves: Vec<Staff>,
     /// From the top down; a staff is in one of them at most
     pub pianos: Vec<PianoStaff>,
+    /// From the top down; a staff has one at most
+    pub chord_lines: Vec<ChordLine>,
 }
 
 impl Score {
@@ -90,8 +105,17 @@ impl Score {
                 ..staff.clone()
             });
         }
+        let passages = self.passages();
+        let mut chord_lines: Vec<ChordLine> = Vec::new();
+        for line in &self.chord_lines {
+            chord_lines.push(ChordLine {
+                staff: line.staff,
+                events: played_chords(&line.events, &passages),
+            });
+        }
         Score {
             staves,
+            chord_lines,
             ..self.clone()
         }
     }

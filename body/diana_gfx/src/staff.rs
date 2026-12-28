@@ -7,6 +7,7 @@ mod beam;
 mod breath;
 mod cadenza;
 mod canvas;
+mod chord_name;
 mod dynamic;
 mod ending;
 mod event_box;
@@ -15,6 +16,7 @@ mod heading;
 mod jump;
 mod layout;
 mod line;
+mod lyrics;
 mod mark;
 mod note;
 mod other_pedal;
@@ -46,6 +48,7 @@ use accidental::AccidentalMemory;
 use barline::{final_barline, own_barlines, staff_groups};
 use cadenza::bar_parts;
 use canvas::Canvas;
+use chord_name::with_chord_names;
 use dynamic::SystemEnd;
 use ending::{Edge, endings};
 use event_box::{ChangeBox, EventBox};
@@ -174,9 +177,14 @@ impl Engraver {
         let barline_ticks = Vec::from_iter(barlines.keys().copied());
         let mut music: Vec<Vec<Event>> = Vec::new();
         let mut readings: Vec<ReadingGroup> = Vec::new();
-        for staff in &score.staves {
+        for (index, staff) in score.staves.iter().enumerate() {
             // A note that runs over a barline, or over the middle of a bar, becomes tied notes
-            let split = split_by_bar(&staff.events, &meter);
+            let mut split = split_by_bar(&staff.events, &meter);
+            for line in &score.chord_lines {
+                if line.staff == index {
+                    split = with_chord_names(&split, &line.events);
+                }
+            }
             readings.push(ReadingGroup::new(&split, staff.clef, &meter));
             music.push(split);
         }
@@ -453,6 +461,14 @@ impl Engraver {
         }
         for (staff, room) in room.iter_mut().enumerate() {
             self.words_and_pedals(canvas, system, parts, staff, room, end)?;
+        }
+        if let Some(bottom) = room.last_mut() {
+            self.jump_words(canvas, system, parts, &places, bottom)?;
+        }
+        for (staff, room) in room.iter_mut().enumerate() {
+            let y = system.staves[staff];
+            self.lyrics(canvas, lines, y, &parts[staff], room, end)?;
+            self.chord_names(canvas, lines, y, &parts[staff], room, end)?;
         }
         for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
             let y = system.staves[staff];
