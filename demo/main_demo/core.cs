@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -117,12 +118,23 @@ static class Core
 
         Say("the four rectangles");
         Process picker = StartProgram("diana");
-        Run(java, robot, picker.Id.ToString());
+        double scale = ReadSetting("window", "scale");
+        Run(java, robot, picker.Id.ToString(),
+            Pixels(ReadSetting("window", "width_px") * scale),
+            Pixels(ReadSetting("window", "height_px") * scale),
+            Pixels(ReadSetting("demo", "corner_width_px") * scale),
+            Pixels(ReadSetting("demo", "corner_height_px") * scale),
+            Pixels(ReadSetting("demo", "corner_margin_px") * scale));
         Thread.Sleep(MusicAfterMs);
         Say("the music of rhythm.luna");
         picker.Kill();
         PlayRhythm();
-        Thread.Sleep(ReadSetting("demo", "gfx_close_after"));
+        Thread.Sleep((int)ReadSetting("demo", "gfx_close_after"));
+    }
+
+    static string Pixels(double value)
+    {
+        return value.ToString(CultureInfo.InvariantCulture);
     }
 
     static string Rooted(string path)
@@ -337,10 +349,10 @@ static class Core
         return Rooted(Setting + ".dini");
     }
 
-    // The whole number of a line such as gfx_close_after: 4_750_u32, below its [section];
-    // C# cannot use the Rust of the file, so it reads the line itself, once Diana's translator
-    // has found no mistakes in it
-    static int ReadSetting(string section, string name)
+    // The number of a line such as gfx_close_after: 4_750_u32 or scale: 1d5_f32, below its
+    // [section]; C# cannot use the Rust of the file, so it reads the line itself, once Diana's
+    // translator has found no mistakes in it
+    static double ReadSetting(string section, string name)
     {
         string current = "";
         foreach (string line in File.ReadAllLines(SettingFile()))
@@ -349,7 +361,8 @@ static class Core
             if (text.StartsWith("[")) current = text;
             if (current != "[" + section + "]" || !text.StartsWith(name + ":")) continue;
             string value = text.Substring(name.Length + 1).Trim();
-            return int.Parse(value.Substring(0, value.LastIndexOf('_')).Replace("_", ""));
+            string number = value.Substring(0, value.LastIndexOf('_')).Replace("_", "");
+            return double.Parse(number.Replace('d', '.'), CultureInfo.InvariantCulture);
         }
         Fail("no " + name + " in the [" + section + "] of " + SettingFile());
         return 0;

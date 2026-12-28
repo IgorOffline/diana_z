@@ -1,3 +1,6 @@
-/// How large every window is
-pub const WINDOW_WIDTH_PX: f32 = 1152.0;
-pub const WINDOW_HEIGHT_PX: f32 = 648.0;
+/// How large a window is
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct WindowSize {
+    pub width_px: f32,
+    pub height_px: f32,
+}

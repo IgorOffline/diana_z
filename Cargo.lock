@@ -1015,7 +1015,6 @@ dependencies = [
  "diana_midir",
  "diana_music",
  "diana_rastral_spi",
- "diana_roxmltree",
  "diana_skrifa",
  "diana_std_clock",
  "diana_ui_spi",
@@ -1105,14 +1104,6 @@ version = "0.1.0"
 [[package]]
 name = "diana_rastral_spi"
 version = "0.1.0"
-
-[[package]]
-name = "diana_roxmltree"
-version = "0.1.0"
-dependencies = [
- "diana_rastral_spi",
- "roxmltree",
-]
 
 [[package]]
 name = "diana_skrifa"
@@ -2253,12 +2244,8 @@ version = "0.1.0"
 dependencies = [
  "diana_app",
  "diana_generated",
- "diana_gfx",
  "diana_music",
- "diana_rastral_spi",
- "diana_roxmltree",
  "diana_ui_spi",
- "diana_zgui",
  "luna_generated",
 ]
 

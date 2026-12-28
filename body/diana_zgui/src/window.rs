@@ -1,6 +1,7 @@
 use zgui::prelude::*;
 
-/// `sheet-root` and `program-root` fill the window, whose size is in diana_ui_spi
+/// `sheet-root`, `program-root` and `program` fill the window, and `note` has its size from the
+/// scale: their views give them those sizes
 pub(crate) const STYLE: &str = css!(
     ":root {
         background-color: #585b70;
@@ -9,11 +10,9 @@ pub(crate) const STYLE: &str = css!(
         justify-content: center;
     }
 
-    .note { width: 400px; height: 400px; color: #cdd6f4; }
+    .note { color: #cdd6f4; }
 
     .sheet-root {
-        width: 1152px;
-        height: 648px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -21,11 +20,7 @@ pub(crate) const STYLE: &str = css!(
 
     .staff { color: #cdd6f4; }
 
-    .color-rect { position: absolute; }
-
-    .program-root { width: 1152px; height: 648px; }
-
-    .program { width: 1152px; height: 648px; }"
+    .color-rect { position: absolute; }"
 );
 
 /// A length as the style attributes take it

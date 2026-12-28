@@ -544,12 +544,13 @@ public class FontTest : BatchedTest
         }
 
         fn engraver() -> diana_gfx::Engraver {
-            diana_gfx::Engraver::new(diana_gfx::FontGroup {
+            let fonts = diana_gfx::FontGroup {
                 music: named(diana_gfx::LELAND_OTF),
                 text: named(diana_gfx::EDWIN_ROMAN_OTF),
                 bold_text: named(diana_gfx::EDWIN_BOLD_OTF),
                 italic_text: named(diana_gfx::EDWIN_ITALIC_OTF),
-            })
+            };
+            diana_gfx::Engraver::new(fonts, 96.0)
         }
 
         /// The names of the glyphs in the order they are drawn, each only the first time

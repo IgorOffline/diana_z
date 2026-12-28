@@ -181,13 +181,22 @@ public abstract class DrawingTest : BatchedTest
         };
 
         fn engraver() -> diana_gfx::Engraver {
-            diana_gfx::Engraver::new(diana_gfx::FontGroup {
+            let fonts = diana_gfx::FontGroup {
                 music: Box::new(NamedBoxFont),
                 text: Box::new(NamedBoxFont),
                 bold_text: Box::new(NamedBoxFont),
                 italic_text: Box::new(NamedBoxFont),
-            })
+            };
+            diana_gfx::Engraver::new(fonts, 96.0)
         }
+
+        /// A window of 600 by 300 pixels, at 96 to the inch
+        const WINDOW: diana_gfx::Paper = diana_gfx::Paper {
+            width_mm: 158.75,
+            height_mm: 79.375,
+            side_margin_mm: 8.0,
+            end_margin_mm: 5.0,
+        };
 
         fn svg_of(score: &Score) -> String {
             engraver().score(&RASTRAL, score).map(|drawing| drawing.svg).unwrap_or_default()
@@ -195,7 +204,7 @@ public abstract class DrawingTest : BatchedTest
 
         /// Where its pages in a window start, in quarters after its first note
         fn page_starts(score: &Score) -> String {
-            let pages = engraver().window_pages(&RASTRAL, score, 600.0, 300.0).unwrap_or_default();
+            let pages = engraver().window_pages(&RASTRAL, score, WINDOW).unwrap_or_default();
             let mut starts: Vec<String> = Vec::new();
             for page in &pages {
                 starts.push((page.start / Duration::Quarter.ticks()).to_string());
@@ -205,7 +214,7 @@ public abstract class DrawingTest : BatchedTest
 
         /// How many drawings the score has in a window, and whether they are as large as it
         fn in_window(score: &Score) -> String {
-            let pages = engraver().window_pages(&RASTRAL, score, 600.0, 300.0).unwrap_or_default();
+            let pages = engraver().window_pages(&RASTRAL, score, WINDOW).unwrap_or_default();
             let mut size = "as large";
             for page in &pages {
                 if (page.width_px - 600.0).abs() > 0.1 || (page.height_px - 300.0).abs() > 0.1 {

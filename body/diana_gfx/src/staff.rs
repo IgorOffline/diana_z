@@ -70,8 +70,6 @@ use slur::{SlurGroup, SlurKind};
 use system::{LastStaff, System, columns};
 use voice::make_room_for_visitors;
 
-const PX_PER_MM: f32 = 96.0 / 25.4;
-
 const THIN_BARLINE: f32 = 0.18;
 const THICK_BARLINE: f32 = 0.55;
 const THIN_THICK_SEPARATION: f32 = 0.37;
@@ -310,7 +308,7 @@ impl Engraver {
             {
                 let height = canvas.top() - (last.y - last.under);
                 if height > page.height || page_breaks.contains(&system.bars[0].start) {
-                    sheets.push(page.sheet(&canvas, page_start));
+                    sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
                     page_start = system.start - meter.start();
                     canvas = Canvas::new();
                     last_staff = None;
@@ -340,14 +338,14 @@ impl Engraver {
         }
 
         if let Some(page) = &page {
-            sheets.push(page.sheet(&canvas, page_start));
+            sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
         } else {
             let right = canvas.right();
             self.heading(&mut canvas, score, space, right)?;
             sheets.push(Staff {
                 svg: canvas.svg(),
-                width_px: canvas.width() * mm_per_unit * PX_PER_MM,
-                height_px: canvas.height() * mm_per_unit * PX_PER_MM,
+                width_px: canvas.width() * mm_per_unit * self.px_per_mm,
+                height_px: canvas.height() * mm_per_unit * self.px_per_mm,
                 start: 0,
             });
         }

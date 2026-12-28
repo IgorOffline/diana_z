@@ -1,16 +1,12 @@
 use std::time::Instant;
 
 use diana_audio::{Ensemble, MidiPlayer, Musician, page_times};
-use diana_gfx::RASTRAL_II_XML;
 use diana_midir::MidirOut;
 use diana_music::{Score, pedal_changes, voices};
-use diana_rastral_spi::{Rastral, RastralReader};
-use diana_roxmltree::RoxmlRastralReader;
 use diana_std_clock::ThreadScheduler;
-use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui, WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX};
-use diana_zgui::ZguiUi;
+use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui};
 
-use crate::engraver;
+use crate::{engraver, rastral, ui, window_paper};
 
 /// Shows the score in a window and plays it with a musician for each voice on each staff that it
 /// goes to, and one for each line of chord names; returns when the window is closed, which also stops the music
@@ -24,9 +20,8 @@ pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
             parts.len()
         ));
     }
-    let rastral: Rastral = RoxmlRastralReader.read(RASTRAL_II_XML)?;
     let drawings = engraver()?
-        .window_pages(&rastral, score, WINDOW_WIDTH_PX, WINDOW_HEIGHT_PX)
+        .window_pages(&rastral(), score, window_paper())
         .ok_or("Rastral II and Leland cannot draw this score")?;
     let mut pages: Vec<Sheet> = Vec::new();
     let mut page_starts: Vec<u32> = Vec::new();
@@ -51,7 +46,7 @@ pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
     }
     // Playing stops when the window is closed
     let _ensemble = Ensemble::perform(musicians, &ThreadScheduler);
-    ZguiUi.show(Screen::SheetMusic(SheetMusic {
+    ui().show(Screen::SheetMusic(SheetMusic {
         pages,
         turns,
         close_at: None,

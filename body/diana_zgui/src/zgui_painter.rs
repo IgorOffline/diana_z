@@ -1,7 +1,7 @@
 use diana_program_spi::{Color, Painter};
 use zgui::canvas::zgui_color::Color as ZguiColor;
 use zgui::canvas::{Brush, CanvasScene, ShapeBuilder};
-use zgui::elements::kurbo::{self, BezPath, Shape};
+use zgui::elements::kurbo::{self, Affine, BezPath, Shape};
 
 /// How far a curve may stray from the exact shape, in pixels:
 /// small, as noteheads are only a few pixels wide
@@ -10,20 +10,29 @@ const TOLERANCE: f64 = 0.01;
 /// Draws a Diana gfx_render onto a zgui canvas
 pub(crate) struct ZguiPainter<'a> {
     pub(crate) scene: &'a mut CanvasScene,
+    /// How much larger than its numbers everything is drawn
+    pub(crate) scale: f32,
 }
 
 impl ZguiPainter<'_> {
     fn fill(&mut self, path: BezPath, color: Color) {
+        let path = self.scaled(path);
         self.scene
             .push(ShapeBuilder::new(path).fill(brush(color)).build());
     }
 
     fn stroke(&mut self, path: BezPath, thickness: f32, color: Color) {
+        let path = self.scaled(path);
         self.scene.push(
             ShapeBuilder::new(path)
-                .stroke(brush(color), f64::from(thickness))
+                .stroke(brush(color), f64::from(thickness * self.scale))
                 .build(),
         );
+    }
+
+    fn scaled(&self, mut path: BezPath) -> BezPath {
+        path.apply_affine(Affine::scale(f64::from(self.scale)));
+        path
     }
 }
 

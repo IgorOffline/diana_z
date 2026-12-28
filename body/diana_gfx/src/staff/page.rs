@@ -7,7 +7,7 @@ use diana_rastral_spi::Rastral;
 use super::canvas::Canvas;
 use super::heading::NameColumn;
 use super::system::STAFF_DISTANCE;
-use super::{PX_PER_MM, Part, Staff, System};
+use super::{Part, Staff, System};
 use crate::Engraver;
 
 /// How many times, at most, a line is drawn again to make it as wide as the page
@@ -36,16 +36,6 @@ impl Paper {
         side_margin_mm: 15.0,
         end_margin_mm: 10.0,
     };
-
-    /// Paper of the size of a window, where nothing has to stay empty for a printer
-    fn of_window(width_px: f32, height_px: f32) -> Paper {
-        Paper {
-            width_mm: width_px / PX_PER_MM,
-            height_mm: height_px / PX_PER_MM,
-            side_margin_mm: 8.0,
-            end_margin_mm: 5.0,
-        }
-    }
 
     pub const LETTER: Paper = Paper {
         width_mm: 215.9,
@@ -81,7 +71,7 @@ impl Page {
 
     /// The whole page, where what is on the canvas starts at the top margin, and its music at the
     /// tick `start`
-    pub(super) fn sheet(&self, canvas: &Canvas, start: u32) -> Staff {
+    pub(super) fn sheet(&self, canvas: &Canvas, start: u32, px_per_mm: f32) -> Staff {
         let side = self.paper.side_margin_mm / self.mm_per_unit;
         let end = self.paper.end_margin_mm / self.mm_per_unit;
         Staff {
@@ -91,28 +81,29 @@ impl Page {
                 self.paper.width_mm / self.mm_per_unit,
                 self.paper.height_mm / self.mm_per_unit,
             ),
-            width_px: self.paper.width_mm * PX_PER_MM,
-            height_px: self.paper.height_mm * PX_PER_MM,
+            width_px: self.paper.width_mm * px_per_mm,
+            height_px: self.paper.height_mm * px_per_mm,
             start,
         }
     }
 }
 
 impl Engraver {
-    /// The score for a window of this size: a single drawing, as `score` makes it, when all of it
-    /// fits, and otherwise as many pages as it needs, each as large as the window
+    /// The score for a window, whose size `window` is: a single drawing, as `score` makes it, when
+    /// all of it fits, and otherwise as many pages as it needs, each as large as the window
     pub fn window_pages(
         &self,
         rastral: &Rastral,
         score: &Score,
-        width_px: f32,
-        height_px: f32,
+        window: Paper,
     ) -> Option<Vec<Staff>> {
         let whole = self.score(rastral, score)?;
-        if whole.width_px <= width_px && whole.height_px <= height_px && !has_page_break(score) {
+        let fits = whole.width_px <= window.width_mm * self.px_per_mm
+            && whole.height_px <= window.height_mm * self.px_per_mm;
+        if fits && !has_page_break(score) {
             return Some(vec![whole]);
         }
-        self.pages(rastral, score, Paper::of_window(width_px, height_px))
+        self.pages(rastral, score, window)
     }
 
     /// How much room the names and the braces need in front of this system
