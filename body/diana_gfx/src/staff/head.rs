@@ -18,6 +18,11 @@ const HALF_SLASH: f32 = 1.0;
 const SLASH_SLANT: f32 = 0.85;
 /// How thick the sides of a hollow slash are
 const SLASH_SIDE: f32 = 0.16;
+/// How wide and high a thin diamond is, and how thick its sides are when it is hollow
+const THIN_DIAMOND: (f32, f32) = (0.6, 1.1);
+const THIN_DIAMOND_SIDE: f32 = 0.1;
+/// A triangle has its stem at one end of its lowest edge, this far under its middle
+const TRIANGLE_EDGE: f32 = 0.5;
 
 /// What the heads of one note or chord share
 pub(super) struct HeadColumn {
@@ -46,6 +51,7 @@ impl Engraver {
     fn shape_width(&self, duration: Duration, shape: HeadShape) -> Option<f32> {
         match smufl::shaped_notehead(duration, shape) {
             Some(glyph) => self.width(glyph),
+            None if shape == HeadShape::ThinDiamond => Some(THIN_DIAMOND.0 * self.staff_space()),
             None => Some((slash_edge(duration) + SLASH_SLANT) * self.staff_space()),
         }
     }
@@ -76,6 +82,11 @@ impl Engraver {
         let left = x + scale * aside;
         let Some(glyph) = smufl::shaped_notehead(duration, head.shape) else {
             let space = scale * self.staff_space();
+            if head.shape == HeadShape::ThinDiamond {
+                let side = is_hollow(duration).then_some(THIN_DIAMOND_SIDE * space);
+                canvas.diamond((left, y), (scale * width, THIN_DIAMOND.1 * space), side);
+                return Some(());
+            }
             canvas.slash(
                 (left, y),
                 (scale * width, 2.0 * HALF_SLASH * space),
@@ -93,22 +104,29 @@ impl Engraver {
     }
 }
 
-/// How far from the middle of the head that it starts at a stem is, in staff spaces
-pub(super) fn stem_from_head(duration: Duration, shape: HeadShape) -> f32 {
+/// How far from the middle of the head that it starts at a stem is, in staff spaces towards its
+/// other
+/// end
+pub(super) fn stem_from_head(duration: Duration, shape: HeadShape, stem_up: bool) -> f32 {
     match shape {
         HeadShape::Normal => STEM_FROM_HEAD,
         HeadShape::Cross if is_hollow(duration) => STEM_FROM_HOLLOW_CROSS,
         HeadShape::Cross => STEM_FROM_CROSS,
-        HeadShape::Diamond => 0.0,
+        HeadShape::Diamond
+        | HeadShape::FilledDiamond
+        | HeadShape::ThinDiamond
+        | HeadShape::CircledCross => 0.0,
+        HeadShape::Triangle if stem_up => -TRIANGLE_EDGE,
+        HeadShape::Triangle => TRIANGLE_EDGE,
         HeadShape::Slash => HALF_SLASH,
     }
 }
 
-/// The same for how long the stem is, which does not go by how tall a slash is
-pub(super) fn stem_length_from_head(duration: Duration, shape: HeadShape) -> f32 {
+/// The same for how long the stem is, which does not go by how tall a slash or triangle is
+pub(super) fn stem_length_from_head(duration: Duration, shape: HeadShape, stem_up: bool) -> f32 {
     match shape {
-        HeadShape::Slash => STEM_FROM_HEAD,
-        _ => stem_from_head(duration, shape),
+        HeadShape::Slash | HeadShape::Triangle => STEM_FROM_HEAD,
+        _ => stem_from_head(duration, shape, stem_up),
     }
 }
 

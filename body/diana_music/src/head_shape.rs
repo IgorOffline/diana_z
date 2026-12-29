@@ -6,6 +6,14 @@ pub enum HeadShape {
     Cross,
     /// As for harmonics, where a string is only touched
     Diamond,
+    /// The same, but filled where other heads are, as for some cymbals
+    FilledDiamond,
+    /// A narrow diamond, for a cymbal too
+    ThinDiamond,
+    /// As for a cowbell
+    Triangle,
+    /// An x in a circle, however long the note is
+    CircledCross,
     /// A slanting bar without an accidental, where only the rhythm counts, as in jazz
     Slash,
 }

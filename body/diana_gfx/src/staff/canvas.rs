@@ -470,6 +470,40 @@ impl Canvas {
         self.include(x + width, high);
     }
 
+    /// A diamond whose left corner is at `x` and whose middle is at the height `y`; it is hollow
+    /// when `side`, the width of its sides, is given
+    pub(super) fn diamond(
+        &mut self,
+        (x, y): (f32, f32),
+        (width, height): (f32, f32),
+        side: Option<f32>,
+    ) {
+        let middle = x + width / 2.0;
+        let up = height / 2.0;
+        let mut path = format!(
+            "M {x} {y} L {middle} {} L {} {y} L {middle} {} Z",
+            y + up,
+            x + width,
+            y - up
+        );
+        if let Some(side) = side {
+            // The corners of the hole are farther in than its edges are
+            let diagonal = (width * width + height * height).sqrt();
+            let inner_x = side * diagonal / height;
+            let inner_up = up - side * diagonal / width;
+            path += &format!(
+                " M {} {y} L {middle} {} L {} {y} L {middle} {} Z",
+                x + inner_x,
+                y + inner_up,
+                x + width - inner_x,
+                y - inner_up
+            );
+        }
+        self.draw(format!(r#"<path fill-rule="evenodd" d="{path}"/>"#));
+        self.include(x, y - up);
+        self.include(x + width, y + up);
+    }
+
     pub(super) fn circle(&mut self, (x, y): (f32, f32), radius: f32, thickness: f32) {
         self.draw(format!(
             r#"<circle fill="none" stroke="currentColor" stroke-width="{thickness}" cx="{x}" cy="{y}" r="{radius}"/>"#

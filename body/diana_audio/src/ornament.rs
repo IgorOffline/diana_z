@@ -129,6 +129,8 @@ pub(crate) fn ornaments(
         }
         let own = own_ornament(event);
         let note = match own {
+            // A drum has no notes next to it to play an ornament with
+            _ if !event.struck_drums().is_empty() => None,
             Some((ornament, _)) => ornament_pitch(event, ornament),
             None => highest(event),
         };

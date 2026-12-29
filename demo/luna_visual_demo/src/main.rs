@@ -85,6 +85,7 @@ fn scores() -> Vec<Score> {
         visual_demo::length_spelling(),
         visual_demo::hidden_and_small(),
         visual_demo::later_dynamic(),
+        visual_demo::drum_set(),
         visual_demo::chord_open_tie(),
         visual_demo::chord_sign(),
         visual_demo::chord_ornament(),

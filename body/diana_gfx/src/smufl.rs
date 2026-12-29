@@ -16,6 +16,8 @@ pub const BRACKET_BOTTOM: char = '\u{E004}';
 pub const G_CLEF: char = '\u{E050}';
 pub const C_CLEF: char = '\u{E05C}';
 pub const F_CLEF: char = '\u{E062}';
+pub const PERCUSSION_CLEF: char = '\u{E069}';
+pub const PERCUSSION_BOX_CLEF: char = '\u{E06A}';
 /// The same three clefs, smaller, for where the clef changes
 pub const SMALL_G_CLEF: char = '\u{E07A}';
 pub const SMALL_C_CLEF: char = '\u{E07B}';
@@ -94,6 +96,10 @@ const NOTEHEAD_CROSS: char = '\u{E0A9}';
 const NOTEHEAD_DIAMOND_DOUBLE_WHOLE: char = '\u{E0D7}';
 const NOTEHEAD_DIAMOND_WHOLE: char = '\u{E0D8}';
 const NOTEHEAD_DIAMOND: char = '\u{E0D9}';
+const NOTEHEAD_DIAMOND_BLACK: char = '\u{E0DB}';
+const NOTEHEAD_TRIANGLE: char = '\u{E0BD}';
+const NOTEHEAD_TRIANGLE_BLACK: char = '\u{E0BE}';
+const NOTEHEAD_CIRCLED_CROSS: char = '\u{E0B3}';
 
 /// What hangs from the end of a chord's stem; a single note's glyph has its own
 const EIGHTH_FLAG_UP: char = '\u{E240}';
@@ -376,7 +382,8 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
 }
 
 /// The bare head of a note in this shape, as for [`notehead`]; the font has no hollow x for longer
-/// notes, but `Canvas::hollow_cross` draws one that is as large as this, and no slashes at all
+/// notes, but `Canvas::hollow_cross` draws one that is as large as this, and no slashes and thin
+/// diamonds at all
 pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<char> {
     let glyph = match shape {
         HeadShape::Normal => notehead(duration),
@@ -386,7 +393,20 @@ pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<cha
             Duration::Whole => NOTEHEAD_DIAMOND_WHOLE,
             _ => NOTEHEAD_DIAMOND,
         },
-        HeadShape::Slash => return None,
+        HeadShape::FilledDiamond => match duration {
+            Duration::Longa | Duration::DoubleWhole => NOTEHEAD_DIAMOND_DOUBLE_WHOLE,
+            Duration::Whole => NOTEHEAD_DIAMOND_WHOLE,
+            Duration::Half => NOTEHEAD_DIAMOND,
+            _ => NOTEHEAD_DIAMOND_BLACK,
+        },
+        HeadShape::Triangle => match duration {
+            Duration::Longa | Duration::DoubleWhole | Duration::Whole | Duration::Half => {
+                NOTEHEAD_TRIANGLE
+            }
+            _ => NOTEHEAD_TRIANGLE_BLACK,
+        },
+        HeadShape::CircledCross => NOTEHEAD_CIRCLED_CROSS,
+        HeadShape::Slash | HeadShape::ThinDiamond => return None,
     };
     Some(glyph)
 }

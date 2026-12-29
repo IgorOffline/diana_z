@@ -700,8 +700,9 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
     let duration = layout.placed.event.length().duration;
     let event = &layout.placed.event;
     let scale = scale_of(event);
-    let from_head = scale * stem_from_head(duration, first.shape) * lines.space;
-    let to_head = scale * stem_length_from_head(duration, first.shape) * lines.space;
+    let from_head = scale * stem_from_head(duration, first.shape, layout.stem_up) * lines.space;
+    let to_head =
+        scale * stem_length_from_head(duration, first.shape, layout.stem_up) * lines.space;
     let omits_stem = event.omits(Omission::Stem);
     let (beams, joined_beams) = match (event.tremolo_place(), event.tremolo()) {
         (Some(_), Some(each)) => (each.beams(), beams_on_stems(duration, each)),

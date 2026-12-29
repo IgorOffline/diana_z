@@ -3,10 +3,10 @@ mod piece;
 
 use crate::{
     AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName,
-    Clef, CurveStyle, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape,
-    JumpSign, Key, Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck, NoteString,
-    NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable, Technique, Tempo,
-    TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
+    Clef, CurveStyle, Drum, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord,
+    HeadShape, JumpSign, Key, Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck,
+    NoteString, NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable,
+    Technique, Tempo, TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
 };
 
 /// Where a slur starts or ends
@@ -28,6 +28,8 @@ fn find(points: &[SlurPoint], sign: Sign) -> Option<SlurPoint> {
 pub struct Event {
     /// One for a note, more for a chord in the order they are written, and none for a rest
     pitches: Vec<Pitch>,
+    /// The drums that are struck, whose places are the `pitches`; none for notes with a pitch
+    drums: Vec<Drum>,
     length: Length,
     bar_rest: Option<Time>,
     bar_count: u32,
@@ -145,6 +147,7 @@ impl Event {
     pub fn chord(pitches: Vec<Pitch>, length: Length) -> Event {
         Event {
             pitches,
+            drums: Vec::new(),
             length,
             bar_rest: None,
             bar_count: 1,
@@ -243,6 +246,35 @@ impl Event {
         }
     }
 
+    pub fn drum(drum: Drum, length: Length) -> Event {
+        Event::drums(vec![drum], length)
+    }
+
+    /// Drums that are struck together, each with a place of its own on the staff; one with a sign,
+    /// such as an open hi-hat, has it already
+    pub fn drums(drums: Vec<Drum>, length: Length) -> Event {
+        let mut places: Vec<Pitch> = Vec::new();
+        for drum in &drums {
+            places.push(drum.place());
+        }
+        let mut event = Event::chord(places, length);
+        for (note, drum) in drums.iter().enumerate() {
+            let Some((technique, side)) = drum.sign() else {
+                continue;
+            };
+            event = if drums.len() == 1 {
+                event.with_technique(technique)
+            } else {
+                event.with_note_technique(note, technique)
+            };
+            if let Some(side) = side {
+                event = event.on_side(Sign::Technique(technique), side);
+            }
+        }
+        event.drums = drums;
+        event
+    }
+
     pub fn rest(length: Length) -> Event {
         Event::chord(Vec::new(), length)
     }
@@ -272,6 +304,29 @@ impl Event {
 
     pub fn pitches(&self) -> &[Pitch] {
         &self.pitches
+    }
+
+    /// The drums that it strikes, which are written where its pitches are; none for other notes
+    pub fn struck_drums(&self) -> &[Drum] {
+        &self.drums
+    }
+
+    fn drum_at(&self, pitch: Pitch) -> Option<Drum> {
+        for (index, &drum) in self.drums.iter().enumerate() {
+            if self.pitches.get(index) == Some(&pitch) {
+                return Some(drum);
+            }
+        }
+        None
+    }
+
+    /// The number of this one of its pitches, or of the drum there, whose number is for the drum
+    /// channel
+    pub fn midi_note_number(&self, pitch: Pitch) -> u8 {
+        match self.drum_at(pitch) {
+            Some(drum) => drum.midi_note_number(),
+            None => pitch.midi_note_number(),
+        }
     }
 
     /// How it is written: a rest that fills its bar is a whole one, however long it lasts, and the
@@ -580,6 +635,11 @@ impl Event {
         }
         if self.is_among(&self.crosses, pitch) {
             return HeadShape::Cross;
+        }
+        if self.heads == HeadShape::Normal
+            && let Some(drum) = self.drum_at(pitch)
+        {
+            return drum.head();
         }
         self.heads
     }
