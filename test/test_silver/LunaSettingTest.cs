@@ -312,7 +312,7 @@ public class LunaSettingTest : LunaTranslatorTest
         @"1:39: another \clef starts at the same time, on line 1: a staff has one at a time")]
     [TestCase(
         @"c4 \clef alto", @"1:14: nothing is played after this \clef: a note or rest must follow")]
-    [TestCase(@"c4 \clef percussion d", "1:20: clef 'percussion'" + UnknownClef)]
+    [TestCase(@"c4 \clef drum d", "1:20: clef 'drum'" + UnknownClef)]
     public void ChangesOfTheClef(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

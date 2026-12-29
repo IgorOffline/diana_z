@@ -123,6 +123,7 @@ static class LunaRust
         @"\.ending_start\(Ending \{ first: (\d+), last: (\d+), passes: (\d+) \}\)");
     static readonly Regex pitch = new Regex(
         @"Pitch::new\(Letter::(\w), Accidental::(\w+), (-?\d+)\)");
+    static readonly Regex drum = new Regex(@"Drum::(\w+)");
 
     // A line with a clef, key, time or pickup, or one that starts with the place of a mistake,
     // as in 1:31:
@@ -352,7 +353,7 @@ static class LunaRust
         string pitches = string.Join(" ", notes);
         string duration = match.Groups[3].Value;
         int dots = int.Parse(match.Groups[4].Value);
-        if (kind == "chord") pitches = "<" + pitches + ">";
+        if (kind == "chord" || kind == "drums") pitches = "<" + pitches + ">";
         if (kind == "rest") pitches = "-";
         if (kind == "skip") pitches = "s";
         string marks = match.Groups[6].Value;
@@ -668,7 +669,7 @@ static class LunaRust
         return string.Join(" ", PitchList(rust));
     }
 
-    // Each pitch on its own, such as C#3
+    // Each pitch on its own, such as C#3, or each drum
     static List<string> PitchList(string rust)
     {
         List<string> pitches = new List<string>();
@@ -677,6 +678,7 @@ static class LunaRust
             string letter = match.Groups[1].Value;
             pitches.Add(letter + Sign(match.Groups[2].Value) + match.Groups[3].Value);
         }
+        foreach (Match match in drum.Matches(rust)) pitches.Add(match.Groups[1].Value);
         return pitches;
     }
 

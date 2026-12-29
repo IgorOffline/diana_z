@@ -21,7 +21,7 @@ public class LunaScoreTest : LunaTranslatorTest
         @"\clef ""treble_8"" \key d \dorian d4",
         "clef: Clef::TREBLE.with_octaves(-1), key: Key { letter: Letter::D,"
             + " accidental: Accidental::Natural, mode: Mode::Dorian }, " + FourFour)]
-    [TestCase(@"\clef percussion d4", "1:31: clef 'percussion'" + UnknownClef)]
+    [TestCase(@"\clef drum d4", "1:31: clef 'drum'" + UnknownClef)]
     [TestCase(@"\clef bass \clef bass d", @"1:36: \clef given twice in one staff, first on line 1")]
     [TestCase(@"\time 0/4 d", "1:31: a time signature needs 1 to 64 beats, not 0")]
     [TestCase(@"\time 4/3 d", @"1:31: \time 4/3: the beat must be 1, 2, 4, 8, 16, 32 or 64")]
@@ -220,21 +220,24 @@ public class LunaScoreTest : LunaTranslatorTest
             InC.Replace("beats: 4", "beats: 3") + "C3 Half.\n"
                 + InC.Replace("beats: 4", "beats: 3")
                 + "D3 Half.\npiano from 1 to 1"),
-        new TestCaseData(@"\new PianoStaff << >>", @"1:31: mismatched input '>>' expecting '\new'"),
+        new TestCaseData(
+            @"\new PianoStaff << >>", @"1:31: mismatched input '>>' expecting {'\new', DRUMS}"),
         new TestCaseData(
             @"\new PianoStaff { c1 }", "1:28: mismatched input '{' expecting {'<<', WITH}"),
         new TestCaseData(
-            @"\new PianoStaff << { c1 } >>", @"1:31: mismatched input '{' expecting '\new'"),
+            @"\new PianoStaff << { c1 } >>",
+            @"1:31: mismatched input '{' expecting {'\new', DRUMS}"),
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
-            "1:36: mismatched input 'PianoStaff' expecting 'Staff'"),
+            "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff'}"),
         new TestCaseData(
             @"\new GrandStaff << \new Staff { c1 } \new Staff { d1 } >>",
             InC + "C3 Whole\n" + InC + "D3 Whole\npiano from 0 to 1"),
         new TestCaseData(
-            @"\new DrumStaff << \new Staff { c1 } >>",
-            @"1:17: \new DrumStaff is not supported: use \new Staff { }, \new PianoStaff << >>"
-                + @" with the staves of a piano, \new ChoirStaff << >> or \new StaffGroup << >>"
+            @"\new RhythmicStaff << \new Staff { c1 } >>",
+            @"1:17: \new RhythmicStaff is not supported: use \new Staff { },"
+                + @" \new DrumStaff \drummode { } for drums, \new PianoStaff << >> with"
+                + @" the staves of a piano, \new ChoirStaff << >> or \new StaffGroup << >>"
                 + @" with those of singers or other players, or \new ChordNames \chordmode { }"
                 + " over a staff"),
     };
