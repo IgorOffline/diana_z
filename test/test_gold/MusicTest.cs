@@ -222,8 +222,16 @@ public abstract class MusicTest : BatchedTest
                     _ => format!("<{}>", pitches.join(" ")),
                 };
                 let tie = if event.is_tied() { "~" } else { "" };
-                let end = if event.ends_slur() { ")" } else { "" };
-                let start = if event.starts_slur() { "(" } else { "" };
+                let end = if event.slur_ends().contains(&diana_music::Sign::Slur) {
+                    ")"
+                } else {
+                    ""
+                };
+                let start = if event.slur_starts().contains(&diana_music::Sign::Slur) {
+                    "("
+                } else {
+                    ""
+                };
                 let loud = match event.dynamic() {
                     Some(dynamic) => format!("\\{dynamic:?}").to_lowercase(),
                     None => String::new(),
@@ -270,10 +278,22 @@ public abstract class MusicTest : BatchedTest
                 };
                 let marks = small + &marks + &up + &down;
                 let mut lines = String::new();
-                lines += if event.ends_phrase() { "\\)" } else { "" };
-                lines += if event.starts_phrase() { "\\(" } else { "" };
+                lines += if event.slur_ends().contains(&diana_music::Sign::Phrase) {
+                    "\\)"
+                } else {
+                    ""
+                };
+                lines += if event.slur_starts().contains(&diana_music::Sign::Phrase) {
+                    "\\("
+                } else {
+                    ""
+                };
                 lines += if event.ends_trill_line() { "\\stopTrillSpan" } else { "" };
                 lines += if event.starts_trill_line() { "\\startTrillSpan" } else { "" };
+                if let Some(second) = event.trill_note() {
+                    let number = second.pitch.midi_note_number();
+                    lines += &format!("(with {number})");
+                }
                 lines += if event.ends_words_line() { "\\stopTextSpan" } else { "" };
                 if let Some(words) = event.words_with_line() {
                     lines += &format!("'{words}'\\startTextSpan");
@@ -380,6 +400,7 @@ public abstract class MusicTest : BatchedTest
             };
             let dots = ".".repeat(length.dots as usize);
             let duration = match length.duration {
+                Duration::Longa => String::from("\\longa"),
                 Duration::DoubleWhole => String::from("\\breve"),
                 duration => duration.number().to_string(),
             };

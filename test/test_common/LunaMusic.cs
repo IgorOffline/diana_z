@@ -82,12 +82,15 @@ public class LunaMusic
         }
     }
 
-    /// <summary>4. -> the Rust for the length of a dotted quarter</summary>
+    /// <summary>4. -> the Rust for the length of a dotted quarter, and 4*2/3 for two thirds of one
+    /// </summary>
     public static string Length(string length)
     {
-        string duration = length.TrimEnd('.');
-        int dots = length.Length - duration.Length;
-        return "Length::new(" + Duration(duration) + ", " + dots + ")";
+        string[] parts = length.Split('*');
+        string duration = parts[0].TrimEnd('.');
+        int dots = parts[0].Length - duration.Length;
+        string rust = "Length::new(" + Duration(duration) + ", " + dots + ")";
+        return parts.Length == 1 ? rust : rust + ".multiplied(" + parts[1].Replace("/", ", ") + ")";
     }
 
     public static string Letter(string note)
@@ -99,6 +102,7 @@ public class LunaMusic
     {
         switch (number)
         {
+            case "\\longa": return "Duration::Longa";
             case "\\breve": return "Duration::DoubleWhole";
             case "1": return "Duration::Whole";
             case "2": return "Duration::Half";
@@ -108,6 +112,7 @@ public class LunaMusic
             case "32": return "Duration::ThirtySecond";
             case "64": return "Duration::SixtyFourth";
             case "128": return "Duration::HundredTwentyEighth";
+            case "256": return "Duration::TwoHundredFiftySixth";
             default: throw new ArgumentException("no duration " + number);
         }
     }

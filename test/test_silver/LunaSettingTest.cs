@@ -65,6 +65,9 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(@"\tempo 32. = 21 c4", "1:24: a tempo needs 22 to 999 beats a minute, not 21")]
     [TestCase(@"\tempo 32. = 22 c4", "C3 Quarter at 22 ThirtySecond.")]
     [TestCase(@"\tempo \breve = 30 c4", "C3 Quarter at 30 DoubleWhole")]
+    [TestCase(
+        @"\tempo \longa = 30 c4",
+        @"1:18: a tempo cannot count a \longa: use a beat of \breve, 1, 2, 4, 8, 16 or 32")]
     // The font has neither of these for a tempo mark, see FontTest
     [TestCase(
         @"\tempo 128 = 90 c4",
@@ -77,7 +80,8 @@ public class LunaSettingTest : LunaTranslatorTest
         @"1:18: a tempo cannot count 64ths: use a beat of \breve, 1, 2, 4, 8, 16 or 32")]
     [TestCase(
         @"\tempo 3 = 90 c4",
-        @"1:18: duration 3 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
+        @"1:18: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     [TestCase(@"\tempo Allegro c4", "1:18: 'Allegro'" + NotInMusic)]
     public void Tempos(string music, string expected)
     {

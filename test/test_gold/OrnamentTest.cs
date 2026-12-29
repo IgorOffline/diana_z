@@ -89,6 +89,39 @@ public class OrnamentTest : MusicTest
         Assert.That(StruckNotes(notes), Is.EqualTo(expected));
     }
 
+    // The one that the music gives it, also a lower one, but only for the note that it starts on
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan ees c\stopTrillSpan",
+        "50 at 0, 51 at 0.08333, 50 at 0.16667, 48 at 0.25")]
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan b, c\stopTrillSpan",
+        "50 at 0, 47 at 0.08333, 50 at 0.16667, 48 at 0.25")]
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan g d e\stopTrillSpan",
+        "50 at 0, 55 at 0.08333, 50 at 0.16667, 50 at 0.25, 55 at 0.33333, 50 at 0.41667,"
+            + " 52 at 0.5")]
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan ees c d e\stopTrillSpan",
+        "50 at 0, 51 at 0.08333, 50 at 0.16667, 48 at 0.25, 50 at 0.33333, 48 at 0.41667,"
+            + " 50 at 0.5, 51 at 0.58333, 50 at 0.66667, 52 at 0.75")]
+    [TestCase(
+        @"\pitchedTrill d16~\startTrillSpan ees d\stopTrillSpan c",
+        "50 at 0, 51 at 0.08333, 50 at 0.16667, 51 at 0.33333, 50 at 0.41667, 48 at 0.5")]
+    [TestCase(
+        @"\pitchedTrill <c d>16\startTrillSpan ees c\stopTrillSpan",
+        "48 at 0, 50 at 0, 51 at 0.08333, 50 at 0.16667, 48 at 0.25")]
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan ees d\stopTrillSpan\trill c",
+        "50 at 0, 51 at 0.08333, 50 at 0.16667, 50 at 0.25, 51 at 0.33333, 50 at 0.41667,"
+            + " 48 at 0.5")]
+    [TestCase(
+        @"\pitchedTrill d16\startTrillSpan ees d\stopTrillSpan d8\prall",
+        "50 at 0, 51 at 0.08333, 50 at 0.16667, 50 at 0.25, 50 at 0.5, 51 at 0.6, 50 at 0.7")]
+    public void TrillPlaysItsSecondNote(string notes, string expected)
+    {
+        Assert.That(StruckNotes(notes), Is.EqualTo(expected));
+    }
+
     // The notes next to it are those of the key, unless the bar has had them otherwise
     [TestCase(@"\key d \major e4\prall", "52 at 0, 54 at 0.1, 52 at 0.2")]
     [TestCase(@"\key c \minor d4\prall", "50 at 0, 51 at 0.1, 50 at 0.2")]
@@ -130,6 +163,33 @@ public class OrnamentTest : MusicTest
         Assert.That(
             PlayUntilStopped(@"d4\mordent"),
             Is.EqualTo("1 seconds: on 50, off 50; waits for 0.1"));
+    }
+
+    // On the note of a chord that it is written after, also next to a note that it plays too
+    [TestCase(
+        @"<c\prall e>4",
+        "1 seconds: on 48, on 52, off 48, on 50, off 50, on 48, off 52, off 48;"
+            + " waits for 0.1, 0.2, 1")]
+    [TestCase(
+        @"<c\prall d>4",
+        "1 seconds: on 48, on 50, off 48, on 48, off 50, off 48; waits for 0.1, 0.2, 1")]
+    [TestCase(
+        @"<c-. e\prall>4",
+        "1 seconds: on 48, on 52, off 52, on 53, off 53, on 52, off 48, off 52;"
+            + " waits for 0.1, 0.2, 0.5, 1")]
+    [TestCase(
+        @"<d g\bachschleifer>4",
+        "1 seconds: on 50, on 52, off 52, on 53, off 53, on 55, off 50, off 55;"
+            + " waits for 0.1, 0.2, 1")]
+    // The first one is played, on its own note
+    [TestCase(
+        @"<d\bachschleifer g>4\prall",
+        "1 seconds: on 50, on 55, off 55, on 57, off 57, on 55, off 50, off 55;"
+            + " waits for 0.1, 0.2, 1")]
+    [TestCase(@"<c\fermata e\open>4", "1 seconds: on 48, on 52, off 48, off 52; waits for 1")]
+    public void OrnamentInsideAChordIsOnItsNote(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
     // Up to the lowest note of a chord, as it is drawn

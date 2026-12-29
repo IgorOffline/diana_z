@@ -114,7 +114,8 @@ public class LunaGraceTest : LunaTranslatorTest
         "1:23: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase(
         @"c4( \grace c8( d4)",
-        "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first")]
+        "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first"
+            + @"; overlapping ones need labels, like \=1( and \=2(")]
     [TestCase(
         @"\appoggiatura c8( d4)", "1:27: \\appoggiatura has a slur already: leave out this (")]
     [TestCase(
@@ -210,7 +211,8 @@ public class LunaGraceTest : LunaTranslatorTest
         "1:31: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase(
         @"\afterGrace c2( { d16( e) } f2)",
-        "1:32: this ( starts a slur inside the one from line 1: that one must end with a ) first")]
+        "1:32: this ( starts a slur inside the one from line 1: that one must end with a ) first"
+            + @"; overlapping ones need labels, like \=1( and \=2(")]
     [TestCase(
         @"<< { \afterGrace c'2 d'16( } \\ { e2 } >> f2)",
         "1:36: a ( cannot go into or out of the voices of a << >>")]

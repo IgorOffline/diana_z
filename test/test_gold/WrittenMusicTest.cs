@@ -68,6 +68,10 @@ public class WrittenMusicTest : MusicTest
     [TestCase("16..", "8820")]
     [TestCase("32", "2520")]
     [TestCase("64..", "2205")]
+    [TestCase("256", "315")]
+    [TestCase(@"\longa.", "483840")]
+    [TestCase("4*2/3", "13440")]
+    [TestCase("4.*1/9", "3360")]
     public void LengthsInTicks_Ticks(string length, string expected)
     {
         Assert.That(Ticks(length), Is.EqualTo(expected));
@@ -112,10 +116,25 @@ public class WrittenMusicTest : MusicTest
     [TestCase("1/8", "d16. d32. d32.", "d16. d32~ d64 d32.")]
     [TestCase("1/16", "d32. d32.", "d32. d64~ d32")]
     [TestCase("1/16", "d64. d32. d8", "d64. d32~ d128~ d128 d32..~ d16~ d128")]
-    [TestCase("1/8", @"\repeat unfold 5 { d64.. } r8", "d64.. d64.. d64.. d64.. d64~ d128. r8")]
-    public void PiecesMayBeAsShortAsA128th(string meter, string notes, string expected)
+    [TestCase(
+        "1/8", @"\repeat unfold 5 { d64.. } r8",
+        "d64.. d64.. d64.. d64.. d64~ d128. r16.. r256 r128.")]
+    public void PiecesMayBeAsShortAsA256th(string meter, string notes, string expected)
     {
         Assert.That(Split(meter, notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void PiecesMayBeAsLongAsALonga()
+    {
+        Assert.That(Split("4/1", @"d1 d\longa. r1"), Is.EqualTo(@"d1 d1~ d\breve~ d\breve. r1"));
+    }
+
+    // A note with a * stays whole, also over the middle of a bar
+    [Test]
+    public void MultipliedNotesStayWhole()
+    {
+        Assert.That(Split("4/4", "d4*3/2 d4. d4*1 | d2*2"), Is.EqualTo("d4 d8~ d4 d4 d2"));
     }
 
     [Test]
@@ -124,11 +143,13 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Split("4/2", @"d1 d\breve. r\breve"), Is.EqualTo(@"d1 d1~ d\breve r\breve"));
     }
 
-    // The last note would need a piece of 5/256, which cannot be written, so it stays whole
+    // Its first piece is 5/256 long: a 64th and a 256th
     [Test]
-    public void LastNoteWouldNeedAPieceOf5256()
+    public void PieceOf5256()
     {
-        Assert.That(Split("1/16", "d64.. d64.. d64.. r8"), Is.EqualTo("d64.. d64.. d64.. r8"));
+        Assert.That(
+            Split("1/16", "d64.. d64.. d64.. r8"),
+            Is.EqualTo("d64.. d64.. d128~ d64~ d256 r32 r128. r16 r64 r256"));
     }
 
     [TestCase("r2. d2( e2)", "r2. d4~( d4 e4~ e4)")]

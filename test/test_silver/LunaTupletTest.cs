@@ -189,7 +189,8 @@ public class LunaTupletTest : LunaTranslatorTest
             "1:11: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }"),
         new TestCaseData(
             @"\tuplet 3/2 3 { c8 d e }",
-            @"1:23: duration 3 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128"),
+            @"1:23: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256"),
         // Notes too short to last a whole number of ticks
         new TestCaseData(
             @"\tuplet 16/1 { \repeat unfold 16 { c64 } }",
@@ -208,6 +209,30 @@ public class LunaTupletTest : LunaTranslatorTest
             @"\repeat volta 3 { R1*9999 }",
             "1:7: this music is too long: it may last 20000 whole notes, with repeats"),
     };
+
+    // \times 2/3 is the same as \tuplet 3/2
+    [TestCase(@"\times 2/3 { c8 d e } f4", "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Quarter")]
+    [TestCase(
+        @"\times 4/5 { c8 d e f g }",
+        "C3 Eighth/5:4, D3 Eighth/5:4, E3 Eighth/5:4, F3 Eighth/5:4, G3 Eighth/5:4!")]
+    [TestCase(
+        @"\times 2/3 { c4 }",
+        "1:11: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }")]
+    [TestCase(
+        @"\times 4/5 { c4 }",
+        @"1:11: \times 4/5 must fill 5 equal parts, such as 5 eighths")]
+    [TestCase(
+        @"\times 3/1 { c4 }",
+        @"1:18: \times 3/1 is not supported: use 2 to 10, 12, 14, 15 or 16 notes in the time of 1"
+            + @" to 16, like \times 2/3 or \times 4/5")]
+    [TestCase(
+        @"\times 2/3 4 { c8 d e }",
+        @"1:22: a \times has no length after its fraction: use \tuplet, as in \tuplet 3/2 4"
+            + " { c8 d e f g a }")]
+    public void Times(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
 
     [TestCaseSource(nameof(OtherTupletsCases))]
     public void OtherTuplets(string music, string expected)

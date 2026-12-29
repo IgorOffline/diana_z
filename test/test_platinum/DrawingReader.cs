@@ -58,7 +58,8 @@ class StepReader : IDrawingReader
     }
 }
 
-/// <summary>How many steps above the bottom line the named rests and their short lines are</summary>
+/// <summary>How many steps above the bottom line the named rests and their ledger lines are
+/// </summary>
 class RestHeightReader : IDrawingReader
 {
     readonly string name;
@@ -189,6 +190,8 @@ class NearReader : IDrawingReader
     {
         List<Glyph> notes = drawing.Glyphs("quarter stem up");
         notes.AddRange(drawing.Glyphs("quarter stem down"));
+        // Those of a chord have no stem of their own
+        notes.AddRange(drawing.Glyphs("head"));
         List<string> all = new List<string>();
         foreach (string name in names)
         {
@@ -201,6 +204,22 @@ class NearReader : IDrawingReader
             all.Add(isFar ? "outside" : Math.Abs(steps) + " steps " + side);
         }
         return string.Join(", ", all);
+    }
+}
+
+/// <summary>How high the first of these glyphs is from the bottom line, in staff spaces</summary>
+class GlyphHeightReader : IDrawingReader
+{
+    readonly string name;
+
+    public GlyphHeightReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        return Math.Round(drawing.Glyphs(name)[0].Y / Drawing.StaffSpace, 2) + " staff spaces";
     }
 }
 

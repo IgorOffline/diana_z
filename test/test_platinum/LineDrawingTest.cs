@@ -284,6 +284,24 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // Inside a chord it goes from head to head, close to both like a tie; when only one end is at a
+    // note, the other is at the outer head of its chord, also where the stem is
+    [TestCase("<c( g>4 <d) a> r2", "from 1.77 to 2.27, 0.4")]
+    [TestCase("<c g(>4 <d a)> r2", "from 3.77 to 4.27, 0.4")]
+    [TestCase("<c g(>4 <d) a> r2", "from 3.77 to 2.27, 0.4")]
+    [TestCase("<c( g>4 <d a>) r2", "from 1.77 to 4.9, 0.6")]
+    [TestCase("<c g>4( <d) a> r2", "from 4.4 to 2.27, 0.4")]
+    [TestCase("<c_( g>4 <d) a> r2", "from 1.23 to 1.73, -0.4")]
+    [TestCase(@"<c\( g>4 <d\) a> r2", "from 1.77 to 2.27, 0.4")]
+    [TestCase(@"\grace <c( e>8 <d) f>4 r r2", "from 1.23 to 1.73, -0.4")]
+    [TestCase("<c( g>4 e' <d) a> r", "from 1.77 to 2.27, 2")]
+    [TestCase("<e,_( g,>4 <f, a,>) r2", "from -1.27 to -1.4, -0.4")]
+    [TestCase("<c g>4_( <d) a> r2", "from 0.6 to 1.73, -0.4")]
+    public void SlursInsideAChordGoFromHeadToHead(string notes, string expected)
+    {
+        Assert.That(Draw(new SlurEndReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [Test]
     public void OpenTiesCurveAwayFromTheStems()
     {
@@ -294,6 +312,18 @@ public class LineDrawingTest : DrawingTest
                 "4/4",
                 @"b,4\laissezVibrer b,\repeatTie f\laissezVibrer f\repeatTie"),
             Is.EqualTo("down, down, up, up"));
+    }
+
+    // Without a stem it is up only above the middle line, and so is the middle one of three
+    [TestCase(@"d1\laissezVibrer", "down")]
+    [TestCase(@"e1\laissezVibrer", "up")]
+    [TestCase(@"<b, d\laissezVibrer b>1", "down")]
+    [TestCase(@"<e, d f\laissezVibrer>1", "up")]
+    [TestCase(@"<e g b>4\laissezVibrer r r2", "down, up, up")]
+    [TestCase(@"<e, g, b,>4\laissezVibrer r r2", "down, down, up")]
+    public void OpenTiesWithoutAStemCurveAwayFromTheMiddle(string notes, string expected)
+    {
+        Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     [TestCase(
@@ -312,6 +342,14 @@ public class LineDrawingTest : DrawingTest
         @"<b, d f>8.\laissezVibrer r8 r16 r8 r2",
         "after 3 down, after 3 down, after 3 up",
         Description = "open ties before a rest")]
+    [TestCase(
+        @"<f a\laissezVibrer>4 r r2",
+        "after 2 up",
+        Description = "an open tie of one note of a chord, away from its stem")]
+    [TestCase(@"<g,\laissezVibrer b,>4 r r2", "after 2 down")]
+    [TestCase(@"<c\laissezVibrer e g\laissezVibrer>4 r r2", "after 3 down, after 3 up")]
+    [TestCase(@"r2. <fis\repeatTie ais>4", "after 0 up")]
+    [TestCase(@"<g,~ b,\laissezVibrer>4 <g, c> r2", "after 2 down, after 2 down")]
     public void OpenTiesHaveRoomOfTheirOwn(string notes, string expected)
     {
         Assert.That(Draw(new OpenTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -323,6 +361,86 @@ public class LineDrawingTest : DrawingTest
         Assert.That(
             Count("3 tie", CMajor, "4/4", @"r2. d2\repeatTie\laissezVibrer r2."),
             Is.EqualTo("3 tie"));
+    }
+
+    // The longer one goes around the shorter one, and of two as long the first one does
+    [TestCase(@"f4\=1( g\=2( a\=1) f\=2)", "1 to 3 over, 2 to 4 over, clear")]
+    [TestCase(@"f4\=1( g\=2( a\=2) f\=1)", "1 to 4 over, 2 to 3 over, clear")]
+    [TestCase(@"f4\=2( g\=1( a\=1) f\=2)", "1 to 4 over, 2 to 3 over, clear")]
+    [TestCase(@"f4( g\=1( a\=1)\=2( f)\=2)", "1 to 4 over, 2 to 3 over, 3 to 4 over, clear")]
+    [TestCase(@"f4\=1(\=2( g a\=1) f\=2)", "1 to 3 over, 1 to 4 over, clear")]
+    [TestCase(@"f4\=1(\=2( g a f\=1)\=2)", "1 to 4 over, 1 to 4 over, clear")]
+    [TestCase(
+        @"f4\=1( g\=2( a\=3( f\=3) g\=2) a\=1) r2",
+        "1 to 6 over, 2 to 5 over, 3 to 4 over, clear")]
+    [TestCase(
+        @"f4\=1( g\=2( a\=3( f\=1) g\=2) a\=3) r2",
+        "1 to 4 over, 2 to 5 over, 3 to 6 over, clear")]
+    [TestCase(@"b,4\=1( g,\=2( a,\=1) b,\=2)", "1 to 3 under, 2 to 4 under, clear")]
+    [TestCase(@"f4\=1( g_\=2( a\=1) f\=2)", "1 to 3 over, 2 to 4 under, clear")]
+    // One right after another one stays at its notes
+    [TestCase(@"f4\=1( g\=1)\=2( a f\=2)", "1 to 2 over, 2 to 4 over, clear")]
+    [TestCase(@"f4( g)( a f)", "1 to 2 over, 2 to 4 over, clear")]
+    [TestCase(@"f4\=1\( g\=2\( a\=1\) f\=2\)", "1 to 3 over, 2 to 4 over, clear")]
+    [TestCase(@"f4\=1( g\=2\( a\=1) f\=2\)", "1 to 3 over, 2 to 4 over, clear")]
+    [TestCase(@"<f\=1( a\=2(>4 <g\=1) b\=2)> r2", "1 to 3 over, 1 to 3 over, clear")]
+    public void SlursWithLabelsCanOverlap(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new OverlappingSlurReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"d1\=1( d\=2( \break d\=1) d\=2)", "4 slur")]
+    [TestCase(@"d1\=1( d\=2( \break d d\=2) \break d d\=1)", "5 slur")]
+    public void SlursWithLabelsGoOnInTheNextLine(string notes, string expected)
+    {
+        Assert.That(Draw(new CountReader("5 slur"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void NoteThatIsCutHasEachSlurAtItsRightEnd()
+    {
+        Assert.That(
+            Draw(
+                new OverlappingSlurReader(),
+                CMajor,
+                "4/4",
+                @"f2\=1( g4\=2( a2\=1)\=1( f4\=2) g\=1) r"),
+            Is.EqualTo("1 to 2 over, 1 to 4 over, 3 to 5 over, clear"));
+    }
+
+    // About as many dashes as there is room for, with one at each end; the solid half is one piece
+    [TestCase(@"\slurDashed f4( g) r2", "up 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\slurDotted f4( g) r2", "up 0.1 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\slurHalfDashed f4( g a) r", "up 0.2 0.2 0.2 0.2 0.2 2.7, 0 solid")]
+    [TestCase(@"\slurHalfSolid f4( g a) r", "up 2.7 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\slurDashed f4( g) \slurSolid f( g)", "up 0.3 0.3 0.3 0.3, 1 solid")]
+    [TestCase(@"\slurDashed f4( g a) r", "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\slurDashed b,4( g, b,) r", "down 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(
+        @"\phrasingSlurDashed f4\( g( a) f\)",
+        "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 1 solid")]
+    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\tieDotted b,2~ b,", "down 0.1 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\tieDotted f4~ f r2", "up 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\tieHalfDashed b,2~ b,", "down 0.4 0.4 1.4, 0 solid")]
+    [TestCase(@"\tieHalfSolid b,2~ b,", "down 1.4 0.4 0.4, 0 solid")]
+    [TestCase(@"\tieDashed <c e>4~ q r2", "down 0.3 0.3, up 0.3 0.3, 0 solid")]
+    // Ties to nothing are always solid
+    [TestCase(@"\tieDashed b,4\laissezVibrer r b,\repeatTie r", "2 solid")]
+    [TestCase(@"\slurDashed \grace f8( g4) r r2", "down 0.4 0.4, 0 solid")]
+    [TestCase(@"\slurDashed \acciaccatura f8 g4 r r2", "down 0.4 0.4, 0 solid")]
+    [TestCase(@"\slurDashed <c( e>4 <d) f> r2", "up 0.2 0.2 0.2, 0 solid")]
+    // A tied note that a barline cuts, and curves over a line break
+    [TestCase(@"\tieDashed r2. b,2 r2.", "down 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\slurDashed d1( \break d)", "up 0.3 0.3 0.3 0.3 0.3, up 0.3 0.3 0.3, 0 solid")]
+    [TestCase(
+        @"\phrasingSlurDotted d1\( \break d\)",
+        "up 0.1 0.1 0.1 0.1 0.1, up 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\tieDashed b,1~ \break b,", "down 0.3 0.3 0.3 0.3, down 0.3 0.3 0.3 0.3, 0 solid")]
+    public void CurvesCanBeDashedOrDotted(string notes, string expected)
+    {
+        Assert.That(Draw(new CurveDashReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // A curve after each head, with half a space for each step, and room before what comes next

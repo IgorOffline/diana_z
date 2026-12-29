@@ -165,6 +165,9 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
+    // An accent inside a chord is only for its own note
+    [TestCase("<d f-> >4 <d-. f>-> <d-> f>:8", "90 110 114 110 110 90 90 90")]
+    [TestCase(@"\grace <d-> f>8 d4", "110 90 90")]
     [TestCase("d4:8-> d", "110 90 90")]
     [TestCase(@"d2:8\p\< d4\f", "69 76 82 88 95")]
     public void OnlyTheFirstStrokeOfATremoloHasTheAccent(string notes, string expected)
@@ -224,5 +227,29 @@ public class LoudnessTest : MusicTest
         string notes, string expected)
     {
         Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
+    // A note that sounds stays as loud as it was: only the next one is struck differently
+    [TestCase(@"\after 8 \f d4\p d", "69 95")]
+    [TestCase(@"\after 4 \! d2\p\< d", "69 98")]
+    [TestCase(@"\after 4 \< d2\p d d\f", "69 78 95")]
+    [TestCase(@"d1\p\< \after 2 \! d d", "69 88 98")]
+    [TestCase(@"\after 8 \f \after 8 \> d4\p d d d\p", "69 90 80 69")]
+    [TestCase(@"\after 8 \sfz d4\p d d", "69 69 69")]
+    [TestCase(@"\after 8 \fp d4\f d", "95 69")]
+    [TestCase(@"c4 \after 4 \f d2. d4\p", "90 90 69")]
+    [TestCase(@"\repeat unfold 2 { \after 8 \f d4\p d }", "69 95 69 95")]
+    [TestCase(@"\after 8 \f \afterGrace d4\p { e16 } d4", "69 95 95")]
+    [TestCase(@"\tuplet 3/2 { \after 8 \f d4\p d8 }", "69 95")]
+    public void DynamicWhileANoteGoesOnIsForTheNextOne(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"<< { d2\f d } \\ { \after 4 \p g2 g } >>", "90 69")]
+    [TestCase(@"c4\mf << { d2 d } \\ { \after 4 \< g2 g\f } >>", "86 95")]
+    public void DynamicWhileANoteOfTheSecondVoiceGoesOn(string notes, string expected)
+    {
+        Assert.That(LoudnessOfSecondVoice(notes), Is.EqualTo(expected));
     }
 }

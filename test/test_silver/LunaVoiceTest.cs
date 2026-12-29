@@ -566,7 +566,8 @@ public class LunaVoiceTest : LunaTranslatorTest
         "C4 Quarter <, D4 Quarter with {E3 Quarter p, F3 Quarter}, E4 Quarter, C4 Quarter !")]
     [TestCase(
         @"c'4( << { d'4( e') } \\ { e4 f } >> c')",
-        "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first")]
+        "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first"
+            + @"; overlapping ones need labels, like \=1( and \=2(")]
     [TestCase(
         @"c'4( << { d'4 e') } \\ { e4 f } >> c'",
         "1:27: a ) cannot go into or out of the voices of a << >>")]
