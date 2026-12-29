@@ -58,6 +58,7 @@ pub(super) struct OpenHairpin {
 
 struct DynamicText {
     glyph: char,
+    scale: f32,
     left: f32,
     right: f32,
     /// How far they reach under the line they stand on, so below 0
@@ -99,6 +100,7 @@ impl Row {
 struct Dashed {
     /// None when it was written in the system before
     word: Option<HairpinWord>,
+    scale: f32,
     from_x: f32,
     /// Where the word ends, or where the line starts without one
     word_end: f32,
@@ -111,6 +113,8 @@ struct Dashed {
 struct Open {
     hairpin: HairpinStyle,
     side: Side,
+    /// How large its word is, if it is one
+    scale: f32,
     from_x: f32,
     is_from_before: bool,
 }
@@ -123,10 +127,12 @@ pub(super) struct SystemEnd {
     pub(super) ends_hairpin: bool,
 }
 
-/// A place where a dynamic can be or a hairpin can start or end: an event, or one of the small
-/// notes before or after it
+/// A place where a dynamic can be or a hairpin can start or end: an event, one of the small notes
+/// before or after it, or a moment while it goes on
 struct Stop {
     staff: usize,
+    /// How large its dynamic and a word in place of a hairpin are
+    scale: f32,
     dynamic: Option<Dynamic>,
     dynamic_side: Option<Side>,
     center: f32,
@@ -151,6 +157,7 @@ impl Stop {
         let has_grace = event.graces_left < event.start;
         stops.push(Stop {
             staff: event.staff,
+            scale: event.scale,
             dynamic: event.dynamic,
             dynamic_side: event.dynamic_side,
             center: event.dynamic_center(),
@@ -165,6 +172,9 @@ impl Stop {
             },
             barline_before: event.barline_before.filter(|_| !has_grace),
         });
+        for sign in &event.signs_later {
+            stops.push(Stop::small(event, sign));
+        }
         for sign in &event.signs_after {
             stops.push(Stop::small(event, sign));
         }
@@ -174,6 +184,7 @@ impl Stop {
     fn small(event: &EventBox, sign: &SmallSign) -> Stop {
         Stop {
             staff: event.staff,
+            scale: sign.scale,
             dynamic: sign.dynamic,
             dynamic_side: sign.dynamic_side,
             center: sign.center,
@@ -210,6 +221,7 @@ impl Engraver {
         let mut open: Option<Open> = open.map(|open| Open {
             hairpin: open.style,
             side: open.side,
+            scale: 1.0,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
         });
@@ -237,7 +249,7 @@ impl Engraver {
                 row_on(hairpin_side, &mut over, &mut under).include(stop.staff);
             }
             let letters = match stop.dynamic {
-                Some(dynamic) => Some(self.letters(dynamic, stop.center)?),
+                Some(dynamic) => Some(self.letters(dynamic, stop.center, stop.scale)?),
                 None => None,
             };
             if stop.ends_hairpin
@@ -269,6 +281,7 @@ impl Engraver {
                 open = Some(Open {
                     hairpin,
                     side: hairpin_side,
+                    scale: stop.scale,
                     from_x,
                     is_from_before: false,
                 });
@@ -296,10 +309,16 @@ impl Engraver {
         }))
     }
 
-    pub(super) fn hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
+    /// The room that the shortest one needs; `scale` is how large its word is
+    pub(super) fn hairpin_room(
+        &self,
+        lines: LineGroup,
+        hairpin: HairpinStyle,
+        scale: f32,
+    ) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge(_) => MIN_HAIRPIN * lines.space,
-            HairpinStyle::Word(word) => self.hairpin_word(lines, word)?.right,
+            HairpinStyle::Word(word) => self.hairpin_word(lines, word, scale)?.right,
         };
         Some(length + 2.0 * HAIRPIN_GAP * lines.space)
     }
@@ -321,10 +340,10 @@ impl Engraver {
         }
         let mut end = self.small_hairpin_room(lines, hairpin)?;
         if let Some(dynamic) = event.dynamic() {
-            end += self.letters(dynamic, head / 2.0)?.right + HAIRPIN_GAP * lines.space;
+            end += self.letters(dynamic, head / 2.0, 1.0)?.right + HAIRPIN_GAP * lines.space;
         }
         if let Some(dynamic) = next.and_then(Event::dynamic) {
-            end += (-self.letters(dynamic, head / 2.0)?.left).max(0.0);
+            end += (-self.letters(dynamic, head / 2.0, 1.0)?.left).max(0.0);
         }
         Some(end)
     }
@@ -333,7 +352,7 @@ impl Engraver {
     fn small_hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge(_) => MIN_SMALL_HAIRPIN * lines.space,
-            HairpinStyle::Word(word) => self.hairpin_word(lines, word)?.right,
+            HairpinStyle::Word(word) => self.hairpin_word(lines, word, 1.0)?.right,
         };
         Some(length + HAIRPIN_GAP * lines.space)
     }
@@ -350,7 +369,7 @@ impl Engraver {
             if let Some(hairpin @ HairpinStyle::Word(_)) = sign.hairpin {
                 let from = match sign.dynamic {
                     Some(dynamic) => {
-                        self.letters(dynamic, sign.center)?.right + HAIRPIN_GAP * lines.space
+                        self.letters(dynamic, sign.center, 1.0)?.right + HAIRPIN_GAP * lines.space
                     }
                     None => sign.left,
                 };
@@ -360,9 +379,10 @@ impl Engraver {
         Some(end)
     }
 
-    fn hairpin_word(&self, lines: LineGroup, word: HairpinWord) -> Option<TextBox> {
+    fn hairpin_word(&self, lines: LineGroup, word: HairpinWord, scale: f32) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
-        text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, lines.space)
+        let space = scale * lines.space;
+        text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, space)
     }
 
     /// Adds the part of the hairpin that is in this system, up to `to_x`
@@ -381,15 +401,17 @@ impl Engraver {
             }
             HairpinStyle::Word(_) if open.is_from_before => row.dashed.push(Dashed {
                 word: None,
+                scale: open.scale,
                 from_x: open.from_x,
                 word_end: open.from_x,
                 to_x,
                 low: 0.0,
             }),
             HairpinStyle::Word(word) => {
-                let size = self.hairpin_word(lines, word)?;
+                let size = self.hairpin_word(lines, word, open.scale)?;
                 row.dashed.push(Dashed {
                     word: Some(word),
+                    scale: open.scale,
                     from_x: open.from_x,
                     word_end: open.from_x + size.right,
                     to_x,
@@ -400,15 +422,16 @@ impl Engraver {
         Some(())
     }
 
-    fn letters(&self, dynamic: Dynamic, center: f32) -> Option<DynamicText> {
+    fn letters(&self, dynamic: Dynamic, center: f32, scale: f32) -> Option<DynamicText> {
         let glyph = smufl::dynamic(dynamic);
         let bounds = self.outline(glyph)?.bounds;
-        let half_width = (bounds.x_max - bounds.x_min) / 2.0;
+        let half_width = scale * (bounds.x_max - bounds.x_min) / 2.0;
         Some(DynamicText {
             glyph,
+            scale,
             left: center - half_width,
             right: center + half_width,
-            low: bounds.y_min,
+            low: scale * bounds.y_min,
         })
     }
 
@@ -463,7 +486,9 @@ impl Engraver {
         }
         for letters in &row.letters {
             let bounds = self.outline(letters.glyph)?.bounds;
-            canvas.glyph(self, letters.glyph, letters.left - bounds.x_min, y)?;
+            let scale = letters.scale;
+            let x = letters.left - scale * bounds.x_min;
+            canvas.scaled_glyph(self, letters.glyph, x, y, scale)?;
         }
         for wedge in &row.wedges {
             let middle = y + HAIRPIN_MIDDLE * space;
@@ -473,7 +498,7 @@ impl Engraver {
             let mut x = dashed.from_x;
             if let Some(word) = dashed.word {
                 let font = self.fonts.italic_text.as_ref();
-                text(canvas, font, word.text(), x, y, space)?;
+                text(canvas, font, word.text(), x, y, dashed.scale * space)?;
                 x = dashed.word_end + DASH_GAP * space;
             }
             while x + DASH * space <= dashed.to_x {

@@ -83,10 +83,13 @@ const SIXTEENTH_DOWN: char = '\u{E1DA}';
 const THIRTY_SECOND_DOWN: char = '\u{E1DC}';
 const SIXTY_FOURTH_DOWN: char = '\u{E1DE}';
 const HUNDRED_TWENTY_EIGHTH_DOWN: char = '\u{E1E0}';
+const TWO_HUNDRED_FIFTY_SIXTH_DOWN: char = '\u{E1E2}';
+/// The head of a longa, whose stem Luna draws itself, as the font has no such note
+const NOTEHEAD_LONGA: char = '\u{E0A1}';
 const NOTEHEAD_DOUBLE_WHOLE: char = '\u{E0A0}';
 const NOTEHEAD_WHOLE: char = '\u{E0A2}';
 const NOTEHEAD_HALF: char = '\u{E0A3}';
-const NOTEHEAD_BLACK: char = '\u{E0A4}';
+pub const NOTEHEAD_BLACK: char = '\u{E0A4}';
 const NOTEHEAD_CROSS: char = '\u{E0A9}';
 const NOTEHEAD_DIAMOND_DOUBLE_WHOLE: char = '\u{E0D7}';
 const NOTEHEAD_DIAMOND_WHOLE: char = '\u{E0D8}';
@@ -103,6 +106,8 @@ const SIXTY_FOURTH_FLAG_UP: char = '\u{E246}';
 const SIXTY_FOURTH_FLAG_DOWN: char = '\u{E247}';
 const HUNDRED_TWENTY_EIGHTH_FLAG_UP: char = '\u{E248}';
 const HUNDRED_TWENTY_EIGHTH_FLAG_DOWN: char = '\u{E249}';
+const TWO_HUNDRED_FIFTY_SIXTH_FLAG_UP: char = '\u{E24A}';
+const TWO_HUNDRED_FIFTY_SIXTH_FLAG_DOWN: char = '\u{E24B}';
 
 /// Rests on the staff; the picker's whole and half rests, below, carry a ledger line and these
 /// do not
@@ -122,6 +127,7 @@ const SIXTEENTH: char = '\u{E1D9}';
 const THIRTY_SECOND: char = '\u{E1DB}';
 const SIXTY_FOURTH: char = '\u{E1DD}';
 const HUNDRED_TWENTY_EIGHTH: char = '\u{E1DF}';
+const TWO_HUNDRED_FIFTY_SIXTH: char = '\u{E1E1}';
 
 const LEDGER_DOUBLE_WHOLE_REST: char = '\u{E4F3}';
 const WHOLE_REST: char = '\u{E4F4}';
@@ -132,10 +138,12 @@ const SIXTEENTH_REST: char = '\u{E4E7}';
 const THIRTY_SECOND_REST: char = '\u{E4E8}';
 const SIXTY_FOURTH_REST: char = '\u{E4E9}';
 const HUNDRED_TWENTY_EIGHTH_REST: char = '\u{E4EA}';
+const TWO_HUNDRED_FIFTY_SIXTH_REST: char = '\u{E4EB}';
 
 /// A note or rest shown on its own, as in the picker
 pub const fn code_point(symbol: Symbol) -> char {
     match symbol {
+        Symbol::Note(Duration::Longa) => NOTEHEAD_LONGA,
         Symbol::Note(Duration::DoubleWhole) => DOUBLE_WHOLE,
         Symbol::Note(Duration::Whole) => WHOLE,
         Symbol::Note(Duration::Half) => HALF,
@@ -145,6 +153,8 @@ pub const fn code_point(symbol: Symbol) -> char {
         Symbol::Note(Duration::ThirtySecond) => THIRTY_SECOND,
         Symbol::Note(Duration::SixtyFourth) => SIXTY_FOURTH,
         Symbol::Note(Duration::HundredTwentyEighth) => HUNDRED_TWENTY_EIGHTH,
+        Symbol::Note(Duration::TwoHundredFiftySixth) => TWO_HUNDRED_FIFTY_SIXTH,
+        Symbol::Rest(Duration::Longa) => LONGA_REST,
         Symbol::Rest(Duration::DoubleWhole) => LEDGER_DOUBLE_WHOLE_REST,
         Symbol::Rest(Duration::Whole) => WHOLE_REST,
         Symbol::Rest(Duration::Half) => HALF_REST,
@@ -154,6 +164,7 @@ pub const fn code_point(symbol: Symbol) -> char {
         Symbol::Rest(Duration::ThirtySecond) => THIRTY_SECOND_REST,
         Symbol::Rest(Duration::SixtyFourth) => SIXTY_FOURTH_REST,
         Symbol::Rest(Duration::HundredTwentyEighth) => HUNDRED_TWENTY_EIGHTH_REST,
+        Symbol::Rest(Duration::TwoHundredFiftySixth) => TWO_HUNDRED_FIFTY_SIXTH_REST,
     }
 }
 
@@ -350,6 +361,7 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
         return code_point(Symbol::Note(duration));
     }
     match duration {
+        Duration::Longa => NOTEHEAD_LONGA,
         Duration::DoubleWhole => DOUBLE_WHOLE,
         Duration::Whole => WHOLE,
         Duration::Half => HALF_DOWN,
@@ -359,6 +371,7 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
         Duration::ThirtySecond => THIRTY_SECOND_DOWN,
         Duration::SixtyFourth => SIXTY_FOURTH_DOWN,
         Duration::HundredTwentyEighth => HUNDRED_TWENTY_EIGHTH_DOWN,
+        Duration::TwoHundredFiftySixth => TWO_HUNDRED_FIFTY_SIXTH_DOWN,
     }
 }
 
@@ -369,7 +382,7 @@ pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<cha
         HeadShape::Normal => notehead(duration),
         HeadShape::Cross => NOTEHEAD_CROSS,
         HeadShape::Diamond => match duration {
-            Duration::DoubleWhole => NOTEHEAD_DIAMOND_DOUBLE_WHOLE,
+            Duration::Longa | Duration::DoubleWhole => NOTEHEAD_DIAMOND_DOUBLE_WHOLE,
             Duration::Whole => NOTEHEAD_DIAMOND_WHOLE,
             _ => NOTEHEAD_DIAMOND,
         },
@@ -381,6 +394,7 @@ pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<cha
 /// The bare head of a note, without a stem: beamed notes and chords are drawn with it
 pub const fn notehead(duration: Duration) -> char {
     match duration {
+        Duration::Longa => NOTEHEAD_LONGA,
         Duration::DoubleWhole => NOTEHEAD_DOUBLE_WHOLE,
         Duration::Whole => NOTEHEAD_WHOLE,
         Duration::Half => NOTEHEAD_HALF,
@@ -391,7 +405,11 @@ pub const fn notehead(duration: Duration) -> char {
 /// The flag at the end of a stem that goes up or down; None for notes without one
 pub const fn flag(duration: Duration, stem_up: bool) -> Option<char> {
     match duration {
-        Duration::DoubleWhole | Duration::Whole | Duration::Half | Duration::Quarter => None,
+        Duration::Longa
+        | Duration::DoubleWhole
+        | Duration::Whole
+        | Duration::Half
+        | Duration::Quarter => None,
         Duration::Eighth if stem_up => Some(EIGHTH_FLAG_UP),
         Duration::Eighth => Some(EIGHTH_FLAG_DOWN),
         Duration::Sixteenth if stem_up => Some(SIXTEENTH_FLAG_UP),
@@ -402,12 +420,15 @@ pub const fn flag(duration: Duration, stem_up: bool) -> Option<char> {
         Duration::SixtyFourth => Some(SIXTY_FOURTH_FLAG_DOWN),
         Duration::HundredTwentyEighth if stem_up => Some(HUNDRED_TWENTY_EIGHTH_FLAG_UP),
         Duration::HundredTwentyEighth => Some(HUNDRED_TWENTY_EIGHTH_FLAG_DOWN),
+        Duration::TwoHundredFiftySixth if stem_up => Some(TWO_HUNDRED_FIFTY_SIXTH_FLAG_UP),
+        Duration::TwoHundredFiftySixth => Some(TWO_HUNDRED_FIFTY_SIXTH_FLAG_DOWN),
     }
 }
 
 /// A rest on the staff, without the ledger line of the picker's whole and half rests
 pub const fn staff_rest(duration: Duration) -> char {
     match duration {
+        Duration::Longa => LONGA_REST,
         Duration::DoubleWhole => DOUBLE_WHOLE_REST,
         Duration::Whole => STAFF_WHOLE_REST,
         Duration::Half => STAFF_HALF_REST,
@@ -417,6 +438,7 @@ pub const fn staff_rest(duration: Duration) -> char {
         Duration::ThirtySecond => THIRTY_SECOND_REST,
         Duration::SixtyFourth => SIXTY_FOURTH_REST,
         Duration::HundredTwentyEighth => HUNDRED_TWENTY_EIGHTH_REST,
+        Duration::TwoHundredFiftySixth => TWO_HUNDRED_FIFTY_SIXTH_REST,
     }
 }
 
@@ -454,10 +476,11 @@ pub fn bar_rests(time: Time, count: u32) -> Vec<char> {
     rests
 }
 
-/// The note of a tempo mark; Leland does not have those of a 64th and a 128th, so Luna
-/// refuses them
+/// The note of a tempo mark; Leland does not have those of a longa, a 64th and what is shorter, so
+/// Luna refuses them
 pub const fn tempo_note(duration: Duration) -> char {
     match duration {
+        Duration::Longa => NOTEHEAD_LONGA,
         Duration::DoubleWhole => '\u{ECA0}',
         Duration::Whole => '\u{ECA2}',
         Duration::Half => '\u{ECA3}',
@@ -467,6 +490,7 @@ pub const fn tempo_note(duration: Duration) -> char {
         Duration::ThirtySecond => '\u{ECAB}',
         Duration::SixtyFourth => '\u{ECAD}',
         Duration::HundredTwentyEighth => '\u{ECAF}',
+        Duration::TwoHundredFiftySixth => '\u{ECB1}',
     }
 }
 

@@ -20,6 +20,7 @@ mod group;
 mod head;
 mod heading;
 mod jump;
+mod later;
 mod layout;
 mod line;
 mod lyrics;
@@ -36,11 +37,13 @@ mod placed;
 mod pluck;
 mod repeat;
 mod signature;
+mod size;
 mod slide;
 mod slur;
 mod system;
 mod tempo;
 mod text;
+mod trill_head;
 mod trill_line;
 mod tuplet;
 mod voice;
@@ -63,6 +66,7 @@ use ending::{Edge, endings};
 use event_box::{ChangeBox, EventBox};
 use group::GroupMap;
 use heading::{NameColumn, count_bars, foot_words};
+use later::LaterLayout;
 use layout::Layout;
 use line::LineGroup;
 use note::Spot;
@@ -76,7 +80,7 @@ use part::{
 };
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
-use slur::{SlurGroup, SlurKind};
+use slur::{OpenSlur, SlurGroup};
 use system::{LastStaff, System, columns};
 use voice::make_room_for_visitors;
 
@@ -553,18 +557,16 @@ impl Engraver {
             for voice in part.voices.iter_mut().rev() {
                 let boxes = &mut voice.boxes;
                 self.tuplets(canvas, system, boxes)?;
-                let slurs = SlurGroup {
-                    kind: SlurKind::Slur,
-                    open: voice.slur,
-                    end_x: end,
-                };
-                voice.slur = slur::slurs(canvas, system, boxes, &graces, &around, slurs);
-                let phrases = SlurGroup {
-                    kind: SlurKind::Phrase,
-                    open: voice.phrase,
-                    end_x: end,
-                };
-                voice.phrase = slur::slurs(canvas, system, boxes, &graces, &around, phrases);
+                let mut open: Vec<OpenSlur> = Vec::new();
+                for is_phrase in [false, true] {
+                    let slurs = SlurGroup {
+                        is_phrase,
+                        open: &voice.slurs,
+                        end_x: end,
+                    };
+                    open.extend(slur::slurs(canvas, system, boxes, &graces, &around, slurs));
+                }
+                voice.slurs = open;
                 voice.add_to(&mut around);
             }
         }
@@ -762,6 +764,13 @@ impl Engraver {
                 layouts.push(self.part_layouts(system.lines, part, start, &mut written)?);
             }
             make_room_for_visitors(&mut layouts);
+            let mut laters: Vec<Vec<LaterLayout>> = Vec::new();
+            for part in parts.iter() {
+                laters.push(self.later_layouts(system.lines, part, start)?);
+            }
+            for later in laters.iter().flatten() {
+                room = room.max(later.room);
+            }
             for (part, layouts) in parts.iter().zip(&layouts) {
                 for layout in layouts.iter().flatten() {
                     room = room.max(layout.room);
@@ -786,6 +795,8 @@ impl Engraver {
 
             let mut advance = 0.0_f32;
             let mut marks_end = 0.0_f32;
+            // Where the notes and rests at this place end, in all voices
+            let mut column_right = x;
             let mut graces: Vec<(usize, ChangeBox)> = Vec::new();
             for ((index_of_part, part), layouts) in parts.iter_mut().enumerate().zip(layouts) {
                 for (voice, layout) in part.voices.iter_mut().zip(layouts) {
@@ -827,9 +838,14 @@ impl Engraver {
                         voice.slide = grace.slide.clone();
                     }
                     let width = self.event(canvas, system, &layout, at, voice)?;
-                    if let Some(grace) = grace {
-                        graces.push((layout.placed.staff, grace.around));
-                        if let Some(event) = voice.boxes.last_mut() {
+                    if let Some(trill) = &layout.trill_head {
+                        let taken = self.draw_trill_head(canvas, system.lines, trill, at)?;
+                        graces.push((layout.placed.staff, taken));
+                    }
+                    if let Some(event) = voice.boxes.last_mut() {
+                        column_right = column_right.max(event.right);
+                        if let Some(grace) = grace {
+                            graces.push((layout.placed.staff, grace.around));
                             event.grace_notes = grace.notes;
                         }
                     }
@@ -839,6 +855,18 @@ impl Engraver {
             }
             for (staff, grace) in graces {
                 parts[staff].graces.push(grace);
+            }
+            for (part, laters) in parts.iter_mut().zip(&laters) {
+                for later in laters {
+                    marks_end = marks_end.max(later.marks_end);
+                    if let Some(word_end) = later.word_end {
+                        part.word_end = x + word_end;
+                    }
+                    // They belong to the note that goes on, which is the last one of its voice
+                    if let Some(event) = part.voices[later.voice].boxes.last_mut() {
+                        event.signs_later.push(later.sign(x, column_right));
+                    }
+                }
             }
             let is_last = index == columns.len() - 1;
             let next = if is_last { bar.end } else { columns[index + 1] };

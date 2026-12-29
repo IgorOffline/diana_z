@@ -1,6 +1,7 @@
 //! The SVG being drawn: glyphs, lines, ties and beams, and the box they fill
 
 use diana_glyph_spi::Outline;
+use diana_music::CurveStyle;
 
 use crate::Engraver;
 
@@ -11,6 +12,14 @@ const SLUR_THICKNESS: f32 = 0.2;
 const MOST_STEEPNESS: f32 = 3.0;
 /// How many parts a slur is measured in, for the box around it
 const SLUR_STEPS: u32 = 16;
+/// For curves of dashes or dots, in staff spaces: about how long one of them is with the gap
+/// after it; only about, as each curve starts and ends with one
+const DASH_PERIOD: f32 = 0.75;
+/// How much of that is the dash or the dot itself
+const DASH: f32 = 0.4;
+const DOT: f32 = 0.1;
+/// The width of the line around each of them, so that they can be seen at the thin ends too
+const DASH_PEN: f32 = 0.08;
 
 /// A curve from (from_x, from_y) to (to_x, to_y); in the middle it is `height` away from the
 /// straight line between them: over it, or under it when negative
@@ -30,12 +39,70 @@ impl Curve {
         self.from_y + t * (self.to_y - self.from_y) + 4.0 * t * (1.0 - t) * self.height
     }
 
+    /// The same curve between the same ends, but this much higher in the middle
+    fn raised(&self, more: f32) -> Curve {
+        Curve {
+            height: self.height + more,
+            ..*self
+        }
+    }
+
+    /// How far it is, in a straight line, between these two parts of the way, each from 0 to 1
+    fn distance(&self, start: f32, end: f32) -> f32 {
+        let from_x = self.from_x + start * (self.to_x - self.from_x);
+        let to_x = self.from_x + end * (self.to_x - self.from_x);
+        (to_x - from_x).hypot(self.y(to_x) - self.y(from_x))
+    }
+
+    /// Where the dashes of this style start and end, as parts of the way from 0 to 1
+    fn dashes(&self, style: CurveStyle, space: f32) -> Vec<(f32, f32)> {
+        let mut dashes: Vec<(f32, f32)> = Vec::new();
+        match style {
+            CurveStyle::Solid => dashes.push((0.0, 1.0)),
+            CurveStyle::Dashed => self.add_dashes(&mut dashes, 0.0, 1.0, DASH, space),
+            CurveStyle::Dotted => self.add_dashes(&mut dashes, 0.0, 1.0, DOT, space),
+            CurveStyle::HalfDashed => {
+                self.add_dashes(&mut dashes, 0.0, 0.5, DASH, space);
+                dashes.push((0.5, 1.0));
+            }
+            CurveStyle::HalfSolid => {
+                dashes.push((0.0, 0.5));
+                self.add_dashes(&mut dashes, 0.5, 1.0, DASH, space);
+            }
+        }
+        dashes
+    }
+
+    /// Adds as many as there is room for from `start` to `end`, with one at both; `dash` is how
+    /// much of the period each one takes
+    fn add_dashes(
+        &self,
+        dashes: &mut Vec<(f32, f32)>,
+        start: f32,
+        end: f32,
+        dash: f32,
+        space: f32,
+    ) {
+        let gaps = (self.distance(start, end) / (DASH_PERIOD * space)).floor();
+        let period = (end - start) / (gaps + dash);
+        for index in 0..=gaps as u32 {
+            let from = start + period * index as f32;
+            dashes.push((from, from + period * dash));
+        }
+    }
+
     /// How many times higher and thicker than others it has to be to look like them: 1 unless it
     /// rises or falls more than it goes to the right, as from one staff to another
     pub(super) fn steepness(&self) -> f32 {
         let run = (self.to_x - self.from_x).max(f32::EPSILON);
         ((self.to_y - self.from_y).abs() / run).clamp(1.0, MOST_STEEPNESS)
     }
+}
+
+/// The height of the control point for the part of this curve between these two places: such a part
+/// gets halfway from the straight line between its ends to that point
+fn pull(curve: &Curve, from_x: f32, to_x: f32) -> f32 {
+    2.0 * curve.y((from_x + to_x) / 2.0) - (curve.y(from_x) + curve.y(to_x)) / 2.0
 }
 
 /// Where a hairpin is, and how far its lines are apart at both ends
@@ -127,6 +194,9 @@ impl Canvas {
         y: f32,
         scale: f32,
     ) -> Option<f32> {
+        if scale == 1.0 {
+            return self.glyph(engraver, character, x, y);
+        }
         let outline = engraver.outline(character)?;
         self.outline(&outline, x, y, scale);
         Some(scale * outline.bounds.x_max)
@@ -157,9 +227,28 @@ impl Canvas {
 
     /// A tie: an arch from (from_x, y) to (to_x, y), thickest in the middle,
     /// bulging up when `above`, down otherwise
-    pub(super) fn tie(&mut self, from_x: f32, to_x: f32, y: f32, space: f32, above: bool) {
+    pub(super) fn tie(
+        &mut self,
+        from_x: f32,
+        to_x: f32,
+        y: f32,
+        space: f32,
+        above: bool,
+        style: CurveStyle,
+    ) {
         let up = if above { 1.0 } else { -1.0 };
         let height = up * (0.3 * space + 0.05 * (to_x - from_x)).min(TIE_MAX_HEIGHT * space);
+        if style != CurveStyle::Solid {
+            let curve = Curve {
+                from_x,
+                from_y: y,
+                to_x,
+                to_y: y,
+                height,
+            };
+            self.dashes(&curve, TIE_THICKNESS, space, style);
+            return;
+        }
         let middle = (from_x + to_x) / 2.0;
         let outer = y + 2.0 * height;
         let inner = outer - up * 2.0 * TIE_THICKNESS * space;
@@ -171,7 +260,11 @@ impl Canvas {
     }
 
     /// A slur, thickest in the middle, where its outer edge is this curve
-    pub(super) fn slur(&mut self, curve: &Curve, space: f32) {
+    pub(super) fn slur(&mut self, curve: &Curve, space: f32, style: CurveStyle) {
+        if style != CurveStyle::Solid {
+            self.dashes(curve, SLUR_THICKNESS * curve.steepness(), space, style);
+            return;
+        }
         let Curve {
             from_x,
             from_y,
@@ -194,10 +287,46 @@ impl Canvas {
             second_y + inner,
             first_y + inner,
         ));
+        self.include_curve(curve);
+    }
+
+    fn include_curve(&mut self, curve: &Curve) {
         for step in 0..=SLUR_STEPS {
-            let x = from_x + (to_x - from_x) * step as f32 / SLUR_STEPS as f32;
+            let x = curve.from_x + (curve.to_x - curve.from_x) * step as f32 / SLUR_STEPS as f32;
             self.include(x, curve.y(x));
         }
+    }
+
+    /// A tie or slur in one of the other styles: the same shape, with gaps; `thickness` is that of
+    /// its middle, in staff spaces
+    fn dashes(&mut self, curve: &Curve, thickness: f32, space: f32, style: CurveStyle) {
+        let inward = -curve.height.signum() * space;
+        let outer = curve.raised(inward * DASH_PEN / 2.0);
+        let inner = outer.raised(inward * (thickness - DASH_PEN));
+        let run = curve.to_x - curve.from_x;
+        let mut path = String::new();
+        for (start, end) in curve.dashes(style, space) {
+            let from_x = curve.from_x + run * start;
+            let to_x = curve.from_x + run * end;
+            let middle = (from_x + to_x) / 2.0;
+            if !path.is_empty() {
+                path.push(' ');
+            }
+            path.push_str(&format!(
+                "M {from_x} {} Q {middle} {} {to_x} {} L {to_x} {} Q {middle} {} {from_x} {} Z",
+                outer.y(from_x),
+                pull(&outer, from_x, to_x),
+                outer.y(to_x),
+                inner.y(to_x),
+                pull(&inner, from_x, to_x),
+                inner.y(from_x),
+            ));
+        }
+        let pen = DASH_PEN * space;
+        self.draw(format!(
+            r#"<path stroke="currentColor" stroke-width="{pen}" stroke-linejoin="round" d="{path}"/>"#
+        ));
+        self.include_curve(curve);
     }
 
     /// A hairpin, from two lines `from_open` apart to the same two `to_open` apart;

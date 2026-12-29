@@ -218,6 +218,264 @@ public class LunaSignTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
+    // \xNote is for one note, chord or { }, and \deadNote is the same
+    [TestCase(
+        @"\xNote c4 d \deadNote <c e> q", "C3 Quarter Cross, D3 Quarter, <C3 E3> Quarter Cross,"
+            + " <C3 E3> Quarter")]
+    [TestCase(@"c4 \xNote 8 8", "C3 Quarter, C3 Eighth Cross, C3 Eighth")]
+    [TestCase(
+        @"<c e>4 \xNote q \xNote { 8 d r } e",
+        "<C3 E3> Quarter, <C3 E3> Quarter Cross, <C3 E3> Eighth Cross, D3 Eighth Cross,"
+            + " - Eighth, E3 Eighth")]
+    // For one note of a chord it goes on, as a \parenthesize there does
+    [TestCase(
+        @"<\xNote c e>4 q <c \parenthesize \xNote e> 8",
+        "<C3 E3> Quarter cross 0, <C3 E3> Quarter cross 0,"
+            + " <C3 E3> Eighth cross 1 note 1 in parentheses")]
+    [TestCase(
+        @"\harmonicsOn c4 \xNote d e", "C3 Quarter Diamond, D3 Quarter Cross, E3 Quarter Diamond")]
+    [TestCase(@"\xNote <c\harmonic e>4", "<C3 E3> Quarter Cross harmonic 0")]
+    [TestCase(@"\xNote \parenthesize c4", "C3 Quarter Cross in parentheses")]
+    [TestCase(@"\parenthesize \xNote c4", "C3 Quarter Cross in parentheses")]
+    [TestCase(
+        @"\xNote \tuplet 3/2 { c8 d e } \xNote \relative c' { c4 }",
+        "C3 Eighth/3 Cross, D3 Eighth/3 Cross, E3 Eighth/3! Cross, C4 Quarter Cross")]
+    [TestCase(
+        @"<c e>4 \xNote 8",
+        @"1:25: a length alone after this \xNote cannot repeat a chord: write a q")]
+    [TestCase(
+        @"\xNote r4", @"1:18: this \xNote goes in front of a note, a chord or { }, not a rest")]
+    [TestCase(@"\xNote a4\rest", @"1:11: this \xNote goes in front of a note, not a rest")]
+    [TestCase(
+        @"\xNote { << { c4 } \\ { d } >> }",
+        @"1:20: this \xNote { } cannot have several voices: write one in each of them")]
+    [TestCase(
+        @"\deadNote { \harmonicsOn c4 }",
+        @"1:23: a \harmonicsOn cannot be in the { } of this \deadNote: write it before or"
+            + " after them")]
+    [TestCase(
+        @"\improvisationOn c4 \xNote d",
+        @"1:11: notes after this cannot have an \xNote: write \improvisationOff before them")]
+    [TestCase(@"\xNote c4\harmonic", @"1:20: " + NotBothHeads)]
+    [TestCase(@"<\xNote c\harmonic e>4", @"1:20: " + NotBothHeads)]
+    [TestCase(
+        @"\parenthesize \xNote { c4 }",
+        @"1:25: only one note or chord can be here after this \xNote, without { }")]
+    public void CrossesOfOneNote(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // \hide is for one note, chord or rest, and a q repeats it as a \parenthesize
+    [TestCase(
+        @"\hide c4 d \hide r8 \hide a\rest",
+        "C3 Quarter no head 0, D3 Quarter, - Eighth only dots, - at A3 Eighth only dots")]
+    [TestCase(
+        @"\hide <c e>4 q 8 d",
+        "<C3 E3> Quarter no head 0 no head 1, <C3 E3> Eighth no head 0 no head 1, D3"
+            + " Eighth")]
+    [TestCase(
+        @"<c \hide e>4 q \hide q q",
+        "<C3 E3> Quarter no head 1, <C3 E3> Quarter no head 1, <C3 E3> Quarter no head 0"
+            + " no head 1, <C3 E3> Quarter no head 0 no head 1")]
+    [TestCase(@"c4 \hide 8 8", "C3 Quarter, C3 Eighth no head 0, C3 Eighth")]
+    [TestCase(
+        @"<c e>4 \parenthesize q q",
+        "<C3 E3> Quarter, <C3 E3> Quarter in parentheses, <C3 E3> Quarter in parentheses")]
+    [TestCase(
+        @"\hide \parenthesize c4 \parenthesize \hide d \hide \xNote e \xNote \hide f",
+        "C3 Quarter no head 0 in parentheses, D3 Quarter no head 0 in parentheses, E3"
+            + " Quarter Cross no head 0, F3 Quarter Cross no head 0")]
+    [TestCase(
+        @"<\parenthesize \hide \xNote c e>4 \hide <\hide c e>",
+        "<C3 E3> Quarter no head 0 cross 0 note 0 in parentheses, <C3 E3> Quarter no"
+            + " head 0 no head 1")]
+    [TestCase(
+        @"\pitchedTrill \hide c4\startTrillSpan d e\stopTrillSpan",
+        "C3 Quarter wave with D3 no head 0, E3 Quarter wave ends")]
+    [TestCase(
+        @"<c e>4 \hide 8",
+        @"1:24: a length alone after this \hide cannot repeat a chord: write a q")]
+    [TestCase(
+        @"<c \hide e>",
+        @"1:11: '<c \hide e>' needs a length, like <c \hide e>4: it is the first in its staff or"
+            + " music block, so there is no length to repeat")]
+    [TestCase(
+        @"\hide s4",
+        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
+            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
+            + @" and \omit Stem only the stems")]
+    [TestCase(
+        @"\hide R1",
+        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
+            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
+            + @" and \omit Stem only the stems")]
+    [TestCase(
+        @"\hide { c4 }",
+        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
+            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
+            + @" and \omit Stem only the stems")]
+    [TestCase(
+        @"\hide Stem c4",
+        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
+            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
+            + @" and \omit Stem only the stems")]
+    [TestCase(
+        @"\hide \hide c4",
+        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
+            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
+            + @" and \omit Stem only the stems")]
+    [TestCase(
+        @"\hide \xNote { c4 }",
+        @"1:17: only one note or chord can be here after this \xNote, without { }")]
+    [TestCase(@"<\xNote \xNote c e>4", @"1:19: a note in a chord has at most one \xNote")]
+    [TestCase(
+        @"\once \hide c4",
+        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+            + @" \omit Stem c4")]
+    [TestCase(@"\undo \hide c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
+    public void HeadsThatAreHidden(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // From there on, up to a \normalsize, or after a \once only at the next note or rest
+    [TestCase(
+        @"c4 \teeny d \tiny e8 r \small <c e>4 \normalsize f \large g \huge a",
+        "C3 Quarter, D3 Quarter size -3, E3 Eighth size -2, - Eighth size -2, <C3 E3>"
+            + " Quarter size -1, F3 Quarter, G3 Quarter size 1, A3 Quarter size 2")]
+    [TestCase(
+        @"\once \tiny c4 d \small e \once \huge f g",
+        "C3 Quarter size -2, D3 Quarter, E3 Quarter size -1, F3 Quarter size 2, G3"
+            + " Quarter size -1")]
+    [TestCase(@"\once \tiny \small c4 d", "C3 Quarter size -1, D3 Quarter")]
+    [TestCase(@"\tiny \once \teeny \normalsize c4 d", "C3 Quarter, D3 Quarter size -2")]
+    // Also where the repeat of another voice cuts the music
+    [TestCase(
+        @"<< { \repeat volta 2 { c'1 } d' } \\ { \once \tiny \small e1 f } >>",
+        "|: C4 Whole :| 2 with {E3 Whole size -1}, D4 Whole with {F3 Whole}")]
+    [TestCase(
+        @"<< { \repeat volta 2 { c'1 } d' } \\ { \tiny e1 f } >>",
+        "|: C4 Whole :| 2 with {E3 Whole size -2}, D4 Whole with {F3 Whole size -2}")]
+    [TestCase(@"\once \tiny r4 c", "- Quarter size -2, C3 Quarter")]
+    [TestCase(@"\once \tiny s4 c", "s Quarter size -2, C3 Quarter")]
+    [TestCase(@"\tiny s1\p R1", "s Whole size -2 p, - Bar4_Quarter size -2")]
+    [TestCase(
+        @"\repeat unfold 2 { c4 \tiny d }",
+        "C3 Quarter, D3 Quarter size -2, C3 Quarter size -2, D3 Quarter size -2")]
+    [TestCase(
+        @"\tiny << { c'4 } \\ { e4 } >> g",
+        "C4 Quarter with {E3 Quarter}, G3 Quarter size -2")]
+    [TestCase(@"\once \tiny << { c'4 } \\ { e4 } >> g", "C4 Quarter with {E3 Quarter}, G3 Quarter")]
+    [TestCase(
+        @"\tiny << { \voiceOne c'4 } \new Voice { \voiceTwo e4 } >> \oneVoice g",
+        "C4 Quarter size -2 with {E3 Quarter}, G3 Quarter size -2")]
+    [TestCase(
+        @"<< { \voiceOne \tiny c'4 } \new Voice { \voiceTwo e4 } >> \oneVoice g",
+        "C4 Quarter size -2 with {E3 Quarter}, G3 Quarter size -2")]
+    [TestCase(
+        @"\once \tiny << { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f } >> \oneVoice g",
+        "C4 Quarter size -2 with {E3 Quarter, F3 Quarter}, D4 Quarter, G3 Quarter")]
+    [TestCase(
+        @"\tiny \grace d8 c4",
+        @"1:11: grace notes after this \tiny are not supported yet: write \normalsize"
+            + " before them")]
+    [TestCase(
+        @"\once \tiny \grace d8 c4",
+        @"1:11: write this \once \tiny after the grace notes: before them it is only for"
+            + " the first of these, which is not supported yet")]
+    [TestCase(
+        @"\small \afterGrace c4 { d8 }",
+        @"1:11: grace notes after this \small are not supported yet: write \normalsize"
+            + " before them")]
+    [TestCase(
+        @"\once c4",
+        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+            + @" \omit Stem c4")]
+    [TestCase(
+        @"\once \stemUp c4",
+        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+            + @" \omit Stem c4")]
+    public void SizesOfNotes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [TestCase(
+        @"\omit Stem c4 r <c e> \undo \omit Stem d",
+        "C3 Quarter without Stem, - Quarter, <C3 E3> Quarter without Stem, D3 Quarter")]
+    [TestCase(@"\once \omit Stem c4 d", "C3 Quarter without Stem, D3 Quarter")]
+    [TestCase(
+        @"\omit Stem \once \omit Flag c8 d",
+        "C3 Eighth without Flag without Stem, D3 Eighth without Stem")]
+    [TestCase(@"\once \omit Stem \undo \omit Stem c4 d", "C3 Quarter without Stem, D3 Quarter")]
+    [TestCase(
+        @"\omit Dots c4. r \undo \omit Dots d",
+        "C3 Quarter. without Dots, - Quarter. without Dots, D3 Quarter.")]
+    [TestCase(@"\omit Accidental cis4 r", "C#3 Quarter without Accidental, - Quarter")]
+    [TestCase(
+        @"\omit TupletNumber \once \omit TupletBracket \tuplet 3/2 { c8 d e } f4",
+        "C3 Eighth/3 without TupletBracket without TupletNumber, D3 Eighth/3 without"
+            + " TupletNumber, E3 Eighth/3! without TupletNumber, F3 Quarter")]
+    [TestCase(
+        @"\omit Stem << { c'4 } \\ { e4 } >> g",
+        "C4 Quarter with {E3 Quarter}, G3 Quarter without Stem")]
+    [TestCase(@"\omit TupletNumber \grace d8 c4", "{D3 Eighth} C3 Quarter")]
+    [TestCase(
+        @"\omit Stem \grace d8 c4",
+        @"1:11: grace notes after this \omit Stem are not supported yet: write \undo"
+            + @" \omit Stem before them")]
+    [TestCase(
+        @"\once \omit Stem \grace d8 c4",
+        @"1:11: write this \once \omit Stem after the grace notes: before them it is only"
+            + " for the first of these, which is not supported yet")]
+    [TestCase(
+        @"\omit Beam c4",
+        @"1:11: an \omit Beam is not supported: write \omit Stem, Flag, Dots, Accidental,"
+            + @" TupletNumber or TupletBracket, or \hide c4 for a note without its head")]
+    [TestCase(
+        @"\omit c4",
+        @"1:11: an \omit c is not supported: write \omit Stem, Flag, Dots, Accidental,"
+            + @" TupletNumber or TupletBracket, or \hide c4 for a note without its head")]
+    [TestCase(
+        @"\omit <c e>4",
+        @"1:11: an \omit needs the name of a sign: write \omit Stem, Flag, Dots,"
+            + @" Accidental, TupletNumber or TupletBracket, or \hide c4 for a note without its"
+            + " head")]
+    [TestCase(
+        @"\omit Stem.Flag c4",
+        @"1:11: an \omit Stem.Flag is not supported: write \omit Stem, Flag, Dots,"
+            + @" Accidental, TupletNumber or TupletBracket, or \hide c4 for a note without its"
+            + " head")]
+    [TestCase(@"\undo c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
+    [TestCase(@"\undo \tiny c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
+    public void SignsThatAreLeftOut(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace \hide d8 c4", 1)]
+    [TestCase(@"\afterGrace \hide c4 { \hide d8 e } f", 2)]
+    [TestCase(@"\repeat tremolo 4 { \hide c16 \hide e }", 2)]
+    public void OtherNotesWithHiddenHeads(string music, int expected)
+    {
+        string rust = Answer("music m { " + music + " }");
+        Assert.That(rust.Split(".with_hidden_head(0)").Length - 1, Is.EqualTo(expected));
+    }
+
+    private const string NotBothHeads =
+        @"a note is an x or a diamond, not both: leave out this \harmonic, or its \xNote";
+
+    [TestCase(@"\xNote { c4 \grace d8 e4 }", 3)]
+    [TestCase(@"\grace \xNote d8 c4", 1)]
+    [TestCase(@"\afterGrace \xNote c4 { d8 } e4", 1)]
+    [TestCase(@"\xNote { \afterGrace c4 { d8 } } e4", 2)]
+    public void SmallNotesWithCrosses(string music, int expected)
+    {
+        string rust = Answer("music m { " + music + " }");
+        Assert.That(rust.Split(".with_heads(HeadShape::Cross)").Length - 1, Is.EqualTo(expected));
+    }
+
     [Test]
     public void GraceNotesHaveTheHeadsOfTheNotesAroundThem()
     {
@@ -739,4 +997,139 @@ public class LunaSignTest : LunaTranslatorTest
 
     private const string RightHandFingers =
         @"a \rightHandFinger is 1 to 5, for p, i, m, a and x, like c4\rightHandFinger 1, not ";
+
+    // An \after goes in front of its note, and has a length and one sign
+    [TestCase(@"\after 8 \f c4 d", "C3 Quarter later {s Eighth f}, D3 Quarter")]
+    [TestCase(@"c2 \after 8 \f c d", "C3 Half, C3 Half later {s Eighth f}, D3 Half")]
+    [TestCase(
+        @"\after 8 \f \after 8 \< c4\p d\!",
+        "C3 Quarter p later {s Eighth f <}, D3 Quarter !")]
+    [TestCase(@"\after 2. \! \after 4 \< c1", "C3 Whole later {s Quarter <} later {s Half. !}")]
+    [TestCase(@"\after 2 \! c1\<", "C3 Whole < later {s Half !}")]
+    [TestCase(
+        @"\tuplet 3/2 { \after 8 \f c4 d8 }",
+        "C3 Quarter/3 later {s Eighth f}, D3 Eighth/3!")]
+    [TestCase(@"\after 8 \cresc r4 d\!", "- Quarter later {s Eighth cresc.}, D3 Quarter !")]
+    [TestCase(@"\after 8 \f s4", "s Quarter later {s Eighth f}")]
+    [TestCase(@"\after 8 \f \xNote c4", "C3 Quarter Cross later {s Eighth f}")]
+    [TestCase(
+        @"\after 8 \f \hide <c e>4 q",
+        "<C3 E3> Quarter no head 0 no head 1 later {s Eighth f}, <C3 E3> Quarter no head"
+            + " 0 no head 1")]
+    [TestCase(@"\after 8*3/2 \mf c4*7/8", "C3 Quarter*7/8 later {s Eighth*3/2 mf}")]
+    [TestCase(
+        @"\afterGrace \after 4 \f c2 { d16 }",
+        "C3 Half later {s Quarter f} ends with {D3 Sixteenth}")]
+    [TestCase(
+        @"\after 4 \f \afterGrace c2 { d16 }",
+        "C3 Half later {s Quarter f} ends with {D3 Sixteenth}")]
+    [TestCase(@"\tiny \after 8 \f c4", "C3 Quarter size -2 later {s Eighth size -2 f}")]
+    [TestCase(@"\once \tiny \after 8 \f c4", "C3 Quarter size -2 later {s Eighth f}")]
+    [TestCase(
+        @"\dynamicUp \after 8 \f \after 8 \< c4 d\!",
+        "C3 Quarter later {s Eighth f (above) < (above)}, D3 Quarter !")]
+    [TestCase(@"\after 2 \f s1*2", "s Whole later {s Half f}, s Whole")]
+    [TestCase(@"<< { c'1 } \\ { \after 2 \p e1 } >>", "C4 Whole with {E3 Whole later {s Half p}}")]
+    public void DynamicsWhileANoteGoesOn(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [TestCase(
+        @"\after 4 \f c4 d",
+        @"1:18: this \f comes when its note is over: write a length after the \after that"
+            + @" is shorter than the note, or the \f at the next note")]
+    [TestCase(
+        @"\after 2 \! c4\< d",
+        @"1:18: this \! comes when its note is over: write a length after the \after that"
+            + @" is shorter than the note, or the \! at the next note")]
+    [TestCase(
+        @"\after 4 \f c4*2/3",
+        @"1:18: this \f comes when its note is over: write a length after the \after that"
+            + @" is shorter than the note, or the \f at the next note")]
+    [TestCase(
+        @"\after 8 ^\f c4",
+        @"1:20: an \after is only for a dynamic, \<, \>, \cresc, \decresc, \dim or \!,"
+            + @" without a ^ or _ in front of it, not for ^\f")]
+    [TestCase(
+        @"\after 8 -. c4",
+        @"1:20: an \after is only for a dynamic, \<, \>, \cresc, \decresc, \dim or \!,"
+            + " without a ^ or _ in front of it, not for -.")]
+    [TestCase(
+        @"\after 8 \sustainOff c4",
+        @"1:20: an \after is only for a dynamic, \<, \>, \cresc, \decresc, \dim or \!,"
+            + @" without a ^ or _ in front of it, not for \sustainOff")]
+    [TestCase(
+        @"\after 8 \f\> c4",
+        @"1:22: an \after is for one sign: write another one for this \>, as in \after 8"
+            + @" \f \after 8 \> c4")]
+    [TestCase(
+        @"\after \f c4",
+        @"1:11: an \after says first how long after the start of the note its sign comes,"
+            + @" as in \after 8 \f c4")]
+    [TestCase(
+        @"\after 8 c4",
+        @"1:11: an \after needs a sign between its length and the note, as in \after 8 \f"
+            + " c4")]
+    [TestCase(
+        @"\after 8 \f",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 8 \f { c4 d }",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 8 \f R1",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 8 \f \grace d8 c4",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 8 \f \tuplet 3/2 { c8 d e }",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 8 \f \stemUp c4",
+        @"1:11: an \after goes in front of one note, chord, r or s, as in \after 8 \f c4:"
+            + " write it right before that one")]
+    [TestCase(
+        @"\after 1 \f s1*2",
+        @"1:18: this \f comes when its note is over: write a length after the \after that"
+            + @" is shorter than the note, or the \f at the next note")]
+    [TestCase(
+        @"\grace { \after 32 \f d16 } c4",
+        @"1:20: a grace note cannot have an \after: write its signs after it")]
+    [TestCase(
+        @"\repeat tremolo 4 { \after 32 \f c16 e }",
+        @"1:11: a note in a \repeat tremolo cannot have an \after")]
+    [TestCase(
+        @"\after 8 \f \after 8 \p c4",
+        "1:32: a moment after the start of a note has at most one dynamic, and this one"
+            + @" has \f already")]
+    [TestCase(
+        @"\after 8 \< \after 8 \> c4 d\!",
+        @"1:32: a moment after the start of a note has at most one \<, \>, \cresc,"
+            + @" \decresc or \dim, and this one has \< already")]
+    [TestCase(
+        @"\after 8 \! c4",
+        @"1:20: this \! ends no hairpin: an earlier note or rest needs a \< or \>, like"
+            + @" d4\< e\!")]
+    [TestCase(
+        @"\after 8 \< c4",
+        @"1:20: this \< never ends: a later note or rest needs a \! or a dynamic, like"
+            + @" d4\< e\f")]
+    [TestCase(
+        @"\afterGrace \after 4 \f \afterGrace c2 { d16 } { e16 }",
+        @"1:11: write only one \afterGrace for a note")]
+    [TestCase(
+        @"\after 8 \f \afterGrace \after 4 \p c2 { d16 }",
+        @"1:11: this note has an \after on both sides of its \afterGrace: write them all on one,"
+            + @" as in \afterGrace \after 8 \p \after 4 \f c2 { d16 }")]
+    public void MistakesInDynamicsWhileANoteGoesOn(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
 }

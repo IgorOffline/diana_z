@@ -67,7 +67,7 @@ final class StaffCheck {
         if (tie != null && staff != last) {
           throw CompileError.at(tie, "a ~ cannot go to a note on another staff: use a slur ( )");
         }
-        tie = item.marks.tie;
+        tie = item.marks.anyTie();
         last = staff;
         change = null;
       }

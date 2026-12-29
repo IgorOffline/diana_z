@@ -381,4 +381,44 @@ public class DynamicDrawingTest : DrawingTest
             Draw(new DynamicSideReader(), CMajor, "4/4", @"d1^\< d \break d d\!"),
             Does.Match("^hairpin over, hairpin over$"));
     }
+
+    // Each has a place of its own between the notes, or that of a note in another voice at that
+    // moment
+    [TestCase(@"\after 4 \f d2 d", "note, f +2.7, note")]
+    [TestCase(
+        @"\after 4 \f \after 4 \> d2\p d\!",
+        "note, p +0, f +2.7, hairpin +4.3 to +1.2, note")]
+    [TestCase(@"\after 2 \! d1\<", "note, hairpin +0 to +3.45")]
+    [TestCase(@"\after 4 \< \after 2. \! d1", "note, hairpin +2.7 to +5.9")]
+    [TestCase(@"\after 8 \f d4 r r2", "note, f +1.95, note")]
+    [TestCase(@"<< { \after 4 \f d'2 d' } \\ { d4 d d d } >>", "note, note, f +0, note, note")]
+    [TestCase(
+        @"<< { \after 4 \! d'2\< d' } \\ { d4 d d d } >>",
+        "note, hairpin +0 to +1.2, note, note, note")]
+    [TestCase(@"<< { \after 4 \! d'2\< d' } \\ { d2 d } >>", "note, hairpin +0 to +3.2, note")]
+    [TestCase(@"d4 \after 4 \f d2.", "note, note, note, f +0")]
+    [TestCase(@"d2. \after 8 \f d4 d1\p", "note, note, f +1.95, note, p +0")]
+    [TestCase(@"\tiny \after 4 \f d2 d", "note, f +2.58, note")]
+    public void DynamicWhileANoteGoesOn(string notes, string expected)
+    {
+        Assert.That(Draw(new LaterReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\after 4 \p d2 r", "alone")]
+    [TestCase(@"\after 4 \p c2( c,)", "under a slur")]
+    [TestCase(@"\after 2 \p d1( d1)", "under a slur")]
+    [TestCase(@"\tuplet 3/2 { \after 8 \p d'4 d'8 } r4 r2", "under a triplet")]
+    [TestCase(@"\dynamicUp \after 2 \p d'1( d'1)", "over a slur")]
+    public void DynamicWhileANoteGoesOnStaysAwayFromOtherSigns(string notes, string expected)
+    {
+        Assert.That(Draw(new LaterHeightReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\dynamicUp \after 2 \p d1", "p over")]
+    [TestCase(@"\after 2 \mf d1^\p", "p over, mf under")]
+    [TestCase(@"\after 4 \mf \after 4 \> \after 2 \! d1^\<", "hairpin over, mf over, hairpin over")]
+    public void SideOfADynamicWhileANoteGoesOn(string notes, string expected)
+    {
+        Assert.That(Draw(new DynamicSideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
 }

@@ -5,6 +5,7 @@ use diana_music::{AgainSign, Bar, Event};
 use super::canvas::Canvas;
 use super::line::LineGroup;
 use super::note::rest_glyph;
+use super::size::{rest_scale, scale_of};
 use super::{Part, System};
 use crate::{Engraver, smufl};
 
@@ -24,14 +25,15 @@ impl Engraver {
         let mut width = 0.0;
         for index in 0..slashes(event) {
             let left = f32::from(index) * SLASH_ADVANCE * lines.space;
-            width = left + canvas.glyph(self, rest_glyph(event), x + left, y)?;
+            width = left
+                + canvas.scaled_glyph(self, rest_glyph(event), x + left, y, rest_scale(event))?;
         }
         Some(width)
     }
 
     /// The width of a rest or sign, before its dots
     pub(super) fn rest_width(&self, lines: LineGroup, event: &Event) -> Option<f32> {
-        Some(self.width(rest_glyph(event))? + self.more_slashes(lines, event))
+        Some(rest_scale(event) * self.width(rest_glyph(event))? + self.more_slashes(lines, event))
     }
 
     /// How much wider a sign is than one slash
@@ -50,7 +52,6 @@ impl Engraver {
         barline: f32,
     ) -> Option<()> {
         let glyph = smufl::REPEAT_TWO_BARS;
-        let left = barline - self.width(glyph)? / 2.0;
         for part in parts {
             for voice in &part.voices {
                 let Some(placed) = voice.placed.ended_at(bar.end) else {
@@ -61,7 +62,9 @@ impl Engraver {
                 };
                 if again.sign == AgainSign::TwoBars {
                     let middle = system.staves[placed.staff] + system.lines.height() / 2.0;
-                    canvas.glyph(self, glyph, left, middle)?;
+                    let scale = scale_of(&placed.event);
+                    let left = barline - scale * self.width(glyph)? / 2.0;
+                    canvas.scaled_glyph(self, glyph, left, middle, scale)?;
                 }
             }
         }

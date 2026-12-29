@@ -35,6 +35,9 @@ pub(super) struct AccidentalMemory {
     heard: HashMap<i32, HeardNote>,
     /// The last note that has one, by its line or space as a diatonic index
     written: HashMap<i32, Pitch>,
+    /// The last note that starts in this bar at each diatonic index, with or without a sign, but
+    /// for those that a tie brought into it
+    started: HashMap<i32, Pitch>,
     /// The diatonic indices where a reader can no longer be sure what holds, as a tie brought in a
     /// note without writing its accidental, or the clef moved the one that is written:
     /// the next note there has one written, whichever it is
@@ -52,6 +55,7 @@ impl AccidentalMemory {
             order: 0,
             heard: HashMap::new(),
             written: HashMap::new(),
+            started: HashMap::new(),
             unsure: HashSet::new(),
             starts_line: false,
         }
@@ -64,6 +68,7 @@ impl AccidentalMemory {
     /// After a barline only the notes right before it still count, for a reminder
     pub(super) fn next_bar(&mut self) {
         self.written.clear();
+        self.started.clear();
         self.unsure.clear();
         self.bar += 1;
         let last = self.bar - 1;
@@ -131,6 +136,9 @@ impl AccidentalMemory {
         let line = pitch.diatonic_index();
         let wanted = pitch.accidental.semitones();
         let current = self.current(pitch);
+        if !is_tied_in {
+            self.started.insert(line, pitch);
+        }
         if is_tied_in && !is_shown {
             if wanted == current {
                 return None;
@@ -166,6 +174,26 @@ impl AccidentalMemory {
                 && !is_needed
                 && !is_shown,
         })
+    }
+
+    /// The accidental of the second note of a trill: it has one, a natural too, unless a note of
+    /// this bar has the same sharp or flat on the same line or space already
+    pub(super) fn trill_sign(&self, pitch: Pitch, is_shown: bool) -> Option<char> {
+        let line = pitch.diatonic_index();
+        let has_same = self.started.get(&line) == Some(&pitch) && !self.unsure.contains(&line);
+        if has_same && !is_shown && pitch.accidental != Accidental::Natural {
+            return None;
+        }
+        Some(sign(pitch.accidental, 0))
+    }
+
+    /// The second note of a trill holds for the notes after it, as any other note does
+    pub(super) fn add_trill_note(&mut self, pitch: Pitch) {
+        let line = pitch.diatonic_index();
+        self.started.insert(line, pitch);
+        self.written.insert(line, pitch);
+        self.unsure.remove(&line);
+        self.hear(&[pitch]);
     }
 
     /// Whether the reader may still have another accidental in mind, from another octave in this
@@ -220,6 +248,9 @@ impl AccidentalMemory {
                 Some(&written) => self.written.insert(line, written),
                 None => self.written.remove(&line),
             };
+            if let Some(&started) = voice.started.get(&line) {
+                self.started.insert(line, started);
+            }
             if voice.unsure.contains(&line) {
                 self.unsure.insert(line);
             } else {

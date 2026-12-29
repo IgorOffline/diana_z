@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 // What goes from one note to another: ties, slides, slurs, hairpins and other lines
 
@@ -19,6 +20,92 @@ class TieReader : IDrawingReader
         if (tie.Control > tie.Start) return "up";
         if (tie.Control < tie.Start) return "down";
         return "straight";
+    }
+}
+
+/// <summary>How long each dash of each dashed or dotted tie or slur is in staff spaces, from left
+/// to right, and which way the curve goes</summary>
+class CurveDashReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<string> curves = new List<string>();
+        foreach (DashedCurve curve in drawing.DashedCurves)
+        {
+            List<string> lengths = new List<string>();
+            foreach (Tie dash in curve.Dashes)
+            {
+                double length = (dash.ToX - dash.FromX) / Drawing.StaffSpace;
+                lengths.Add(Math.Round(length, 1).ToString(CultureInfo.InvariantCulture));
+            }
+            curves.Add(Way(curve.Dashes) + " " + string.Join(" ", lengths));
+        }
+        string solid = drawing.Slurs.Count + drawing.Ties.Count + " solid";
+        return string.Join(", ", curves) + (curves.Count > 0 ? ", " : "") + solid;
+    }
+
+    // By the second dash, which starts above or below the line from the first one to the last
+    static string Way(List<Tie> dashes)
+    {
+        if (dashes.Count < 3) return TieReader.Way(dashes[0]);
+        Tie first = dashes[0];
+        Tie last = dashes[dashes.Count - 1];
+        double slant = (last.Start - first.Start) / (last.FromX - first.FromX);
+        double line = first.Start + slant * (dashes[1].FromX - first.FromX);
+        return dashes[1].Start < line ? "down" : "up";
+    }
+}
+
+/// <summary>The notes that each slur goes from and to, counted from 1, whether it is over or under
+/// them, and whether some slurs touch each other where they are both</summary>
+class OverlappingSlurReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> notes = SlurReader.Notes(drawing);
+        notes.Sort((one, other) => one.X.CompareTo(other.X));
+        List<string> slurs = new List<string>();
+        foreach (Slur slur in drawing.Slurs)
+        {
+            int first = Nearest(notes, slur.FromX);
+            int last = Nearest(notes, slur.ToX);
+            bool isOver = slur.HeightAt(slur.FromX) > notes[first].Y;
+            slurs.Add((first + 1) + " to " + (last + 1) + (isOver ? " over" : " under"));
+        }
+        slurs.Sort(string.CompareOrdinal);
+        return string.Join(", ", slurs) + (Touch(drawing.Slurs) ? ", touching" : ", clear");
+    }
+
+    static int Nearest(List<Glyph> notes, double x)
+    {
+        int nearest = 0;
+        for (int i = 1; i < notes.Count; i++)
+        {
+            // The middle of a head, which is 300 wide in the test's font
+            double distance = Math.Abs(notes[i].X + 150 - x);
+            if (distance < Math.Abs(notes[nearest].X + 150 - x)) nearest = i;
+        }
+        return nearest;
+    }
+
+    static bool Touch(List<Slur> slurs)
+    {
+        for (int i = 0; i < slurs.Count; i++)
+        {
+            for (int j = i + 1; j < slurs.Count; j++)
+            {
+                double from = Math.Max(slurs[i].FromX, slurs[j].FromX);
+                double to = Math.Min(slurs[i].ToX, slurs[j].ToX);
+                if (from >= to) continue;
+                for (int step = 0; step <= 40; step++)
+                {
+                    double x = from + (to - from) * step / 40;
+                    double gap = Math.Abs(slurs[i].HeightAt(x) - slurs[j].HeightAt(x));
+                    if (gap < 0.2 * Drawing.StaffSpace) return true;
+                }
+            }
+        }
+        return false;
     }
 }
 
@@ -174,6 +261,21 @@ class SlurReader : IDrawingReader
         if (below == 0) return "above all " + above;
         if (above == 0) return "below all " + below;
         return "above " + above + " and below " + below;
+    }
+}
+
+/// <summary>How far the ends of the first slur are over the bottom line, in staff spaces, and how
+/// far its middle is over the line between them</summary>
+class SlurEndReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        Slur slur = drawing.Slurs[0];
+        double from = slur.HeightAt(slur.FromX) / Drawing.StaffSpace;
+        double to = slur.HeightAt(slur.ToX) / Drawing.StaffSpace;
+        double middle = slur.HeightAt((slur.FromX + slur.ToX) / 2) / Drawing.StaffSpace;
+        return "from " + Math.Round(from, 2) + " to " + Math.Round(to, 2) + ", "
+            + Math.Round(middle - (from + to) / 2, 1);
     }
 }
 
@@ -499,5 +601,88 @@ class BendReader : IDrawingReader
     static double Spaces(double distance)
     {
         return Math.Round(distance / Drawing.StaffSpace, 2);
+    }
+}
+
+/// <summary>The notes, rests, dynamics and hairpins in their order from left to right: how far each
+/// dynamic is from the note or rest before it, and each hairpin from there at both of its ends
+/// </summary>
+class LaterReader : IDrawingReader
+{
+    static readonly string[] notes =
+    {
+        "head", "quarter stem up", "quarter stem down", "whole", "half stem down", "half head",
+        "quarter rest"
+    };
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> all = new List<Glyph>();
+        SortedDictionary<double, string> found = new SortedDictionary<double, string>();
+        foreach (string name in notes)
+        {
+            foreach (Glyph note in drawing.Glyphs(name))
+            {
+                all.Add(note);
+                found[note.X] = "note";
+            }
+        }
+        foreach (string name in new[] { "p", "f", "mf" })
+        {
+            foreach (Glyph glyph in drawing.Glyphs(name))
+            {
+                found[glyph.X + 1] = name + After(all, glyph.X);
+            }
+        }
+        foreach (Hairpin hairpin in drawing.Hairpins)
+        {
+            found[hairpin.FromX + 2] =
+                "hairpin" + After(all, hairpin.FromX) + " to" + After(all, hairpin.ToX);
+        }
+        return string.Join(", ", found.Values);
+    }
+
+    // Such as " +1.8" for 1.8 spaces after the start of the last note before this place
+    static string After(List<Glyph> all, double x)
+    {
+        double nearest = double.PositiveInfinity;
+        foreach (Glyph note in all)
+        {
+            if (note.X <= x + 1) nearest = Math.Min(nearest, x - note.X);
+        }
+        return " +" + Math.Round(nearest / Drawing.StaffSpace, 2);
+    }
+}
+
+/// <summary>Whether the first p is over or under each slur and each number of a triplet, or touches
+/// it</summary>
+class LaterHeightReader : IDrawingReader
+{
+    // Every glyph of the test's font is that wide and high
+    const double Width = 300;
+    const double Height = 250;
+
+    public string Read(Drawing drawing)
+    {
+        Glyph letter = drawing.Glyphs("p")[0];
+        List<string> found = new List<string>();
+        foreach (Slur slur in drawing.Slurs)
+        {
+            double low = Math.Min(slur.HeightAt(letter.X), slur.HeightAt(letter.X + Width));
+            double high = Math.Max(slur.HeightAt(letter.X), slur.HeightAt(letter.X + Width));
+            found.Add(Place(letter, low, high) + " a slur");
+        }
+        foreach (Glyph number in drawing.Glyphs("triplet"))
+        {
+            found.Add(Place(letter, number.Y, number.Y + Height) + " a triplet");
+        }
+        return found.Count == 0 ? "alone" : string.Join(", ", found);
+    }
+
+    static string Place(Glyph letter, double low, double high)
+    {
+        if (letter.Y > high) return "over";
+        if (letter.Y + Height < low) return "under";
+        return "touching";
     }
 }

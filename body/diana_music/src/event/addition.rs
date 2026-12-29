@@ -1,11 +1,12 @@
 //! What can be added to an event, or taken away from it
 
-use super::Event;
+use super::{Event, SlurPoint};
 use crate::{
-    AccidentalStyle, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration,
-    Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign, Key, Length, Mark,
-    NoteFinger, NotePluck, NoteString, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable,
-    SyllableEnd, Technique, Tempo, TextPart, Time, TremoloPlace, VerseNumber,
+    AccidentalStyle, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName, Clef, CurveStyle,
+    Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign, Key,
+    Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck, NoteString, NoteTechnique,
+    Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, Tempo,
+    TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
 };
 
 impl Event {
@@ -187,6 +188,7 @@ impl Event {
         silent.hairpin = self.hairpin;
         silent.hairpin_word = self.hairpin_word;
         silent.has_hairpin_end = self.has_hairpin_end;
+        silent.laters = self.laters.clone();
         silent.is_in_voices = self.is_in_voices;
         silent.ends_trill_line = self.ends_trill_line;
         silent
@@ -254,6 +256,13 @@ impl Event {
         self
     }
 
+    /// The same, with only `pitches()[note]` held on into the next note or chord, which must have
+    /// that pitch too; it may be given for several notes
+    pub fn with_tied_note(mut self, note: usize) -> Event {
+        self.tied_notes.push(note);
+        self
+    }
+
     /// The same, with a curve after each of its notes: see [`Event::bend_after`]
     pub fn with_bend_after(mut self, steps: i8) -> Event {
         self.bend_after = Some(steps);
@@ -275,6 +284,20 @@ impl Event {
         self
     }
 
+    /// The same, with a short tie to nothing after only `pitches()[note]`; it may be given for
+    /// several notes
+    pub fn with_open_tie_after_note(mut self, note: usize) -> Event {
+        self.open_notes_after.push(note);
+        self
+    }
+
+    /// The same, with a short tie from nothing before only `pitches()[note]`; it may be given for
+    /// several notes
+    pub fn with_open_tie_before_note(mut self, note: usize) -> Event {
+        self.open_notes_before.push(note);
+        self
+    }
+
     /// The same rest where a note of this pitch would be, also next to other voices
     pub fn at_pitch(mut self, pitch: Pitch) -> Event {
         self.rest_pitch = Some(pitch);
@@ -292,9 +315,40 @@ impl Event {
         self
     }
 
+    /// The same, without the head of `pitches()[note]`: see [`Event::hides_head`]; it may be given
+    /// for several notes
+    pub fn with_hidden_head(mut self, note: usize) -> Event {
+        self.hidden_heads.push(note);
+        self
+    }
+
+    /// The same rest, but only its dots are drawn
+    pub fn with_hidden_rest(mut self) -> Event {
+        self.hides_rest = true;
+        self
+    }
+
+    /// The same, but larger or smaller: see [`Event::size`]
+    pub fn with_size(mut self, size: i8) -> Event {
+        self.size = size;
+        self
+    }
+
+    /// The same without this sign; it may be given for several signs
+    pub fn without(mut self, omission: Omission) -> Event {
+        self.omissions.push(omission);
+        self
+    }
+
     /// The same, with a diamond as the head of `pitches()[note]`
     pub fn with_harmonic(mut self, note: usize) -> Event {
         self.harmonics.push(note);
+        self
+    }
+
+    /// The same, with an x as the head of `pitches()[note]`
+    pub fn with_cross(mut self, note: usize) -> Event {
+        self.crosses.push(note);
         self
     }
 
@@ -329,31 +383,67 @@ impl Event {
     }
 
     /// The same, with a slur from it to the next event that ends one
-    pub fn slur_start(mut self) -> Event {
-        self.starts_slur = true;
-        self
+    pub fn slur_start(self) -> Event {
+        self.with_slur_start(Sign::Slur, None)
     }
 
     /// The same, with the slur before it ending here; it may start the next one too
-    pub fn slur_end(mut self) -> Event {
-        self.ends_slur = true;
-        self
+    pub fn slur_end(self) -> Event {
+        self.with_slur_end(Sign::Slur, None)
     }
 
     /// The same, with a longer slur, around others, from it to the next event that ends one
-    pub fn phrase_start(mut self) -> Event {
-        self.starts_phrase = true;
+    pub fn phrase_start(self) -> Event {
+        self.with_slur_start(Sign::Phrase, None)
+    }
+
+    pub fn phrase_end(self) -> Event {
+        self.with_slur_end(Sign::Phrase, None)
+    }
+
+    /// The same, with a slur that starts at `pitches()[note]` instead of around the whole chord
+    pub fn slur_start_at(self, note: usize) -> Event {
+        self.with_slur_start(Sign::Slur, Some(note))
+    }
+
+    pub fn slur_end_at(self, note: usize) -> Event {
+        self.with_slur_end(Sign::Slur, Some(note))
+    }
+
+    pub fn phrase_start_at(self, note: usize) -> Event {
+        self.with_slur_start(Sign::Phrase, Some(note))
+    }
+
+    pub fn phrase_end_at(self, note: usize) -> Event {
+        self.with_slur_end(Sign::Phrase, Some(note))
+    }
+
+    /// The same, with this slur from it to the next event that ends the same one, whatever others
+    /// start or end between them: Slur, Phrase, or one with a label; it starts at
+    /// `pitches()[note]`, or at the whole chord
+    pub fn with_slur_start(mut self, sign: Sign, note: Option<usize>) -> Event {
+        self.slur_starts.push(SlurPoint { sign, note });
         self
     }
 
-    pub fn phrase_end(mut self) -> Event {
-        self.ends_phrase = true;
+    pub fn with_slur_end(mut self, sign: Sign, note: Option<usize>) -> Event {
+        self.slur_ends.push(SlurPoint { sign, note });
         self
     }
 
     /// The same, with a trill from it up to the next event that ends one, which is not in it
     pub fn trill_line_start(mut self) -> Event {
         self.starts_trill_line = true;
+        self
+    }
+
+    /// The same, where its trill plays its note and this one in turns, which is drawn after it as a
+    /// small head in parentheses; its accidental may be drawn even where it would not be needed
+    pub fn with_trill_note(mut self, pitch: Pitch, shows_accidental: bool) -> Event {
+        self.trill_note = Some(TrillNote {
+            pitch,
+            shows_accidental,
+        });
         self
     }
 
@@ -396,6 +486,22 @@ impl Event {
 
     pub fn hairpin_end(mut self) -> Event {
         self.has_hairpin_end = true;
+        self
+    }
+
+    /// The same with a dynamic or hairpin that comes while it goes on: `marks` is a silence with
+    /// these marks, which come when that silence is over, counted from the start of this event and
+    /// in the same tuplets; those that come first are added first
+    pub fn with_later(mut self, marks: Event) -> Event {
+        let wait = Length {
+            tuplet: self.length.tuplet,
+            inner_tuplet: self.length.inner_tuplet,
+            ..marks.length
+        };
+        self.laters.push(Later {
+            ticks: wait.ticks(),
+            marks,
+        });
         self
     }
 
@@ -538,10 +644,17 @@ impl Event {
         self
     }
 
-    /// The same, with this sign over it too; it is only drawn: when played it sounds the same
+    /// The same, with this sign over it too; only the ornaments among them are heard as well
     pub fn with_technique(mut self, technique: Technique) -> Event {
         self.techniques.push(technique);
         self
+    }
+
+    /// The same, but the sign is for `pitches()[note]`: an ornament is played on that note, and a
+    /// slide is drawn in front of it; the others are where they always are
+    pub fn with_note_technique(mut self, note: usize, technique: Technique) -> Event {
+        self.note_techniques.push(NoteTechnique { note, technique });
+        self.with_technique(technique)
     }
 
     /// The same, but struck again and again for as long as it lasts: a quarter with a tremolo of
@@ -571,9 +684,23 @@ impl Event {
         self
     }
 
+    /// The same, with this articulation for only `pitches()[note]`; it is drawn like the others,
+    /// but only that note is played so
+    pub fn with_note_articulation(mut self, note: usize, articulation: Articulation) -> Event {
+        self.note_articulations
+            .push(NoteArticulation { note, articulation });
+        self
+    }
+
     /// The same, with this sign of it on this side, wherever it would be otherwise
     pub fn on_side(mut self, sign: Sign, side: Side) -> Event {
         self.sides.push((sign, side));
+        self
+    }
+
+    /// The same, with this Slur, Phrase or Tie of it drawn in this style
+    pub fn with_curve_style(mut self, sign: Sign, style: CurveStyle) -> Event {
+        self.curve_styles.push((sign, style));
         self
     }
 }

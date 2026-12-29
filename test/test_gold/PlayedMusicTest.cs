@@ -38,6 +38,20 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("12 seconds: on 50, off 50, on 52, off 52; waits for 8, 12"));
     }
 
+    [TestCase(@"d\longa e1", "20 seconds: on 50, off 50, on 52, off 52; waits for 16, 20")]
+    [TestCase(
+        "d256 e r128 f8",
+        "0.5625 seconds: on 50, off 50, on 52, off 52, on 53, off 53; waits for 0.01563, 0.03125,"
+            + " 0.0625, 0.5625")]
+    [TestCase(
+        "d4*3/2 e r8*2 f4",
+        "5 seconds: on 50, off 50, on 52, off 52, on 53, off 53; waits for 1.5, 3, 4, 5")]
+    [TestCase(@"\skip d4 e", "2 seconds: on 52, off 52; waits for 1, 2")]
+    public void LongestAndMultipliedNotes(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
     // The five kinds of a, and then a c flat and a b sharp on the far side of the octave
     [Test]
     public void PitchesInMidi()
@@ -63,7 +77,53 @@ public class PlayedMusicTest : MusicTest
     [TestCase(
         "<c e>4~ <c g>", "2 seconds: on 48, on 52, off 52, on 55, off 48, off 55; waits for 1, 2")]
     [TestCase("c4~ <c e>4~ e", "3 seconds: on 48, on 52, off 48, off 52; waits for 1, 2, 3")]
+    // A ~ inside the chord holds only its own note: here c, while e is struck again
+    [TestCase(
+        "<c~ e>4 <c e>", "2 seconds: on 48, on 52, off 52, on 52, off 48, off 52; waits for 1, 2")]
+    [TestCase(
+        "<c e~ g>4 <d e f>",
+        "2 seconds: on 48, on 52, on 55, off 48, off 55, on 50, on 53, off 50, off 52, off 53;"
+            + " waits for 1, 2")]
     public void TieHoldsOnlyWhatComesAgain(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    // An articulation inside a chord is only for its own note, and adds to those after the chord
+    [TestCase(
+        "<c-. e>4 d",
+        "2 seconds: on 48, on 52, off 48, off 52, on 50, off 50; waits for 0.5, 1, 2")]
+    [TestCase(
+        "<c-. e-!>4", "1 seconds: on 48, on 52, off 52, off 48; waits for 0.125, 0.5, 1")]
+    [TestCase(
+        "<c-. e>4-.", "1 seconds: on 48, on 52, off 48, off 52; waits for 0.25, 0.5, 1")]
+    [TestCase(
+        "<c-.~ e>4 <c e>",
+        "2 seconds: on 48, on 52, off 52, on 52, off 48, off 52; waits for 1, 2")]
+    [TestCase(
+        @"\grace <c-. e>8 d4",
+        "1 seconds: on 48, on 52, off 48, off 52, on 50, off 50; waits for 0.05625, 0.1125, 1")]
+    [TestCase(
+        "<c-. e>4:8",
+        "1 seconds: on 48, on 52, off 48, off 52, on 48, on 52, off 48, off 52;"
+            + " waits for 0.25, 0.5, 0.75, 1")]
+    // Where the chord slides on, its notes stay until then, and so does the note of an ornament
+    [TestCase(
+        @"<c-. e>4\glissando <d f>",
+        "2 seconds: on 48, on 52, off 48, off 52, on 49, on 53, off 49, off 53, on 50, on 53,"
+            + " off 50, off 53; waits for 0.95, 1, 2")]
+    [TestCase(
+        @"<c-. a>4\prall",
+        "1 seconds: on 48, on 57, off 57, on 59, off 59, on 57, off 48, off 57;"
+            + " waits for 0.1, 0.2, 0.5, 1")]
+    [TestCase(
+        @"<c a-.>4\prall",
+        "1 seconds: on 48, on 57, off 57, on 59, off 59, on 57, off 48, off 57;"
+            + " waits for 0.1, 0.2, 1")]
+    [TestCase(
+        @"\afterGrace <c-. e>4 { d16 }",
+        "1 seconds: on 48, on 52, off 48, off 52, on 50, off 50; waits for 0.5, 0.94375, 1")]
+    public void ArticulationInsideAChordIsForItsNote(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
@@ -635,12 +695,19 @@ public class PlayedMusicTest : MusicTest
                 "6 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 4, 5, 6"));
     }
 
-    [Test]
-    public void TiesToNothingAndFromNothingChangeNothingThatIsPlayed()
+    [TestCase(
+        @"d4\laissezVibrer d\repeatTie",
+        "2 seconds: on 50, off 50, on 50, off 50; waits for 1, 2")]
+    [TestCase(
+        @"<d e\laissezVibrer>4 <d e\repeatTie>",
+        "2 seconds: on 50, on 52, off 50, off 52, on 50, on 52, off 50, off 52; waits for 1, 2")]
+    // Only the one that is really tied is held on
+    [TestCase(
+        @"<d~ e\laissezVibrer>4 <d e\repeatTie>",
+        "2 seconds: on 50, on 52, off 52, on 52, off 50, off 52; waits for 1, 2")]
+    public void TiesToNothingAndFromNothingChangeNothingThatIsPlayed(string notes, string expected)
     {
-        Assert.That(
-            Play(@"d4\laissezVibrer d\repeatTie"),
-            Is.EqualTo("2 seconds: on 50, off 50, on 50, off 50; waits for 1, 2"));
+        Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
     [Test]
@@ -660,7 +727,15 @@ public class PlayedMusicTest : MusicTest
     }
 
     [TestCase(@"\xNotesOn <d e>4")]
+    [TestCase(@"\xNote <d e>4")]
+    [TestCase(@"<\xNote d e>4")]
     [TestCase(@"\hideNotes <d e>4")]
+    [TestCase(@"\hide <d e>4")]
+    [TestCase(@"<\hide d e>4")]
+    [TestCase(@"\tiny <d e>4")]
+    [TestCase(@"\omit Stem \omit Accidental <d e>4")]
+    [TestCase("<d e>2*1/2")]
+    [TestCase("<d e>8*2")]
     [TestCase(@"<d\4 e\3>4")]
     [TestCase(@"<d\rightHandFinger 1 e\rightHandFinger 2>4")]
     [TestCase(@"<d\thumb e>4\espressivo\coda\rtoe")]
@@ -822,6 +897,9 @@ public class PlayedMusicTest : MusicTest
         @"\grace <e g>8~ e4", "1 seconds: on 52, on 55, off 55, off 52; waits for 0.1125, 1")]
     [TestCase(
         @"d4~ \grace e8 d4", "2 seconds: on 50, on 52, off 52, off 50; waits for 0.8875, 1, 2")]
+    [TestCase(
+        @"\grace <e~ g>8 <e b>4",
+        "1 seconds: on 52, on 55, off 55, on 59, off 52, off 59; waits for 0.1125, 1")]
     public void TiesOfGraceNotesHoldThemOn(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));

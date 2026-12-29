@@ -1,0 +1,99 @@
+//! Dynamics and hairpins that come while a note goes on: each has a column of its own
+
+use diana_music::{Event, Later, Sign};
+
+use super::dynamic::HairpinStyle;
+use super::event_box::SmallSign;
+use super::line::LineGroup;
+use super::part::{Part, Voice};
+use super::size::scale_of;
+use crate::{Engraver, smufl};
+
+/// The marks of one voice at a column, and the room that they need there
+pub(super) struct LaterLayout {
+    /// The place of the voice in its part
+    pub(super) voice: usize,
+    marks: Event,
+    /// The width of a quarter note head: they are centered under one
+    head: f32,
+    /// How far they reach to the left of the column
+    pub(super) room: f32,
+    /// The same to the right, with the shortest hairpin that starts here
+    pub(super) marks_end: f32,
+    /// How far a word in place of a hairpin reaches that way; None without one
+    pub(super) word_end: Option<f32>,
+}
+
+impl LaterLayout {
+    /// The same for the row of dynamics, when the column is at `x`; a hairpin ends at `right`,
+    /// where the notes of other voices in the column do
+    pub(super) fn sign(&self, x: f32, right: f32) -> SmallSign {
+        SmallSign {
+            scale: scale_of(&self.marks),
+            left: x,
+            center: x + self.head / 2.0,
+            right,
+            dynamic: self.marks.dynamic(),
+            dynamic_side: self.marks.side(Sign::Dynamic),
+            hairpin: HairpinStyle::of(&self.marks),
+            hairpin_side: self.marks.side(Sign::Hairpin),
+            ends_hairpin: self.marks.ends_hairpin(),
+            texts_over: Vec::new(),
+            texts_under: Vec::new(),
+        }
+    }
+}
+
+impl Voice {
+    /// What comes at this tick while a note of it goes on; None when nothing does
+    pub(super) fn later_at(&self, tick: u32) -> Option<&Later> {
+        let (&start, placed) = self.placed.events.range(..tick).next_back()?;
+        placed
+            .event
+            .laters()
+            .iter()
+            .find(|later| start + later.ticks == tick)
+    }
+}
+
+impl Engraver {
+    /// Those of every voice that has any at this tick; None when the font has no such glyph
+    pub(super) fn later_layouts(
+        &self,
+        lines: LineGroup,
+        part: &Part,
+        tick: u32,
+    ) -> Option<Vec<LaterLayout>> {
+        let mut layouts: Vec<LaterLayout> = Vec::new();
+        for (index, voice) in part.voices.iter().enumerate() {
+            let Some(later) = voice.later_at(tick) else {
+                continue;
+            };
+            let head = self.width(smufl::NOTEHEAD_BLACK)?;
+            let scale = scale_of(&later.marks);
+            let mut layout = LaterLayout {
+                voice: index,
+                marks: later.marks.clone(),
+                head,
+                room: 0.0,
+                marks_end: 0.0,
+                word_end: None,
+            };
+            if let Some(dynamic) = later.marks.dynamic() {
+                let bounds = self.outline(smufl::dynamic(dynamic))?.bounds;
+                let width = scale * (bounds.x_max - bounds.x_min);
+                layout.room = ((width - head) / 2.0).max(0.0);
+                layout.marks_end = (width + head) / 2.0;
+            }
+            if let Some(hairpin) = HairpinStyle::of(&later.marks) {
+                let end = layout.marks_end + self.hairpin_room(lines, hairpin, scale)?;
+                match hairpin {
+                    HairpinStyle::Wedge(_) => layout.marks_end = end,
+                    HairpinStyle::Word(_) => layout.word_end = Some(end),
+                }
+            }
+            layouts.push(layout);
+        }
+        Some(layouts)
+    }
+}

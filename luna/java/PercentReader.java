@@ -14,7 +14,7 @@ import luna.Music.Length;
 final class PercentReader {
   /** The lengths with more than one slash, from the one with two on */
   private static final String[] SHORT = {
-    "Sixteenth", "ThirtySecond", "SixtyFourth", "HundredTwentyEighth"
+    "Sixteenth", "ThirtySecond", "SixtyFourth", "HundredTwentyEighth", "TwoHundredFiftySixth"
   };
 
   /** Checks what is in a \repeat percent, which a sign must be able to stand for */

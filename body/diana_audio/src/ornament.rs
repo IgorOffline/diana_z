@@ -15,7 +15,7 @@ const SHORTEST_TRILL: u32 = 3;
 /// above it, -1 the one below it and -2 the one below that; the same step again makes a note longer
 #[derive(Clone, Copy)]
 enum Figure {
-    /// The note and the one above it in turns until the end
+    /// The note and the one above it in turns until the end, or the one that the music gives it
     Trill,
     /// These fast notes, and then the written one for the rest of its time
     Start(&'static [i32]),
@@ -23,7 +23,8 @@ enum Figure {
     StartAndEnd(&'static [i32], i32),
 }
 
-/// An ornament on one note, or on the highest note of a chord; a slide is on the lowest one
+/// An ornament on one note, or on the highest note of a chord unless it is for another one; a
+/// slide is on the lowest one
 pub(crate) struct Ornament {
     figure: Figure,
     /// As MIDI note numbers
@@ -116,27 +117,40 @@ pub(crate) fn ornaments(
     let mut ornaments: Vec<Option<Ornament>> = Vec::new();
     let mut is_in_line = false;
     let mut last_trill: Option<Pitch> = None;
+    // The note that a trill starts on, and the one that the music gives it to play in turns with
+    let mut pair: Option<(Pitch, Pitch)> = None;
     for (index, event) in events.iter().enumerate() {
         if event.ends_trill_line() {
             is_in_line = false;
         }
         if event.starts_trill_line() {
             is_in_line = true;
+            pair = highest(event).zip(event.trill_note().map(|note| note.pitch));
         }
-        let is_slide = event.techniques().contains(&Technique::Schleifer);
-        let note = if is_slide {
-            lowest(event)
-        } else {
-            highest(event)
+        let own = own_ornament(event);
+        let note = match own {
+            Some((ornament, _)) => ornament_pitch(event, ornament),
+            None => highest(event),
         };
         let Some(note) = note else {
             ornaments.push(None);
             last_trill = None;
             continue;
         };
-        let mut figure = own_figure(event);
-        if figure.is_none() && (is_in_line || is_trill_held(events, index, last_trill)) {
+        let mut figure = own.map(|(_, figure)| figure);
+        let is_held = is_trill_held(events, index, last_trill);
+        if figure.is_none() && (is_in_line || is_held) {
             figure = Some(Figure::Trill);
+        }
+        if !is_in_line && !is_held {
+            pair = None;
+        }
+        let mut above = neighbor(events, &starts, index, meter, keys, note.natural_step(1));
+        // Only on the same note: it would be a strange one for the others of a long trill
+        if let (Some(Figure::Trill), Some((first, second))) = (figure, pair)
+            && first == note
+        {
+            above = second.midi_note_number();
         }
         last_trill = match figure {
             Some(Figure::Trill) => Some(note),
@@ -145,7 +159,7 @@ pub(crate) fn ornaments(
         ornaments.push(figure.map(|figure| Ornament {
             figure,
             note: note.midi_note_number(),
-            above: neighbor(events, &starts, index, meter, keys, note.natural_step(1)),
+            above,
             below: neighbor(events, &starts, index, meter, keys, note.natural_step(-1)),
             lowest: neighbor(events, &starts, index, meter, keys, note.natural_step(-2)),
         }));
@@ -179,18 +193,31 @@ fn highest(event: &Event) -> Option<Pitch> {
     highest
 }
 
-/// What the first ornament over the event does; None without any
-fn own_figure(event: &Event) -> Option<Figure> {
+/// The first ornament over the event and what it does; None without any
+fn own_ornament(event: &Event) -> Option<(Technique, Figure)> {
     for &technique in event.techniques() {
-        let figure = figure(technique);
-        if figure.is_some() {
-            return figure;
+        if let Some(figure) = figure_of(technique) {
+            return Some((technique, figure));
         }
     }
     None
 }
 
-fn figure(technique: Technique) -> Option<Figure> {
+/// The note that this ornament of the event is on
+fn ornament_pitch(event: &Event, ornament: Technique) -> Option<Pitch> {
+    let own = event.technique_pitch(ornament);
+    if own.is_some() {
+        return own;
+    }
+    if ornament == Technique::Schleifer {
+        lowest(event)
+    } else {
+        highest(event)
+    }
+}
+
+/// What an ornament does; None for the signs that are only drawn
+fn figure_of(technique: Technique) -> Option<Figure> {
     Some(match technique {
         Technique::Trill => Figure::Trill,
         Technique::ShortTrill => Figure::Start(&[0, 1]),
@@ -249,6 +276,11 @@ fn neighbor(
             if pitch.diatonic_index() == natural.diatonic_index() {
                 return pitch.midi_note_number();
             }
+        }
+        if let Some(trill) = events[before].trill_note()
+            && trill.pitch.diatonic_index() == natural.diatonic_index()
+        {
+            return trill.pitch.midi_note_number();
         }
     }
     let mut alteration = 0;

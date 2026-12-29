@@ -1,6 +1,7 @@
 use crate::{Duration, Event, Length, Meter};
 
-const LONGEST_FIRST: [Duration; 9] = [
+const LONGEST_FIRST: [Duration; 11] = [
+    Duration::Longa,
     Duration::DoubleWhole,
     Duration::Whole,
     Duration::Half,
@@ -10,6 +11,7 @@ const LONGEST_FIRST: [Duration; 9] = [
     Duration::ThirtySecond,
     Duration::SixtyFourth,
     Duration::HundredTwentyEighth,
+    Duration::TwoHundredFiftySixth,
 ];
 const MOST_DOTS_FIRST: [u8; 3] = [2, 1, 0];
 
@@ -32,6 +34,7 @@ fn split_from(events: &[Event], start: u32, meter: &Meter) -> Vec<Event> {
         event = event.with_other_voices(others);
         let total = event.ticks();
         if event.length().tuplet.is_some()
+            || event.length().is_multiplied()
             || event.fills_bar()
             || event.again_sign().is_some()
             || event.tremolo_place().is_some()
@@ -95,6 +98,10 @@ fn add_written(lengths: &mut Vec<Length>, ticks: u32) -> bool {
     let mut left = ticks;
     for duration in LONGEST_FIRST {
         for dots in MOST_DOTS_FIRST {
+            // A 256th has no dots, and a 128th only one, as their halves are no whole ticks
+            if !duration.ticks().is_multiple_of(1 << dots) {
+                continue;
+            }
             let length = Length::new(duration, dots);
             while length.ticks() <= left {
                 lengths.push(length);

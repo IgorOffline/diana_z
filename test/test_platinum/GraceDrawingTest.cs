@@ -386,6 +386,11 @@ public class GraceDrawingTest : DrawingTest
     [TestCase(@"\tieDown \grace d'8~ d'4 r r2", "down")]
     [TestCase(@"\tieUp \grace c8~ c4 r r2", "up")]
     [TestCase(@"\grace <d f>8~ <d f>4 r r2", "down, up")]
+    [TestCase(@"\grace <c~ e>8 <c g>4 r r2", "down")]
+    [TestCase(@"\grace <c'~ e'>8 <c' a>4 r r2", "up")]
+    // When the stems go different ways, a tie curves down on the middle line and below it
+    [TestCase(@"\grace d8~ d4 r r2", "down")]
+    [TestCase(@"\grace e8~ e4 r r2", "up")]
     [TestCase(@"\afterGrace d4 { c16~ } c4 r2", "down")]
     [TestCase(@"d'4~ \grace e'8 d'4 r2", "up")]
     [TestCase(@"<< { \grace d8~ d4 } \\ { s4 } >> s2.", "up")]

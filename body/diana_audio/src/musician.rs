@@ -5,8 +5,8 @@ use diana_music::{Event, KeyChange, Meter, PedalChange, Pitch, TempoChange};
 use log::{debug, info};
 
 use crate::MidiPlayer;
-use crate::articulation::sounding_time;
-use crate::loudness::{grace_velocities, velocities};
+use crate::articulation::{own_articulations, sounding_time};
+use crate::loudness::{grace_velocities, own_velocity, velocities};
 use crate::ornament::{OrnamentNote, ornaments};
 use crate::pedal::PedalState;
 use crate::slide::slide_steps;
@@ -144,13 +144,23 @@ impl Musician {
         self.timeline.at(f64::from(ticks))
     }
 
-    /// How much of its length an event sounds that starts `start` ticks after the music does:
-    /// 1 is all of it
+    /// How much of its length an event sounds that starts `start` ticks after the music does, but
+    /// for the notes that end sooner by articulations of their own: 1 is all of it
     fn sounding_part(&self, event: &Event, start: u32) -> f64 {
         let ticks = f64::from(event.ticks());
         let tempo = self.timeline.tempo(start);
         let full = Duration::from_secs_f64(ticks * tempo.seconds_per_tick());
         sounding_time(event.articulations(), full).div_duration_f64(full)
+    }
+
+    /// The notes of the event at `index` that end before `end`, where its other ones do, by
+    /// articulations of their own; not those that a tie holds on
+    fn early_ends(&self, index: usize, start: u32, end: f64) -> Vec<NoteEnd> {
+        let event = &self.events[index];
+        let seconds_per_tick = self.timeline.tempo(start).seconds_per_tick();
+        let held = note_numbers(&self.held_after(index));
+        let times = (f64::from(start), f64::from(event.ticks()));
+        early_ends(event, &held, times, seconds_per_tick, end)
     }
 
     /// Plays every event at its place in time: a note or chord sounds until the next event starts,
@@ -230,8 +240,11 @@ impl Musician {
                 Some(step) => step.at,
                 None => end.min(grace_start),
             };
+            let mut early = self.early_ends(index, event_start, end.min(grace_start));
             let mut ornament_notes: Vec<OrnamentNote> = Vec::new();
             if let Some(ornament) = &ornaments[index] {
+                // Its note is as long as the ornament
+                early.retain(|each| each.number != ornament.note);
                 ornament_notes = ornament.notes(
                     f64::from(event_start),
                     slide_start,
@@ -254,7 +267,8 @@ impl Musician {
             let pedal_change = pedals.before_notes(&mut self.player, position - start);
             for &note_number in &notes {
                 if !held.contains(&note_number) {
-                    self.player.note_on(note_number, velocities[index].velocity);
+                    let velocity = own_velocity(event, note_number, velocities[index].velocity);
+                    self.player.note_on(note_number, velocity);
                 }
             }
             if let Some(change) = pedal_change {
@@ -263,25 +277,46 @@ impl Musician {
             sounding = notes;
 
             if let Some(ornament) = &ornaments[index] {
-                let chord = note_numbers(event.pitches());
+                let mut chord = note_numbers(event.pitches());
+                let velocity = own_velocity(event, ornament.note, velocities[index].velocity);
                 for note in &ornament_notes {
+                    while !early.is_empty() && early[0].at <= note.at {
+                        let ended = early.remove(0);
+                        finished =
+                            pedals.wait_until(ended.at, &mut self.player, waiter, &self.timeline);
+                        if !finished {
+                            break;
+                        }
+                        self.player.note_off(ended.number);
+                        sounding.retain(|&number| number != ended.number);
+                        chord.retain(|&number| number != ended.number);
+                    }
+                    if !finished {
+                        break;
+                    }
                     if !pedals.wait_until(note.at, &mut self.player, waiter, &self.timeline) {
                         finished = false;
                         break;
                     }
                     let mut next = chord.clone();
                     replace(&mut next, ornament.note, note.number);
-                    change_notes(
-                        &mut self.player,
-                        &sounding,
-                        &next,
-                        velocities[index].velocity,
-                    );
+                    change_notes(&mut self.player, &sounding, &next, velocity);
                     sounding = next;
                 }
                 if !finished {
                     break;
                 }
+            }
+            for ended in early {
+                if !pedals.wait_until(ended.at, &mut self.player, waiter, &self.timeline) {
+                    finished = false;
+                    break;
+                }
+                self.player.note_off(ended.number);
+                sounding.retain(|&number| number != ended.number);
+            }
+            if !finished {
+                break;
             }
             for step in slide_steps {
                 if !pedals.wait_until(step.at, &mut self.player, waiter, &self.timeline) {
@@ -368,6 +403,12 @@ fn replace(numbers: &mut Vec<u8>, old: u8, new: u8) {
     }
 }
 
+/// A note, by its MIDI number, that ends at this tick, before the others of its chord
+struct NoteEnd {
+    number: u8,
+    at: f64,
+}
+
 /// Ends the notes that are not among the next ones, and strikes those that are new
 fn change_notes(player: &mut MidiPlayer, sounding: &[u8], next: &[u8], velocity: u8) {
     for &note_number in sounding {
@@ -402,7 +443,8 @@ fn play_grace(
         let mut numbers = note_numbers(note.pitches());
         for &note_number in &numbers {
             if !held.contains(&note_number) {
-                player.note_on(note_number, velocities[index]);
+                let velocity = own_velocity(note, note_number, velocities[index]);
+                player.note_on(note_number, velocity);
             }
         }
         let next = notes.get(index + 1).or(next);
@@ -423,9 +465,23 @@ fn play_grace(
             end
         };
         let mut goes_on = true;
+        for ended in early_ends(
+            note,
+            &held,
+            (start, end - start),
+            seconds_per_tick,
+            sound_end,
+        ) {
+            goes_on = pedals.wait_until(ended.at, player, waiter, timeline);
+            if !goes_on {
+                break;
+            }
+            player.note_off(ended.number);
+            numbers.retain(|&number| number != ended.number);
+        }
         let times = (start, sound_end);
         for step in slide_steps(note, next, &held, times, 1.0 / seconds_per_tick) {
-            goes_on = pedals.wait_until(step.at, player, waiter, timeline);
+            goes_on = goes_on && pedals.wait_until(step.at, player, waiter, timeline);
             if !goes_on {
                 break;
             }
@@ -449,6 +505,41 @@ fn play_grace(
         }
     }
     Some(held)
+}
+
+/// The notes of `event` that end before `end` by articulations of their own, the soonest first,
+/// when it starts at one tick and is so many ticks long; not those in `held`, which a tie holds on
+///
+/// None where the chord slides, as each of its notes goes on to the next chord there
+fn early_ends(
+    event: &Event,
+    held: &[u8],
+    (start, ticks): (f64, f64),
+    seconds_per_tick: f64,
+    end: f64,
+) -> Vec<NoteEnd> {
+    let mut early: Vec<NoteEnd> = Vec::new();
+    if event.slides() {
+        return early;
+    }
+    let full = Duration::from_secs_f64(ticks * seconds_per_tick);
+    for number in note_numbers(event.pitches()) {
+        let mut articulations = own_articulations(event, number);
+        if articulations.is_empty() || held.contains(&number) {
+            continue;
+        }
+        articulations.extend(event.articulations());
+        let part = sounding_time(&articulations, full).div_duration_f64(full);
+        let at = start + part * ticks;
+        if part < 1.0 && at < end {
+            let mut place = 0;
+            while place < early.len() && early[place].at <= at {
+                place += 1;
+            }
+            early.insert(place, NoteEnd { number, at });
+        }
+    }
+    early
 }
 
 /// These grace notes, with every stroke of a tremolo as one of its own

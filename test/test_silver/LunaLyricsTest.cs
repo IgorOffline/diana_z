@@ -26,6 +26,11 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Staff { c4( d) e~ e f } \addlyrics { a __ b c }",
         InC + "C3 Quarter( sings 'a' __, D3 Quarter) holds, E3 Quarter~ sings 'b', E3 Quarter,"
             + " F3 Quarter sings 'c'")]
+    // A ~ inside a chord holds a syllable on too
+    [TestCase(
+        @"\new Staff { <c~ e>4 <c f> g a } \addlyrics { a b c }",
+        InC + "<C3~ E3> Quarter sings 'a', <C3 F3> Quarter, G3 Quarter sings 'b',"
+            + " A3 Quarter sings 'c'")]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { a __ b c d }",
         InC + "C3 Quarter sings 'a', D3 Quarter sings 'b', E3 Quarter sings 'c',"
@@ -34,6 +39,12 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Staff { c4( d) e f } \addlyrics { x __ _ y }",
         InC + "C3 Quarter( sings 'x' __, D3 Quarter) holds, E3 Quarter holds,"
             + " F3 Quarter sings 'y'")]
+    // It is held on as long as any of several slurs is open
+    [TestCase(
+        @"\new Staff { c4\=1( d\=2( e\=1) f\=2) | g4\( a\) b2 } \addlyrics { a b c d }",
+        InC + "C3 Quarter \\=1( sings 'a', D3 Quarter \\=2(, E3 Quarter \\=1),"
+            + " F3 Quarter \\=2), G3 Quarter\\( sings 'b', A3 Quarter\\) sings 'c',"
+            + " B3 Half sings 'd'")]
     // Rests and grace notes get none, and a chord gets one
     [TestCase(
         @"\new Staff { c4 r \grace d8 e4 <f a> } \addlyrics { a b c }",

@@ -110,6 +110,7 @@ fn lengths_of(ticks: u32) -> Vec<Length> {
         Duration::ThirtySecond,
         Duration::SixtyFourth,
         Duration::HundredTwentyEighth,
+        Duration::TwoHundredFiftySixth,
     ];
     let mut lengths: Vec<Length> = Vec::new();
     let mut left = ticks;

@@ -4,6 +4,8 @@ use crate::{Articulation, Technique};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sign {
     Articulation(Articulation),
+    /// `note_articulations()[index]` of the event
+    NoteArticulation(usize),
     Technique(Technique),
     /// `fingers()[index]` of the event
     Finger(usize),
@@ -16,7 +18,12 @@ pub enum Sign {
     Fermata,
     Bow,
     Slur,
+    /// A longer slur, around others
     Phrase,
+    /// Slurs that overlap others in the same voice: the one with this label ends at the next event
+    /// that ends one with the same label
+    LabeledSlur(u32),
+    LabeledPhrase(u32),
     TrillLine,
     WordsLine,
     Dynamic,
@@ -28,4 +35,11 @@ pub enum Sign {
     Stem,
     /// Those of all its notes to the next one
     Tie,
+}
+
+impl Sign {
+    /// Whether it is one of the longer slurs, around others
+    pub fn is_phrase(self) -> bool {
+        matches!(self, Sign::Phrase | Sign::LabeledPhrase(_))
+    }
 }

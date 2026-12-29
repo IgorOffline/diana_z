@@ -19,6 +19,10 @@ final class SymbolReader {
   static final int OCTAVE_WITHOUT_MARKS = 3;
 
   private static final int MAX_FACTOR = 9999;
+
+  /** How many whole notes long one with a * may be: as long as the longest bar */
+  private static final int MAX_MULTIPLIED = 64;
+
   private static final int MAX_BEATS = 64;
 
   /** How the notes of these are beamed is a fixed custom */
@@ -37,9 +41,10 @@ final class SymbolReader {
 
   private static final int MAX_PER_MINUTE = 999;
 
-  /** The shortest note there is, without dots */
-  static final int TICKS_PER_128TH = 630;
+  /** The shortest note there is, which has no dots */
+  static final int TICKS_PER_256TH = 315;
 
+  private static final int TICKS_PER_32ND = 2520;
   static final int TICKS_PER_QUARTER = 20160;
   static final int TICKS_PER_WHOLE = 80640;
 
@@ -104,15 +109,11 @@ final class SymbolReader {
     return marks;
   }
 
-  /** Lengths without dots that are as long together, from the longest to the shortest */
-  static List<Length> lengths(int ticks, Token factor) {
-    if (ticks % TICKS_PER_128TH != 0) {
-      throw CompileError.at(
-          factor, "this is not as long as some number of 128ths, so it cannot be skipped");
-    }
+  /** Lengths without dots that are as long together: some number of 256ths, the longest first */
+  static List<Length> lengths(int ticks) {
     List<Length> lengths = new ArrayList<Length>();
     int left = ticks;
-    for (int number = 1; number <= 128; number *= 2) {
+    for (int number = 1; number <= 256; number *= 2) {
       Length length = new Length(Music.DURATIONS.get(String.valueOf(number)), 0);
       while (left >= length.ticks()) {
         lengths.add(length);
@@ -131,7 +132,36 @@ final class SymbolReader {
       throw CompileError.at(
           factor, "a length can be multiplied by 1 to " + MAX_FACTOR + ", not " + factor.getText());
     }
-    return ticks * times % part == 0 ? (int) (ticks * times / part) : -1;
+    long multiplied = ticks * times / part;
+    return ticks * times % part == 0 && multiplied <= Integer.MAX_VALUE ? (int) multiplied : -1;
+  }
+
+  /** c4*2/3 -> written as a quarter, and two thirds as long */
+  static Length multiplied(Length length, Token factor) {
+    int ticks = multiplied(length.ticks(), factor);
+    String[] parts = factor.getText().split("/");
+    int times = factor(parts[0]);
+    int part = parts.length == 1 ? 1 : factor(parts[1]);
+    if ((long) length.ticks() * times > (long) MAX_MULTIPLIED * TICKS_PER_WHOLE * part) {
+      throw CompileError.at(
+          factor, "with this * it is too long: at most " + MAX_MULTIPLIED + " whole notes");
+    }
+    if (ticks < TICKS_PER_256TH) {
+      throw CompileError.at(
+          factor,
+          ticks < 0
+              ? "with this * its length does not come out even: use a fraction such as 2/3 or 4/5"
+              : "with this * it is too short: it lasts at least as long as a 256th");
+    }
+    // 4/6 is the same as 2/3, and 3/3 is nothing
+    int common = times;
+    int rest = part;
+    while (rest > 0) {
+      int next = common % rest;
+      common = rest;
+      rest = next;
+    }
+    return length.multiplied(times / common, part / common);
   }
 
   static int factor(String digits) {
@@ -155,7 +185,9 @@ final class SymbolReader {
     if (duration == null) {
       throw CompileError.at(
           ctx.duration,
-          "duration " + number + " is not supported: use \\breve, 1, 2, 4, 8, 16, 32, 64 or 128");
+          "duration "
+              + number
+              + " is not supported: use \\longa, \\breve, 1, 2, 4, 8, 16, 32, 64, 128 or 256");
     }
     if (ctx.DOT().size() > MAX_DOTS) {
       throw CompileError.at(
@@ -163,6 +195,9 @@ final class SymbolReader {
     }
     if (duration.equals("HundredTwentyEighth") && ctx.DOT().size() > 1) {
       throw CompileError.at(ctx.DOT(1).getSymbol(), "a 128th has at most one dot, like d128.");
+    }
+    if (duration.equals("TwoHundredFiftySixth") && !ctx.DOT().isEmpty()) {
+      throw CompileError.at(ctx.DOT(0).getSymbol(), "a 256th has no dots, like d256");
     }
     return new Length(duration, ctx.DOT().size());
   }
@@ -202,12 +237,12 @@ final class SymbolReader {
   /** 4. = 60; its beat is not a length for the notes after it */
   static Tempo tempo(String words, LunaParser.SpeedContext ctx) {
     Length beat = written(ctx.beat);
-    if (beat.duration.equals("SixtyFourth") || beat.duration.equals("HundredTwentyEighth")) {
+    if (beat.duration.equals("Longa") || Music.TICKS.get(beat.duration) < TICKS_PER_32ND) {
       throw CompileError.at(
           ctx.beat,
           "a tempo cannot count "
-              + ctx.beat.duration.getText()
-              + "ths: use a beat of \\breve, 1, 2, 4, 8, 16 or 32");
+              + (ctx.beat.LONGA() == null ? ctx.beat.duration.getText() + "ths" : "a \\longa")
+              + ": use a beat of \\breve, 1, 2, 4, 8, 16 or 32");
     }
     // How many of these beats a minute are as fast as those quarters, rounded up
     int slowest = (MIN_QUARTERS_PER_MINUTE * TICKS_PER_QUARTER + beat.ticks() - 1) / beat.ticks();

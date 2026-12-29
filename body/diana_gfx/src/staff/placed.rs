@@ -8,7 +8,7 @@ use diana_music::{Clef, Duration, Event, Meter, Pitch, Side, Sign, beam_groups_f
 
 use super::beam::BeamRole;
 use super::line::{Reading, staff_position};
-use super::slur::SlurKind;
+use super::slur::{OpenSlur, ends_at_one_of};
 use super::system::STAFF_DISTANCE;
 
 /// The beams of a group on two staves are between them when its nearest notes there are at least
@@ -40,10 +40,7 @@ pub(super) struct PlacedEvent {
     /// The pitches that a tie holds on from the event before: they get no accidental again,
     /// except at the start of a line, and their ties end here
     pub(super) tied_in: Vec<Pitch>,
-    /// The side of the slur that starts here; None when none does
-    pub(super) slur: Option<Side>,
-    /// The same for a longer slur, around others
-    pub(super) phrase: Option<Side>,
+    pub(super) slur_starts: Vec<OpenSlur>,
     pub(super) beam: Option<BeamRole>,
     /// In one of several voices, the side that its stems and signs usually are on: above for the
     /// first and the third voice, and below for the second and the fourth
@@ -207,8 +204,7 @@ impl Placed {
 
     fn add(&mut self, run: &Run, meter: &Meter, barlines: &[u32], middle: i32) {
         let roles = beam_roles(run, meter, barlines, middle);
-        let slurs = slur_sides(run, &roles, middle, SlurKind::Slur);
-        let phrases = slur_sides(run, &roles, middle, SlurKind::Phrase);
+        let slurs = slur_starts(run, &roles, middle);
         let mut position = run.start;
         for (index, event) in run.events.iter().enumerate() {
             let mut tied_in: Vec<Pitch> = Vec::new();
@@ -226,8 +222,7 @@ impl Placed {
                 staff: run.staves[index],
                 reading: run.readings[index],
                 tied_in,
-                slur: slurs[index],
-                phrase: phrases[index],
+                slur_starts: slurs[index].clone(),
                 beam: roles[index],
                 side: run.sides[index],
                 voice: run.voice,
@@ -249,8 +244,12 @@ impl Placed {
 pub(super) fn with_signs_on(event: &Event, side: Side) -> Event {
     let mut signs = vec![Sign::Stem, Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
     signs.extend([Sign::Phrase, Sign::TrillLine]);
+    signs.extend(event.slur_starts());
     for &articulation in event.articulations() {
         signs.push(Sign::Articulation(articulation));
+    }
+    for index in 0..event.note_articulations().len() {
+        signs.push(Sign::NoteArticulation(index));
     }
     for &technique in event.techniques() {
         if technique.own_side().is_none() {
@@ -452,20 +451,37 @@ fn strength(ticks: u32) -> u32 {
     part
 }
 
-/// For each event the side of the slur that starts there, or None when none does: below when
+/// For each event the slurs that start there
+fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<OpenSlur>> {
+    let mut signs: Vec<Sign> = Vec::new();
+    for event in &run.events {
+        for sign in event.slur_starts() {
+            if !signs.contains(&sign) {
+                signs.push(sign);
+            }
+        }
+    }
+    let mut starts: Vec<Vec<OpenSlur>> = vec![Vec::new(); run.events.len()];
+    for sign in signs {
+        for (index, side) in slur_sides(run, roles, middle, sign).iter().enumerate() {
+            if let &Some(side) = side {
+                let style = run.events[index].curve_style(sign);
+                starts[index].push(OpenSlur { sign, side, style });
+            }
+        }
+    }
+    starts
+}
+
+/// For each event the side of this slur when it starts there, or None when it does not: below when
 /// all of its notes have their stems up, and above otherwise, unless the music says where it is
-fn slur_sides(
-    run: &Run,
-    roles: &[Option<BeamRole>],
-    middle: i32,
-    kind: SlurKind,
-) -> Vec<Option<Side>> {
+fn slur_sides(run: &Run, roles: &[Option<BeamRole>], middle: i32, sign: Sign) -> Vec<Option<Side>> {
     let part = &run.events;
     let mut sides: Vec<Option<Side>> = vec![None; part.len()];
     let mut start: Option<usize> = None;
     let mut side = Side::Below;
     for (index, event) in part.iter().enumerate() {
-        if kind.ends_at_one_of(event.grace()) {
+        if ends_at_one_of(sign, event.grace()) {
             start = None;
         }
         let stem_up = run.stem_up(index, roles[index], middle);
@@ -478,18 +494,18 @@ fn slur_sides(
             side = Side::Above;
         }
         if let Some(start) = start {
-            sides[start] = Some(part[start].side(kind.sign()).unwrap_or(side));
+            sides[start] = Some(part[start].side(sign).unwrap_or(side));
         }
-        if kind.ends(event) {
+        if event.slur_ends().contains(&sign) {
             start = None;
         }
-        if kind.starts(event) {
+        if event.slur_starts().contains(&sign) {
             start = Some(index);
             side = own_side;
-            sides[index] = Some(event.side(kind.sign()).unwrap_or(side));
+            sides[index] = Some(event.side(sign).unwrap_or(side));
         }
         // One that starts at a small note has its side from there
-        if kind.ends_at_one_of(event.after_grace()) {
+        if ends_at_one_of(sign, event.after_grace()) {
             start = None;
         }
     }

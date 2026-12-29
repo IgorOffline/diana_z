@@ -105,8 +105,10 @@ impl Engraver {
                     center = events[index].stem_x(lines);
                 }
             }
+            let scale = events[index].scale;
             for (mark, side) in marks {
                 let (width, height) = self.mark_size(lines.space, mark)?;
+                let (width, height) = (scale * width, scale * height);
                 let half_width = width / 2.0;
                 let left = center - half_width;
                 let right = center + half_width;
@@ -133,7 +135,7 @@ impl Engraver {
                     Side::Above => place.near,
                     Side::Below => -place.far,
                 };
-                self.outer_mark(canvas, lines.space, 1.0, mark, (left, bottom))?;
+                self.outer_mark(canvas, lines.space, scale, mark, (left, bottom))?;
                 for event in events.iter_mut() {
                     if event.left < right && event.right > left {
                         event.include(bottom);
@@ -199,7 +201,7 @@ impl Engraver {
         )
     }
 
-    /// As large as at notes that are no grace notes
+    /// As large as at notes that are not small
     fn mark_size(&self, space: f32, mark: OuterMark) -> Option<(f32, f32)> {
         if let Some(sign) = drawn_sign(mark) {
             let (width, height) = sign.size();

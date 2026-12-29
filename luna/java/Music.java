@@ -62,7 +62,10 @@ public final class Music {
     DURATIONS.put("32", "ThirtySecond");
     DURATIONS.put("64", "SixtyFourth");
     DURATIONS.put("128", "HundredTwentyEighth");
+    DURATIONS.put("256", "TwoHundredFiftySixth");
+    DURATIONS.put("\\longa", "Longa");
 
+    TICKS.put("Longa", 322560);
     TICKS.put("DoubleWhole", 161280);
     TICKS.put("Whole", 80640);
     TICKS.put("Half", 40320);
@@ -72,6 +75,7 @@ public final class Music {
     TICKS.put("ThirtySecond", 2520);
     TICKS.put("SixtyFourth", 1260);
     TICKS.put("HundredTwentyEighth", 630);
+    TICKS.put("TwoHundredFiftySixth", 315);
   }
 
   /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3 */
@@ -185,28 +189,45 @@ public final class Music {
 
     public final int dots;
 
+    /** It lasts times / parts of what is written: 2 and 3 for c4*2/3, and 1 and 1 without a * */
+    public final int times;
+
+    public final int parts;
+
     public final Tuplet tuplet;
 
     public final Tuplet innerTuplet;
 
     public Length(String duration, int dots) {
-      this(duration, dots, null, null);
+      this(duration, dots, 1, 1, null, null);
     }
 
-    private Length(String duration, int dots, Tuplet tuplet, Tuplet innerTuplet) {
+    private Length(
+        String duration, int dots, int times, int parts, Tuplet tuplet, Tuplet innerTuplet) {
       this.duration = duration;
       this.dots = dots;
+      this.times = times;
+      this.parts = parts;
       this.tuplet = tuplet;
       this.innerTuplet = innerTuplet;
     }
 
+    /** Written the same, but times / parts as long */
+    Length multiplied(int times, int parts) {
+      return new Length(duration, dots, times, parts, tuplet, innerTuplet);
+    }
+
+    boolean isMultiplied() {
+      return times != parts;
+    }
+
     /** The same length in a tuplet, which goes around the one that it is in already, if any */
     Length inTuplet(Tuplet around) {
-      return new Length(duration, dots, around, tuplet);
+      return new Length(duration, dots, times, parts, around, tuplet);
     }
 
     int ticks() {
-      return inTuplets(writtenTicks());
+      return inTuplets(writtenTicks() * times / parts);
     }
 
     boolean isWrittenAs(Length other) {
@@ -316,11 +337,23 @@ public final class Music {
     /** Whether \autoBeamOff lets it keep its flag */
     boolean hasOwnFlag;
 
-    /** Cross, Diamond or Slash, by an \xNotesOn or the like before it; null for the usual heads */
+    /** Cross, Diamond or Slash, by an \xNotesOn, \xNote or the like; null for the usual heads */
     String headShape;
 
     /** Whether it is not drawn, by a \hideNotes before it */
     boolean isHidden;
+
+    /** How many steps larger than others it is, by a \large before it; below 0 it is smaller */
+    int size;
+
+    /** The same for what comes while it goes on, which leaves out a \once \large before it */
+    int laterSize;
+
+    /** The side of what comes while it goes on, by a \dynamicUp before it; null without one */
+    Boolean isLaterAbove;
+
+    /** Each a diana_music Omission such as Stem, by an \omit before it */
+    final List<String> omissions = new ArrayList<String>();
 
     /** Whether it is under a beam after its first note, which \autoBeamOff sings to one syllable */
     boolean isHeldByBeam;
@@ -371,6 +404,9 @@ public final class Music {
 
     /** The sides that its stem, slur and tie are on, by a \stemUp, \slurDown and so on before it */
     public final List<SignSide> sides = new ArrayList<SignSide>();
+
+    /** How its slur, phrasing slur and ties are drawn, by a \slurDashed and so on before it */
+    public final List<SignStyle> styles = new ArrayList<SignStyle>();
 
     /** Wave, ArrowUp, ArrowDown, Bracket or Parenthesis for its \arpeggio; null without one */
     public String arpeggio;
@@ -516,6 +552,32 @@ public final class Music {
     }
   }
 
+  public static class NoteArticulation {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** A diana_music Articulation such as Staccato */
+    public final String articulation;
+
+    NoteArticulation(int note, String articulation) {
+      this.note = note;
+      this.articulation = articulation;
+    }
+  }
+
+  public static class NoteTechnique {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** A diana_music Technique such as Trill */
+    public final String technique;
+
+    NoteTechnique(int note, String technique) {
+      this.note = note;
+      this.technique = technique;
+    }
+  }
+
   /** The string that one note is played on, as on a guitar */
   public static class NoteString {
     /** Which one of the chord's notes, counted from 0 */
@@ -557,6 +619,50 @@ public final class Music {
     }
   }
 
+  /** The second note of a trill */
+  public static class TrillNote {
+    public final Pitch pitch;
+
+    /** Whether its accidental is drawn even where it would not be needed */
+    public final boolean showsAccidental;
+
+    TrillNote(Pitch pitch, boolean showsAccidental) {
+      this.pitch = pitch;
+      this.showsAccidental = showsAccidental;
+    }
+  }
+
+  /** Where a slur starts or ends */
+  public static class SlurPoint {
+    public final boolean isStart;
+
+    /** Whether it is a longer one, around others */
+    public final boolean isPhrase;
+
+    /** The 1 of a \=1( that can overlap other slurs; below 0 without one */
+    public final int label;
+
+    /** The note in its chord that it is at; below 0 when it is at the whole chord */
+    public final int note;
+
+    /** The side for a ^( or _(, and null for any other */
+    public final Boolean isAbove;
+
+    SlurPoint(boolean isStart, boolean isPhrase, int label, int note, Boolean isAbove) {
+      this.isStart = isStart;
+      this.isPhrase = isPhrase;
+      this.label = label;
+      this.note = note;
+      this.isAbove = isAbove;
+    }
+
+    /** A diana_music Sign: Slur, Phrase, LabeledSlur(1) or LabeledPhrase(1) */
+    public String sign() {
+      String kind = isPhrase ? "Phrase" : "Slur";
+      return label < 0 ? kind : "Labeled" + kind + "(" + label + ")";
+    }
+  }
+
   public static class SignSide {
     /** A diana_music Sign such as Fermata or Articulation(Articulation::Staccato) */
     public final String sign;
@@ -566,6 +672,19 @@ public final class Music {
     SignSide(String sign, boolean isAbove) {
       this.sign = sign;
       this.isAbove = isAbove;
+    }
+  }
+
+  public static class SignStyle {
+    /** Slur, Phrase or Tie */
+    public final String sign;
+
+    /** A diana_music CurveStyle such as Dashed */
+    public final String style;
+
+    SignStyle(String sign, String style) {
+      this.sign = sign;
+      this.style = style;
     }
   }
 
@@ -601,30 +720,53 @@ public final class Music {
     /** Held on into the next note, as far as that one has the same pitches */
     public boolean isTied;
 
+    /** Which of its notes are held on by a ~ of their own, by their places in the chord */
+    public final List<Integer> tiedNotes = new ArrayList<Integer>();
+
+    /** Whether a tie starts at it, at all of its notes or only at some */
+    public boolean hasTie() {
+      return isTied || !tiedNotes.isEmpty();
+    }
+
     public boolean slides;
 
-    /** Has a short tie to nothing after it, to ring on */
     /** How many steps of the staff it rises after it, below 0 when it falls; 0 without that */
     public int bend;
 
+    /** Has a short tie to nothing after it, to ring on */
     public boolean hasOpenTieAfter;
 
     /** Has a short tie from nothing before it */
     public boolean hasOpenTieBefore;
 
+    /** Which of its notes have open ties of their own, by their places in the chord */
+    public final List<Integer> openNotesAfter = new ArrayList<Integer>();
+
+    public final List<Integer> openNotesBefore = new ArrayList<Integer>();
+
     /** Has a wavy line in front of it, for notes played one after another */
     public boolean hasArpeggio;
 
-    public boolean startsSlur;
+    /** Whether an \xNote is for it, or for the { } that it is in */
+    public boolean hasCross;
 
-    public boolean endsSlur;
+    /** Which of its notes have an \xNote of their own, by their places in the chord */
+    public final List<Integer> crosses = new ArrayList<Integer>();
 
-    public boolean startsPhrase;
+    /** Which of its notes have heads that are not drawn, by their places in the chord */
+    public final List<Integer> hiddenHeads = new ArrayList<Integer>();
 
-    public boolean endsPhrase;
+    /** The same for a rest */
+    public boolean hidesRest;
+
+    /** Where slurs start and end at it, phrasing slurs too */
+    public final List<SlurPoint> slurs = new ArrayList<SlurPoint>();
 
     /** A trill with a wavy line goes from here to the next note with endsTrillLine */
     public boolean startsTrillLine;
+
+    /** The second note of that trill, or null when it is the next one of the scale */
+    public TrillNote trillNote;
 
     public boolean endsTrillLine;
 
@@ -651,6 +793,9 @@ public final class Music {
     public String hairpinWord;
 
     public boolean endsHairpin;
+
+    /** What comes while it goes on, in order */
+    public final List<LaterMark> laters = new ArrayList<LaterMark>();
 
     /** The pedals that go down here, each a diana_music Pedal; one that is in both goes up first */
     public final List<String> pressedPedals = new ArrayList<String>();
@@ -689,6 +834,9 @@ public final class Music {
     /** Each is a diana_music Technique such as Trill */
     public final List<String> techniques = new ArrayList<String>();
 
+    /** Those that a chord has inside its < >, each for one note */
+    public final List<NoteTechnique> noteTechniques = new ArrayList<NoteTechnique>();
+
     /** Whether all of it is in one pair of parentheses */
     public boolean isInParentheses;
 
@@ -710,6 +858,22 @@ public final class Music {
 
     /** Each a diana_music Articulation such as Staccato, in the order they are written */
     public final List<String> articulations = new ArrayList<String>();
+
+    /** Those that a chord has inside its < >, each for one note */
+    public final List<NoteArticulation> noteArticulations = new ArrayList<NoteArticulation>();
+  }
+
+  /** The dynamic or hairpin of an \after, which comes while a note goes on */
+  public static class LaterMark {
+    /** How long after the start of the note it comes */
+    public final Length wait;
+
+    public final MarkGroup marks;
+
+    LaterMark(Length wait, MarkGroup marks) {
+      this.wait = wait;
+      this.marks = marks;
+    }
   }
 
   /** A note, or a chord when it has more than one pitch */

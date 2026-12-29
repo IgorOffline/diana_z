@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Pedal, Side};
+use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Pedal};
 
 use super::AfterBarline;
 use super::accidental::AccidentalMemory;
@@ -13,6 +13,7 @@ use super::note::TieStart;
 use super::other_pedal::PedalMove;
 use super::placed::{Placed, PlacedEvent, ReadingGroup};
 use super::slide::SlideEnd;
+use super::slur::OpenSlur;
 use super::trill_line::OpenTrill;
 use super::words_line::OpenText;
 
@@ -30,10 +31,8 @@ pub(super) struct Voice {
     pub(super) beam: Vec<BeamedNote>,
     /// The room each event of the system takes, for its tuplets and slurs
     pub(super) boxes: Vec<EventBox>,
-    /// A slur that goes on in the next system
-    pub(super) slur: Option<Side>,
-    /// The same for a longer one, around others
-    pub(super) phrase: Option<Side>,
+    /// The slurs that go on in the next system
+    pub(super) slurs: Vec<OpenSlur>,
     /// The same for a trill with a wavy line, and for words with a dashed one
     pub(super) trill_line: Option<OpenTrill>,
     pub(super) words_line: Option<OpenText>,
@@ -49,8 +48,7 @@ impl Voice {
             slide: None,
             beam: Vec::new(),
             boxes: Vec::new(),
-            slur: None,
-            phrase: None,
+            slurs: Vec::new(),
             trill_line: None,
             words_line: None,
             hairpin: None,
@@ -140,6 +138,11 @@ impl Part {
             {
                 return true;
             }
+            if let Some(later) = voice.later_at(tick)
+                && later.marks.ends_hairpin()
+            {
+                return true;
+            }
             if let Some(placed) = voice.placed.ended_at(tick)
                 && ends_at_small_notes(placed.event.after_grace())
             {
@@ -165,14 +168,20 @@ impl Part {
         next.map(|(_, moves)| moves)
     }
 
-    /// The breath marks after what ends at this tick, with their staves
-    pub(super) fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark)> {
-        let mut breaths: Vec<(usize, BreathMark)> = Vec::new();
+    /// The breath marks after what ends at this tick, with their staves and sizes
+    pub(super) fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark, i8)> {
+        let mut breaths: Vec<(usize, BreathMark, i8)> = Vec::new();
         for voice in &self.voices {
             if let Some(placed) = voice.placed.ended_at(tick)
                 && let Some(breath) = placed.event.breath()
             {
-                breaths.push((placed.staff, breath));
+                // One is as large as what comes after it, and a caesura is for everyone
+                let next = voice.placed.events.get(&tick).unwrap_or(placed);
+                let size = match breath {
+                    BreathMark::Comma => next.event.size(),
+                    BreathMark::Caesura => 0,
+                };
+                breaths.push((placed.staff, breath, size));
             }
         }
         breaths

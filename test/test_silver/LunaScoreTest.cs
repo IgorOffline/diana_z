@@ -49,7 +49,8 @@ public class LunaScoreTest : LunaTranslatorTest
         @"1:35: a \partial must be shorter than a bar, which is 3/4 here")]
     [TestCase(
         @"\partial 3 d4",
-        @"1:34: duration 3 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
+        @"1:34: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     [TestCase(
         @"\partial 4 \partial 4 d4", @"1:36: \partial given twice in one staff, first on line 1")]
     public void PickupOfAStaff(string staff, string expected)

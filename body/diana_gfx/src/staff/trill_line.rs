@@ -16,6 +16,8 @@ const BEFORE_BARLINE: f32 = 0.3;
 pub(super) struct OpenTrill {
     side: Side,
     staff: usize,
+    /// How large its sign and its line are
+    scale: f32,
 }
 
 struct Part {
@@ -64,6 +66,7 @@ impl Engraver {
                 open = Some(OpenTrill {
                     side,
                     staff: event.staff,
+                    scale: event.scale,
                 });
                 center = event.center();
             }
@@ -93,10 +96,11 @@ impl Engraver {
         let space = system.lines.space;
         let trill = smufl::technique(Technique::Trill)?;
         let bounds = self.outline(trill)?.bounds;
-        let width = bounds.x_max - bounds.x_min;
+        let scale = part.trill.scale;
+        let width = scale * (bounds.x_max - bounds.x_min);
         let left = part.center - width / 2.0;
         let line_left = left + width;
-        let wave = self.advance(smufl::TRILL_WAVE)?;
+        let wave = scale * self.advance(smufl::TRILL_WAVE)?;
         let waves = ((part.right - line_left) / wave).max(0.0) as usize;
         let right = line_left + waves as f32 * wave;
 
@@ -107,21 +111,21 @@ impl Engraver {
                 highest(&[], room, left, right).max(top_line) + CLEARANCE * space
             }
             Side::Below => {
-                let height = bounds.y_max - bounds.y_min;
+                let height = scale * (bounds.y_max - bounds.y_min);
                 lowest(&[], room, left, right).min(bottom_line) - CLEARANCE * space - height
             }
         };
-        let base = bottom - bounds.y_min;
-        canvas.glyph(self, trill, left - bounds.x_min, base)?;
+        let base = bottom - scale * bounds.y_min;
+        canvas.scaled_glyph(self, trill, left - scale * bounds.x_min, base, scale)?;
         for index in 0..waves {
             let x = line_left + index as f32 * wave;
-            canvas.glyph(self, smufl::TRILL_WAVE, x, base)?;
+            canvas.scaled_glyph(self, smufl::TRILL_WAVE, x, base, scale)?;
         }
         Some(ChangeBox {
             left,
             right,
             low: bottom,
-            high: base + bounds.y_max,
+            high: base + scale * bounds.y_max,
         })
     }
 }

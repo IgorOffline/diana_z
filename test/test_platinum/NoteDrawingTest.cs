@@ -160,6 +160,23 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
     }
 
+    // A longa has a stem at its square head, and 256ths have six beams or flags
+    [TestCase("4/1", @"d\longa r\longa", "1 longa head, 1 longa rest, 0 dot")]
+    [TestCase("6/1", @"<d f>\longa.", "2 longa head, 2 dot")]
+    [TestCase("4/4", @"\time 4/2 d\longa", "2 double whole, 0 longa head, 1 tie")]
+    [TestCase(
+        "4/4",
+        "g,256 r e r <e g>",
+        "1 256th stem up, 1 256th stem down, 1 256th flag down, 2 256th rest")]
+    [TestCase("4/4", "e256[ e e]", "6 beam, 3 head")]
+    // Written as they are without a *
+    [TestCase("4/4", "d4*2/3 d d r8*2 d4", "4 quarter stem down, 1 eighth rest")]
+    [TestCase("4/4", "d8*2/3 d d d2.", "1 beam, 0 triplet, 1 tie")]
+    public void LongestShortestAndMultipliedNotes(string meter, string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
+    }
+
     [Test]
     public void DoubleWholeNoteHasNoStem_ADoubleWholeTremolo()
     {
@@ -200,6 +217,30 @@ public class NoteDrawingTest : DrawingTest
     public void EachNoteHasItsOwnAccidentalAndItsOwnTie_TiesOfAChord()
     {
         Assert.That(Draw(new TieReader(), CMajor, "4/4", "<c e>2~ <c e>2"), Is.EqualTo("down, up"));
+    }
+
+    // The ties between two chords: the lower half curve down and the upper half up, and a middle
+    // one, or one alone, away from the stems; a ~ inside a chord ties only its own note
+    [TestCase("<e,~ g,>2 <e, a,>", "down", Description = "alone, stems up")]
+    [TestCase("<c~ e>2 <c f>", "up", Description = "alone, stems down")]
+    [TestCase("<c e~>2 <d e>", "up", Description = "the upper one alone")]
+    [TestCase("<e,~ g, b,~>2 <e, a, b,>", "down, up", Description = "two of three")]
+    [TestCase("<c e~ g~ c'~>2 <d e g c'>", "down, up, up", Description = "three of four")]
+    [TestCase("<e, g, b,>2~ <e, g, b,>", "down, down, up", Description = "all, stems up")]
+    [TestCase("<c e g>2~ <c e g>", "down, up, up", Description = "all, stems down")]
+    [TestCase("<c e>2~ <c g>", "up", Description = "only one comes again")]
+    [TestCase("e2~ <c e>", "up", Description = "from a single note")]
+    public void TiesOfChordsCurveAsAGroup(string notes, string expected)
+    {
+        Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A tied note keeps its accidental in the next bar, and one that is not tied shows it again
+    [TestCase("r2 <cis'~ e'>2 | <cis' e'>1", "1 sharp, 1 tie")]
+    [TestCase("r2 <cis' e'~>2 | <cis' e'>1", "2 sharp, 1 tie")]
+    public void ATieInsideAChordCarriesItsAccidentalOn(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     [TestCase("<c e>4 r4 r2", "below, same", Description = "a third")]
@@ -417,6 +458,10 @@ public class NoteDrawingTest : DrawingTest
     [TestCase(@"\harmonicsOn c1", "1 whole diamond, 0 whole")]
     [TestCase(@"<c g\harmonic>4 c\harmonic c2", "1 head, 2 diamond, 1 half stem up")]
     [TestCase(@"\xNotesOn c8 d e <f a> r2", "5 cross, 1 beam, 0 head")]
+    [TestCase(
+        @"\xNote c4 d <\xNote c g>2",
+        "1 cross, 1 hollow cross, 1 quarter stem down, 1 half head")]
+    [TestCase(@"<\xNote c g>4 q <c g> r", "2 cross, 4 head")]
     // The head of each piece of a note that is cut at a barline is the same
     [TestCase(@"\xNotesOn r2. c2", "2 cross, 1 tie")]
     [TestCase(@"\xNotesOn \grace d8 c4 r2.", "2 cross, 1 eighth flag up")]
@@ -467,6 +512,88 @@ public class NoteDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
+    // Only the head or the rest itself is gone
+    [TestCase(
+        @"\hide cis4. \hide d8 \hide r4. \hide r8",
+        "1 sharp, 2 dot, 1 eighth flag down, 2 stem")]
+    [TestCase(@"<\hide c g>4 q r2", "2 head, 1 half rest, 2 stem")]
+    [TestCase(
+        @"\hide c,4 d2.",
+        "1 half stem down, 1 quarter stem down, 1 stem, 2 ledger line, 1 tie")]
+    [TestCase(@"\hide c8[ d] r4 r2", "1 head, 1 half rest, 1 quarter rest, 2 stem, 1 beam")]
+    [TestCase(@"\hide d4-. \hide d\p \hide d2~ d1", "1 p, 1 staccato above, 3 stem, 1 tie")]
+    [TestCase(
+        @"\grace \hide d8 c4 r2.",
+        "1 quarter stem up, 1 eighth flag up at 70%, 1 half rest, 1 quarter rest")]
+    public void HiddenHeadsLeaveTheRest(string notes, string expected)
+    {
+        Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"g4 \hide cis8 \hide <d a> \hide r4 g", "2675")]
+    public void HiddenHeadsTakeTheirRoom(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new NoteRoomReader("quarter stem down"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
+    }
+
+    // Heads, rests and signs are smaller, but stems are as long and as thick as others
+    [TestCase(
+        @"\tiny cis4. r8 r4. d8",
+        "2 head at 79%, 1 sharp at 79%, 2 dot at 79%, 1 eighth flag down at 79%, 1"
+            + " quarter rest at 79%, 1 eighth rest at 79%, 2 stem")]
+    [TestCase(
+        @"\teeny d4 \small d \large d \huge d",
+        "1 head at 71%, 1 head at 89%, 1 head at 112%, 1 head at 126%, 4 stem")]
+    [TestCase(
+        @"\once \tiny d4 d2.",
+        "1 head at 79%, 1 half stem down, 1 quarter stem down, 1 stem, 1 tie")]
+    [TestCase(
+        @"\tiny d8 e r4 r2",
+        "2 head at 79%, 1 half rest at 79%, 1 quarter rest at 79%, 2 stem, 1 beam")]
+    [TestCase(
+        @"\tiny \tuplet 3/2 { d4 e f } r2",
+        "3 head at 79%, 1 half rest at 79%, 1 triplet at 79%, 5 stem")]
+    [TestCase(
+        @"\tiny d4-. d\p d2\fermata",
+        "2 head at 79%, 1 half head at 79%, 1 p at 79%, 1 staccato above at 79%, 1"
+            + " fermata at 79%, 3 stem")]
+    [TestCase(@"\tiny <d f>4\arpeggio c,2.", "3 head at 79%, 1 half head at 79%, 3 stem, 1 tie")]
+    [TestCase(@"\tiny R1", "1 whole rest at 79%")]
+    [TestCase(
+        @"<< { \tiny b4 c' } \\ { g,4 a, } >> r2",
+        "2 head at 79%, 2 quarter stem down, 1 half rest, 2 stem")]
+    public void SmallAndLargeNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A flag or a beam is where the stem would end
+    [TestCase(@"\omit Stem d4 d8 r d2", "2 head, 1 half head, 1 eighth flag down, 1 eighth rest")]
+    [TestCase(@"\omit Stem d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest, 1 beam")]
+    [TestCase(@"\omit Flag d8 r d16 r8. r2", "2 head, 1 dot, 1 half rest, 2 eighth rest, 2 stem")]
+    [TestCase(@"\omit Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest, 1 eighth rest")]
+    [TestCase(
+        @"\omit Accidental cis4 dis! eis? r",
+        "1 quarter stem up, 2 quarter stem down, 1 sharp, 1 quarter rest")]
+    [TestCase(
+        @"\omit TupletNumber \tuplet 3/2 { d4 e f } r2",
+        "3 quarter stem down, 1 half rest, 2 stem")]
+    [TestCase(
+        @"\omit TupletBracket \tuplet 3/2 { d4 e f } r2",
+        "3 quarter stem down, 1 half rest, 1 triplet")]
+    [TestCase(
+        @"\omit TupletBracket \omit TupletNumber \tuplet 3/2 { d4 e f } r2",
+        "3 quarter stem down, 1 half rest")]
+    [TestCase(
+        @"\once \omit TupletNumber \tuplet 3/2 { d8 e f } \tuplet 3/2 { d e f } r2",
+        "6 head, 1 half rest, 1 triplet, 6 stem, 2 beam")]
+    public void SignsThatAreLeftOut(string notes, string expected)
+    {
+        Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // Slashes are hollow from a half on, and have no accidentals
     [TestCase(@"\improvisationOn d4 d8 r d2", "2 slash head, 1 hollow slash head, 0 head, 0 dot")]
     [TestCase(@"\improvisationOn cis1", "1 hollow slash head, 0 whole, 0 sharp")]
@@ -487,5 +614,61 @@ public class NoteDrawingTest : DrawingTest
     public void SlashesHaveRoomForSigns(string notes, string sign, string expected)
     {
         Assert.That(Draw(new SlashReader(sign), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The second note of a trill is a small head after its note, dots and flag
+    [TestCase(@"\pitchedTrill d4\startTrillSpan ees d2.\stopTrillSpan", "flat 5 after 1")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan e d2.\stopTrillSpan", "natural 5 after 1")]
+    [TestCase(@"\pitchedTrill d4.\startTrillSpan fis e8\stopTrillSpan d2", "sharp 6 after 1")]
+    [TestCase(@"\pitchedTrill c8\startTrillSpan d d4.\stopTrillSpan d2", "natural 4 after 1")]
+    [TestCase(@"\pitchedTrill <d f>4\startTrillSpan g e2.\stopTrillSpan", "natural 7 after 2")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan c'' d2.\stopTrillSpan", "natural 17 after 1")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan cis d2.\stopTrillSpan", "sharp 3 after 1")]
+    [TestCase(
+        @"\afterGrace \pitchedTrill d2\startTrillSpan ees { c16 d } e2\stopTrillSpan",
+        "flat 5 after 1")]
+    [TestCase(
+        @"\pitchedTrill \parenthesize d4\startTrillSpan ees d2.\stopTrillSpan",
+        "flat 5 after 1")]
+    public void SecondNoteOfATrillIsASmallHeadInParentheses(string notes, string expected)
+    {
+        Assert.That(Draw(new TrillHeadReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Its accidental is left out only after the same sharp or flat in the bar, and it holds for the
+    // notes after it
+    [TestCase(@"ees4 \pitchedTrill d4\startTrillSpan ees d2\stopTrillSpan", "5 after 2")]
+    [TestCase(@"ees4 \pitchedTrill d4\startTrillSpan ees! d2\stopTrillSpan", "flat 5 after 2")]
+    [TestCase(@"ees4 \pitchedTrill d4\startTrillSpan e d2\stopTrillSpan", "natural 5 after 2")]
+    [TestCase(@"ees1 \pitchedTrill d4\startTrillSpan ees d2.\stopTrillSpan", "flat 5 after 2")]
+    [TestCase(@"ees'4 \pitchedTrill d4\startTrillSpan ees d2\stopTrillSpan", "flat 5 after 2")]
+    [TestCase(@"\pitchedTrill <d ees>4\startTrillSpan ees d2.\stopTrillSpan", "flat 5 after 2")]
+    [TestCase(
+        @"\pitchedTrill d4\startTrillSpan ees \pitchedTrill d\stopTrillSpan\startTrillSpan ees"
+            + @" d2\stopTrillSpan",
+        "flat 5 after 1; 5 after 2")]
+    [TestCase(@"ees1~ ees4 \pitchedTrill d4\startTrillSpan ees d2\stopTrillSpan", "flat 5 after 3")]
+    [TestCase(
+        @"<< { d4 e2. } \\ { ees,4 \pitchedTrill d4\startTrillSpan ees d2\stopTrillSpan } >>",
+        "flat 5 after 4")]
+    public void SecondNoteOfATrillHasItsAccidental(string notes, string expected)
+    {
+        Assert.That(Draw(new TrillHeadReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\pitchedTrill d4\startTrillSpan ees d4\stopTrillSpan ees2", "1 flat, 0 natural")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan ees d4\stopTrillSpan e2", "1 flat, 1 natural")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan ees d2.\stopTrillSpan ees1", "2 flat, 0 natural")]
+    [TestCase(@"\pitchedTrill d4\startTrillSpan e d4\stopTrillSpan ees2", "1 flat, 1 natural")]
+    [TestCase(
+        @"<< { r4 c' ees2 } \\ { \pitchedTrill d4\startTrillSpan ees d2.\stopTrillSpan } >>",
+        "1 flat, 0 natural")]
+    // Its own note counts more
+    [TestCase(@"\pitchedTrill ees4\startTrillSpan e d4\stopTrillSpan e2", "1 flat, 2 natural")]
+    [TestCase(@"\pitchedTrill ees4\startTrillSpan e d4\stopTrillSpan ees2", "1 flat, 1 natural")]
+    public void SecondNoteOfATrillCountsForTheNotesAfterIt(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new CountReader("0 flat, 0 natural"), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 }

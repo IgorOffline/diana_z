@@ -211,7 +211,8 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new ArpeggioReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // An arrow is a part of the height, a bracket goes on past the heads, and a parenthesis does not
+    // An arrow takes up part of the height, and a bracket reaches past the heads, but a parenthesis
+    // does not
     [TestCase(@"\arpeggioArrowUp <c e g>4\arpeggio r2.", "up 3")]
     [TestCase(@"\arpeggioArrowDown <c c''>4\arpeggio r2.", "down 8")]
     [TestCase(@"\arpeggioArrowDown c4\arpeggio r2.", "down 2")]
@@ -309,6 +310,42 @@ public class SignDrawingTest : DrawingTest
         Assert.That(
             Draw(new UnderReader("p"), CMajor, "4/4", @"g,4\p-> r r2"),
             Is.EqualTo("under all"));
+    }
+
+    // Articulations inside a chord are where those after it are: next to all of its heads, each on
+    // its own side, that of its voice, or where the stem is not
+    [TestCase("<c-. e-.>4 r r2", "2 staccato above")]
+    [TestCase("<c_. e-> >4-- r r2", "1 staccato below, 1 accent above, 1 tenuto above")]
+    [TestCase("<e,-. g,>4 r r2", "1 staccato below")]
+    [TestCase(@"\grace <c-. e>8 d4 r r2", "1 staccato below")]
+    [TestCase(@"<< { <c'-. e'>4 } \\ { <c-. e>4 } >> r2.", "1 staccato above, 1 staccato below")]
+    [TestCase("r2. <c-. e>2 r2.", "1 staccato above, 2 tie")]
+    public void ArticulationsInsideAChord_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ArticulationsInsideAChord_DotIsNextToTheHeads()
+    {
+        Assert.That(
+            Draw(
+                new NearReader("staccato above", "accent above"),
+                CMajor,
+                "4/4",
+                "<c-> e-.>4 r r2"),
+            Is.EqualTo("4 steps above, outside"));
+    }
+
+    // The other signs inside a chord are where those after it are as well
+    [TestCase(@"<c\trill e\mordent>4 r r2", "1 trill, 1 mordent")]
+    [TestCase(@"<c_\fermata e\downbow>4 r r2", "1 fermata below, 1 down bow")]
+    [TestCase(@"<c e_\upbow>4\fermata r r2", "1 up bow below, 1 fermata")]
+    [TestCase(@"<c\fermata e>4 q r2", "1 fermata")]
+    [TestCase(@"\grace <c\trill e>8 d4 r r2", "1 trill")]
+    public void SignsInsideAChord_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // A fermata is over all the others, whichever way the stem goes, also on a rest
@@ -740,5 +777,20 @@ public class SignDrawingTest : DrawingTest
         Assert.That(
             Draw(new LeftReader("schleifer", next), CMajor, "4/4", notes),
             Is.EqualTo("farther left"));
+    }
+
+    // In a chord its end is at the note it is written after, a third higher here; without a note of
+    // its own it is at the lowest one, and in front of a grace note it is smaller
+    [TestCase(@"c4\bachschleifer r r2", "0.75 staff spaces")]
+    [TestCase(@"e4\bachschleifer r r2", "1.75 staff spaces")]
+    [TestCase(@"<c\bachschleifer e>4 r r2", "0.75 staff spaces")]
+    [TestCase(@"<c e>4\bachschleifer r r2", "0.75 staff spaces")]
+    [TestCase(@"<c e\bachschleifer>4 r r2", "1.75 staff spaces")]
+    [TestCase(@"\grace <c e\bachschleifer>8 d4 r r2", "1.98 staff spaces")]
+    public void ASlideIsAsHighAsItsNote(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new GlyphHeightReader("schleifer"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
     }
 }

@@ -58,7 +58,7 @@ final class TupletReader {
       long tupletStart = position - position % span;
       boolean hasAll = tupletStart >= start && Math.min(tupletStart + span, total) <= voiceEnd;
       Tuplet tuplet = new Tuplet(notes, normal, isLast, !hasAll);
-      items.add(item.inTuplet(ctx.TUPLET().getSymbol(), tuplet));
+      items.add(item.inTuplet(ctx.start, tuplet));
       position = end;
     }
     return items;

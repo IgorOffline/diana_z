@@ -6,6 +6,7 @@ use diana_music::BreathMark;
 
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
+use super::size::scale;
 use super::{Part, System};
 use crate::Engraver;
 use crate::smufl::breath_mark;
@@ -24,28 +25,29 @@ impl Engraver {
         x: f32,
     ) -> Option<f32> {
         let mut end = x;
-        let mut marks: BTreeSet<(usize, BreathMark)> = BTreeSet::new();
+        let mut marks: BTreeSet<(usize, BreathMark, i8)> = BTreeSet::new();
         for part in parts.iter() {
             marks.extend(part.breaths_at(tick));
         }
         let mut last_staff: Option<usize> = None;
         let mut left = x;
-        for (index, mark) in marks {
+        for (index, mark, size) in marks {
             if last_staff != Some(index) {
                 left = x;
                 last_staff = Some(index);
             }
             let glyph = breath_mark(mark);
             let bounds = self.outline(glyph)?.bounds;
+            let scale = scale(size);
             let top = system.staves[index] + system.lines.height();
-            let y = top - (bounds.y_min + bounds.y_max) / 2.0;
-            canvas.glyph(self, glyph, left - bounds.x_min, y)?;
-            let right = left + bounds.x_max - bounds.x_min;
+            let y = top - scale * (bounds.y_min + bounds.y_max) / 2.0;
+            canvas.scaled_glyph(self, glyph, left - scale * bounds.x_min, y, scale)?;
+            let right = left + scale * (bounds.x_max - bounds.x_min);
             parts[index].graces.push(ChangeBox {
                 left,
                 right,
-                low: y + bounds.y_min,
-                high: y + bounds.y_max,
+                low: y + scale * bounds.y_min,
+                high: y + scale * bounds.y_max,
             });
             left = right + AFTER_BREATH * system.lines.space;
             end = end.max(left);

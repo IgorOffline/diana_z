@@ -1,11 +1,12 @@
 //! The small parentheses around a note, chord or rest, with its accidentals and dots
 
-use diana_music::{Event, Length};
+use diana_music::Event;
 
 use super::canvas::Canvas;
 use super::layout::{Head, Sign};
 use super::line::LineGroup;
 use super::note::{DOT_ADVANCE, DOT_GAP, Spot};
+use super::size::scale_of;
 use crate::{Engraver, smufl};
 
 /// How large they are next to those around an accidental
@@ -23,6 +24,8 @@ pub(super) struct Parentheses {
     /// are 0 for a rest
     low: i32,
     high: i32,
+    /// Smaller than 1 around small notes
+    scale: f32,
 }
 
 /// Each of these gives None when the font has no such glyph
@@ -38,15 +41,17 @@ impl Engraver {
         dots_end: Option<f32>,
     ) -> Option<Vec<Parentheses>> {
         let mut pairs: Vec<Parentheses> = Vec::new();
+        // They shrink with their note, and once more as its sign
+        let scale = scale_of(event) * scale_of(event);
         if event.is_in_parentheses() {
             let all: Vec<&Head> = heads.iter().collect();
-            pairs.push(self.pair(lines, &all, signs, head, dots_end)?);
+            pairs.push(self.pair(lines, (&all, signs), head, dots_end, scale)?);
             return Some(pairs);
         }
         for &note in event.notes_in_parentheses() {
             let pitch = event.pitches()[note];
             let one: Vec<&Head> = heads.iter().filter(|each| each.pitch == pitch).collect();
-            pairs.push(self.pair(lines, &one, signs, head, dots_end)?);
+            pairs.push(self.pair(lines, (&one, signs), head, dots_end, scale)?);
         }
         Some(pairs)
     }
@@ -54,12 +59,11 @@ impl Engraver {
     fn pair(
         &self,
         lines: LineGroup,
-        heads: &[&Head],
-        signs: &[Sign],
+        (heads, signs): (&[&Head], &[Sign]),
         head: f32,
         dots_end: Option<f32>,
+        scale: f32,
     ) -> Option<Parentheses> {
-        let gap = GAP * lines.space;
         let mut left = 0.0_f32;
         let mut right = head;
         if let (Some(first), Some(last)) = (heads.first(), heads.last()) {
@@ -75,13 +79,30 @@ impl Engraver {
                 }
             }
         }
-        right = dots_end.unwrap_or(right) + gap;
+        let mut pair = self.pair_around(lines, (left, dots_end.unwrap_or(right)), 0, scale)?;
+        pair.low = heads.first().map_or(0, |each| each.position);
+        pair.high = heads.last().map_or(0, |each| each.position);
+        Some(pair)
+    }
+
+    /// One pair around what goes from `left` to `right` at this staff position, `scale` times as
+    /// large as others
+    pub(super) fn pair_around(
+        &self,
+        lines: LineGroup,
+        (left, right): (f32, f32),
+        position: i32,
+        scale: f32,
+    ) -> Option<Parentheses> {
+        let gap = GAP * lines.space;
+        let size = scale * SIZE;
         Some(Parentheses {
-            left: left - gap - SIZE * self.width(smufl::LEFT_PARENTHESIS)?,
-            right,
-            end: right + SIZE * self.width(smufl::RIGHT_PARENTHESIS)?,
-            low: heads.first().map_or(0, |each| each.position),
-            high: heads.last().map_or(0, |each| each.position),
+            left: left - gap - size * self.width(smufl::LEFT_PARENTHESIS)?,
+            right: right + gap,
+            end: right + gap + size * self.width(smufl::RIGHT_PARENTHESIS)?,
+            low: position,
+            high: position,
+            scale,
         })
     }
 
@@ -101,12 +122,14 @@ impl Engraver {
     }
 
     /// Where the dots after heads or a rest that end at `from` end themselves; None without any
-    pub(super) fn dots_end(&self, lines: LineGroup, length: Length, from: f32) -> Option<f32> {
-        if length.dots == 0 {
+    pub(super) fn dots_end(&self, lines: LineGroup, event: &Event, from: f32) -> Option<f32> {
+        let dots = event.shown_dots();
+        if dots == 0 {
             return None;
         }
-        let advance = DOT_GAP + f32::from(length.dots - 1) * DOT_ADVANCE;
-        Some(from + advance * lines.space + self.width(smufl::AUGMENTATION_DOT)?)
+        let advance = DOT_GAP + f32::from(dots - 1) * DOT_ADVANCE;
+        let width = advance * lines.space + self.width(smufl::AUGMENTATION_DOT)?;
+        Some(from + scale_of(event) * width)
     }
 
     /// Draws one pair for a note whose column is at `at`
@@ -131,7 +154,7 @@ impl Engraver {
         y: f32,
         scale: f32,
     ) -> Option<()> {
-        let size = scale * SIZE;
+        let size = scale * pair.scale * SIZE;
         let left = x + scale * pair.left;
         canvas.scaled_glyph(self, smufl::LEFT_PARENTHESIS, left, y, size)?;
         let right = x + scale * pair.right;

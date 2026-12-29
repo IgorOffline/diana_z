@@ -304,6 +304,7 @@ public class MusicReader {
       } else if (!item.otherVoices.isEmpty()) {
         staffAround = staff;
         directions = item.isSameVoice ? around.inVoices() : new HandDirection(true);
+        around.endOnce();
         isInVoices = !item.isSameVoice;
         int start = bars.start + position;
         for (List<Item> voice : item.wholeVoices) {

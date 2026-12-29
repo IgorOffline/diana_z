@@ -105,6 +105,23 @@ final class BarCheck {
                 + bars.time(position)
                 + " bar");
       }
+      boolean staysInBar =
+          item.ticks() == 0 || bars.isSameBar(position, position + item.ticks() - 1);
+      if (!staysInBar && item.event.length.isMultiplied()) {
+        throw CompileError.at(
+            item.marks.start,
+            "with its * this crosses a barline: it must stay within one "
+                + bars.time(position)
+                + " bar");
+      }
+      // It is cut at the barline, and each part lasts some number of 256ths
+      boolean isUneven = position % SymbolReader.TICKS_PER_256TH != 0;
+      if (!staysInBar && isUneven && item.tuplet == null && item.marks.start != null) {
+        throw CompileError.at(
+            item.marks.start,
+            "this crosses a barline, but starts where no note could be as long as its first part:"
+                + " end it there, and go on in the next bar");
+      }
       if (item.tuplet != null && tupletStart < 0) {
         tupletStart = position;
       }

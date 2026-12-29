@@ -1,7 +1,7 @@
 //! An event as several: its parts across barlines, and the strokes of its tremolo
 
-use super::Event;
-use crate::{Length, Pitch, SyllableEnd};
+use super::{Event, SlurPoint, find};
+use crate::{Later, Length, Pitch, Sign, SyllableEnd};
 
 impl Event {
     /// Every stroke of its tremolo as an event of its own; only the event itself when it has none,
@@ -32,6 +32,7 @@ impl Event {
             stroke.tremolo_place = None;
             if index < last_index {
                 stroke.is_tied = false;
+                stroke.tied_notes.clear();
             }
             if index > 0 {
                 for &articulation in &self.articulations {
@@ -39,19 +40,21 @@ impl Event {
                         stroke.articulations.push(articulation);
                     }
                 }
+                for &each in &self.note_articulations {
+                    if !each.articulation.is_harder() {
+                        stroke.note_articulations.push(each);
+                    }
+                }
             }
         }
         strokes
     }
 
-    /// The pitches that are held on into `next`: none unless this event is tied
+    /// The pitches that are held on into `next`: those of its tied notes that `next` has too
     pub fn held_into(&self, next: &Event) -> Vec<Pitch> {
         let mut held: Vec<Pitch> = Vec::new();
-        if !self.is_tied {
-            return held;
-        }
         for &pitch in &self.pitches {
-            if next.pitches.contains(&pitch) {
+            if self.ties(pitch) && next.pitches.contains(&pitch) {
                 held.push(pitch);
             }
         }
@@ -68,18 +71,29 @@ impl Event {
     ///
     /// A slur goes over all of them, but where one slur ends and another starts they do not
     /// overlap: the first one ends at the first piece, and the second one starts at the last;
-    /// other lines start at the first piece, and those before them end there
+    /// other lines start at the first piece, and those before them end there; what comes while the
+    /// event goes on is at the piece that has its time
     pub(crate) fn pieces(&self, lengths: &[Length]) -> Vec<Event> {
-        let has_both = self.starts_slur && self.ends_slur;
-        let has_both_phrases = self.starts_phrase && self.ends_phrase;
         let mut pieces: Vec<Event> = Vec::new();
         for (index, &length) in lengths.iter().enumerate() {
             let is_first = index == 0;
             let is_last = index == lengths.len() - 1;
-            let starts_here = if has_both { is_last } else { is_first };
-            let ends_here = if has_both { is_first } else { is_last };
-            let starts_phrase = if has_both_phrases { is_last } else { is_first };
-            let ends_phrase = if has_both_phrases { is_first } else { is_last };
+            let mut slur_starts: Vec<SlurPoint> = Vec::new();
+            for &point in &self.slur_starts {
+                let is_after_another = find(&self.slur_ends, point.sign).is_some();
+                let starts_here = if is_after_another { is_last } else { is_first };
+                if starts_here {
+                    slur_starts.push(point);
+                }
+            }
+            let mut slur_ends: Vec<SlurPoint> = Vec::new();
+            for &point in &self.slur_ends {
+                let is_before_another = find(&self.slur_starts, point.sign).is_some();
+                let ends_here = if is_before_another { is_first } else { is_last };
+                if ends_here {
+                    slur_ends.push(point);
+                }
+            }
             pieces.push(Event {
                 pitches: self.pitches.clone(),
                 length,
@@ -153,22 +167,37 @@ impl Event {
                 },
                 barline: if is_last { self.barline } else { None },
                 is_tied: self.is_tied || !is_last && !self.is_rest(),
+                tied_notes: self.tied_notes.clone(),
                 slides: self.slides && is_last,
                 heads: self.heads,
                 is_hidden: self.is_hidden,
+                hidden_heads: self.hidden_heads.clone(),
+                hides_rest: self.hides_rest,
+                size: self.size,
+                omissions: self.omissions.clone(),
                 harmonics: self.harmonics.clone(),
+                crosses: self.crosses.clone(),
                 arpeggio: if is_first { self.arpeggio } else { None },
                 bend_after: if is_last { self.bend_after } else { None },
                 has_open_tie_after: self.has_open_tie_after && is_last,
                 has_open_tie_before: self.has_open_tie_before && is_first,
+                open_notes_after: if is_last {
+                    self.open_notes_after.clone()
+                } else {
+                    Vec::new()
+                },
+                open_notes_before: if is_first {
+                    self.open_notes_before.clone()
+                } else {
+                    Vec::new()
+                },
                 starts_beam: self.starts_beam && is_first,
                 ends_beam: self.ends_beam && is_last,
                 has_no_beam: self.has_no_beam,
-                starts_slur: self.starts_slur && starts_here,
-                ends_slur: self.ends_slur && ends_here,
-                starts_phrase: self.starts_phrase && starts_phrase,
-                ends_phrase: self.ends_phrase && ends_phrase,
+                slur_starts,
+                slur_ends,
                 starts_trill_line: self.starts_trill_line && is_first,
+                trill_note: if is_first { self.trill_note } else { None },
                 ends_trill_line: self.ends_trill_line && is_first,
                 words_with_line: if is_first {
                     self.words_with_line.clone()
@@ -180,6 +209,7 @@ impl Event {
                 hairpin: if is_first { self.hairpin } else { None },
                 hairpin_word: if is_first { self.hairpin_word } else { None },
                 has_hairpin_end: self.has_hairpin_end && is_first,
+                laters: Vec::new(),
                 lifted_pedals: if is_first {
                     self.lifted_pedals.clone()
                 } else {
@@ -254,17 +284,62 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                note_techniques: if is_first {
+                    self.note_techniques.clone()
+                } else {
+                    Vec::new()
+                },
                 tremolo: self.tremolo,
                 tremolo_place: self.tremolo_place,
                 sides: self.sides.clone(),
+                curve_styles: self.curve_styles.clone(),
                 articulations: if is_first {
                     self.articulations.clone()
                 } else {
                     Vec::new()
                 },
+                note_articulations: if is_first {
+                    self.note_articulations.clone()
+                } else {
+                    Vec::new()
+                },
             });
         }
+        let mut start = 0;
+        for piece in &mut pieces {
+            let end = start + piece.ticks();
+            for later in &self.laters {
+                if later.ticks >= start && later.ticks < end {
+                    piece.add_later(later, later.ticks - start);
+                }
+            }
+            start = end;
+        }
         pieces
+    }
+
+    /// Gives a piece what comes so many ticks after its start; what comes right at its start
+    /// becomes its own dynamic or hairpin
+    fn add_later(&mut self, later: &Later, ticks: u32) {
+        let marks = &later.marks;
+        if ticks > 0 {
+            self.laters.push(Later {
+                ticks,
+                marks: marks.clone(),
+            });
+            return;
+        }
+        self.dynamic = marks.dynamic;
+        self.hairpin = marks.hairpin;
+        self.hairpin_word = marks.hairpin_word;
+        self.has_hairpin_end = marks.has_hairpin_end;
+        let mut sides = marks.sides.clone();
+        for &(sign, side) in &self.sides {
+            if sign != Sign::Dynamic && sign != Sign::Hairpin {
+                sides.push((sign, side));
+            }
+        }
+        self.sides = sides;
     }
 
     /// The other way around: this rest for a whole bar and others after it as one for so many bars,

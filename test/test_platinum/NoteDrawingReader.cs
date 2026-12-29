@@ -33,6 +33,56 @@ class CrossingBeamReader : IDrawingReader
     }
 }
 
+/// <summary>How many of each glyph there are and how large, and how many stems, ledger lines,
+/// beams, ties and hooks of brackets</summary>
+class LookReader : IDrawingReader
+{
+    static readonly string[] names =
+    {
+        "head", "half head", "whole head", "half stem down", "quarter stem up",
+        "quarter stem down", "eighth stem up", "eighth stem down", "sharp", "dot",
+        "eighth flag up", "eighth flag down", "whole rest", "half rest", "quarter rest",
+        "eighth rest", "sixteenth rest", "p", "staccato above", "staccato below", "fermata",
+        "triplet",
+    };
+
+    public string Read(Drawing drawing)
+    {
+        List<string> all = new List<string>();
+        foreach (string name in names)
+        {
+            SortedDictionary<double, int> counts = new SortedDictionary<double, int>();
+            foreach (Glyph glyph in drawing.Glyphs(name))
+            {
+                double size = Math.Round(100 * glyph.Scale);
+                if (!counts.ContainsKey(size)) counts.Add(size, 0);
+                counts[size]++;
+            }
+            foreach (KeyValuePair<double, int> one in counts)
+            {
+                string size = one.Key == 100 ? "" : " at " + one.Key + "%";
+                all.Add(one.Value + " " + name + size);
+            }
+        }
+        int stems = 0;
+        foreach (double width in drawing.BarlineWidths)
+        {
+            if (Math.Abs(width - 0.12 * Drawing.StaffSpace) < 0.1) stems++;
+        }
+        Add(all, stems, "stem");
+        Add(all, drawing.LedgerLines.Count, "ledger line");
+        Add(all, drawing.Beams.Count, "beam");
+        Add(all, drawing.Ties.Count, "tie");
+        Add(all, drawing.Hooks.Count, "hook");
+        return string.Join(", ", all);
+    }
+
+    static void Add(List<string> all, int count, string name)
+    {
+        if (count > 0) all.Add(count + " " + name);
+    }
+}
+
 /// <summary>From left to right, which way the stems of the beamed notes go</summary>
 class HandStemReader : IDrawingReader
 {
@@ -562,5 +612,80 @@ class ParenthesesReader : IDrawingReader
     static double Spaces(double distance)
     {
         return Math.Round(distance / Drawing.StaffSpace, 2);
+    }
+}
+
+/// <summary>Each second note of a trill, which is a small head: its accidental, how many steps it
+/// is above the bottom line, the number of the note that it comes after, and whether it is in
+/// parentheses and does not touch what is next to it</summary>
+class TrillHeadReader : IDrawingReader
+{
+    // Every glyph of the test's font is that wide
+    const double Width = 300;
+    const double Small = 0.63;
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> notes = new List<Glyph>();
+        List<Glyph> small = new List<Glyph>();
+        string[] names = {
+            "quarter stem up", "quarter stem down", "half stem up", "half stem down", "whole",
+            "head", "eighth stem up"
+        };
+        foreach (string name in names)
+        {
+            foreach (Glyph glyph in drawing.Glyphs(name))
+            {
+                bool isSmall = Math.Abs(glyph.Scale - Small) < 0.01;
+                if (isSmall) small.Add(glyph);
+                else notes.Add(glyph);
+            }
+        }
+        List<string> found = new List<string>();
+        foreach (Glyph head in small)
+        {
+            double from = head.X;
+            string sign = "";
+            foreach (string name in new[] { "sharp", "flat", "natural", "double sharp" })
+            {
+                foreach (Glyph glyph in drawing.Glyphs(name))
+                {
+                    double before = head.X - glyph.X;
+                    bool isIts = Math.Abs(glyph.Y - head.Y) < 0.1 && before > 0 && before < Width;
+                    if (!isIts || Math.Abs(glyph.Scale - Small) > 0.01) continue;
+                    sign = name + " ";
+                    from = glyph.X;
+                }
+            }
+            double step = Math.Round(head.Y / (Drawing.StaffSpace / 2));
+            int note = 0;
+            bool isClear = IsBetweenParentheses(drawing, from, head);
+            foreach (Glyph other in notes)
+            {
+                if (other.X < head.X) note++;
+                bool isBefore = other.X + Width < from;
+                bool isAfter = other.X > head.X + Small * Width;
+                if (!isBefore && !isAfter) isClear = false;
+            }
+            found.Add(sign + step + " after " + note + (isClear ? "" : ", not clear"));
+        }
+        return found.Count == 0 ? "none" : string.Join("; ", found);
+    }
+
+    static bool IsBetweenParentheses(Drawing drawing, double from, Glyph head)
+    {
+        bool hasLeft = false;
+        bool hasRight = false;
+        foreach (Glyph glyph in drawing.Glyphs("left parenthesis"))
+        {
+            double gap = from - (glyph.X + Width * glyph.Scale);
+            if (Math.Abs(glyph.Y - head.Y) < 0.1 && gap > 0 && gap < Width / 2) hasLeft = true;
+        }
+        foreach (Glyph glyph in drawing.Glyphs("right parenthesis"))
+        {
+            double gap = glyph.X - (head.X + Small * Width);
+            if (Math.Abs(glyph.Y - head.Y) < 0.1 && gap > 0 && gap < Width / 2) hasRight = true;
+        }
+        return hasLeft && hasRight;
     }
 }

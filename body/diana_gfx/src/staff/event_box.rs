@@ -1,19 +1,21 @@
 //! The room that each note, chord or rest takes, for what goes over or under several of them
 
 use diana_music::{
-    Articulation, ChordName, Dynamic, Event, Fermata, Pedal, Side, Sign, Syllable, Tempo, TextPart,
-    Tuplet, VerseNumber,
+    Articulation, ChordName, Dynamic, Event, Fermata, Omission, Pedal, Pitch, Side, Sign, Syllable,
+    Tempo, TextPart, Tuplet, VerseNumber,
 };
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
 use super::dynamic::HairpinStyle;
 use super::head::beyond_head;
-use super::layout::Layout;
+use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
 use super::other_pedal::PedalMove;
 use super::outer_mark::{OuterMark, outer_marks, stem_marks};
 use super::pedal::pedal_glyphs;
+use super::size::scale_of;
+use super::slur::OpenSlur;
 use super::words_line::WordsLine;
 
 /// From the middle of a rest or notehead to its top, or more, in staff spaces
@@ -38,16 +40,99 @@ impl ChangeBox {
     }
 }
 
+/// Where a slur starts or ends that is at one note of a chord: from the left of its head to the
+/// right, and in the middle of its height
+#[derive(Clone, Copy)]
+pub(super) struct HeadSpot {
+    pub(super) left: f32,
+    pub(super) right: f32,
+    pub(super) y: f32,
+}
+
+/// The heads that the slurs of a chord start and end at, without those at the whole chord
+#[derive(Clone)]
+pub(super) struct SlurHeads {
+    starts: Vec<(Sign, HeadSpot)>,
+    ends: Vec<(Sign, HeadSpot)>,
+}
+
+impl SlurHeads {
+    /// Those among the heads of this event, which are at `at`, `width` wide and `scale` times as
+    /// large as others
+    pub(super) fn of(
+        lines: LineGroup,
+        event: &Event,
+        heads: &[Head],
+        at: Spot,
+        width: f32,
+        scale: f32,
+    ) -> SlurHeads {
+        let mut spots: Vec<(Pitch, HeadSpot)> = Vec::new();
+        for head in heads {
+            let left = at.x + scale * head.x;
+            let spot = HeadSpot {
+                left,
+                right: left + scale * width,
+                y: lines.y(at.staff, head.position),
+            };
+            spots.push((head.pitch, spot));
+        }
+        let mut starts: Vec<(Sign, HeadSpot)> = Vec::new();
+        for sign in event.slur_starts() {
+            if let Some(spot) = spot_of(&spots, event.slur_start_pitch(sign)) {
+                starts.push((sign, spot));
+            }
+        }
+        let mut ends: Vec<(Sign, HeadSpot)> = Vec::new();
+        for sign in event.slur_ends() {
+            if let Some(spot) = spot_of(&spots, event.slur_end_pitch(sign)) {
+                ends.push((sign, spot));
+            }
+        }
+        SlurHeads { starts, ends }
+    }
+
+    /// Where this slur starts; None when that is at no single head
+    pub(super) fn start(&self, sign: Sign) -> Option<HeadSpot> {
+        head_of(&self.starts, sign)
+    }
+
+    pub(super) fn end(&self, sign: Sign) -> Option<HeadSpot> {
+        head_of(&self.ends, sign)
+    }
+}
+
+fn head_of(heads: &[(Sign, HeadSpot)], wanted: Sign) -> Option<HeadSpot> {
+    for &(sign, head) in heads {
+        if sign == wanted {
+            return Some(head);
+        }
+    }
+    None
+}
+
+fn spot_of(spots: &[(Pitch, HeadSpot)], wanted: Option<Pitch>) -> Option<HeadSpot> {
+    for &(pitch, spot) in spots {
+        if wanted == Some(pitch) {
+            return Some(spot);
+        }
+    }
+    None
+}
+
 /// One of the small notes in front of a note or at its end, for the slurs
 #[derive(Clone)]
 pub(super) struct SmallNote {
     pub(super) room: ChangeBox,
     pub(super) event: Event,
+    pub(super) slur_heads: SlurHeads,
 }
 
-/// What a grace note has at its full size: its dynamic and words
+/// What a grace note has at its full size, its dynamic and words, or the dynamic and hairpin that
+/// come while a note goes on
 #[derive(Clone)]
 pub(super) struct SmallSign {
+    pub(super) scale: f32,
     pub(super) left: f32,
     pub(super) center: f32,
     pub(super) right: f32,
@@ -65,6 +150,8 @@ pub(super) struct SmallSign {
 pub(super) struct EventBox {
     /// The place of its staff in the score, from 0
     pub(super) staff: usize,
+    /// How large its signs are: smaller than 1 for a small note
+    pub(super) scale: f32,
     /// Where its column is: the same as `left`, but for a rest that is in the middle of its bar
     pub(super) start: f32,
     /// The same for all of several voices, also where one stands aside for another
@@ -92,6 +179,10 @@ pub(super) struct EventBox {
     /// Those of its grace notes, and of the small notes at its end
     pub(super) signs_before: Vec<SmallSign>,
     pub(super) signs_after: Vec<SmallSign>,
+    /// Those that come while it goes on, from left to right
+    pub(super) signs_later: Vec<SmallSign>,
+    /// What the brackets of tuplets and the slurs take right at these
+    pub(super) room_later: Vec<ChangeBox>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
     pub(super) tempo_words: Option<String>,
@@ -104,12 +195,12 @@ pub(super) struct EventBox {
     pub(super) inner_tuplet: Option<Tuplet>,
     /// Where the music says that the number of a tuplet that starts here is, if it does
     pub(super) tuplet_side: Option<Side>,
-    /// The side of the slur that starts here; None when none does
-    pub(super) slur: Option<Side>,
-    pub(super) ends_slur: bool,
-    /// The same for a longer slur, around others
-    pub(super) phrase: Option<Side>,
-    pub(super) ends_phrase: bool,
+    /// Whether a tuplet that starts here has no number, or no bracket
+    pub(super) omits_tuplet_number: bool,
+    pub(super) omits_tuplet_bracket: bool,
+    pub(super) slur_starts: Vec<OpenSlur>,
+    pub(super) slur_ends: Vec<Sign>,
+    pub(super) slur_heads: SlurHeads,
     /// The side of the trill with a wavy line that starts here; None when none does
     pub(super) trill_line: Option<Side>,
     pub(super) ends_trill_line: bool,
@@ -159,6 +250,7 @@ impl EventBox {
     /// its stem is in the box unless it waits for a beam
     pub(super) fn new(lines: LineGroup, layout: &Layout, at: Spot, width: f32) -> EventBox {
         let event = &layout.placed.event;
+        let scale = scale_of(event);
         let middle = at.staff + lines.height() / 2.0;
         let mut lowest = middle;
         let mut highest = middle;
@@ -166,16 +258,17 @@ impl EventBox {
         if !layout.heads.is_empty() {
             lowest = lines.y(at.staff, layout.heads[0].position);
             highest = lines.y(at.staff, layout.heads[layout.heads.len() - 1].position);
-            let has_tie = event.is_tied() || !layout.placed.tied_in.is_empty();
+            let has_tie = event.has_tie() || !layout.placed.tied_in.is_empty();
             half_height = if has_tie {
                 HALF_TIED_HEIGHT
             } else {
                 HALF_HEAD_HEIGHT
             };
-            half_height += beyond_head(layout.heads[0].shape);
+            half_height = scale * (half_height + beyond_head(layout.heads[0].shape));
         }
         let mut event_box = EventBox {
             staff: layout.placed.staff,
+            scale,
             start: at.x,
             column: at.x - layout.x,
             barline_before: None,
@@ -194,6 +287,8 @@ impl EventBox {
                 None => Vec::new(),
             },
             signs_after: Vec::new(),
+            signs_later: Vec::new(),
+            room_later: Vec::new(),
             right: at.x + width,
             low: lowest - half_height * lines.space,
             high: highest + half_height * lines.space,
@@ -207,10 +302,11 @@ impl EventBox {
             tuplet: event.length().tuplet,
             inner_tuplet: event.length().inner_tuplet,
             tuplet_side: event.side(Sign::Tuplet),
-            slur: layout.placed.slur,
-            ends_slur: event.ends_slur(),
-            phrase: layout.placed.phrase,
-            ends_phrase: event.ends_phrase(),
+            omits_tuplet_number: event.omits(Omission::TupletNumber),
+            omits_tuplet_bracket: event.omits(Omission::TupletBracket),
+            slur_starts: layout.placed.slur_starts.clone(),
+            slur_ends: event.slur_ends(),
+            slur_heads: SlurHeads::of(lines, event, &layout.heads, at, width, 1.0),
             trill_line: event
                 .starts_trill_line()
                 .then_some(event.side(Sign::TrillLine).unwrap_or(Side::Above)),
@@ -241,8 +337,12 @@ impl EventBox {
             held_after: layout.placed.held_after.clone(),
             chord_name: event.chord_name().cloned(),
         };
-        let has_own_stem =
-            !event.is_rest() && event.length().duration.has_stem() && layout.placed.beam.is_none();
+        // A flag is where the end of its stem would be
+        let has_flag = event.length().duration.beams() > 0 && !event.omits(Omission::Flag);
+        let has_own_stem = !event.is_rest()
+            && event.length().duration.has_stem()
+            && layout.placed.beam.is_none()
+            && (has_flag || !event.omits(Omission::Stem));
         let stem =
             own_stem_length(event.length().duration.beams(), event.tremolo_lines()) * lines.space;
         if has_own_stem && layout.stem_up {
@@ -270,6 +370,7 @@ impl EventBox {
                 high: self.signs_high,
             });
         }
+        room.extend_from_slice(&self.room_later);
         room
     }
 

@@ -23,6 +23,9 @@ final class CutVoice {
   /** The last \change and the last \stemUp, \slurDown and so on of each kind so far */
   private final Map<String, Item> goingOn = new TreeMap<String, Item>();
 
+  /** Whether a \once \tiny came after the last note or rest, so any size there is only for one */
+  private boolean hasOnceSize = false;
+
   CutVoice(List<Item> items) {
     this.items = items;
   }
@@ -41,7 +44,15 @@ final class CutVoice {
         cutRest(end - position, repeat);
       }
       Item item = items.get(next);
-      if (item.direction != null) {
+      if (item.ticks() > 0) {
+        hasOnceSize = false;
+      }
+      if (item.direction != null && item.direction.getType() == LunaLexer.SIZE) {
+        hasOnceSize = hasOnceSize || HandDirection.isOnce(item.direction);
+        if (!hasOnceSize) {
+          goingOn.put(HandDirection.kind(item.direction), item);
+        }
+      } else if (item.direction != null && !HandDirection.isOnce(item.direction)) {
         goingOn.put(HandDirection.kind(item.direction), item);
       } else if (item.staffChange != null) {
         goingOn.put("\\change", item);
@@ -78,6 +89,7 @@ final class CutVoice {
     Item item = items.remove(next);
     int left = item.ticks() - ticks;
     MarkTokenGroup tokens = new MarkTokenGroup();
+    tokens.start = item.marks.start;
     if (item.event instanceof BarRest) {
       tokens.barRest = item.marks.barRest;
       boolean isCompressed = ((BarRest) item.event).isCompressed;
@@ -85,12 +97,13 @@ final class CutVoice {
       items.add(next, Item.event(new BarRest(ticks, isCompressed, item.event.marks), item.marks));
       return;
     }
-    boolean canBeWritten = ticks % SymbolReader.TICKS_PER_128TH == 0 && item.tuplet == null;
-    if (!(item.event instanceof Skip) || !canBeWritten) {
+    boolean isEven =
+        ticks % SymbolReader.TICKS_PER_256TH == 0 && left % SymbolReader.TICKS_PER_256TH == 0;
+    if (!(item.event instanceof Skip) || !isEven || item.tuplet != null) {
       throw goesOn(repeat);
     }
-    List<Length> lengths = SymbolReader.lengths(ticks, null);
-    lengths.addAll(SymbolReader.lengths(left, null));
+    List<Length> lengths = SymbolReader.lengths(ticks);
+    lengths.addAll(SymbolReader.lengths(left));
     for (int i = 0; i < lengths.size(); i++) {
       MarkGroup marks = i == 0 ? item.event.marks : new MarkGroup();
       items.add(

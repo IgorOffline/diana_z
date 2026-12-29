@@ -465,6 +465,201 @@ score chords \header { title = "Chords and octaves" composer = "Franz Xaver Grub
   >>
 >>
 
+score chord_ties \header { title = "Ties inside Chords" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      <e' g'~ c''>2 <f' g' b'> | <e'~ g' c''~>2 <e' a' c''> | <d' fis'~ a'>2 <d' fis' b'>4 q |
+      <c'~ e' g'~ c''~>2 <c' f' g' c''> | \grace <e'~ g'>8 <e' c''>2 <d' f' b'~>2 |
+      <d' g' b'>1 \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      <c, c>1~ | <c, c>2 <a,, a,> | <d, a,~>1 | <f, a,>2 g, | c1~ | <g,, c>1 |
+    }
+  >>
+>>
+
+score chord_slur \header { title = "Slurs inside Chords" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      <e'( g'>4 <f' a')> <e' g'(>4 <d') f'> | <c''_( e''>4 <b' d''> <a')( c''> <g' b')> |
+      <e'\(( g'>4 <f' a')> <g'( b'> <a')\) c''> | \grace <e'( g'>8 <f') a'>2 <e' g'> \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      <c( g>2 <d f)> | <a, e(>2 <g,) d> | <c^( g>2 <d a)> |
+      << { <e( g>4 <f) a> g2 } \\ { <c( d>4 b,) c2 } >> |
+    }
+  >>
+>>
+
+score curve_style \header { title = "Dashed and Dotted Curves" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      \slurDashed e'4( g' b' g') | \slurDotted a'( b' c'' a') | \slurHalfDashed g'( a' b' g') |
+      \slurHalfSolid a'( b' c'' b') | \slurSolid \phrasingSlurDashed c''\( b'( a') g'\) |
+      \slurDashed \acciaccatura d''8 c''2 <e'( g'>4 <d') g'> \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      \tieDashed c2~ c | \tieDotted <c e g>2~ q | \tieHalfDashed c1~ | \tieHalfSolid c2~ c |
+      \tieSolid c2~ c | << { \slurDashed e4( f) g2 } \\ { c4( d) e2 } >> |
+    }
+  >>
+>>
+
+score slur_label \header { title = "Overlapping Slurs" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      e'4\=1( g'\=2( b'\=1) g'\=2) | a'\=1( b'\=2( c''\=2) a'\=1) |
+      g'8\=1( a'\=2( b'\=1) c''\=3( d''\=2) c'' b'\=3) a' |
+      <e'\=1( g'\=2(>4 <f'\=1) a'\=2)> \slurDashed g'\=1( \slurSolid a'^\=2( | \break
+      b'\=1) c''( d''\=2) b') | c''4\=1\( b'\=2\( a'\=1\) g'\=2\) \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      c4\=1( e\=2( d\=1) c\=2) | f\=1^( e_\=2( d\=1) c\=2) | e2( g\=1( | c) c\=1) |
+      << { e4\=1( f\=2( g\=1) e\=2) } \\ { c\=1( d\=2( e\=1) c\=2) } >> | c1 |
+    }
+  >>
+>>
+
+score pitched_trill \header { title = "Trills with a Second Note" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      \pitchedTrill c''2\startTrillSpan es'' d''\stopTrillSpan |
+      \pitchedTrill <c'' e''>4.\startTrillSpan f'' d''8\stopTrillSpan
+      \pitchedTrill e'4\startTrillSpan fis' g'\stopTrillSpan |
+      \pitchedTrill g'4\startTrillSpan aes' \pitchedTrill a'\stopTrillSpan\startTrillSpan c'''
+      cis''8\stopTrillSpan \pitchedTrill e'\startTrillSpan c' d'4\stopTrillSpan | \break
+      \afterGrace \pitchedTrill c''1\startTrillSpan des'' { b'16 c'' } | b'2\stopTrillSpan
+      \pitchedTrill g'4(\startTrillSpan aes' f')\stopTrillSpan |
+      << { \pitchedTrill e''2\startTrillSpan f'' d''\stopTrillSpan }
+        \\ { \pitchedTrill c''2_\startTrillSpan des'' g'\stopTrillSpan } >> \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      c2 g | \pitchedTrill c4\startTrillSpan dis c\stopTrillSpan dis d |
+      \pitchedTrill c8\startTrillSpan d c\stopTrillSpan d dis
+      \pitchedTrill c4\startTrillSpan dis c8\stopTrillSpan c | c4 e g c' | g1 |
+      << { e4 f g f } \\ { \pitchedTrill c2\startTrillSpan d c\stopTrillSpan } >> |
+    }
+  >>
+>>
+
+score length_spelling \header { title = "Lengths and Single Crosses" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4 \tempo 4 = 72
+      c''4*2/3 d'' e'' \times 2/3 { c''4 d'' e'' } |
+      c''8*2/3[ d'' e''] f''4 \times 4/5 { g''16 f'' e'' d'' c'' } b'4 |
+      \xNote c''4 d'' <\xNote c'' e''> \xNote { d''8 e'' } |
+      \xNote <a' c''>2 \deadNote b'4 b' | \break
+      g'256 a' b' c'' d'' e'' f'' g'' r32 g'16 r8 g'256 r r128 r64 r32 r16 r8 r2 |
+      \skip c''4 e'' \skip e''8 g''4. |
+      \time 4/1 <e' c''>\longa | r\longa \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      c2 g | c4 g c' g, | a,2 e4 b, | f2 g | \break
+      c2 g | c4 r c r | \time 4/1 c\longa | r\longa |
+    }
+  >>
+>>
+
+score hidden_and_small \header { title = "Hidden and Small Notes" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key g \major \time 4/4
+      g'4 \hide a' b' \hide c'' | <g' \hide b' d''>4 q \hide cis''8. d''16 \hide r4 | \hide b2.. \hide a''8 | \break
+      \tiny fis''4\p gis''8.-. a''16 <b' d''>4\arpeggio^"cue" r8. b''16 | \normalsize g'4 \once \small a'8 b' \tuplet 3/2 { \tiny c''8 d'' e'' } \normalsize d''4 |
+      \teeny g'8-1 r \tiny g'-1 r \small g'-1 r \normalsize g'-1 r | \large g'-1 r \huge g'-1 r \normalsize g'2 | \break
+      \omit Stem g'4 a' b'8 r c''[ d''] | \undo \omit Stem \omit Flag a'8 r c'' r \undo \omit Flag \once \omit Dots b'4. c''8 |
+      \omit TupletBracket \tuplet 3/2 { g'4 a' b' } \undo \omit TupletBracket \omit TupletNumber \tuplet 3/2 { c''4 d'' e'' } | \omit Accidental gis'4 ais' g'? a' \bar "|." |
+    }
+    \new Staff {
+      \clef bass \key g \major
+      g2 d | g, a, | g1 | \break
+      \tiny d1 | \normalsize g2 << { \tiny b4 c' } \\ { g4 a } >> |
+      g1 | c | \break
+      R1 | \tiny R1 | \normalsize c1 | g, |
+    }
+  >>
+>>
+
+score later_dynamic \header { title = "Louder and Softer on One Note" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key d \major \time 4/4 \tempo 4 = 72
+      \after 2 \! d''1\< | \after 4 \> \after 2. \! fis''1\p | \after 2 \f a''1 | \after 8 \f b''4 a'' \after 4 \p g''2 | \break
+      \after 4 \< e''2 \after 4 \f fis'' | \after 2 \cresc g''1 | \after 2 \! a''2.. g''8 | \tuplet 3/2 { \after 8 \sfz fis''4 e''8 } d''4 \after 4 \pp r2 | \break
+      \dynamicUp \after 4 \mf \after 2 \> d''1 | \after 4 \! cis''2 \dynamicNeutral << { \after 4 \f e''2 } \\ { \after 8 \p a'4 g' } >> |
+      \small \after 4 \f <fis' a' d''>2 \normalsize \after 4 \f <fis' a' d''> | \after 2 \< \after 2. \! d''1\pp \bar "|." |
+    }
+    \new Staff {
+      \clef bass \key d \major
+      d8 a fis a d a fis a | d1 | d4 a, fis, d, | g,2 a, | \break
+      a,1 | e2 a, | cis1 | d2 d, | \break
+      b,1 | a,2 a, | d, d | d,1 |
+    }
+  >>
+>>
+
+score chord_open_tie \header { title = "Open Ties inside Chords" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      <e'\laissezVibrer g'>4 r <e' g'\laissezVibrer> r |
+      <c''\laissezVibrer e''>4 r <c'' e''\repeatTie>2 |
+      <d'\laissezVibrer f' b'\laissezVibrer>4 r <d'\repeatTie fis'>2 |
+      <e'~ g'\laissezVibrer>2 <e' a'> \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      <c\laissezVibrer g>2 <c g\laissezVibrer> | <a, e\laissezVibrer>1 |
+      <g,\laissezVibrer d>2 <g, d\repeatTie> |
+      << { <e g\laissezVibrer>2 g } \\ { <c\laissezVibrer d>2 c } >> |
+    }
+  >>
+>>
+
+score chord_sign \header { title = "Articulations inside Chords" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      <e'-. g'>4 <e' g'-> > <e'-. g'-.> <e'-- g'-> > | <c''-> e''>4 <c''-. e''-> > <c''_. e''-.>2 |
+      <d' f'-- b'-^>2 <d'-! f'>4-> q | \grace <e'-. g'>8 <e' c''-_>2 <e'-.~ g'>4 <e' c''> \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      <c-. g>4 <c g-> > <c g>2 | <a,-> e>2 <a,-. e>4-> r | <g,-- d>2 <g, d-.>4 r |
+      << { <e-. g>4 <e g-> > g2 } \\ { <c-. d>4 <c-> d> c2 } >> |
+    }
+  >>
+>>
+
+score chord_ornament \header { title = "Ornaments inside Chords" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \time 4/4
+      <e'\prall g'>4 <e' g'\prall> <e'\mordent c''> <e' c''_\turn> |
+      <e'\bachschleifer c''>4 <e' c''\bachschleifer> <e'-. g'\trill>2 |
+      <d'\upbow f'>4 <d' f'\downbow> <d'\open a'\flageolet>2 |
+      \grace <e'\mordent g'>8 <e' g'>4 r <e'\fermata c''>2 \bar "|."
+    }
+    \new Staff {
+      \clef bass \time 4/4
+      <c\mordent g>2 <c g\mordent> | <a, e\bachschleifer>2 <a,\trill e> |
+      <g, d_\upbow>2 <g,-> d\downbow> | << { <e\prall g>2 g } \\ { <c d_\mordent>2 c_\fermata } >> |
+    }
+  >>
+>>
+
 score beams \header { title = "Beams, stems and tuplets" composer = "French song, 1761: Ah! vous dirai-je, Maman" } <<
   \new Staff {
     \clef treble \key c \major \time 4/4

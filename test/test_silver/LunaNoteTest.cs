@@ -51,25 +51,25 @@ public class LunaNoteTest : LunaTranslatorTest
             + " - Sixteenth, - Eighth, - Half.")]
     [TestCase("c128 |", "1:16: bar check failed: this | comes 1/128 into a 4/4 bar")]
     [TestCase("s1*3/128 c4", "s SixtyFourth, s HundredTwentyEighth, C3 Quarter")]
-    [TestCase(
-        "s1*1/256 c4",
-        "1:14: this is not as long as some number of 128ths, so it cannot be skipped")]
+    [TestCase("s1*3/256 c4", "s HundredTwentyEighth, s TwoHundredFiftySixth, C3 Quarter")]
     [TestCase("c128..", "1:16: a 128th has at most one dot, like d128.")]
     [TestCase("c128:64", "1:15: this :64 must be shorter than its note, like c4:16 or c8:32")]
     [TestCase(
-        "c256", @"1:12: duration 256 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
-    [TestCase(@"\time 4/128 c4", @"1:17: \time 4/128: the beat must be 1, 2, 4, 8, 16, 32 or 64")]
+        @"\time 4/1 c\longa <c e> r | s\longa | \time 6/1 c\longa. |",
+        "C3 Longa in 4/1, <C3 E3> Longa, - Longa, s Longa, C3 Longa. in 6/1")]
+    [TestCase(@"c\longa:32", "C3 Longa by ThirtySecond")]
     [TestCase(
-        @"\tuplet 4/3 { c128 d e f }",
-        @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
-            + @" in \tuplet 4/3")]
+        "c256 d r256 <c e>256",
+        "C3 TwoHundredFiftySixth, D3 TwoHundredFiftySixth, - TwoHundredFiftySixth,"
+            + " <C3 E3> TwoHundredFiftySixth")]
     [TestCase(
-        @"c128[ d\breve]",
-        "1:15: a beam joins only eighths and shorter notes: something under this one is longer")]
+        @"\tuplet 3/2 { c256 d e }",
+        "C3 TwoHundredFiftySixth/3, D3 TwoHundredFiftySixth/3, E3 TwoHundredFiftySixth/3!")]
+    [TestCase("c256 |", "1:16: bar check failed: this | comes 1/256 into a 4/4 bar")]
+    [TestCase("c256.", "1:15: a 256th has no dots, like d256")]
     [TestCase(
-        @"\breve",
-        "1:11: a length alone repeats the last note or chord, as in c4 8,"
-            + " but there is none before it")]
+        "c512", @"1:12: duration 512 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     public void LongestAndTheShortestNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -135,11 +135,147 @@ public class LunaNoteTest : LunaTranslatorTest
         "<c e>4~ <d f>",
         "1:17: this ~ ties <C3 E3> to <D3 F3>: a tie needs the same pitch on both sides")]
     [TestCase("<c e>4~ r", "1:17: this ~ ties to a rest: a note of the same pitch must follow")]
+    // A ~ inside a chord holds only its own note on, and that note must come next
+    [TestCase("<c~ e>4 <c f>", "<C3~ E3> Quarter, <C3 F3> Quarter")]
+    [TestCase("<c e~ g>4 <d e f>", "<C3 E3~ G3> Quarter, <D3 E3 F3> Quarter")]
+    [TestCase(
+        "<c~ e~>4 <c e> <c~ e>~ <c e>",
+        "<C3~ E3~> Quarter, <C3 E3> Quarter, <C3~ E3> Quarter~, <C3 E3> Quarter")]
+    [TestCase("<c~ e>4 c", "<C3~ E3> Quarter, C3 Quarter")]
+    [TestCase(@"\relative { <c~ e>4 <c f> }", "<C3~ E3> Quarter, <C3 F3> Quarter")]
+    [TestCase(
+        @"<c-1~ e>4 <c~\harmonic e> <c e>",
+        "<C3~ E3> Quarter finger 1 for note 0, <C3~ E3> Quarter harmonic 0, <C3 E3> Quarter")]
+    [TestCase(@"\tieUp <c~ e>4 <c f>", "<C3~ E3> Quarter tie (above), <C3 F3> Quarter tie (above)")]
+    // q and a length alone repeat the notes, but not their ties
+    [TestCase("<c~ e>4 q q", "<C3~ E3> Quarter, <C3 E3> Quarter, <C3 E3> Quarter")]
+    [TestCase("<c~ e>4 8 8", "<C3~ E3> Quarter, <C3 E3> Eighth, <C3 E3> Eighth")]
+    [TestCase(
+        "<c~ e>4 <d f>",
+        "1:13: this ~ ties C3 to <D3 F3>: a tie needs the same pitch on both sides")]
+    [TestCase(
+        "<c~ e~>4 <c f>",
+        "1:16: this ~ ties E3 to <C3 F3>: a tie needs the same pitch on both sides")]
+    [TestCase("<c~ e>4 r", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
+    [TestCase("<c~ e>4", "1:13: this ~ ties to nothing: a note of the same pitch must follow")]
+    [TestCase("<c~~ e>4 <c e>", "1:14: a note in a chord has at most one ~")]
+    [TestCase(
+        @"<c~ e>4\laissezVibrer <c e>",
+        @"1:18: a \laissezVibrer is a tie to nothing, but this note is tied to the next one"
+            + " already")]
+    [TestCase(
+        @"<c~ e>4 <c e>\repeatTie",
+        @"1:24: a \repeatTie is a tie from nothing, but this note is tied to the one before"
+            + " already")]
+    // Open ties too; a note that is really tied has none on that side, but the others may
+    [TestCase(@"<c\laissezVibrer e>4 q", "<C3 E3> Quarter rings 0, <C3 E3> Quarter")]
+    [TestCase(@"<c e\repeatTie\laissezVibrer>4", "<C3 E3> Quarter rings 1 tied from nothing 1")]
+    [TestCase(
+        @"<c~ e\laissezVibrer>4 <c e\repeatTie>",
+        "<C3~ E3> Quarter rings 1, <C3 E3> Quarter tied from nothing 1")]
+    [TestCase(
+        @"<c e\laissezVibrer>4~ <c f>", "<C3 E3> Quarter~ rings 1, <C3 F3> Quarter")]
+    [TestCase(
+        @"<c\laissezVibrer e>4~ <c f>",
+        @"1:13: a \laissezVibrer is a tie to nothing, but this note is tied to the next one"
+            + " already")]
+    [TestCase(
+        @"<c~ e>4 <c\repeatTie e>",
+        @"1:21: a \repeatTie is a tie from nothing, but this note is tied to the one before"
+            + " already")]
+    [TestCase(
+        @"<c\laissezVibrer\laissezVibrer e>4",
+        @"1:27: a note in a chord has at most one \laissezVibrer")]
+    [TestCase(
+        @"<c\laissezVibrer e>4\bendAfter -4",
+        @"1:31: a note has only one line after it: a \bendAfter or a \laissezVibrer")]
+    [TestCase(
+        @"<c\glissando e>4 <d f>",
+        @"1:13: a \glissando is for the whole chord: write it after the chord, like"
+            + @" <c e>4\glissando")]
+    [TestCase(
+        @"<c\p e>4",
+        @"1:13: a \p is for the whole chord: write it after the chord, like <c e>4\p")]
+    [TestCase(
+        @"<c e^\<>4 d\!",
+        @"1:15: a ^\< is for the whole chord: write it after the chord, like <c e>4^\<")]
+    [TestCase(
+        "<c[ e>8 d]",
+        "1:13: a [ is for the whole chord: write it after the chord, like <c e>4[")]
+    [TestCase(
+        "<c^\"solo\" e>4",
+        "1:13: a ^\"solo\" is for the whole chord: write it after the chord, like <c e>4^\"solo\"")]
+    // A slur goes from the note it is after to the note that its end is after
+    [TestCase(
+        "<c( e>4 d) <c e(>4 <d) f>",
+        "<C3 E3> Quarter( 0, D3 Quarter), <C3 E3> Quarter( 1, <D3 F3> Quarter) 0")]
+    [TestCase(
+        "<c^( e>4 <d)( f> e)",
+        "<C3 E3> Quarter( 0 (above), <D3 F3> Quarter) 0( 0, E3 Quarter)")]
+    [TestCase(@"<c\(( e>4 <d) f> e\)", @"<C3 E3> Quarter( 0\( 0, <D3 F3> Quarter) 0, E3 Quarter\)")]
+    [TestCase("<c( e>4 q) 4", "<C3 E3> Quarter( 0, <C3 E3> Quarter), <C3 E3> Quarter")]
+    [TestCase(@"\grace <c( e>8 d4)", "{<C3 E3> Eighth( 0} D3 Quarter)")]
+    [TestCase(@"\grace c8( <d) f>4", "{C3 Eighth(} <D3 F3> Quarter) 0")]
+    [TestCase(@"\grace <c e>8( d4)", "{( <C3 E3> Eighth} D3 Quarter)")]
+    [TestCase(
+        "<c( e(>4 d)",
+        "1:16: a chord has at most one (, whether it is inside its < > or after them"
+            + @"; overlapping ones need labels, like \=1( and \=2(")]
+    [TestCase(
+        "<c( e>4( d)",
+        "1:13: a chord has at most one (, whether it is inside its < > or after them"
+            + @"; overlapping ones need labels, like \=1( and \=2(")]
+    [TestCase("<c() e>4 d", "1:14: this ) ends no slur: an earlier note needs a (, like d4( e)")]
+    [TestCase("<c) e>4 d", "1:13: this ) ends no slur: an earlier note needs a (, like d4( e)")]
+    [TestCase("<c( e>4 d", "1:13: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase("<c e c>4", "1:16: C3 is already in this chord")]
     [TestCase("<c e'> d4", "1:11: '<c e'>' needs a length, like <c e'>4" + NoLength)]
+    // Articulations inside a chord are for one note, those after it for all; q leaves them out
+    [TestCase("<c-. e>4 q", "<C3 E3> Quarter Staccato for note 0, <C3 E3> Quarter")]
+    [TestCase(
+        "<c-. e-. g-- >4-^",
+        "<C3 E3 G3> Quarter Marcato Staccato for note 0 Staccato for note 1 Tenuto for note 2")]
+    [TestCase(
+        @"<c-.-> e^\staccato g_!>4",
+        "<C3 E3 G3> Quarter Staccato for note 0 Accent for note 0 Staccato for note 1 (above)"
+            + " Staccatissimo for note 2 (below)")]
+    [TestCase(
+        "<c-1-.~ e-> >4 <c e>",
+        "<C3~ E3> Quarter finger 1 for note 0 Staccato for note 0 Accent for note 1,"
+            + " <C3 E3> Quarter")]
+    [TestCase(
+        @"\grace <c-. e>8 <c e_- >4",
+        "{<C3 E3> Eighth Staccato for note 0} <C3 E3> Quarter Tenuto for note 1 (below)")]
+    [TestCase(@"<c e\accent>4 8", "<C3 E3> Quarter Accent for note 1, <C3 E3> Eighth")]
+    [TestCase(
+        "<c-. e->>4",
+        "1:19: a > right after the accent -> needs a space in front of it, as in <c e-> >4")]
+    [TestCase(
+        "<c e^>>4",
+        "1:17: a > right after the accent ^> needs a space in front of it, as in <c e^> >4")]
+    [TestCase(@"<c-.\staccato e>4", "1:15: a note in a chord has at most one staccato")]
+    // A fermata or bow stroke is for the whole chord, but an ornament knows its note
+    [TestCase(@"<c\fermata e>4 q", "<C3 E3> Quarter fermata, <C3 E3> Quarter")]
+    [TestCase(@"<c e_\downbow>4", "<C3 E3> Quarter Down bow (below)")]
+    [TestCase(
+        @"<c\trill e-.^\open>4\prall",
+        "<C3 E3> Quarter ShortTrill Trill for note 0 Open for note 1 (above) Staccato for note 1")]
+    [TestCase(
+        @"\grace <c\mordent e>8 c4", "{<C3 E3> Eighth Mordent for note 0} C3 Quarter")]
+    [TestCase(
+        @"<c\fermata e\shortfermata>4",
+        "1:23: a chord has at most one fermata, whether it is inside its < > or after them")]
+    [TestCase(
+        @"<c\upbow e>4\downbow",
+        "1:13: a chord has at most one bow stroke, whether it is inside its < > or after them")]
+    [TestCase(
+        @"<c\trill e\trill>4",
+        @"1:21: a chord has at most one \trill, whether it is inside its < > or after them")]
     // The length belongs to the whole chord
-    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {NOTE_NAME, '>', '\\parenthesize'}")]
-    [TestCase("<>4", "1:12: mismatched input '>' expecting {NOTE_NAME, '\\parenthesize'}")]
+    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {CROSS, '\\hide', NOTE_NAME, '>',"
+        + " '\\parenthesize'}")]
+    [TestCase("<>4", "1:12: mismatched input '>' expecting {CROSS, '\\hide', NOTE_NAME,"
+        + " '\\parenthesize'}")]
     public void Chords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -321,7 +457,8 @@ public class LunaNoteTest : LunaTranslatorTest
         @"1:31: a length right after the words of a \tempo is for its speed, as in \tempo ""Allegro"""
         + " 4 = 90: write out the note, like c4")]
     [TestCase(
-        "c4 5", @"1:14: duration 5 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
+        "c4 5", @"1:14: duration 5 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     public void LengthAlone(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -397,6 +534,10 @@ public class LunaNoteTest : LunaTranslatorTest
         @"a \rest makes one note a rest at its height, so it comes right after that note and its"
         + @" length, like c4\rest or c4\rest\p";
 
+    private const string NoFirstPart =
+        "this crosses a barline, but starts where no note could be as long as its first part: end"
+        + " it there, and go on in the next bar";
+
     // s: time in which no rest is drawn
     [TestCase(
         @"c4 s s8. s16\p s4^""a""\< | s1\! d",
@@ -419,7 +560,7 @@ public class LunaNoteTest : LunaTranslatorTest
             + " s Eighth, s ThirtySecond., s SixtyFourth")]
     [TestCase(
         @"s4*2/3 c1",
-        @"1:14: this is not as long as some number of 128ths, so it cannot be skipped")]
+        "1:18: " + NoFirstPart)]
     [TestCase(@"s1*3/0 c1", @"1:14: a length can be multiplied by 1 to 9999, not 3/0")]
     public void SIsTimeWithoutARest(string music, string expected)
     {
@@ -438,11 +579,77 @@ public class LunaNoteTest : LunaTranslatorTest
             + @" so there is no length to repeat")]
     [TestCase(
         @"c4 \skip 4*2/3",
-        @"1:22: this is not as long as some number of 128ths, so it cannot be skipped")]
+        "C3 Quarter, s Quarter*2/3")]
     [TestCase(
         @"c4 \skip 3",
-        @"1:20: duration 3 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
+        @"1:20: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     public void Skip(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Its length and pitch count for what follows, but a q does not repeat its chord
+    [TestCase(@"c4 \skip c8 d e", "C3 Quarter, s Eighth, D3 Eighth, E3 Eighth")]
+    [TestCase(@"c4 \skip d8 4 e", "C3 Quarter, s Eighth, D3 Quarter, E3 Quarter")]
+    [TestCase(@"c8 \skip c d", "C3 Eighth, s Eighth, D3 Eighth")]
+    [TestCase(@"\relative c' { c4 \skip g' a }", "C4 Quarter, s Quarter, A4 Quarter")]
+    [TestCase(
+        @"<c e>4 \skip <d f>8 q \skip q2",
+        "<C3 E3> Quarter, s Eighth, <C3 E3> Eighth, s Half")]
+    [TestCase(
+        @"<c \parenthesize e>4 \skip <d f>8 4 q",
+        "<C3 E3> Quarter note 1 in parentheses, s Eighth, <D3 F3> Quarter,"
+            + " <C3 E3> Quarter note 1 in parentheses")]
+    [TestCase(@"\skip r8 d \skip s4*2 e2", "s Eighth, D3 Eighth, s Quarter, s Quarter, E3 Half")]
+    [TestCase(@"\skip c4*2/3 d", "s Quarter*2/3, D3 Quarter*2/3")]
+    [TestCase(@"\skip c4\p d", @"1:19: " + NoSkipSigns)]
+    [TestCase(@"\skip c!4 d", @"1:18: " + NoSkipSigns)]
+    [TestCase(@"\skip <c-. e>4 d", @"1:18: " + NoSkipSigns)]
+    public void SkipOfANote(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string NoSkipSigns =
+        @"nothing is played or drawn for a \skip, so its note has only a pitch and a length";
+
+    // c4*2/3: written as a quarter, but shorter, and so are the notes after it
+    [TestCase(
+        "c4*2/3 d r <c e> q q c8 c",
+        "C3 Quarter*2/3, D3 Quarter*2/3, - Quarter*2/3, <C3 E3> Quarter*2/3, <C3 E3> Quarter*2/3,"
+            + " <C3 E3> Quarter*2/3, C3 Eighth, C3 Eighth")]
+    [TestCase(
+        "c4*4/6 c2.*1/3 c8*2 c4*3/3",
+        "C3 Quarter*2/3, C3 Half.*1/3, C3 Eighth*2/1, C3 Quarter")]
+    [TestCase(
+        "c8[*2/3 d e] c4", "1:14: a * is only right after a length, and only once, as in c4*2/3")]
+    [TestCase(
+        "c8*2/3[ d e] c8*2/3-.( d e)",
+        "C3 Eighth*2/3 [, D3 Eighth*2/3, E3 Eighth*2/3 ], C3 Eighth*2/3( Staccato,"
+            + " D3 Eighth*2/3, E3 Eighth*2/3)")]
+    [TestCase("c4*2/3 s d", "C3 Quarter*2/3, s Quarter*2/3, D3 Quarter*2/3")]
+    [TestCase("s4*2/3 d4", "s Quarter*2/3, D3 Quarter")]
+    [TestCase("c1*1/2 d | e1", "C3 Whole*1/2, D3 Whole*1/2, E3 Whole")]
+    [TestCase(
+        @"\tuplet 3/2 { c4*3/2 d e }",
+        "C3 Quarter*3/2/3, D3 Quarter*3/2/3, E3 Quarter*3/2/3!")]
+    [TestCase("c4*2/3 d e | f1", "1:22: bar check failed: this | comes 2/4 into a 4/4 bar")]
+    [TestCase("c4*0", "1:14: a length can be multiplied by 1 to 9999, not 0")]
+    [TestCase(
+        "c4*1/11",
+        "1:14: with this * its length does not come out even: use a fraction such as 2/3 or 4/5")]
+    [TestCase(
+        "c128*1/3", "1:16: with this * it is too short: it lasts at least as long as a 256th")]
+    [TestCase("c1*65", "1:14: with this * it is too long: at most 64 whole notes")]
+    [TestCase(
+        "c4*2/3*3/2", "1:17: a * is only right after a length, and only once, as in c4*2/3")]
+    [TestCase("c*2/3", "1:12: a * is only right after a length, and only once, as in c4*2/3")]
+    [TestCase("c4*2/3:16", "1:17: a note with a * cannot have a tremolo")]
+    [TestCase(
+        "r2 c1*2/3", "1:14: with its * this crosses a barline: it must stay within one 4/4 bar")]
+    [TestCase("c4*2/3 d1", "1:18: " + NoFirstPart)]
+    public void LengthsWithAFactor(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
@@ -531,7 +738,8 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase("c4 &d e", "1:14: '&'" + NotInMusic)]
     [TestCase("c,'4", "1:13: a note goes up with ' or down with , but not both")]
     [TestCase(
-        "d3", @"1:12: duration 3 is not supported: use \breve, 1, 2, 4, 8, 16, 32, 64 or 128")]
+        "d3", @"1:12: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
+            + " 64, 128 or 256")]
     [TestCase("d4...", "1:15: at most 2 dots, like d4..")]
     [TestCase("d4 e f |", "1:18: bar check failed: this | comes 3/4 into a 4/4 bar")]
     [TestCase("d8 |", "1:14: bar check failed: this | comes 2/16 into a 4/4 bar")]

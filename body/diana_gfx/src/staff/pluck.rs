@@ -7,6 +7,7 @@ use super::canvas::Canvas;
 use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
+use super::size::scale_of;
 use super::text::sized_text;
 use crate::Engraver;
 
@@ -32,6 +33,8 @@ pub(super) struct PluckLetter {
 /// The letters of one note or chord, all from its column
 pub(super) struct PluckGroup {
     letters: Vec<PluckLetter>,
+    /// Smaller than 1 at small notes
+    scale: f32,
     /// Where the first of them may start
     start: f32,
     /// How far they and the gap after them reach: 0 without any
@@ -81,6 +84,7 @@ impl Engraver {
         heads: &[Head],
         heads_end: f32,
     ) -> Option<PluckGroup> {
+        let scale = scale_of(event);
         let mut letters: Vec<PluckLetter> = Vec::new();
         for head in heads {
             for each in event.note_plucks() {
@@ -91,7 +95,7 @@ impl Engraver {
                         finger: each.finger,
                         position: head.position,
                         x: 0.0,
-                        width: self.pluck_size(lines.space, each.finger)?.0,
+                        width: self.pluck_size(scale * lines.space, each.finger)?.0,
                     });
                 }
             }
@@ -99,6 +103,7 @@ impl Engraver {
         let start = heads_end + GAP * lines.space;
         let mut group = PluckGroup {
             letters,
+            scale,
             start,
             end: 0.0,
         };
@@ -114,8 +119,7 @@ impl Engraver {
     ) -> Option<()> {
         let mut heads_end = 0.0_f32;
         for note in notes.iter() {
-            let length = note.placed.event.length();
-            let dots_end = self.dots_end(lines, length, note.dots_left);
+            let dots_end = self.dots_end(lines, &note.placed.event, note.dots_left);
             heads_end = heads_end.max(note.x + dots_end.unwrap_or(note.dots_left));
         }
         let mut placed: Vec<PluckLetter> = Vec::new();
@@ -141,7 +145,7 @@ impl Engraver {
         at: Spot,
         scale: f32,
     ) -> Option<()> {
-        let space = scale * lines.space;
+        let space = scale * plucks.scale * lines.space;
         for each in &plucks.letters {
             let base = lines.y(at.staff, each.position) - DROP * space;
             let x = at.x + scale * each.x;

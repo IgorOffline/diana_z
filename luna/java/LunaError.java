@@ -4,6 +4,7 @@ import static compiler.CompileError.charAt;
 import static compiler.CompileError.show;
 
 import compiler.CompileError;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Set;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Lexer;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 
@@ -27,32 +29,51 @@ public final class LunaError implements CompileError.LexerErrorWording {
   static final String ACCIDENTAL_STYLES =
       "write \\accidentalStyle default, modern, modern-cautionary, forget or dodecaphonic";
 
+  static final String PITCHED_TRILL_EXAMPLE =
+      ", as in \\pitchedTrill c4\\startTrillSpan es d\\stopTrillSpan";
+
+  /** Each one is a diana_music Omission too */
+  private static final List<String> OMITTED_SIGNS =
+      Arrays.asList("Stem", "Flag", "Dots", "Accidental", "TupletNumber", "TupletBracket");
+
+  private static final String OMISSIONS =
+      "write \\omit Stem, Flag, Dots, Accidental, TupletNumber or TupletBracket, or \\hide c4 for a"
+          + " note without its head";
+
   /** What comes after something that music cannot have */
   static final String NOT_IN_MUSIC =
       " is not allowed in music: write notes like d4 fis8. bes'2~, accidentals to show in any case"
-          + " like cis!4 or cis?4, slurs like d4( e) or d4\\( e\\), open ties like"
+          + " like cis!4 or cis?4, slurs like d4( e) or d4\\( e\\), overlapping ones like"
+          + " d4\\=1( e\\=2( f\\=1) g\\=2), open ties like"
           + " d4\\laissezVibrer or d4\\repeatTie, beams like d8[ e], slides like d4\\glissando e,"
           + " dynamics like d4\\p, d4\\sfz, d4\\< e\\! or d4\\cresc e\\!, articulations like d4-."
           + " or d4->, fermatas like d4\\fermata or d4\\longfermata, bow strokes like d4\\downbow"
-          + " or d4\\upbow, ornaments like d4\\trill or d4\\startTrillSpan e\\stopTrillSpan,"
+          + " or d4\\upbow, ornaments like d4\\trill, d4\\startTrillSpan e\\stopTrillSpan or"
+          + " \\pitchedTrill d4\\startTrillSpan es c\\stopTrillSpan,"
           + " tremolos like d4:16, pedals like d4\\sustainOn e\\sustainOff or d4\\unaCorda"
           + " e\\treCorde, fingers like d4-1 or <c-1 e-3>4, strings like d4\\4"
           + " or <c\\5 e\\4>4, words like d4^\"pizz.\", d4_\"dolce\""
           + " or d4^\\markup \\italic \"dolce\", or with a line like d4\\tweak"
           + " bound-details.left.text \"rit.\" \\startTextSpan e\\stopTextSpan, chords like <c e"
-          + " g>4 or <c e g>4\\arpeggio, q for the last chord again, 8 for the last note or chord"
-          + " again, rests like r4, R1 or a'4\\rest, s4 or \\skip 4 for silence without a rest, bar"
+          + " g>4, <c e g>4\\arpeggio or <c~ e>4 <c f>, or with signs"
+          + " for one note like <c-. e>4, q for the last chord again, 8 for the last note or chord"
+          + " again, d4*2/3 for a shorter one, \\xNote d4 for an x as its head,"
+          + " \\hide d4 for an empty place there,"
+          + " rests like r4, R1 or a'4\\rest, s4 or \\skip 4 for silence without a rest, bar"
           + " checks |, barlines like \\bar \"||\", \\breathe, \\caesura, \\break, \\pageBreak,"
           + " \\tempo \"Allegro\" 4 = 90, \\mark \\default, \\segnoMark \\default, \\codaMark"
           + " \\default, \\textMark \"Trio\", \\textEndMark \"Fine\", \\key d \\major, \\clef bass,"
-          + " \\ottava 1, directions like \\stemUp, \\slurDown or \\tieNeutral, \\autoBeamOff,"
+          + " \\ottava 1, directions like \\stemUp, \\slurDown or \\tieNeutral, \\slurDashed,"
+          + " \\tieDotted, \\autoBeamOff,"
           + " \\arpeggioArrowDown, \\xNotesOn, \\harmonicsOff, \\improvisationOn, \\hideNotes,"
+          + " \\tiny, \\normalsize, \\omit Stem,"
           + " \\time 3/4, \\time 2,2,3 7/8, \\partial 4, \\numericTimeSignature,"
           + " \\accidentalStyle modern, \\cadenzaOn,"
           + " \\repeat unfold 2 { }, \\repeat volta 2 { } \\alternative { { } { } }, \\repeat"
           + " percent 2 { }, \\repeat tremolo 4 { c16 e }, \\repeat segno 2 { c d \\volta 2 \\fine"
           + " \\volta 1 { e } }, \\fine, \\section, \\sectionLabel \"Trio\", \\tuplet 3/2 { },"
-          + " \\grace d8 c4, \\afterGrace c2 { d16 e }, << { c'4 } \\\\ { e4 } >>, \\relative { },"
+          + " \\grace d8 c4, \\afterGrace c2 { d16 e }, \\after 4 \\f c2,"
+          + " << { c'4 } \\\\ { e4 } >>, \\relative { },"
           + " \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\", or \\melody for what"
           + " is in music melody { }, and close with }";
 
@@ -77,6 +98,9 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterSpeed = false;
     boolean isAfterRangeDash = false;
     boolean isAfterParenthesize = false;
+    boolean isAfterPitchedTrill = false;
+    boolean isAfterCross = false;
+    boolean isAfterHide = false;
     for (Token token : tokens.getTokens()) {
       if (isAfterVerseNumber && token.getType() != LunaLexer.STRING) {
         throw CompileError.at(
@@ -89,6 +113,47 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + " of one note in a chord, as in <c \\parenthesize e>4");
       }
       isAfterParenthesize = token.getType() == LunaLexer.PARENTHESIZE;
+      if (isAfterHide && !canBeHidden(token)) {
+        throw CompileError.at(
+            token,
+            "a \\hide goes in front of one note, chord or rest, as in \\hide c4, or of one note in"
+                + " a chord, as in <c \\hide e>4; \\hideNotes hides all from there on, and \\omit"
+                + " Stem only the stems");
+      }
+      isAfterHide = token.getType() == LunaLexer.HIDE_HEAD;
+      checkOmission(token);
+      boolean isRest = token.getType() == LunaLexer.REST;
+      if (isAfterCross && (isRest || token.getType() == LunaLexer.SKIP_REST)) {
+        throw CompileError.at(
+            token,
+            "this " + before.getText() + " goes in front of a note, a chord or { }, not a rest");
+      }
+      isAfterCross = token.getType() == LunaLexer.CROSS;
+      if (token.getType() == LunaLexer.MULTIPLY && !isLengthEnd(before)) {
+        throw CompileError.at(
+            token, "a * is only right after a length, and only once, as in c4*2/3");
+      }
+      boolean isCross = token.getType() == LunaLexer.CROSS;
+      boolean canHaveTrill = canBeInParentheses(token) && !isRest && !isCross;
+      if (isAfterPitchedTrill && !isAfterParenthesize && !canHaveTrill) {
+        throw CompileError.at(
+            token, "a \\pitchedTrill goes in front of a note or chord" + PITCHED_TRILL_EXAMPLE);
+      }
+      isAfterPitchedTrill = token.getType() == LunaLexer.PITCHED_TRILL;
+      // In e->>4 the two > would be the end of a << >>, and not an accent and the end of a chord
+      if (before != null
+          && before.getType() == LunaLexer.ACCENT
+          && !before.getText().startsWith("\\")
+          && before.getStopIndex() + 1 == token.getStartIndex()
+          && token.getText().startsWith(">")) {
+        throw CompileError.at(
+            token,
+            "a > right after the accent "
+                + before.getText()
+                + " needs a space in front of it, as in <c e"
+                + before.getText()
+                + " >4");
+      }
       isAfterVerseNumber = token.getType() == LunaLexer.VERSE_NUMBER;
       if (token.getText().equals("\\bendAfter")) {
         throw CompileError.at(
@@ -263,11 +328,55 @@ public final class LunaError implements CompileError.LexerErrorWording {
     }
   }
 
+  private static boolean isLengthEnd(Token token) {
+    if (token == null) {
+      return false;
+    }
+    int type = token.getType();
+    return type == LunaLexer.NUMBER
+        || type == LunaLexer.BREVE
+        || type == LunaLexer.LONGA
+        || type == LunaLexer.DOT;
+  }
+
+  /** Stops at an \omit of a sign that is always drawn, and at a \once without an \omit or a size */
+  private static void checkOmission(Token token) {
+    String text = token.getText();
+    if (text.equals("\\omit")) {
+      throw CompileError.at(token, "an \\omit needs the name of a sign: " + OMISSIONS);
+    }
+    if (text.equals("\\undo")) {
+      throw CompileError.at(token, "an \\undo is only for an \\omit, as in \\undo \\omit Stem");
+    }
+    if (text.equals("\\once")) {
+      throw CompileError.at(
+          token,
+          "a \\once is only for a size or an \\omit, as in \\once \\tiny c4 or \\once \\omit Stem"
+              + " c4");
+    }
+    if (token.getType() != LunaLexer.OMIT) {
+      return;
+    }
+    String sign = text.substring(text.indexOf("\\omit") + "\\omit".length()).trim();
+    if (!OMITTED_SIGNS.contains(sign)) {
+      throw CompileError.at(token, "an \\omit " + sign + " is not supported: " + OMISSIONS);
+    }
+  }
+
+  private static boolean canBeHidden(Token token) {
+    int type = token.getType();
+    boolean isBefore = type == LunaLexer.PARENTHESIZE || type == LunaLexer.PITCHED_TRILL;
+    return isBefore || type != LunaLexer.HIDE_HEAD && canBeInParentheses(token);
+  }
+
   private static boolean canBeInParentheses(Token token) {
     int type = token.getType();
     return type == LunaLexer.NOTE_NAME
         || type == LunaLexer.NUMBER
         || type == LunaLexer.BREVE
+        || type == LunaLexer.LONGA
+        || type == LunaLexer.CROSS
+        || type == LunaLexer.HIDE_HEAD
         || type == LunaLexer.CHORD_START
         || type == LunaLexer.SAME_CHORD
         || type == LunaLexer.REST;
@@ -386,6 +495,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
     }
   }
 
+  /** What the user wrote there, with its spaces, as in \hide e */
+  static String written(ParserRuleContext ctx) {
+    CharStream in = ctx.start.getInputStream();
+    Interval all = Interval.of(ctx.start.getStartIndex(), ctx.stop.getStopIndex());
+    return in.getText(all).replaceAll("\\s+", " ");
+  }
+
   /** A ! or ? is between a note's name with its octave and its length, as in cis'!4 */
   private static void checkShown(Token before, Token token) {
     boolean isMisplaced;
@@ -427,6 +543,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       case LunaLexer.MARKUP_WORDS:
       case LunaLexer.MARKUP_START:
       case LunaLexer.UNCLOSED_STRING:
+      case LunaLexer.SLUR_LABEL:
       case LunaLexer.SLUR_START:
       case LunaLexer.PHRASE_START:
       case LunaLexer.TRILL_START:

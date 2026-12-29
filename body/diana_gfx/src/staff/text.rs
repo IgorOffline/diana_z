@@ -43,17 +43,17 @@ impl Engraver {
     ) -> Option<()> {
         let mut drawn: Vec<Place> = Vec::new();
         for event in events {
-            for (spot, words) in words_of(event, Side::Above) {
-                let place = self.place(lines, spot, words, Side::Above)?;
+            for words in words_of(event, Side::Above) {
+                let place = self.place(lines, &words, Side::Above)?;
                 let edge = highest(events, changes, place.left, place.right);
                 let near = edge.max(staff + lines.height()) + CLEARANCE * lines.space;
-                self.words(canvas, lines, words, place.at(near), &mut drawn)?;
+                self.words(canvas, lines, &words, place.at(near), &mut drawn)?;
             }
-            for (spot, words) in words_of(event, Side::Below) {
-                let place = self.place(lines, spot, words, Side::Below)?;
+            for words in words_of(event, Side::Below) {
+                let place = self.place(lines, &words, Side::Below)?;
                 let edge = lowest(events, changes, place.left, place.right);
                 let near = -edge.min(staff) + CLEARANCE * lines.space;
-                self.words(canvas, lines, words, place.at(near), &mut drawn)?;
+                self.words(canvas, lines, &words, place.at(near), &mut drawn)?;
             }
         }
         for place in drawn {
@@ -72,16 +72,10 @@ impl Engraver {
     }
 
     /// The room that words need, with a gap at both ends, as if the staff were at height 0
-    fn place(
-        &self,
-        lines: LineGroup,
-        spot: WordSpot,
-        words: &[TextPart],
-        side: Side,
-    ) -> Option<Place> {
-        let space = lines.space;
-        let size = self.parts(&mut Canvas::new(), words, 0.0, 0.0, space)?;
-        let left = match spot {
+    fn place(&self, lines: LineGroup, words: &SpotWords, side: Side) -> Option<Place> {
+        let space = words.scale * lines.space;
+        let size = self.parts(&mut Canvas::new(), words.parts, 0.0, 0.0, space)?;
+        let left = match words.spot {
             WordSpot::Start(x) => x,
             WordSpot::Middle(x) => x - size.right / 2.0,
         };
@@ -101,18 +95,18 @@ impl Engraver {
         &self,
         canvas: &mut Canvas,
         lines: LineGroup,
-        words: &[TextPart],
+        words: &SpotWords,
         wanted: Place,
         drawn: &mut Vec<Place>,
     ) -> Option<()> {
-        let space = lines.space;
+        let space = words.scale * lines.space;
         let place = free_place(drawn, lines, wanted);
-        let size = self.parts(&mut Canvas::new(), words, 0.0, 0.0, space)?;
+        let size = self.parts(&mut Canvas::new(), words.parts, 0.0, 0.0, space)?;
         let base = match place.side {
             Side::Above => place.near + (-size.low).max(DESCENT * space),
             Side::Below => -place.near - size.high.max(ASCENT * space),
         };
-        self.parts(canvas, words, place.left + GAP * space, base, space)?;
+        self.parts(canvas, words.parts, place.left + GAP * space, base, space)?;
         drawn.push(place);
         Some(())
     }
@@ -171,10 +165,17 @@ enum WordSpot {
     Middle(f32),
 }
 
+/// Words in one place, where a `scale` of 1 is as large as others
+struct SpotWords<'a> {
+    spot: WordSpot,
+    parts: &'a [TextPart],
+    scale: f32,
+}
+
 /// The words on one side of an event and of the small notes before and after it, from left to
 /// right
-fn words_of(event: &EventBox, side: Side) -> Vec<(WordSpot, &[TextPart])> {
-    let mut all: Vec<(WordSpot, &[TextPart])> = Vec::new();
+fn words_of(event: &EventBox, side: Side) -> Vec<SpotWords<'_>> {
+    let mut all: Vec<SpotWords> = Vec::new();
     add_small_words(&mut all, &event.signs_before, side);
     // Words start where their note does; at a rest in the middle of its bar their middle is there
     let spot = if event.left > event.start {
@@ -186,25 +187,29 @@ fn words_of(event: &EventBox, side: Side) -> Vec<(WordSpot, &[TextPart])> {
         Side::Above => &event.texts_over,
         Side::Below => &event.texts_under,
     };
-    for words in texts {
-        all.push((spot, words));
+    for parts in texts {
+        all.push(SpotWords {
+            spot,
+            parts,
+            scale: event.scale,
+        });
     }
     add_small_words(&mut all, &event.signs_after, side);
     all
 }
 
-fn add_small_words<'a>(
-    all: &mut Vec<(WordSpot, &'a [TextPart])>,
-    signs: &'a [SmallSign],
-    side: Side,
-) {
+fn add_small_words<'a>(all: &mut Vec<SpotWords<'a>>, signs: &'a [SmallSign], side: Side) {
     for sign in signs {
         let texts = match side {
             Side::Above => &sign.texts_over,
             Side::Below => &sign.texts_under,
         };
-        for words in texts {
-            all.push((WordSpot::Start(sign.left), words));
+        for parts in texts {
+            all.push(SpotWords {
+                spot: WordSpot::Start(sign.left),
+                parts,
+                scale: 1.0,
+            });
         }
     }
 }

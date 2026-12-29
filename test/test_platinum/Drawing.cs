@@ -64,6 +64,13 @@ public class Slur
     }
 }
 
+/// <summary>A tie or slur of dashes or dots: the outer edge of each one, from left to right
+/// </summary>
+public class DashedCurve
+{
+    public readonly List<Tie> Dashes = new List<Tie>();
+}
+
 /// <summary>The wavy line in front of a chord, around X</summary>
 public class Arpeggio
 {
@@ -149,6 +156,10 @@ public class Drawing
     static readonly Regex viewBox = new Regex(@"viewBox=""\S+ (\S+) ");
     static readonly Regex slurPath =
         new Regex(@"<path d=""M (\S+) (\S+) C \S+ (\S+) \S+ (\S+) (\S+) (\S+) C ");
+    static readonly Regex dashedPath = new Regex(
+        @"<path stroke=""currentColor"" stroke-width=""\S+"" stroke-linejoin=""round"""
+        + @" d=""([^""]+)""");
+    static readonly Regex dash = new Regex(@"M (\S+) (\S+) Q \S+ (\S+) (\S+) ");
     static readonly Regex hairpinPath = new Regex(
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L (\S+) (\S+) M \S+ (\S+) L \S+ ([^""]+)""");
     // Each wave has two curves
@@ -198,6 +209,7 @@ public class Drawing
 
     public readonly List<Tie> Ties = new List<Tie>();
     public readonly List<Slur> Slurs = new List<Slur>();
+    public readonly List<DashedCurve> DashedCurves = new List<DashedCurve>();
     /// <summary>The right ends of the brackets with an 8, 15 or 22</summary>
     public readonly List<double> OctaveHooks = new List<double>();
     public readonly List<Arpeggio> Arpeggios = new List<Arpeggio>();
@@ -205,7 +217,7 @@ public class Drawing
     public readonly List<ArpeggioShape> Arrows = new List<ArpeggioShape>();
     public readonly List<ArpeggioShape> Brackets = new List<ArpeggioShape>();
     public readonly List<ArpeggioShape> Parentheses = new List<ArpeggioShape>();
-    /// <summary>The middles of the x of half and whole notes, which the font does not have</summary>
+    /// <summary>The middles of the x heads of half and whole notes, which the font lacks</summary>
     /// <summary>The slashes that are the heads of notes, from their lower left to their upper right
     /// end</summary>
     public readonly List<Slide> Slashes = new List<Slide>();
@@ -333,6 +345,16 @@ public class Drawing
         {
             Ties.Add(new Tie(Number(match, 1), Number(match, 4), Number(match, 2),
                 Number(match, 3)));
+        }
+        foreach (Match match in dashedPath.Matches(svg))
+        {
+            DashedCurve curve = new DashedCurve();
+            foreach (Match one in dash.Matches(match.Groups[1].Value))
+            {
+                curve.Dashes.Add(new Tie(Number(one, 1), Number(one, 4), Number(one, 2),
+                    Number(one, 3)));
+            }
+            DashedCurves.Add(curve);
         }
         foreach (Match match in slurPath.Matches(svg))
         {
@@ -539,6 +561,7 @@ public class Drawing
             case "diamond": return "E0D9";
             case "whole diamond": return "E0D8";
             case "double whole head": return "E0A0";
+            case "longa head": return "E0A1";
             case "whole head": return "E0A2";
             case "half head": return "E0A3";
             case "eighth flag up": return "E240";
@@ -549,6 +572,8 @@ public class Drawing
             case "64th flag down": return "E247";
             case "128th flag up": return "E248";
             case "128th flag down": return "E249";
+            case "256th flag up": return "E24A";
+            case "256th flag down": return "E24B";
             case "double whole": return "E1D0";
             case "whole": return "E1D2";
             case "half stem up": return "E1D3";
@@ -561,6 +586,8 @@ public class Drawing
             case "64th stem down": return "E1DE";
             case "128th stem up": return "E1DF";
             case "128th stem down": return "E1E0";
+            case "256th stem up": return "E1E1";
+            case "256th stem down": return "E1E2";
             case "dot": return "E1E7";
             case "flat": return "E260";
             case "natural": return "E261";
@@ -579,6 +606,8 @@ public class Drawing
             case "thirty-second rest": return "E4E8";
             case "64th rest": return "E4E9";
             case "128th rest": return "E4EA";
+            case "256th rest": return "E4EB";
+            case "longa rest": return "E4E1";
             case "double whole rest": return "E4E2";
             case "triplet": return "E883";
             case "tremolo 1": return "E220";

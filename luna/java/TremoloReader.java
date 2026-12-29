@@ -35,6 +35,9 @@ final class TremoloReader {
       throw CompileError.at(
           ctx, "the notes of a \\repeat tremolo are 8, 16, 32 or 64, without a dot" + EXAMPLE);
     }
+    if (each.isMultiplied()) {
+      throw CompileError.at(ctx, "the notes of a \\repeat tremolo cannot have a *" + EXAMPLE);
+    }
     int passes = RepeatReader.passes(ctx);
     Length all = written((long) passes * Item.ticks(items));
     if (all == null) {
@@ -61,6 +64,9 @@ final class TremoloReader {
       throw CompileError.at(
           ctx, "a note in a \\repeat tremolo cannot have another tremolo of its own");
     }
+    if (!item.marks.laters.isEmpty()) {
+      throw CompileError.at(ctx, "a note in a \\repeat tremolo cannot have an \\after");
+    }
     MarkTokenGroup marks = item.marks;
     if (marks.beamStart != null || marks.beamEnd != null || marks.noBeam != null) {
       throw CompileError.at(
@@ -73,9 +79,14 @@ final class TremoloReader {
         ctx, "a \\repeat tremolo has one or two notes or chords, and nothing else" + EXAMPLE);
   }
 
-  /** The one note, with up to two dots, that is this long; null when there is none */
+  /**
+   * The one note, with up to two dots, that is this long; null when there is none, or only a longa
+   */
   private static Length written(long ticks) {
     for (String duration : Music.TICKS.keySet()) {
+      if (duration.equals("Longa")) {
+        continue;
+      }
       for (int dots = 0; dots <= 2; dots++) {
         Length length = new Length(duration, dots);
         if (length.ticks() == ticks) {

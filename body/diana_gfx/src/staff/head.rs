@@ -5,6 +5,7 @@ use diana_music::{Duration, Event, HeadShape};
 use super::beam::STEM_FROM_HEAD;
 use super::canvas::Canvas;
 use super::layout::Head;
+use super::size::scale_of;
 use crate::{Engraver, smufl};
 
 /// How far over the middle of its head a stem that goes up starts, in staff spaces
@@ -24,7 +25,6 @@ pub(super) struct HeadColumn {
     pub(super) stem_up: bool,
     /// The width of the widest one, before they are made smaller
     pub(super) widest: f32,
-    pub(super) x: f32,
     pub(super) scale: f32,
 }
 
@@ -34,13 +34,13 @@ impl Engraver {
     pub(super) fn head_width(&self, event: &Event) -> Option<f32> {
         let duration = event.length().duration;
         if event.pitches().is_empty() {
-            return self.width(smufl::notehead(duration));
+            return Some(scale_of(event) * self.width(smufl::notehead(duration))?);
         }
         let mut widest = 0.0_f32;
         for &pitch in event.pitches() {
             widest = widest.max(self.shape_width(duration, event.head_shape(pitch))?);
         }
-        Some(widest)
+        Some(scale_of(event) * widest)
     }
 
     fn shape_width(&self, duration: Duration, shape: HeadShape) -> Option<f32> {
@@ -50,13 +50,14 @@ impl Engraver {
         }
     }
 
-    /// Draws a head at the height `y`; one that is narrower than others is at the stem too
+    /// Draws a head at the height `y`, whose column starts at `x`; one that is narrower than others
+    /// is at the stem too
     pub(super) fn head(
         &self,
         canvas: &mut Canvas,
         column: &HeadColumn,
         head: &Head,
-        y: f32,
+        (x, y): (f32, f32),
     ) -> Option<()> {
         let duration = column.duration;
         let scale = column.scale;
@@ -72,7 +73,7 @@ impl Engraver {
         } else {
             0.0
         };
-        let left = column.x + scale * (head.x + aside);
+        let left = x + scale * aside;
         let Some(glyph) = smufl::shaped_notehead(duration, head.shape) else {
             let space = scale * self.staff_space();
             canvas.slash(
@@ -85,8 +86,6 @@ impl Engraver {
         };
         if head.shape == HeadShape::Cross && is_hollow(duration) {
             canvas.hollow_cross((left, y), scale * width);
-        } else if scale == 1.0 {
-            canvas.glyph(self, glyph, left, y)?;
         } else {
             canvas.scaled_glyph(self, glyph, left, y, scale)?;
         }
@@ -129,7 +128,7 @@ pub(super) fn beyond_head(shape: HeadShape) -> f32 {
 /// How wide the level edges of a slash are, in staff spaces: longer notes have wider ones
 fn slash_edge(duration: Duration) -> f32 {
     match duration {
-        Duration::DoubleWhole => 2.4,
+        Duration::Longa | Duration::DoubleWhole => 2.4,
         Duration::Whole => 1.7,
         Duration::Half => 1.1,
         _ => 0.45,
@@ -139,6 +138,6 @@ fn slash_edge(duration: Duration) -> f32 {
 fn is_hollow(duration: Duration) -> bool {
     matches!(
         duration,
-        Duration::DoubleWhole | Duration::Whole | Duration::Half
+        Duration::Longa | Duration::DoubleWhole | Duration::Whole | Duration::Half
     )
 }
