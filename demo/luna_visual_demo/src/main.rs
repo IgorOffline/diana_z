@@ -45,23 +45,57 @@ fn scores() -> Vec<Score> {
         visual_demo::keys(),
         visual_demo::times(),
         visual_demo::lengths(),
+        visual_demo::tuplet_sides(),
         visual_demo::accidentals(),
         visual_demo::beams(),
+        visual_demo::uneven(),
         visual_demo::dynamics(),
         visual_demo::articulations(),
         visual_demo::ornaments(),
         visual_demo::graces(),
         visual_demo::slurs(),
         visual_demo::violin(),
+        visual_demo::placed_rests(),
+        visual_demo::many_rests(),
+        visual_demo::parentheses(),
+        visual_demo::falls(),
+        visual_demo::notes_to_find(),
+        visual_demo::rhythm_slashes(),
+        visual_demo::accidental_styles(),
+        visual_demo::guitar(),
+        visual_demo::right_hand(),
+        visual_demo::small_mark(),
+        visual_demo::rare_sign(),
+        visual_demo::small_glissando(),
+        visual_demo::small_tie(),
+        visual_demo::small_phrase(),
+        visual_demo::inner_slur(),
+        visual_demo::small_slur(),
+        visual_demo::small_arpeggio(),
+        visual_demo::small_hairpin(),
+        visual_demo::small_dynamic(),
+        visual_demo::small_sign(),
+        visual_demo::sign(),
         visual_demo::chords(),
         visual_demo::pedals(),
         visual_demo::voices(),
         visual_demo::repeats(),
         visual_demo::barlines(),
         visual_demo::words(),
+        visual_demo::styles(),
+        visual_demo::heading_words(),
+        visual_demo::arpeggios(),
+        visual_demo::dynamics_over(),
+        visual_demo::heads(),
         visual_demo::segno(),
         visual_demo::fine(),
         visual_demo::song(),
+        visual_demo::duet(),
+        visual_demo::descant(),
+        visual_demo::choir(),
+        visual_demo::strings(),
+        visual_demo::percent(),
+        visual_demo::tremolo(),
         visual_demo::chord_names(),
         visual_demo::canon(),
     ]
@@ -75,7 +109,12 @@ fn draw(scores: &[Score]) -> Result<Vec<Sheet>, String> {
     for score in scores {
         let drawings = engraver
             .window_pages(&rastral, score, window_paper())
-            .ok_or_else(|| format!("Rastral II and Leland cannot draw {:?}", score.title))?;
+            .ok_or_else(|| {
+                format!(
+                    "Rastral II and Leland cannot draw {:?}",
+                    score.heading.title
+                )
+            })?;
         for drawing in drawings {
             pages.push(enlarge(Sheet {
                 svg: drawing.svg,

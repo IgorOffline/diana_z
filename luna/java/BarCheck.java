@@ -3,19 +3,29 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import luna.Music.Again;
 import luna.Music.BarRest;
 import luna.Music.MarkGroup;
 import luna.Music.Time;
+import org.antlr.v4.runtime.Token;
 
-/** Checks each | against the bars, and writes a rest over several bars as one for each bar */
+/**
+ * Checks each | against the bars, and writes a rest over several bars, or the sign of a \repeat
+ * percent, as one for each bar
+ */
 final class BarCheck {
-  /** The same items, but with each R as one rest for every bar that it fills */
-  static List<Item> withOneRestPerBar(List<Item> items, BarCounter bars, int start) {
+  /**
+   * The same items, but with each R as one rest for every bar that it fills, and each pass of a
+   * \repeat percent with the sign for its place in the bars
+   */
+  static List<Item> withBars(List<Item> items, BarCounter bars, int start) {
     List<Item> split = new ArrayList<Item>();
     int position = start;
     for (Item item : items) {
       if (item.event instanceof BarRest) {
         split.addAll(barRests(item, position, bars));
+      } else if (item.event instanceof Again) {
+        split.addAll(PercentReader.signs(item, position, bars));
       } else {
         split.add(item);
       }
@@ -26,6 +36,7 @@ final class BarCheck {
 
   /** R1*2 -> R1 R1, where the first one has its marks */
   private static List<Item> barRests(Item item, int start, BarCounter bars) {
+    BarRest rest = (BarRest) item.event;
     int end = start + item.ticks();
     List<Item> rests = new ArrayList<Item>();
     int position = start;
@@ -56,7 +67,7 @@ final class BarCheck {
       boolean isFirst = rests.isEmpty();
       MarkTokenGroup tokens = isFirst ? item.marks : new MarkTokenGroup();
       MarkGroup marks = isFirst ? item.event.marks : new MarkGroup();
-      rests.add(Item.event(new BarRest(next - position, time, marks), tokens));
+      rests.add(Item.event(rest.ofBar(time, isFirst, marks), tokens));
       position = next;
     }
     if (item.marks.words.start != null) {
@@ -64,7 +75,7 @@ final class BarCheck {
           item.marks.words.start,
           "an R cannot have a \\startTextSpan: write it after a note, or after an r or s");
     }
-    if (rests.size() > 1 && item.marks.fermata != null) {
+    if (rests.size() > 1 && item.marks.fermata != null && !rest.isCompressed) {
       throw CompileError.at(
           item.marks.fermata,
           "this R rests for "
@@ -86,6 +97,14 @@ final class BarCheck {
     int position = start;
     int tupletStart = -1;
     for (Item item : items) {
+      Token tremolo = item.marks.tremoloRepeat;
+      if (tremolo != null && !bars.isSameBar(position, position + 2 * item.ticks() - 1)) {
+        throw CompileError.at(
+            tremolo,
+            "this \\repeat tremolo crosses a barline: it must stay within one "
+                + bars.time(position)
+                + " bar");
+      }
       if (item.tuplet != null && tupletStart < 0) {
         tupletStart = position;
       }

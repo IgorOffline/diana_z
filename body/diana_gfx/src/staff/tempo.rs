@@ -22,6 +22,10 @@ const EQUALS_WIDTH: f32 = 1.0;
 const EQUALS_OPEN: f32 = 0.45;
 const EQUALS_THICKNESS: f32 = 0.13;
 
+/// The line between the two numbers of a range, and what is around it
+const DASH_WIDTH: f32 = 0.85;
+const DASH_GAP: f32 = 0.35;
+
 const WORD_GAP: f32 = 0.7;
 
 /// What starts at one place of the system that is being drawn: words, a tempo or both
@@ -129,7 +133,7 @@ impl Engraver {
         Some(pieces)
     }
 
-    /// Draws a note, a = and a number from `x`, with the head of the note at `y`
+    /// Draws a note, a = and a number or a range of them from `x`, with the head of the note at `y`
     fn speed(
         &self,
         canvas: &mut Canvas,
@@ -163,14 +167,36 @@ impl Engraver {
         }
 
         end += GAP * space;
-        for digit in digits {
-            end += canvas.glyph(self, digit, end, base)? + DIGIT_GAP * space;
+        end = self.digits(canvas, digits, end, base, space)?;
+        if tempo.is_range() {
+            let dash = end + DASH_GAP * space;
+            end = dash + DASH_WIDTH * space;
+            canvas.line(dash, end, middle, EQUALS_THICKNESS * space);
+            end += DASH_GAP * space;
+            let fastest = smufl::small_digits(tempo.fastest);
+            end = self.digits(canvas, fastest, end, base, space)?;
         }
         let number = Piece {
-            right: end - DIGIT_GAP * space,
+            right: end,
             high: base + digit_height,
         };
         Some([note, number])
+    }
+
+    /// Draws a number from `x`, and returns where it ends
+    fn digits(
+        &self,
+        canvas: &mut Canvas,
+        digits: Vec<char>,
+        x: f32,
+        base: f32,
+        space: f32,
+    ) -> Option<f32> {
+        let mut end = x;
+        for digit in digits {
+            end += canvas.glyph(self, digit, end, base)? + DIGIT_GAP * space;
+        }
+        Some(end - DIGIT_GAP * space)
     }
 }
 

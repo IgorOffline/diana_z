@@ -2,9 +2,10 @@
 
 use super::Event;
 use crate::{
-    Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration, Dynamic, Ending, Fermata,
-    Grace, Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, ShownAccidental,
-    Side, Sign, Syllable, SyllableEnd, Technique, Tempo, Time,
+    AccidentalStyle, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration,
+    Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign, Key, Length, Mark,
+    NoteFinger, NotePluck, NoteString, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable,
+    SyllableEnd, Technique, Tempo, TextPart, Time, TremoloPlace, VerseNumber,
 };
 
 impl Event {
@@ -60,6 +61,12 @@ impl Event {
     /// start of a bar
     pub fn with_time(mut self, time: Time) -> Event {
         self.time = Some(time);
+        self
+    }
+
+    /// The same, where the notes of its staff start to have their accidentals in this way
+    pub fn with_accidental_style(mut self, style: AccidentalStyle) -> Event {
+        self.accidental_style = Some(style);
         self
     }
 
@@ -152,6 +159,13 @@ impl Event {
         self
     }
 
+    /// The same rest for a whole bar, as a later bar of the rest before it; `is_compressed` asks
+    /// for all of them in one bar, with their number over it
+    pub fn going_on(mut self, is_compressed: bool) -> Event {
+        self.rest_goes_on = Some(is_compressed);
+        self
+    }
+
     /// The same, without repeat signs around it and in no ending
     pub(crate) fn without_repeat(&self) -> Event {
         let mut plain = self.clone();
@@ -168,6 +182,7 @@ impl Event {
     pub(crate) fn silent(&self) -> Event {
         let mut silent = Event::rest(self.length);
         silent.bar_rest = self.bar_rest;
+        silent.again = self.again;
         silent.dynamic = self.dynamic;
         silent.hairpin = self.hairpin;
         silent.hairpin_word = self.hairpin_word;
@@ -239,6 +254,12 @@ impl Event {
         self
     }
 
+    /// The same, with a curve after each of its notes: see [`Event::bend_after`]
+    pub fn with_bend_after(mut self, steps: i8) -> Event {
+        self.bend_after = Some(steps);
+        self
+    }
+
     /// The same, with a short tie to nothing after each of its notes, which asks to let them ring
     /// on; it is only drawn: when played they are as long as they were
     pub fn with_open_tie_after(mut self) -> Event {
@@ -254,10 +275,33 @@ impl Event {
         self
     }
 
-    /// The same, with its notes played one after another, the lowest first; it is only drawn: when
-    /// played they still start together
-    pub fn with_arpeggio(mut self) -> Event {
-        self.has_arpeggio = true;
+    /// The same rest where a note of this pitch would be, also next to other voices
+    pub fn at_pitch(mut self, pitch: Pitch) -> Event {
+        self.rest_pitch = Some(pitch);
+        self
+    }
+
+    pub fn with_heads(mut self, heads: HeadShape) -> Event {
+        self.heads = heads;
+        self
+    }
+
+    /// The same, but not drawn: see [`Event::is_hidden`]
+    pub fn hidden(mut self) -> Event {
+        self.is_hidden = true;
+        self
+    }
+
+    /// The same, with a diamond as the head of `pitches()[note]`
+    pub fn with_harmonic(mut self, note: usize) -> Event {
+        self.harmonics.push(note);
+        self
+    }
+
+    /// The same, with its notes played one after another, or not; it is only drawn: when played
+    /// they still start together
+    pub fn with_arpeggio(mut self, arpeggio: Arpeggio) -> Event {
+        self.arpeggio = Some(arpeggio);
         self
     }
 
@@ -397,7 +441,7 @@ impl Event {
     }
 
     /// The same, played with this finger, or with one more for a chord: 1 to 5, or 0 for none, as
-    /// on an open string; it is only drawn
+    /// on an open string, or [`crate::THUMB`]; it is only drawn
     pub fn with_finger(mut self, finger: u8) -> Event {
         self.fingers.push(finger);
         self
@@ -406,6 +450,30 @@ impl Event {
     /// The same, with a finger for one note of the chord: that of `pitches()[note]`
     pub fn with_note_finger(mut self, note: usize, finger: u8) -> Event {
         self.note_fingers.push(NoteFinger { note, finger });
+        self
+    }
+
+    /// The same, with `pitches()[note]` played on this string
+    pub fn with_note_string(mut self, note: usize, string: u8) -> Event {
+        self.note_strings.push(NoteString { note, string });
+        self
+    }
+
+    /// The same, with `pitches()[note]` plucked by this finger of the right hand, 1 to 5
+    pub fn with_note_pluck(mut self, note: usize, finger: u8) -> Event {
+        self.note_plucks.push(NotePluck { note, finger });
+        self
+    }
+
+    /// The same, in parentheses: see [`Event::is_in_parentheses`]
+    pub fn in_parentheses(mut self) -> Event {
+        self.is_in_parentheses = true;
+        self
+    }
+
+    /// The same, with parentheses around `pitches()[note]` alone
+    pub fn with_note_in_parentheses(mut self, note: usize) -> Event {
+        self.notes_in_parentheses.push(note);
         self
     }
 
@@ -420,14 +488,22 @@ impl Event {
 
     /// The same, with words such as pizz. over it, or over those it has there already;
     /// they are only drawn
-    pub fn with_text_over(mut self, words: &str) -> Event {
-        self.texts_over.push(words.to_string());
+    pub fn with_text_over(self, words: &str) -> Event {
+        self.with_styled_text_over(vec![TextPart::new(words)])
+    }
+
+    pub fn with_styled_text_over(mut self, parts: Vec<TextPart>) -> Event {
+        self.texts_over.push(parts);
         self
     }
 
     /// The same, with words under it, or under those it has there already
-    pub fn with_text_under(mut self, words: &str) -> Event {
-        self.texts_under.push(words.to_string());
+    pub fn with_text_under(self, words: &str) -> Event {
+        self.with_styled_text_under(vec![TextPart::new(words)])
+    }
+
+    pub fn with_styled_text_under(mut self, parts: Vec<TextPart>) -> Event {
+        self.texts_under.push(parts);
         self
     }
 
@@ -437,6 +513,15 @@ impl Event {
             verse,
             text: text.to_string(),
             end,
+        });
+        self
+    }
+
+    /// The same, with this number of the verse in front of its syllable
+    pub fn with_verse_number(mut self, verse: usize, text: &str) -> Event {
+        self.verse_numbers.push(VerseNumber {
+            verse,
+            text: text.to_string(),
         });
         self
     }
@@ -463,6 +548,21 @@ impl Event {
     /// sixteenths sounds like four of them; `each` is shorter than the note
     pub fn with_tremolo(mut self, each: Duration) -> Event {
         self.tremolo = Some(each);
+        self
+    }
+
+    /// The same as the first of two that are struck in turn, each with strokes as short as `each`;
+    /// the second one is right after it, and both are written as long as they last together
+    pub fn tremolo_start(mut self, each: Duration) -> Event {
+        self.tremolo = Some(each);
+        self.tremolo_place = Some(TremoloPlace::Start);
+        self
+    }
+
+    /// The second one, see [`Event::tremolo_start`]
+    pub fn tremolo_end(mut self, each: Duration) -> Event {
+        self.tremolo = Some(each);
+        self.tremolo_place = Some(TremoloPlace::End);
         self
     }
 

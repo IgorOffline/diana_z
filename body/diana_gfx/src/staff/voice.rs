@@ -1,16 +1,16 @@
 //! Several voices on one staff: how the notes and rests that start together make room for each
 //! other
 
-use diana_music::{Pitch, Side};
+use diana_music::{Event, Pitch, Side};
 
 use super::Part;
 use super::accidental::AccidentalMemory;
-use super::arpeggio::ARPEGGIO_ROOM;
+use super::arpeggio::{front_gaps, reach_of};
 use super::beam::own_stem_length;
 use super::grace::GracePlace;
-use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign};
+use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign, has_line_after};
 use super::line::LineGroup;
-use super::note::{OPEN_TIE_ROOM, rest_glyph};
+use super::note::rest_glyph;
 use super::placed::PlacedEvent;
 use crate::{Engraver, smufl};
 
@@ -120,7 +120,10 @@ impl Engraver {
         for layout in layouts.iter_mut().flatten() {
             if !layout.heads.is_empty() {
                 notes.push(layout);
-            } else if !layout.placed.event.is_skip() && layout.placed.event.fills_bar_of().is_none()
+            } else if !layout.placed.event.is_skip()
+                && !layout.placed.event.fills_bar()
+                && layout.placed.event.again_sign().is_none()
+                && layout.placed.event.rest_pitch().is_none()
             {
                 rests.push(layout);
             }
@@ -136,18 +139,13 @@ impl Engraver {
         }
         self.stand_aside(&mut notes)?;
         place_dots(&mut notes);
+        self.place_shared_plucks(lines, &mut notes)?;
         self.place_shared_signs(lines, &mut notes)?;
-        let mut gaps: Vec<f32> = Vec::new();
-        for (index, note) in notes.iter().enumerate() {
-            let mut gap = 0.0_f32;
-            for (other, other_gap) in notes[..index].iter().zip(&gaps) {
-                let own_gap = front_gap(other, note);
-                if own_gap > 0.0 {
-                    gap = gap.max(other_gap + own_gap);
-                }
-            }
-            gaps.push(gap);
+        let mut fronts: Vec<(&[Head], &Event)> = Vec::new();
+        for note in &notes {
+            fronts.push((&note.heads, &note.placed.event));
         }
+        let gaps = front_gaps(&fronts);
         for (note, gap) in notes.iter_mut().zip(gaps) {
             note.front_gap = gap * lines.space;
             note.front += note.front_gap;
@@ -172,9 +170,9 @@ impl Engraver {
         if let (Some(&up), Some(&down)) = (up.first(), down.first()) {
             let shift = shift(notes[up], notes[down]);
             if shift > 0.0 {
-                notes[up].x = shift * self.head_width(notes[down])?;
+                notes[up].x = shift * self.head_width(&notes[down].placed.event)?;
             } else {
-                notes[down].x = -shift * self.head_width(notes[up])?;
+                notes[down].x = -shift * self.head_width(&notes[up].placed.event)?;
             }
         }
         for (own, others, toward) in [(&up, &down, 1.0), (&down, &up, -1.0)] {
@@ -182,7 +180,7 @@ impl Engraver {
                 continue;
             };
             let other = others.first().copied();
-            let head = self.head_width(notes[other.unwrap_or(first)])?;
+            let head = self.head_width(&notes[other.unwrap_or(first)].placed.event)?;
             for &index in rest {
                 notes[index].x = if is_inner(notes[index]) && !is_inner(notes[first]) {
                     beyond(notes, first, other, index, toward, head)
@@ -199,10 +197,6 @@ impl Engraver {
             note.x -= left;
         }
         Some(())
-    }
-
-    fn head_width(&self, layout: &Layout) -> Option<f32> {
-        self.width(smufl::notehead(layout.placed.event.length().duration))
     }
 
     /// Moves a rest away from the notes of the other voices, by whole spaces while it is on the
@@ -277,6 +271,9 @@ impl Engraver {
             for sign in &mut note.signs {
                 sign.x -= note.x;
             }
+            let own = &note.placed.event;
+            let around = self.parentheses_reach(lines, own, &note.heads, &note.signs)?;
+            let reach = reach.max(around - note.x);
             note.room += reach - note.reach;
             note.front += reach - note.reach;
             note.reach = reach;
@@ -315,9 +312,10 @@ fn is_inner(layout: &Layout) -> bool {
     layout.placed.voice >= 2
 }
 
-/// Where the note at `index` goes, usually `toward` the right in the third voice and toward the
-/// left in the fourth: half a head from the `first` one on its side, or a whole one when they would
-/// touch, and no nearer than the first `other` one with its stem on the other side
+/// Where the note at `index` goes: to the right when `toward` is above 0, as in the third voice,
+/// and to the left when it is below 0, as in the fourth; half a head from the `first` one on its
+/// side, or a whole one when they would touch, and no nearer than the first `other` one with its
+/// stem on the other side
 fn beyond(
     notes: &[&mut Layout],
     first: usize,
@@ -326,8 +324,8 @@ fn beyond(
     toward: f32,
     head: f32,
 ) -> f32 {
-    let (low, high) = reach_of(notes[index]);
-    let (first_low, first_high) = reach_of(notes[first]);
+    let (low, high) = reach_of(&notes[index].heads);
+    let (first_low, first_high) = reach_of(&notes[first].heads);
     let is_near = if toward > 0.0 {
         high >= first_low - 1
     } else {
@@ -338,38 +336,12 @@ fn beyond(
     if let Some(other) = other {
         let other_x = toward * notes[other].x;
         x = x.max(other_x);
-        let (other_low, other_high) = reach_of(notes[other]);
+        let (other_low, other_high) = reach_of(&notes[other].heads);
         if low <= other_high + 1 && other_low <= high + 1 {
             x = x.max(first_x + head).max(other_x + head / 2.0);
         }
     }
     toward * x
-}
-
-fn reach_of(layout: &Layout) -> (i32, i32) {
-    let highest = layout.heads.len() - 1;
-    (layout.heads[0].position, layout.heads[highest].position)
-}
-
-/// How much farther to the left the arpeggio or the open ties in front of a voice are
-/// than those of a voice before it, in staff spaces: 0 unless they would touch if one were right
-/// under the other
-fn front_gap(first: &Layout, second: &Layout) -> f32 {
-    let (first_low, first_high) = reach_of(first);
-    let (second_low, second_high) = reach_of(second);
-    if first_low >= second_high + 2 || second_low >= first_high + 2 {
-        return 0.0;
-    }
-    let first = &first.placed.event;
-    let second = &second.placed.event;
-    let mut gap = 0.0;
-    if first.has_arpeggio() && (second.has_arpeggio() || second.has_open_tie_before()) {
-        gap += ARPEGGIO_ROOM;
-    }
-    if first.has_open_tie_before() && (second.has_arpeggio() || second.has_open_tie_before()) {
-        gap += OPEN_TIE_ROOM;
-    }
-    gap
 }
 
 /// Puts the accidentals of what comes from another staff in front of those of the staff's own
@@ -461,6 +433,11 @@ fn shift(first: &Layout, second: &Layout) -> f32 {
         let is_shared = down.contains(&above);
         can_share &= is_shared || above < down_low || above > down_high;
     }
+    for above in &first.heads {
+        for below in &second.heads {
+            can_share &= above.position != below.position || above.shape == below.shape;
+        }
+    }
     for &below in &down {
         can_share &= up.contains(&below) || below < up_low || below > up_high;
     }
@@ -515,7 +492,7 @@ fn place_dots(notes: &mut [&mut Layout]) {
         let moved = right - note.x - note.dots_left;
         note.dots_left += moved;
         // What starts after a note starts after the heads of all
-        if note.placed.event.slides() || note.placed.event.has_open_tie_after() {
+        if has_line_after(&note.placed.event) {
             note.marks_end += moved;
         }
         heads.push(dotted_heads(note));

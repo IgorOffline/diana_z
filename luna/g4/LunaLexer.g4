@@ -33,6 +33,8 @@ REPEAT      : '\\repeat' ;
 UNFOLD      : 'unfold' ;
 VOLTA       : 'volta' ;
 SEGNO_REPEAT : 'segno' ;
+PERCENT     : 'percent' ;
+TREMOLO_REPEAT : 'tremolo' ;
 ALTERNATIVE : '\\alternative' ;
 RELATIVE    : '\\relative' ;
 FIXED       : '\\fixed' ;
@@ -43,14 +45,25 @@ STAFF       : 'Staff' ;
 WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
 // \new Staff { c'4 d } \addlyrics { Hel -- lo }: the words that are sung, one syllable a note
 ADD_LYRICS  : '\\addlyrics' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
+// \new Voice = "alto" { \voiceTwo e'4 }: a voice with a name, for the lyrics of
+// \new Lyrics \lyricsto "alto" { la }
+VOICE       : 'Voice' ;
+LYRICS      : 'Lyrics' ;
+LYRICS_TO   : '\\lyricsto' [ \t\r\n]* '"' ~["\\\r\n]* '"' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
+// The first of several voices has its stems up, the second one down, and so on
+VOICE_NUMBER : '\\voice' ( 'One' | 'Two' | 'Three' | 'Four' ) ;
 // \change Staff = "left": the notes from here on are on the staff \new Staff = "left" { ... }
 CHANGE      : '\\change' ;
+// \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
 PIANO_STAFF : 'PianoStaff' ;
+GRAND_STAFF : 'GrandStaff' ;  // The same, such as for a harp or an organ
+STAFF_GROUP : 'StaffGroup' ;  // Several staves with a bracket in front, such as those of strings
+CHOIR_STAFF : 'ChoirStaff' ;  // The same, but its barlines leave room for the words that are sung
 // \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }: the names of chords over the
 // staff after them, whose chords are played too
 CHORD_NAMES : 'ChordNames' ;
 CHORD_MODE  : '\\chordmode' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
-CHORDS      : '\\chords' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;  // \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
+CHORDS      : '\\chords' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
 BREAK       : '\\break' ;  // \break, at the end of a bar: the next one starts a new line
 PAGE_BREAK  : '\\pageBreak' ;  // the same, but it starts a new page too
 BREATHE     : '\\breathe' ;  // c4 \breathe d has a comma between the notes
@@ -65,9 +78,24 @@ CLEF        : '\\clef' ;
 CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
             | 'baritone' | 'varbaritone' | 'bass' | 'subbass' ;
 OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave lower, under an 8
-// \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on
-DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner' )
+// \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on; \dynamicUp has
+// p, \< and so on over the staff, as in songs with their words under it, and \tupletUp the numbers
+// and brackets of the tuplets that start after it over their notes
+DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner'
+              | 'dynamic' | 'tuplet' )
               ( 'Up' | 'Down' | 'Neutral' ) ;
+// From \autoBeamOff on only [ and ] make beams, as in songs, where each syllable has its own flag
+AUTO_BEAM   : '\\autoBeam' ( 'Off' | 'On' ) ;
+// How each \arpeggio from here on is drawn: with an arrow, or as a bracket or parenthesis instead
+ARPEGGIO_SHAPE : '\\arpeggio' ( 'ArrowUp' | 'ArrowDown' | 'Bracket' | 'Parenthesis' | 'Normal' ) ;
+// From \xNotesOn on the heads of notes are an x, as for words that are spoken, and from
+// \harmonicsOn on they are diamonds; \deadNotesOn is the same as \xNotesOn, for muted strings;
+// from \improvisationOn on they are slashes without accidentals, for a rhythm to improvise on
+HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' ) ;
+// From \hideNotes on notes sound but are not drawn, as in an exercise that asks for them
+HIDE        : '\\hideNotes' | '\\unHideNotes' ;
+// After the >> of << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>: only one voice again
+ONE_VOICE   : '\\oneVoice' ;
 KEY         : '\\key' ;
 SCALE       : '\\' ( 'major' | 'minor' | 'ionian' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian'
             | 'aeolian' | 'locrian' ) ;
@@ -77,6 +105,9 @@ CADENZA     : '\\cadenza' ( 'On' | 'Off' ) ;
 // Writes 4/4 and 2/2 as numbers from here on, and the other one with a C again
 NUMERIC_TIMES : '\\numericTimeSignature' ;
 DEFAULT_TIMES : '\\defaultTimeSignature' ;
+// \accidentalStyle modern: when notes of this staff have accidentals from here on; without a name
+// it gets a clear error
+ACCIDENTAL_STYLE : '\\accidentalStyle' [ \t\r\n]+ ( [a-zA-Z.-]+ | '"' [a-zA-Z.-]+ '"' ) ;
 TUPLET      : '\\tuplet' ;
 // Small notes before the beat of the next one: \grace alone, \slashedGrace with a line through the
 // flag, \appoggiatura with a slur, and \acciaccatura with both
@@ -101,10 +132,15 @@ UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuse
 // d, fis (sharp), bes (flat), fisis and beses (double); es and as are short for ees and aes
 NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ;
 REST        : 'r' ;
+PLACED_REST : '\\rest' ;  // a'4\rest is a rest at the height of that note
 SAME_CHORD  : 'q' ;  // <c e g>4 q8 has the same chord twice
 SKIP_LENGTH : '\\skip' ;  // \skip 4 is s4, but a note without a length does not repeat this one
 SKIP_REST   : 's' ;  // s4 lasts as long as r4, but no rest is drawn
 BAR_REST    : 'R' ;  // R1 is a rest for a whole bar of 4/4, and R2. for one of 3/4
+// \compressMMRests { R1*4 } has one bar for all four, with a 4 over it, wherever all staves rest;
+// from \compressEmptyMeasures on every R does
+COMPRESS    : '\\compressMMRests' ;
+EMPTY_BARS  : '\\compressEmptyMeasures' | '\\expandEmptyMeasures' ;
 MULTIPLY    : '*' ;  // R1*4 rests for four such bars, and R1*5/4 for one of 5/4
 SHOWN       : '!' ;  // c!4 has its accidental in any case, here a natural
 SHOWN_IN_PARENTHESES : '?' ;  // The same in parentheses
@@ -112,9 +148,12 @@ OCTAVE_UP   : '\'' ;
 OCTAVE_DOWN : ',' ;
 DOT         : '.' ;  // d4. is a dotted quarter
 TIE         : '~' ;  // d2~ d4 holds the d on
+// c4\bendAfter -4 falls to nothing after the note, by four steps of the staff, and 4 rises
+BEND        : '\\bendAfter' [ \t\r\n]* '#'? [-+]? [0-9]+ ;
 OPEN_TIE_AFTER  : '\\laissezVibrer' ;  // A tie to nothing: let the note ring on
 OPEN_TIE_BEFORE : '\\repeatTie' ;  // A tie from nothing, such as at the start of a second ending
 GLISSANDO   : '\\glissando' ;  // c4\glissando g slides from c to g
+HARMONIC    : '\\harmonic' ;  // <c f\harmonic>4: the string is only touched at the f, a diamond
 ARPEGGIO    : '\\arpeggio' ;  // <c e g>4\arpeggio is played from the lowest note up
 SLUR_START  : '(' ;  // c4( d e) joins the three notes with a slur
 SLUR_END    : ')' ;
@@ -154,21 +193,41 @@ ACCENT        : [-^_] '>' | '\\accent' ;
 MARCATO       : [-^_] '^' | '\\marcato' ;
 // c4\fermata is held for as long as the musicians like, c4\shortfermata not so long, and the others
 // even longer
-FERMATA       : '\\' ( 'fermata' | 'shortfermata' | 'longfermata' | 'verylongfermata' ) ;
+FERMATA       : '\\' ( 'fermata' | 'veryshortfermata' | 'shortfermata' | 'longfermata'
+              | 'verylongfermata' | 'henzeshortfermata' | 'henzelongfermata' ) ;
 // c4\downbow: string players start this note at the hand's end of the bow, and \upbow at the tip
 DOWN_BOW      : '\\downbow' ;
 UP_BOW        : '\\upbow' ;
 // Ornaments, and what a string player does: a harmonic (\flageolet), an open string, a pluck by the
-// left hand (\stopped) or one that snaps
+// left hand (\stopped) or one that snaps; \espressivo swells and fades; \lheel and \rtoe are the
+// left heel and the right toe of an organist; \segno and \coda stand at a note here;
+// \bachschleifer slides up to its note, and \signumcongruentiae is where the next voice of a canon
+// comes in
 TECHNIQUE     : '\\' ( 'trill' | 'prall' | 'prallprall' | 'prallmordent' | 'upprall' | 'downprall'
               | 'prallup' | 'pralldown' | 'lineprall' | 'mordent' | 'upmordent' | 'downmordent'
               | 'turn' | 'reverseturn' | 'slashturn' | 'haydnturn'
-              | 'flageolet' | 'open' | 'stopped' | 'snappizzicato' ) ;
+              | 'flageolet' | 'open' | 'halfopen' | 'stopped' | 'snappizzicato'
+              | 'espressivo' | 'heel' | 'toe' | 'lheel' | 'ltoe' | 'rheel' | 'rtoe'
+              | 'varheel' | 'vartoe' | 'heelcircle' | 'bachschleifer' | 'signumcongruentiae'
+              | 'segno' | 'coda' | 'varcoda' ) ;
 // c4^"pizz." has words over it, and c4_"dolce" or c4-"dolce" under it; so does c4^\fermata, but
 // c4-\fermata is the same as c4\fermata; LunaError.java refuses them in front of anything else
 OVER          : '^' ;
 UNDER         : '_' | '-' ;
 FINGER        : [-^_] [0-9]+ ;  // c4-1 is played with the first finger, and c4-0 with none
+THUMB         : [-^_]? '\\thumb' ;  // The thumb of a cellist, which lies across the strings
+// c4\5 is played on the fifth string of a guitar or the like: a number in a circle
+STRING_NUMBER : [-^_]? '\\' [0-9]+ ;
+// c4\rightHandFinger 1 is plucked with the thumb: p, and i, m, a and x for the other fingers
+PLUCK         : [-^_]? '\\rightHandFinger' [ \t\r\n]* '#'? [0-9]+ ;
+// c4^\markup \italic "dolce" has a style, and in c4^\markup { più \dynamic f } each part has its
+// own; MarkupReader.java reads the styles before the first words or brace
+MARKUP_WORDS  : '\\markup' MARKUP_STYLES ( '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"'
+              | ~[ \t\r\n{}"%\\]+ ) ;
+MARKUP_START  : '\\markup' MARKUP_STYLES '{' -> pushMode(MARKUP_MODE) ;
+fragment MARKUP_STYLES : ( [ \t\r\n]* '\\' [a-zA-Z\-]+ )* [ \t\r\n]* ;
+// \parenthesize c4, for a note that may be left out or is hardly heard
+PARENTHESIZE  : '\\parenthesize' ;
 // \melody or \slow_part: the notes of music melody { ... } and music slow_part { ... }, defined
 // before it; LunaError.java refuses a name without such music
 MUSIC_NAME    : '\\' [a-z]+ ( '_' [a-z]+ )* ;
@@ -200,8 +259,9 @@ FIELDS_LINE_COMMENT     : LINE -> skip ;
 FIELDS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 FIELDS_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
 
-// Inside \addlyrics { ... }: Twin -- kle has a hyphen between its syllables, Ah __ a line under
-// the notes that it is held for, _ skips a note, and a_b or "a b" is one syllable with a space
+// Inside \addlyrics { ... } or \lyricsto "alto" { ... }: Twin -- kle has a hyphen between its
+// syllables, Ah __ a line under the notes that it is held for, _ skips a note, and a_b or "a b" is
+// one syllable with a space
 mode LYRICS_MODE;
 
 LYRICS_END      : [}] -> type(RBRACE), popMode ;
@@ -210,6 +270,8 @@ EXTENDER        : '__' ;
 LYRICS_SKIP     : '_' ;
 LYRICS_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
 LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
+// \set stanza = "1.": the number of a verse, in front of the syllable after it
+VERSE_NUMBER    : '\\set' [ \t\r\n]+ 'stanza' [ \t\r\n]* '=' ;
 SYLLABLE        : ~[ \t\r\n{}"%\\0-9]+ ;
 // A command, a number or braces; LunaError.java refuses it
 LYRICS_OTHER    : '\\' [a-zA-Z]* | [0-9]+ ;
@@ -218,6 +280,21 @@ LYRICS_WS       : [ \t\r\n]+ -> skip ;
 LYRICS_LINE_COMMENT     : LINE -> skip ;
 LYRICS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 LYRICS_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside \markup { ... }: words, with or without quotes, commands such as \bold for what is right
+// after them, and braces around several words
+mode MARKUP_MODE;
+
+MARKUP_END      : [}] -> type(RBRACE), popMode ;
+MARKUP_LBRACE   : [{] -> pushMode(MARKUP_MODE) ;
+MARKUP_COMMAND  : '\\' [a-zA-Z\-]* ;
+MARKUP_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+MARKUP_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
+MARKUP_WORD     : ~[ \t\r\n{}"%\\]+ ;
+MARKUP_WS       : [ \t\r\n]+ -> skip ;
+MARKUP_LINE_COMMENT     : LINE -> skip ;
+MARKUP_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+MARKUP_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
 
 // Inside \chordmode { ... }: c1 is a C major chord, g4:7 a seventh chord on G, a:m/c an A minor
 // one with C in the bass, and fis:m7.5- a half-diminished one; r is no chord, and s nothing at all

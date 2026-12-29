@@ -106,14 +106,26 @@ impl Engraver {
         self.pages(rastral, score, window)
     }
 
-    /// How much room the names and the braces need in front of this system
+    /// Draws these words at the bottom of the page, or under its music when that is too tall
+    pub(super) fn page_foot(
+        &self,
+        canvas: &mut Canvas,
+        page: &Page,
+        words: &[&str],
+        space: f32,
+    ) -> Option<()> {
+        let top = canvas.top() - page.height + self.foot_height(words, space)?;
+        self.foot(canvas, words, top.min(canvas.bottom()), space, page.width)
+    }
+
+    /// How much room the names, brackets and braces need in front of this system
     pub(super) fn indent(&self, system: &System, names: &NameColumn) -> Option<f32> {
         let mut trial = system.clone();
         for (index, staff) in trial.staves.iter_mut().enumerate() {
             *staff = -(index as f32) * STAFF_DISTANCE * system.lines.space;
         }
         let mut canvas = Canvas::new();
-        let left = self.braces(&mut canvas, &trial)?;
+        let left = self.group_signs(&mut canvas, &trial)?;
         self.names(&mut canvas, &trial, names, left)?;
         Some(canvas.left_reach())
     }

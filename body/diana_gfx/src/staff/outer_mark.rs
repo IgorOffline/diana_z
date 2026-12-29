@@ -1,10 +1,11 @@
 //! Articulations at the end of a stem, and fingers, ornaments, fermatas and other signs, which are
 //! over or under everything else at their note
 
-use diana_music::{Articulation, Event, Fermata, Side, Sign, Technique};
+use diana_music::{Articulation, Event, Fermata, Side, Sign, THUMB, Technique};
 
-use super::articulation::articulations_on;
+use super::articulation::{articulations_on, is_small};
 use super::canvas::Canvas;
+use super::drawn_sign::DrawnSign;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
 use super::line::LineGroup;
 use super::note::has_stem_on;
@@ -13,6 +14,25 @@ use crate::{Engraver, smufl};
 const CLEARANCE: f32 = 0.45;
 /// Two that are not this far apart stand at different heights
 const GAP: f32 = 0.2;
+
+/// The number of a string, all in staff spaces: how large its circle is, and how high the number
+/// may be in it and how wide
+const CIRCLE: f32 = 1.75;
+const CIRCLE_THICKNESS: f32 = 0.12;
+const NUMBER_HEIGHT: f32 = 1.0;
+const NUMBER_WIDTH: f32 = 1.2;
+
+#[derive(Clone, Copy)]
+pub(super) enum OuterMark {
+    Glyph(char),
+    Technique(Technique),
+    Drawn(DrawnSign),
+    Thumb,
+    /// The letter of a finger that plucks
+    Pluck(u8),
+    /// In a circle, so that it is not taken for a finger
+    StringNumber(u8),
+}
 
 /// Which of them are drawn
 #[derive(Clone, Copy, PartialEq)]
@@ -34,8 +54,8 @@ pub(super) struct Place {
 /// Half of the width of a fermata or a bit more, in staff spaces: it is wider than a head
 pub(super) const fn fermata_reach(fermata: Fermata) -> f32 {
     match fermata {
-        Fermata::Short | Fermata::Normal | Fermata::Long => 1.4,
         Fermata::VeryLong => 1.8,
+        _ => 1.4,
     }
 }
 
@@ -65,19 +85,19 @@ impl Engraver {
         let mut drawn: Vec<Place> = Vec::new();
         for index in 0..events.len() {
             let mut center = events[index].center();
-            let mut marks: Vec<(char, Side)> = Vec::new();
+            let mut marks: Vec<(OuterMark, Side)> = Vec::new();
             if which == MarkChoice::Beyond {
-                for &glyph in &events[index].marks_over {
-                    marks.push((glyph, Side::Above));
+                for &mark in &events[index].marks_over {
+                    marks.push((mark, Side::Above));
                 }
-                for &glyph in &events[index].marks_under {
-                    marks.push((glyph, Side::Below));
+                for &mark in &events[index].marks_under {
+                    marks.push((mark, Side::Below));
                 }
             } else {
                 let above = events[index].stem_up == Some(true);
                 let side = if above { Side::Above } else { Side::Below };
                 for &each in &events[index].stem_marks {
-                    marks.push((smufl::articulation(each, above), side));
+                    marks.push((OuterMark::Glyph(smufl::articulation(each, above)), side));
                 }
                 if let [Articulation::Staccato | Articulation::Staccatissimo] =
                     events[index].stem_marks[..]
@@ -85,9 +105,9 @@ impl Engraver {
                     center = events[index].stem_x(lines);
                 }
             }
-            for (glyph, side) in marks {
-                let bounds = self.outline(glyph)?.bounds;
-                let half_width = (bounds.x_max - bounds.x_min) / 2.0;
+            for (mark, side) in marks {
+                let (width, height) = self.mark_size(lines.space, mark)?;
+                let half_width = width / 2.0;
                 let left = center - half_width;
                 let right = center + half_width;
 
@@ -97,7 +117,6 @@ impl Engraver {
                     }
                     Side::Below => -lowest(events, changes, left, right).min(staff),
                 };
-                let height = bounds.y_max - bounds.y_min;
                 let near = edge + CLEARANCE * lines.space;
                 let place = free_place(
                     &drawn,
@@ -114,7 +133,7 @@ impl Engraver {
                     Side::Above => place.near,
                     Side::Below => -place.far,
                 };
-                canvas.glyph(self, glyph, left - bounds.x_min, bottom - bounds.y_min)?;
+                self.outer_mark(canvas, lines.space, 1.0, mark, (left, bottom))?;
                 for event in events.iter_mut() {
                     if event.left < right && event.right > left {
                         event.include(bottom);
@@ -126,42 +145,224 @@ impl Engraver {
         }
         Some(())
     }
+
+    /// Draws these marks of a grace note, `scale` times as large, away from its heads and stem,
+    /// which are in `room`, and from the staff whose bottom line is at `staff`; adds them to `room`
+    pub(super) fn small_marks(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        staff: f32,
+        room: &mut ChangeBox,
+        (event, stem_up): (&Event, bool),
+        scale: f32,
+    ) -> Option<()> {
+        let center = (room.left + room.right) / 2.0;
+        let clearance = scale * CLEARANCE * lines.space;
+        for side in [Side::Above, Side::Below] {
+            for mark in small_marks_on(event, stem_up, side) {
+                let (width, height) = self.mark_size(lines.space, mark)?;
+                let bottom = match side {
+                    Side::Above => room.high.max(staff + lines.height()) + clearance,
+                    Side::Below => room.low.min(staff) - clearance - scale * height,
+                };
+                let left = center - scale * width / 2.0;
+                self.outer_mark(canvas, lines.space, scale, mark, (left, bottom))?;
+                room.include(bottom);
+                room.include(bottom + scale * height);
+            }
+        }
+        Some(())
+    }
+
+    /// How wide the widest one of these is before they are made smaller; 0 without any
+    pub(super) fn small_marks_width(
+        &self,
+        lines: LineGroup,
+        event: &Event,
+        stem_up: bool,
+    ) -> Option<f32> {
+        let mut widest = 0.0_f32;
+        for side in [Side::Above, Side::Below] {
+            for mark in small_marks_on(event, stem_up, side) {
+                widest = widest.max(self.mark_size(lines.space, mark)?.0);
+            }
+        }
+        Some(widest)
+    }
+
+    /// How wide it is; None when the font has no such glyph
+    pub(super) fn technique_width(&self, lines: LineGroup, technique: Technique) -> Option<f32> {
+        Some(
+            self.mark_size(lines.space, technique_mark(technique, Side::Above))?
+                .0,
+        )
+    }
+
+    /// As large as at notes that are no grace notes
+    fn mark_size(&self, space: f32, mark: OuterMark) -> Option<(f32, f32)> {
+        if let Some(sign) = drawn_sign(mark) {
+            let (width, height) = sign.size();
+            return Some((width * space, height * space));
+        }
+        match mark {
+            OuterMark::Technique(technique) => {
+                self.mark_size(space, OuterMark::Glyph(smufl::technique(technique)?))
+            }
+            OuterMark::Drawn(_) | OuterMark::Thumb => None,
+            OuterMark::Pluck(finger) => self.pluck_size(space, finger),
+            OuterMark::Glyph(glyph) => {
+                let bounds = self.outline(glyph)?.bounds;
+                Some((bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min))
+            }
+            OuterMark::StringNumber(_) => Some((CIRCLE * space, CIRCLE * space)),
+        }
+    }
+
+    /// Draws one whose lower left corner is there, `scale` times as large
+    fn outer_mark(
+        &self,
+        canvas: &mut Canvas,
+        space: f32,
+        scale: f32,
+        mark: OuterMark,
+        (left, bottom): (f32, f32),
+    ) -> Option<()> {
+        let small = scale * space;
+        if let Some(sign) = drawn_sign(mark) {
+            sign.draw(canvas, small, (left, bottom));
+            return Some(());
+        }
+        let number = match mark {
+            OuterMark::Technique(technique) => {
+                let glyph = OuterMark::Glyph(smufl::technique(technique)?);
+                return self.outer_mark(canvas, space, scale, glyph, (left, bottom));
+            }
+            OuterMark::Drawn(_) | OuterMark::Thumb => return None,
+            OuterMark::Pluck(finger) => {
+                return self.pluck_over_or_under(canvas, small, finger, (left, bottom));
+            }
+            OuterMark::Glyph(glyph) => {
+                let bounds = self.outline(glyph)?.bounds;
+                let x = left - scale * bounds.x_min;
+                canvas.scaled_glyph(self, glyph, x, bottom - scale * bounds.y_min, scale)?;
+                return Some(());
+            }
+            OuterMark::StringNumber(number) => number,
+        };
+        let radius = CIRCLE / 2.0 * small;
+        let (x, y) = (left + radius, bottom + radius);
+        let thickness = CIRCLE_THICKNESS * small;
+        canvas.circle((x, y), radius - thickness / 2.0, thickness);
+
+        let mut digits: Vec<char> = Vec::new();
+        if number >= 10 {
+            digits.push(smufl::finger(number / 10));
+        }
+        digits.push(smufl::finger(number % 10));
+        let mut width = 0.0;
+        let mut height = 0.0_f32;
+        for &digit in &digits {
+            let bounds = self.outline(digit)?.bounds;
+            width += bounds.x_max - bounds.x_min;
+            height = height.max(bounds.y_max - bounds.y_min);
+        }
+        let scale = (NUMBER_HEIGHT * small / height).min(NUMBER_WIDTH * small / width);
+        let mut digit_x = x - scale * width / 2.0;
+        for digit in digits {
+            let bounds = self.outline(digit)?.bounds;
+            let digit_y = y - scale * (bounds.y_min + bounds.y_max) / 2.0;
+            canvas.scaled_glyph(self, digit, digit_x - scale * bounds.x_min, digit_y, scale)?;
+            digit_x += scale * (bounds.x_max - bounds.x_min);
+        }
+        Some(())
+    }
 }
 
-/// The glyphs of these marks on one side of the event, from the notes outward: the techniques, but
-/// a harmonic after the others and a trill after the fingers, then the fermata and the bow stroke
-pub(super) fn outer_marks(event: &Event, side: Side) -> Vec<char> {
+/// The marks of a grace note beyond its stem, or beyond its slur on the side of its heads: all but
+/// the articulations that are right at the heads
+fn small_marks_on(event: &Event, stem_up: bool, side: Side) -> Vec<OuterMark> {
     let above = side == Side::Above;
-    let mut marks: Vec<char> = Vec::new();
+    let mut marks: Vec<OuterMark> = Vec::new();
+    for articulation in articulations_on(event, stem_up, side) {
+        if has_stem_on(event, stem_up, side) || !is_small(articulation) {
+            marks.push(OuterMark::Glyph(smufl::articulation(articulation, above)));
+        }
+    }
+    marks.extend(outer_marks(event, stem_up, side));
+    marks
+}
+
+fn technique_mark(technique: Technique, side: Side) -> OuterMark {
+    match DrawnSign::of(technique, side) {
+        Some(sign) => OuterMark::Drawn(sign),
+        None => OuterMark::Technique(technique),
+    }
+}
+
+fn drawn_sign(mark: OuterMark) -> Option<DrawnSign> {
+    match mark {
+        OuterMark::Drawn(sign) => Some(sign),
+        OuterMark::Thumb => Some(DrawnSign::Thumb),
+        _ => None,
+    }
+}
+
+/// These marks on one side of the event, from the notes outward: the techniques, but a harmonic
+/// after the others and a trill after the fingers and the strings, then the fermata and the bow
+/// stroke
+pub(super) fn outer_marks(event: &Event, stem_up: bool, side: Side) -> Vec<OuterMark> {
+    let above = side == Side::Above;
+    let mut marks: Vec<OuterMark> = Vec::new();
     let mut techniques: Vec<Technique> = Vec::new();
     for &each in event.techniques() {
-        if is_on(event, Sign::Technique(each), side) {
+        if each == Technique::Schleifer {
+            continue; // It is in front of the note
+        }
+        let usual = match each {
+            Technique::Espressivo if stem_up => Side::Below,
+            _ => each.own_side().unwrap_or(Side::Above),
+        };
+        if event.side(Sign::Technique(each)).unwrap_or(usual) == side {
             techniques.push(each);
         }
     }
     for &each in &techniques {
         if !matches!(each, Technique::Harmonic | Technique::Trill) {
-            marks.push(smufl::technique(each));
+            marks.push(technique_mark(each, side));
         }
     }
     if techniques.contains(&Technique::Harmonic) {
-        marks.push(smufl::technique(Technique::Harmonic));
+        marks.push(OuterMark::Technique(Technique::Harmonic));
     }
     for number in fingers(event, side) {
-        marks.push(smufl::finger(number));
+        marks.push(match number {
+            THUMB => OuterMark::Thumb,
+            _ => OuterMark::Glyph(smufl::finger(number)),
+        });
+    }
+    for finger in plucks(event, side) {
+        marks.push(OuterMark::Pluck(finger));
+    }
+    for number in strings(event, side) {
+        marks.push(OuterMark::StringNumber(number));
     }
     if techniques.contains(&Technique::Trill) {
-        marks.push(smufl::technique(Technique::Trill));
+        marks.push(OuterMark::Technique(Technique::Trill));
     }
     if let Some(fermata) = event.fermata()
         && is_on(event, Sign::Fermata, side)
     {
-        marks.push(smufl::fermata(fermata, above));
+        if let Some(sign) = DrawnSign::of_fermata(fermata, side) {
+            marks.push(OuterMark::Drawn(sign));
+        } else if let Some(glyph) = smufl::fermata(fermata, above) {
+            marks.push(OuterMark::Glyph(glyph));
+        }
     }
     if let Some(stroke) = event.bow()
         && is_on(event, Sign::Bow, side)
     {
-        marks.push(smufl::bow(stroke, above));
+        marks.push(OuterMark::Glyph(smufl::bow(stroke, above)));
     }
     marks
 }
@@ -179,8 +380,7 @@ fn is_on(event: &Event, sign: Sign, side: Side) -> bool {
     event.side(sign).unwrap_or(Side::Above) == side
 }
 
-/// Those for the whole event, and then those of a chord's own notes on this side, the finger of
-/// the note that is farthest away as the last one
+/// Those for the whole event, and then those of a chord's own notes on this side
 fn fingers(event: &Event, side: Side) -> Vec<u8> {
     let mut fingers: Vec<u8> = Vec::new();
     for (index, &finger) in event.fingers().iter().enumerate() {
@@ -188,21 +388,69 @@ fn fingers(event: &Event, side: Side) -> Vec<u8> {
             fingers.push(finger);
         }
     }
+    let mut of_notes: Vec<NoteNumber> = Vec::new();
+    for each in event.note_fingers() {
+        of_notes.push(NoteNumber {
+            note: each.note,
+            number: each.finger,
+            side: event.side(Sign::NoteFinger(each.note)),
+        });
+    }
+    fingers.extend(numbers_on(event, of_notes, side));
+    fingers
+}
 
-    let mut sorted = event.note_fingers().to_vec();
-    sorted.sort_by_key(|each| event.pitches()[each.note].diatonic_index());
+fn strings(event: &Event, side: Side) -> Vec<u8> {
+    let mut of_notes: Vec<NoteNumber> = Vec::new();
+    for each in event.note_strings() {
+        of_notes.push(NoteNumber {
+            note: each.note,
+            number: each.string,
+            side: event.side(Sign::NoteString(each.note)),
+        });
+    }
+    numbers_on(event, of_notes, side)
+}
+
+/// Only those that the music puts there: the others are after their notes
+fn plucks(event: &Event, side: Side) -> Vec<u8> {
+    let mut of_notes: Vec<NoteNumber> = Vec::new();
+    for each in event.note_plucks() {
+        let own_side = event.side(Sign::NotePluck(each.note));
+        if own_side.is_some() {
+            of_notes.push(NoteNumber {
+                note: each.note,
+                number: each.finger,
+                side: own_side,
+            });
+        }
+    }
+    numbers_on(event, of_notes, side)
+}
+
+/// The finger or string of one note of a chord
+struct NoteNumber {
+    note: usize,
+    number: u8,
+    /// None where it can be on either side
+    side: Option<Side>,
+}
+
+/// Those on this side, the one of the note that is farthest away as the last one
+fn numbers_on(event: &Event, mut all: Vec<NoteNumber>, side: Side) -> Vec<u8> {
+    all.sort_by_key(|each| event.pitches()[each.note].diatonic_index());
     // Those that can be on either side are shared out: the lower half goes under the chord, and
     // the upper one, with one more when they are odd, over it
     let mut free = 0;
-    for each in &sorted {
-        if event.side(Sign::NoteFinger(each.note)).is_none() {
+    for each in &all {
+        if each.side.is_none() {
             free += 1;
         }
     }
-    let mut of_notes: Vec<u8> = Vec::new();
+    let mut numbers: Vec<u8> = Vec::new();
     let mut before = 0;
-    for each in sorted {
-        let own_side = match event.side(Sign::NoteFinger(each.note)) {
+    for each in all {
+        let own_side = match each.side {
             Some(own_side) => own_side,
             None => {
                 before += 1;
@@ -214,14 +462,13 @@ fn fingers(event: &Event, side: Side) -> Vec<u8> {
             }
         };
         if own_side == side {
-            of_notes.push(each.finger);
+            numbers.push(each.number);
         }
     }
     if side == Side::Below {
-        of_notes.reverse();
+        numbers.reverse();
     }
-    fingers.extend(of_notes);
-    fingers
+    numbers
 }
 
 /// The place nearest to the staff, from `wanted` outward, that touches none of these

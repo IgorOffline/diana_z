@@ -1,5 +1,6 @@
 use diana_gfx::{
-    EDWIN_BOLD_OTF, EDWIN_ITALIC_OTF, EDWIN_ROMAN_OTF, Engraver, FontGroup, LELAND_OTF,
+    EDWIN_BOLD_ITALIC_OTF, EDWIN_BOLD_OTF, EDWIN_ITALIC_OTF, EDWIN_ROMAN_OTF, Engraver, FontGroup,
+    LELAND_OTF,
 };
 use diana_skrifa::SkrifaFont;
 
@@ -13,6 +14,8 @@ pub fn engraver() -> Result<Engraver, String> {
         bold_text: SkrifaFont::load(EDWIN_BOLD_OTF).ok_or("Edwin-Bold.otf is not a valid font")?,
         italic_text: SkrifaFont::load(EDWIN_ITALIC_OTF)
             .ok_or("Edwin-Italic.otf is not a valid font")?,
+        bold_italic_text: SkrifaFont::load(EDWIN_BOLD_ITALIC_OTF)
+            .ok_or("Edwin-BdIta.otf is not a valid font")?,
     };
     Ok(Engraver::new(fonts, px_per_inch()))
 }

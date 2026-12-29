@@ -1,10 +1,10 @@
 //! Slurs: curves over or under all the notes they join
 
-use diana_music::{Event, Fermata, Side, Sign};
+use diana_music::{Event, Fermata, Grace, Side, Sign};
 
 use super::System;
 use super::canvas::{Canvas, Curve};
-use super::event_box::{ChangeBox, EventBox};
+use super::event_box::{ChangeBox, EventBox, SmallNote};
 use super::line::LineGroup;
 use super::outer_mark::fermata_reach;
 
@@ -49,6 +49,10 @@ impl SlurKind {
         }
     }
 
+    pub(super) fn ends_at_one_of(self, grace: Option<&Grace>) -> bool {
+        grace.is_some_and(|grace| grace.notes.iter().any(|note| self.ends(note)))
+    }
+
     fn side_at(self, event: &EventBox) -> Option<Side> {
         match self {
             SlurKind::Slur => event.slur,
@@ -63,14 +67,19 @@ impl SlurKind {
         }
     }
 
-    /// The notes that slurs of this kind go over, from left to right, with the small ones at the
-    /// end of each event
+    /// The notes that slurs of this kind go over, from left to right, with the small ones in front
+    /// of each event and at its end
     fn notes(self, events: &[EventBox]) -> Vec<SlurNote> {
         let mut notes: Vec<SlurNote> = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            for (place, small) in event.grace_notes.iter().enumerate() {
+                notes.push(self.small_note(index, event, small, Place::InFront(place)));
+            }
             notes.push(SlurNote {
                 index,
-                is_small: false,
+                place: Place::Main,
+                stem_up: event.stem_up,
+                is_side_free: false,
                 staff: event.staff,
                 voice_side: event.side,
                 starts: self.side_at(event),
@@ -81,31 +90,79 @@ impl SlurKind {
                 high: event.high,
                 fermata: event.fermata,
             });
-            for small in &event.small_notes {
-                let starts = self == SlurKind::Slur && small.starts_slur;
-                notes.push(SlurNote {
-                    index,
-                    is_small: true,
-                    staff: event.staff,
-                    voice_side: event.side,
-                    starts: starts.then_some(event.side.unwrap_or(Side::Below)),
-                    ends: self == SlurKind::Slur && small.ends_slur,
-                    left: small.room.left,
-                    right: small.room.right,
-                    low: small.room.low,
-                    high: small.room.high,
-                    fermata: None,
-                });
+            for (place, small) in event.small_notes.iter().enumerate() {
+                notes.push(self.small_note(index, event, small, Place::AtEnd(place)));
+            }
+        }
+        // Slurs that start at small notes are below, but phrasing slurs only when all stems go up
+        if self == SlurKind::Phrase {
+            for index in 0..notes.len() {
+                if notes[index].is_side_free && self.has_stem_down(&notes[index..]) {
+                    notes[index].starts = Some(Side::Above);
+                }
             }
         }
         notes
     }
+
+    /// Whether one of the notes up to the end of the slur that starts at the first one of these has
+    /// its stem down
+    fn has_stem_down(self, notes: &[SlurNote]) -> bool {
+        for (index, note) in notes.iter().enumerate() {
+            if note.stem_up == Some(false) {
+                return true;
+            }
+            if index > 0 && note.ends {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// One of the small notes of this event
+    fn small_note(
+        self,
+        index: usize,
+        event: &EventBox,
+        small: &SmallNote,
+        place: Place,
+    ) -> SlurNote {
+        let starts = self.starts(&small.event);
+        let side = small.event.side(self.sign()).or(event.side);
+        SlurNote {
+            index,
+            place,
+            stem_up: Some(event.side != Some(Side::Below)),
+            is_side_free: starts && side.is_none(),
+            staff: event.staff,
+            voice_side: event.side,
+            starts: starts.then_some(side.unwrap_or(Side::Below)),
+            ends: self.ends(&small.event),
+            left: small.room.left,
+            right: small.room.right,
+            low: small.room.low,
+            high: small.room.high,
+            fermata: None,
+        }
+    }
+}
+
+/// Which note of an event it is: a small one in front of it, itself, or a small one at its end
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    InFront(usize),
+    Main,
+    AtEnd(usize),
 }
 
 #[derive(Clone)]
 struct SlurNote {
     index: usize,
-    is_small: bool,
+    place: Place,
+    /// None for a rest
+    stem_up: Option<bool>,
+    /// Whether nothing says which side the slur that starts here is on
+    is_side_free: bool,
     staff: usize,
     /// The side of its voice; None where it is the only one
     voice_side: Option<Side>,
@@ -120,6 +177,21 @@ struct SlurNote {
 }
 
 impl SlurNote {
+    fn is_small(&self) -> bool {
+        self.place != Place::Main
+    }
+
+    /// Makes the box of this note reach a slur, and that of its event too
+    fn include(&self, events: &mut [EventBox], y: f32) {
+        let event = &mut events[self.index];
+        event.include(y);
+        match self.place {
+            Place::InFront(place) => event.grace_notes[place].room.include(y),
+            Place::Main => {}
+            Place::AtEnd(place) => event.small_notes[place].room.include(y),
+        }
+    }
+
     fn center(&self) -> f32 {
         (self.left + self.right) / 2.0
     }
@@ -158,7 +230,7 @@ pub(super) fn slurs(
     let lines = system.lines;
     let mut open = slurs.open;
     // The boxes reach them only at the end, so that no slur gets out of the way of another
-    let mut reached: Vec<(usize, f32)> = Vec::new();
+    let mut reached: Vec<(SlurNote, f32)> = Vec::new();
     let notes = kind.notes(events);
     let mut first = 0;
     let mut from_x = notes[0].left - FROM_BEFORE * lines.space;
@@ -214,8 +286,8 @@ pub(super) fn slurs(
             reached.extend(reach(lines, joined, &curve));
         }
     }
-    for (index, y) in reached {
-        events[index].include(y);
+    for (note, y) in reached {
+        note.include(events, y);
     }
     open
 }
@@ -244,8 +316,8 @@ fn is_across(notes: &[SlurNote]) -> bool {
 }
 
 fn is_from_small_to_next(joined: &[SlurNote]) -> bool {
-    let last = &joined[joined.len() - 1];
-    joined[0].is_small && !last.is_small && joined[0].index + 1 == last.index
+    let last = joined.len() - 1;
+    !joined[last].is_small() && joined[..last].iter().all(SlurNote::is_small)
 }
 
 /// The end of such a slur, at the head of this note, also where its stem is on that side
@@ -277,9 +349,9 @@ fn beside(joined: &[SlurNote], graces: &[Vec<ChangeBox>]) -> Vec<ChangeBox> {
     beside
 }
 
-/// Where the slur is at each of the notes it joins, with the indices of their events
-fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(usize, f32)> {
-    let mut heights: Vec<(usize, f32)> = Vec::new();
+/// Where the slur is at each of the notes it joins, with these notes
+fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(SlurNote, f32)> {
+    let mut heights: Vec<(SlurNote, f32)> = Vec::new();
     for event in joined {
         let mut left = event.left;
         let mut right = event.right;
@@ -289,7 +361,7 @@ fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(usize, f3
             right = event.center() + reach;
         }
         for x in [left, event.center(), right] {
-            heights.push((event.index, curve.y(x)));
+            heights.push((event.clone(), curve.y(x)));
         }
     }
     heights

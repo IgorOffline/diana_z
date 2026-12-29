@@ -138,8 +138,8 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase("<c e c>4", "1:16: C3 is already in this chord")]
     [TestCase("<c e'> d4", "1:11: '<c e'>' needs a length, like <c e'>4" + NoLength)]
     // The length belongs to the whole chord
-    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {NOTE_NAME, '>'}")]
-    [TestCase("<>4", "1:12: mismatched input '>' expecting NOTE_NAME")]
+    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {NOTE_NAME, '>', '\\parenthesize'}")]
+    [TestCase("<>4", "1:12: mismatched input '>' expecting {NOTE_NAME, '\\parenthesize'}")]
     public void Chords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -178,6 +178,41 @@ public class LunaNoteTest : LunaTranslatorTest
         "1:16: a ! or ? comes after the name of a note and its ' or , marks,"
             + " and before its length, like cis'!4")]
     public void AccidentalsShownInAnyCase(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string NothingForParentheses =
+        @"a \parenthesize goes in front of a note, chord or rest, as in \parenthesize c4, or of one"
+        + @" note in a chord, as in <c \parenthesize e>4";
+
+    // Around a note, a rest, or a chord and some of its notes; a length alone repeats only the note
+    [TestCase(
+        @"\parenthesize c4\p 4 \parenthesize r8 \parenthesize 8 d4",
+        "C3 Quarter p in parentheses, C3 Quarter, - Eighth in parentheses,"
+            + " C3 Eighth in parentheses, D3 Quarter")]
+    [TestCase(
+        @"<c \parenthesize e! \parenthesize g>2 \parenthesize <c e>2",
+        "<C3 E3 G3> Half note 1 in parentheses note 2 in parentheses shown 1,"
+            + " <C3 E3> Half in parentheses")]
+    // But a repeated chord has the same ones
+    [TestCase(
+        @"\parenthesize <c e>4 q <c \parenthesize e>4 8 \parenthesize q",
+        "<C3 E3> Quarter in parentheses, <C3 E3> Quarter in parentheses,"
+            + " <C3 E3> Quarter note 1 in parentheses, <C3 E3> Eighth note 1 in parentheses,"
+            + " <C3 E3> Eighth in parentheses note 1 in parentheses")]
+    [TestCase(
+        @"\grace \parenthesize d8 \afterGrace \parenthesize c2 { \parenthesize e16 } \parenthesize"
+            + @" a2\rest",
+        "{D3 Eighth in parentheses} C3 Half in parentheses ends with {E3 Sixteenth in parentheses},"
+            + " - at A3 Half in parentheses")]
+    [TestCase(@"\parenthesize R1", "1:25: " + NothingForParentheses)]
+    [TestCase(@"\parenthesize { c4 d }", "1:25: " + NothingForParentheses)]
+    [TestCase(@"c4 \parenthesize", "1:28: " + NothingForParentheses)]
+    [TestCase(
+        @"\afterGrace \parenthesize r2 { d16 } e2",
+        @"1:11: an \afterGrace starts with a note or chord, not a rest")]
+    public void NotesInParentheses(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
@@ -228,6 +263,27 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase(
         @"\tuplet 3/2 { R1 c2 }",
         "1:25: a tuplet cannot have an R, which rests for whole bars: use r")]
+    // Several bars in one: each later bar goes on from the one before, for all staves to agree on
+    [TestCase(
+        @"\compressMMRests { R1*3 c1 R1 } R1*2",
+        "- Bar4_Quarter, - Bar4_Quarter goes on, - Bar4_Quarter goes on, C3 Whole, - Bar4_Quarter,"
+            + " - Bar4_Quarter, - Bar4_Quarter")]
+    [TestCase(
+        @"\compressMMRests R1*2\fermata R1*2",
+        "- Bar4_Quarter fermata, - Bar4_Quarter goes on, - Bar4_Quarter, - Bar4_Quarter")]
+    [TestCase(
+        @"\compressEmptyMeasures R1*2 \compressMMRests { R1 } R1*2 \expandEmptyMeasures R1*2",
+        "- Bar4_Quarter, - Bar4_Quarter goes on, - Bar4_Quarter, - Bar4_Quarter,"
+            + " - Bar4_Quarter goes on, - Bar4_Quarter, - Bar4_Quarter")]
+    [TestCase(
+        @"\relative \compressMMRests { c'1 R1*2 g }",
+        "1:49: 'g' needs a length, like g4: the one before it has a *, which is not repeated")]
+    [TestCase(
+        @"\relative \compressMMRests { c'1 R1*2 g1 }",
+        "C4 Whole, - Bar4_Quarter, - Bar4_Quarter goes on, G3 Whole")]
+    [TestCase(
+        @"\compressMMRests R2",
+        "1:28: an R rests for whole bars, like R1 in 4/4: write r for any other rest")]
     [TestCase("R1-.", "1:13: a rest cannot have a -., only a note can")]
     public void RestsForWholeBars(string music, string expected)
     {
@@ -307,6 +363,39 @@ public class LunaNoteTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // A rest as high as a note, which is written like it
+    [TestCase(@"c'4\rest d fis8.\rest\p", "- at C4 Quarter, D3 Quarter, - at F#3 Eighth. p")]
+    [TestCase(
+        @"\relative { c'4\rest g\rest e }", "- at C4 Quarter, - at G3 Quarter, E3 Quarter")]
+    [TestCase(@"\transpose c d { c4\rest\fermata }", "- at D3 Quarter fermata")]
+    [TestCase(@"\fixed c' { c4\rest d }", "- at C4 Quarter, D4 Quarter")]
+    [TestCase(@"c4 d\rest 8", "C3 Quarter, - at D3 Quarter, C3 Eighth")]
+    [TestCase(
+        @"<< { c'4 b\rest } \\ { a,\rest e } >>",
+        "C4 Quarter with {- at A2 Quarter, E3 Quarter}, - at B3 Quarter")]
+    [TestCase(@"c8[ d\rest e]", "C3 Eighth [, - at D3 Eighth, E3 Eighth ]")]
+    [TestCase(@"c4\rest-.", "1:18: a rest cannot have a -., only a note can")]
+    [TestCase(@"c4~ c\rest", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
+    [TestCase("c!4\\rest", "1:12: a rest has no accidental, so leave out this !")]
+    [TestCase(@"<c e>4\rest", "1:17: " + MisplacedRest)]
+    [TestCase(@"r4\rest", "1:13: " + MisplacedRest)]
+    [TestCase(@"c4\p\rest", "1:15: " + MisplacedRest)]
+    [TestCase(@"c4\rest\rest", "1:18: " + MisplacedRest)]
+    [TestCase(
+        @"\grace c8\rest d4",
+        @"1:20: a grace note cannot have a \rest" + GraceNoteMarks)]
+    [TestCase(
+        @"\afterGrace c4\rest { d16 } e4",
+        @"1:11: an \afterGrace starts with a note or chord, not a rest")]
+    public void RestsAsHighAsNotes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string MisplacedRest =
+        @"a \rest makes one note a rest at its height, so it comes right after that note and its"
+        + @" length, like c4\rest or c4\rest\p";
 
     // s: time in which no rest is drawn
     [TestCase(

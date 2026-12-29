@@ -1,0 +1,184 @@
+//! Rests for whole bars, and those for many bars in one, with their number over it
+
+use diana_music::{Bar, Duration, Event};
+
+use super::canvas::Canvas;
+use super::event_box::EventBox;
+use super::layout::Layout;
+use super::line::LineGroup;
+use super::note::{Spot, rest_glyph};
+use super::part::{Part, Voice};
+use super::system::System;
+use crate::{Engraver, smufl};
+
+/// A rest for more bars than these is a thick line
+const MOST_BARS_IN_SIGNS: u32 = 10;
+/// All in staff spaces: between two signs, and between the number and what is under it
+const SIGN_GAP: f32 = 2.0;
+const NUMBER_CLEARANCE: f32 = 0.4;
+/// The thick line, with a thin one across each end
+const LEAST_LINE: f32 = 5.0;
+const LINE_TO_BARLINE: f32 = 1.0;
+const LINE_THICKNESS: f32 = 0.66;
+const END_THICKNESS: f32 = 0.2;
+const END_HEIGHT: f32 = 2.0;
+
+/// Makes one bar of all bars of a rest, where the music asks for that and every staff rests in the
+/// same way: whatever a staff has at the start of a bar, or a barline, keeps it apart
+pub(super) fn join_rests(parts: &mut [Part], bars: Vec<Bar>) -> Vec<Bar> {
+    let mut joined: Vec<Bar> = Vec::new();
+    let mut count = 1;
+    for bar in bars {
+        if let Some(last) = joined.last_mut()
+            && goes_on(parts, last.start, bar)
+        {
+            count += 1;
+            last.end = bar.end;
+            for part in parts.iter_mut() {
+                for voice in &mut part.voices {
+                    let events = &mut voice.placed.events;
+                    if let Some(rest) = events.remove(&bar.start)
+                        && let Some(first) = events.get_mut(&last.start)
+                    {
+                        first.event = first.event.over_bars(count, &rest.event);
+                    }
+                }
+            }
+        } else {
+            count = 1;
+            joined.push(bar);
+        }
+    }
+    joined
+}
+
+/// Whether all voices only have the next bar of the rest that they have had since `start`, and one
+/// of them asks for a single bar
+fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
+    let mut is_compressed = false;
+    for part in parts {
+        for voice in &part.voices {
+            let events = &voice.placed.events;
+            // The music of a staff may be over before that of others is
+            if events.range(start..bar.end).next().is_none() {
+                continue;
+            }
+            let Some(placed) = events.get(&bar.start) else {
+                return false;
+            };
+            let Some(is_asked) = placed.event.rest_goes_on() else {
+                return false;
+            };
+            if placed.event.chord_name().is_some() {
+                return false;
+            }
+            is_compressed |= is_asked;
+        }
+    }
+    is_compressed
+}
+
+impl Engraver {
+    /// How wide a rest for one bar or more is, at least
+    pub(super) fn bar_rest_width(&self, lines: LineGroup, rest: &Event) -> Option<f32> {
+        let Some(time) = rest.fills_bar_of().filter(|_| rest.bar_count() > 1) else {
+            return self.width(rest_glyph(rest));
+        };
+        if rest.bar_count() > MOST_BARS_IN_SIGNS {
+            return Some(LEAST_LINE * lines.space);
+        }
+        let mut width = -SIGN_GAP * lines.space;
+        for sign in smufl::bar_rests(time, rest.bar_count()) {
+            width += self.width(sign)? + SIGN_GAP * lines.space;
+        }
+        Some(width)
+    }
+
+    /// A rest for one bar or more, in the middle between `left` and `right`; `start` is where a
+    /// note at the start of its bar would be
+    pub(super) fn bar_rest(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        layout: &Layout,
+        start: Spot,
+        (left, right): (f32, f32),
+        voice: &mut Voice,
+    ) -> Option<()> {
+        let lines = system.lines;
+        let rest = &layout.placed.event;
+        let mut width = self.bar_rest_width(lines, rest)?;
+        if rest.bar_count() > MOST_BARS_IN_SIGNS {
+            width = width.max(right - left - 2.0 * LINE_TO_BARLINE * lines.space);
+        }
+        let at = Spot {
+            x: (left + right - width) / 2.0,
+            staff: start.staff,
+        };
+        if rest.bar_count() > 1 {
+            let rest_box = self.many_bars(canvas, lines, layout, at, width)?;
+            voice.boxes.push(rest_box);
+        } else {
+            self.event(canvas, system, layout, at, voice)?;
+        }
+        voice.boxes.last_mut()?.start = start.x;
+        Some(())
+    }
+
+    fn many_bars(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        layout: &Layout,
+        at: Spot,
+        width: f32,
+    ) -> Option<EventBox> {
+        let space = lines.space;
+        let rest = &layout.placed.event;
+        let mut rest_box = EventBox::new(lines, layout, at, width);
+        let y = lines.y(at.staff, lines.middle_position() + layout.rest_position);
+        if rest.bar_count() > MOST_BARS_IN_SIGNS {
+            canvas.line(at.x, at.x + width, y, LINE_THICKNESS * space);
+            let thickness = END_THICKNESS * space;
+            let bottom = y - END_HEIGHT / 2.0 * space;
+            for x in [at.x, at.x + width - thickness] {
+                canvas.rect(x, bottom, thickness, END_HEIGHT * space);
+            }
+            rest_box.include(bottom + END_HEIGHT * space);
+        } else {
+            let mut x = at.x;
+            for sign in smufl::bar_rests(rest.fills_bar_of()?, rest.bar_count()) {
+                // A whole rest hangs from the line over the others
+                let is_whole = sign == smufl::staff_rest(Duration::Whole);
+                let sign_y = if is_whole { y + space } else { y };
+                x += canvas.glyph(self, sign, x, sign_y)? + SIGN_GAP * space;
+                rest_box.include(sign_y + self.outline(sign)?.bounds.y_max);
+            }
+        }
+        // Another voice of the staff has the same number
+        if layout.placed.voice > 0 {
+            return Some(rest_box);
+        }
+        let digits = smufl::time_signature_digits(rest.bar_count());
+        let mut digits_width = 0.0;
+        let mut low = 0.0_f32;
+        let mut high = 0.0_f32;
+        for &digit in &digits {
+            let bounds = self.outline(digit)?.bounds;
+            digits_width += self.width(digit)?;
+            low = low.min(bounds.y_min);
+            high = high.max(bounds.y_max);
+        }
+        let under = rest_box.high.max(at.staff + lines.height());
+        let base = under + NUMBER_CLEARANCE * space - low;
+        let mut x = at.x + (width - digits_width) / 2.0;
+        rest_box.left = rest_box.left.min(x);
+        for digit in digits {
+            canvas.glyph(self, digit, x, base)?;
+            x += self.width(digit)?;
+        }
+        rest_box.right = rest_box.right.max(x);
+        rest_box.include(base + high);
+        Some(rest_box)
+    }
+}

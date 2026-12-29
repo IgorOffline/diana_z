@@ -6,9 +6,10 @@ use log::{debug, info};
 
 use crate::MidiPlayer;
 use crate::articulation::sounding_time;
-use crate::loudness::velocities;
+use crate::loudness::{grace_velocities, velocities};
 use crate::ornament::{OrnamentNote, ornaments};
 use crate::pedal::PedalState;
+use crate::slide::slide_steps;
 use crate::timeline::Timeline;
 
 /// How much of its written length a grace note sounds
@@ -17,6 +18,7 @@ const GRACE_PART: f64 = 9.0 / 40.0;
 /// How much, at most, all the grace notes at one place take of the event they take their time from
 const MOST_TAKEN: f64 = 0.5;
 
+/// Plays the events of one voice over MIDI, at their places in time
 pub struct Musician {
     name: String,
     /// With every stroke of a tremolo as one of its own
@@ -83,13 +85,28 @@ impl Musician {
         let mut count = 0;
         for (index, event) in self.events.iter().enumerate() {
             count += event.pitches().len() - self.held_at(index).len();
-            for grace in [event.grace(), event.after_grace()].into_iter().flatten() {
-                for note in &grace.notes {
-                    count += note.pitches().len();
-                }
+            if index == 0
+                && let Some(grace) = event.grace()
+            {
+                count += struck(&strokes(&grace.notes));
             }
+            count += struck(&self.graces_at_end(index));
+            count -= self.held_from_graces(index).len();
         }
         count
+    }
+
+    /// The pitches of the event at `index` that a tie of a grace note right before it holds on
+    fn held_from_graces(&self, index: usize) -> Vec<Pitch> {
+        let event = &self.events[index];
+        let mut grace = event.grace();
+        if grace.is_none() && index > 0 {
+            grace = self.events[index - 1].after_grace();
+        }
+        match grace.and_then(|grace| grace.notes.last()) {
+            Some(last) => last.held_into(event),
+            None => Vec::new(),
+        }
     }
 
     /// The pitches of the event at `index` that a tie before it holds on, so they already sound
@@ -109,16 +126,16 @@ impl Musician {
     }
 
     /// The grace notes that are played at the end of the event at `index`: its own ones there, and
-    /// then those of the next event
+    /// then those of the next event, with every stroke of a tremolo as one of its own
     fn graces_at_end(&self, index: usize) -> Vec<Event> {
         let mut notes: Vec<Event> = Vec::new();
         if let Some(grace) = self.events[index].after_grace() {
-            notes.extend_from_slice(&grace.notes);
+            notes.extend(strokes(&grace.notes));
         }
         if index + 1 < self.events.len()
             && let Some(grace) = self.events[index + 1].grace()
         {
-            notes.extend_from_slice(&grace.notes);
+            notes.extend(strokes(&grace.notes));
         }
         notes
     }
@@ -141,7 +158,8 @@ impl Musician {
     /// dynamics, hairpins and accents say how hard each note is struck, and a staccato, for
     /// example, ends it sooner; what the pedal holds rings on;
     /// grace notes are played at the end of the event before them, or of the one that they are
-    /// written after, which is as much shorter; the notes of an ornament share the time of theirs
+    /// written after, which is as much shorter; the notes of an ornament share the time of theirs,
+    /// and so do the half steps of a slide
     pub fn play(&mut self, waiter: &mut dyn Waiter) {
         let start = self.meter.start();
         let pickup_bars = if start == 0 { 0 } else { 1 };
@@ -172,20 +190,21 @@ impl Musician {
             {
                 // There is nothing before it, so it starts later itself
                 let times = (0.0, grace_ticks(&grace.notes, event));
-                let velocity = velocities[0].grace_velocity;
+                let loudness = (velocities[0].before, velocities[0].level);
                 let mut no_pedals = PedalState::new(Vec::new());
-                if !play_grace(
+                let Some(held_on) = play_grace(
                     &mut self.player,
                     waiter,
                     &self.timeline,
                     &mut no_pedals,
-                    &grace.notes,
+                    (&strokes(&grace.notes), Some(event)),
                     times,
-                    velocity,
-                ) {
+                    loudness,
+                ) else {
                     finished = false;
                     break;
-                }
+                };
+                sounding = held_on;
             }
 
             let event_start = position - start;
@@ -195,14 +214,27 @@ impl Musician {
             let graces = self.graces_at_end(index);
             let grace_start = event_end - grace_ticks(&graces, event);
 
-            let mut held = note_numbers(&self.held_at(index));
+            let mut held_pitches = self.held_at(index);
+            held_pitches.extend(self.held_from_graces(index));
+            let mut held = note_numbers(&held_pitches);
             let mut notes = note_numbers(event.pitches());
+            let ticks_per_second = 1.0 / self.timeline.tempo(event_start).seconds_per_tick();
+            let slide_steps = slide_steps(
+                event,
+                graces.first().or(self.events.get(index + 1)),
+                &note_numbers(&self.held_after(index)),
+                (f64::from(event_start), end.min(grace_start)),
+                ticks_per_second,
+            );
+            let slide_start = match slide_steps.first() {
+                Some(step) => step.at,
+                None => end.min(grace_start),
+            };
             let mut ornament_notes: Vec<OrnamentNote> = Vec::new();
             if let Some(ornament) = &ornaments[index] {
-                let ticks_per_second = 1.0 / self.timeline.tempo(event_start).seconds_per_tick();
                 ornament_notes = ornament.notes(
                     f64::from(event_start),
-                    end.min(grace_start),
+                    slide_start,
                     ticks_per_second,
                     !self.held_after(index).is_empty(),
                 );
@@ -251,6 +283,18 @@ impl Musician {
                     break;
                 }
             }
+            for step in slide_steps {
+                if !pedals.wait_until(step.at, &mut self.player, waiter, &self.timeline) {
+                    finished = false;
+                    break;
+                }
+                let velocity = velocities[index].velocity;
+                change_notes(&mut self.player, &sounding, &step.numbers, velocity);
+                sounding = step.numbers;
+            }
+            if !finished {
+                break;
+            }
             if part < 1.0 && end < grace_start {
                 if !pedals.wait_until(end, &mut self.player, waiter, &self.timeline) {
                     finished = false;
@@ -280,18 +324,23 @@ impl Musician {
                 }
                 sounding = held_on;
                 let times = (grace_start, event_end);
-                let velocity = velocities[index].end_velocity;
-                if !play_grace(
+                let loudness = (velocities[index].at_end, velocities[index].next_level);
+                let Some(held_on) = play_grace(
                     &mut self.player,
                     waiter,
                     &self.timeline,
                     &mut pedals,
-                    &graces,
+                    (&graces, self.events.get(index + 1)),
                     times,
-                    velocity,
-                ) {
+                    loudness,
+                ) else {
                     finished = false;
                     break;
+                };
+                for note_number in held_on {
+                    if !sounding.contains(&note_number) {
+                        sounding.push(note_number);
+                    }
                 }
             } else if !pedals.wait_until(event_end, &mut self.player, waiter, &self.timeline) {
                 finished = false;
@@ -333,34 +382,94 @@ fn change_notes(player: &mut MidiPlayer, sounding: &[u8], next: &[u8], velocity:
     }
 }
 
-/// Plays these notes from tick `from` to tick `to`, and waits until then; false when it was stopped
+/// Plays these notes from tick `from` to tick `to`, where it is as loud as `before` in front of
+/// them and as `after` at the event that follows them, and waits until then; returns the note
+/// numbers that a tie holds on into `next`, that event, or None when it was stopped
 fn play_grace(
     player: &mut MidiPlayer,
     waiter: &mut dyn Waiter,
     timeline: &Timeline,
     pedals: &mut PedalState,
-    notes: &[Event],
+    (notes, next): (&[Event], Option<&Event>),
     (from, to): (f64, f64),
-    velocity: u8,
-) -> bool {
+    (before, after): (f64, f64),
+) -> Option<Vec<u8>> {
     let total = f64::from(written_ticks(notes));
     let mut done = 0;
-    for note in notes {
-        let numbers = note_numbers(note.pitches());
+    let mut held: Vec<u8> = Vec::new();
+    let velocities = grace_velocities(notes, before, after);
+    for (index, note) in notes.iter().enumerate() {
+        let mut numbers = note_numbers(note.pitches());
         for &note_number in &numbers {
-            player.note_on(note_number, velocity);
+            if !held.contains(&note_number) {
+                player.note_on(note_number, velocities[index]);
+            }
         }
+        let next = notes.get(index + 1).or(next);
+        held = match next {
+            Some(next) => note_numbers(&note.held_into(next)),
+            None => Vec::new(),
+        };
+        let start = from + (to - from) * f64::from(done) / total;
         done += note.ticks();
         let end = from + (to - from) * f64::from(done) / total;
-        let goes_on = pedals.wait_until(end, player, waiter, timeline);
+        let seconds_per_tick = timeline.tempo(start as u32).seconds_per_tick();
+        let seconds = (end - start) * seconds_per_tick;
+        let full = Duration::from_secs_f64(seconds);
+        let part = sounding_time(note.articulations(), full).div_duration_f64(full);
+        let sound_end = if part < 1.0 {
+            start + part * (end - start)
+        } else {
+            end
+        };
+        let mut goes_on = true;
+        let times = (start, sound_end);
+        for step in slide_steps(note, next, &held, times, 1.0 / seconds_per_tick) {
+            goes_on = pedals.wait_until(step.at, player, waiter, timeline);
+            if !goes_on {
+                break;
+            }
+            change_notes(player, &numbers, &step.numbers, velocities[index]);
+            numbers = step.numbers;
+        }
+        goes_on = goes_on && pedals.wait_until(sound_end, player, waiter, timeline);
         for &note_number in &numbers {
-            player.note_off(note_number);
+            if !goes_on || !held.contains(&note_number) {
+                player.note_off(note_number);
+            }
+        }
+        if goes_on && sound_end < end {
+            goes_on = pedals.wait_until(end, player, waiter, timeline);
         }
         if !goes_on {
-            return false;
+            for &note_number in &held {
+                player.note_off(note_number);
+            }
+            return None;
         }
     }
-    true
+    Some(held)
+}
+
+/// These grace notes, with every stroke of a tremolo as one of its own
+fn strokes(notes: &[Event]) -> Vec<Event> {
+    let mut strokes: Vec<Event> = Vec::new();
+    for note in notes {
+        strokes.extend(note.strokes());
+    }
+    strokes
+}
+
+/// How many notes these grace notes strike: not those that a tie between them holds on
+fn struck(notes: &[Event]) -> usize {
+    let mut count = 0;
+    for (index, note) in notes.iter().enumerate() {
+        count += note.pitches().len();
+        if let Some(after) = notes.get(index + 1) {
+            count -= note.held_into(after).len();
+        }
+    }
+    count
 }
 
 /// How many ticks these grace notes take from the event `giver`; 0 without any

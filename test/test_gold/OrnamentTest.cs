@@ -22,6 +22,7 @@ public class OrnamentTest : MusicTest
                     + " waits for 0.1, 0.2, 1, 2"));
     }
 
+    [TestCase(@"d4\bachschleifer", "47 at 0, 48 at 0.1, 50 at 0.2")]
     [TestCase(@"d4\prall", "50 at 0, 52 at 0.1, 50 at 0.2")]
     [TestCase(@"d4\turn", "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3")]
     [TestCase(@"d4\haydnturn", "52 at 0, 50 at 0.1, 48 at 0.2, 50 at 0.3")]
@@ -129,5 +130,16 @@ public class OrnamentTest : MusicTest
         Assert.That(
             PlayUntilStopped(@"d4\mordent"),
             Is.EqualTo("1 seconds: on 50, off 50; waits for 0.1"));
+    }
+
+    // Up to the lowest note of a chord, as it is drawn
+    [Test]
+    public void ASlideIsOnTheLowestNote()
+    {
+        Assert.That(
+            Play(@"<d g>4\bachschleifer"),
+            Is.EqualTo(
+                "1 seconds: on 55, on 47, off 47, on 48, off 48, on 50, off 55, off 50;"
+                    + " waits for 0.1, 0.2, 1"));
     }
 }

@@ -2,28 +2,34 @@
 
 use std::slice;
 
-use diana_music::{Event, Pedal, Pitch, ShownAccidental, Side, SyllableEnd};
+use diana_music::{
+    Event, HeadShape, Pedal, Pitch, ShownAccidental, Side, SyllableEnd, Technique, TremoloPlace,
+};
 
 use super::accidental::AccidentalMemory;
-use super::arpeggio::ARPEGGIO_ROOM;
+use super::arpeggio::{arpeggio_room, schleifer_room};
 use super::beam::STEM_THICKNESS;
+use super::bend::BEND_ROOM;
 use super::canvas::Canvas;
 use super::chord_name::NAME_GAP;
 use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
 use super::line::{LineGroup, Reading, staff_position};
 use super::lyrics::{HYPHEN_ROOM, WORD_GAP};
-use super::note::{
-    DOT_ADVANCE, DOT_GAP, OPEN_TIE_ROOM, Spot, dot_positions, rest_glyph, rest_position,
-};
+use super::note::{DOT_ADVANCE, DOT_GAP, OPEN_TIE_ROOM, Spot, dot_positions, rest_position};
 use super::other_pedal::{PedalMove, PedalReach};
 use super::outer_mark::fermata_reach;
 use super::pedal::pedal_glyphs;
 use super::placed::{PlacedEvent, has_stems_up};
+use super::pluck::PluckGroup;
 use super::slide::SLIDE_ROOM;
 use super::voice::lower_voice_dots;
 use crate::{Engraver, smufl};
 
+/// Between the first head of a tremolo and the second note, for the beams, in staff spaces
+const TREMOLO_ROOM: f32 = 1.8;
+/// The same between whole notes, whose beams stay away from their heads
+const WHOLE_TREMOLO_ROOM: f32 = 3.0;
 /// Between an accidental and what is to the right of it, in staff spaces
 const ACCIDENTAL_GAP: f32 = 0.2;
 const PARENTHESIS_GAP: f32 = 0.15;
@@ -44,6 +50,8 @@ pub(super) struct Layout {
     /// The staff positions of its dots, and how far to the right of the note they may start
     pub(super) dots: Vec<i32>,
     pub(super) dots_left: f32,
+    /// The letters after its heads for the fingers that pluck them
+    pub(super) plucks: PluckGroup,
     /// How far its heads and accidentals reach to the left of its column
     pub(super) reach: f32,
     /// None when no grace notes are in front of it, or until these have their places
@@ -63,10 +71,15 @@ pub(super) struct Layout {
     pub(super) word_end: Option<f32>,
     /// The room of the sign of the middle pedal; None without one
     pub(super) sostenuto: Option<PedalReach>,
+    /// How far the numbers of verses reach to the left; None without any
+    pub(super) verse_numbers: Option<f32>,
+    /// How far its syllables reach to the right, with those it holds on
+    pub(super) lyrics_right: f32,
 }
 
 pub(super) struct Head {
     pub(super) pitch: Pitch,
+    pub(super) shape: HeadShape,
     pub(super) position: i32,
     /// From its column: 0, unless the head is on the other side of the stem,
     /// because the one next to it is only a step away
@@ -99,7 +112,7 @@ impl Engraver {
                 lines.middle_position(),
             ),
         };
-        let head = self.width(smufl::notehead(placed.event.length().duration))?;
+        let head = self.head_width(&placed.event)?;
         let (heads, signs, mut room) = self.heads_and_signs(
             lines,
             &placed.event,
@@ -109,8 +122,9 @@ impl Engraver {
             written,
         )?;
         let reach = room;
-        if placed.event.has_arpeggio() {
-            room += ARPEGGIO_ROOM * lines.space;
+        room += schleifer_room(&placed.event) * lines.space;
+        if let Some(shape) = placed.event.arpeggio() {
+            room += arpeggio_room(shape) * lines.space;
         }
         // The second half of a tie from the line before goes in front of the accidentals too
         let has_half_tie = written.starts_line() && !placed.tied_in.is_empty();
@@ -124,7 +138,7 @@ impl Engraver {
         let mut marks_end = 0.0;
         // A dynamic is centered under the head or rest, and so are the signs of the pedal
         let over = if placed.event.is_rest() {
-            self.width(rest_glyph(&placed.event))?
+            self.rest_width(lines, &placed.event)?
         } else {
             head
         };
@@ -163,7 +177,33 @@ impl Engraver {
                 room = room.max(half_width);
             }
         }
-        if placed.event.slides() || placed.event.has_open_tie_after() {
+        if placed.event.tremolo_place() == Some(TremoloPlace::Start) {
+            let room = if placed.event.length().duration.has_stem() {
+                TREMOLO_ROOM
+            } else {
+                WHOLE_TREMOLO_ROOM
+            };
+            marks_end = marks_end.max(head + room * lines.space);
+        }
+        let mut heads_end = 0.0_f32;
+        for each in &heads {
+            heads_end = heads_end.max(each.x + head);
+        }
+        let mut letters_start = heads_end;
+        let dots_end = self.dots_end(lines, placed.event.length(), heads_end);
+        for pair in self.parentheses(lines, &placed.event, (&heads, &signs), over, dots_end)? {
+            letters_start = letters_start.max(pair.end);
+        }
+        letters_start = letters_start.max(dots_end.unwrap_or(0.0));
+        if placed.beam.is_none()
+            && stem_up
+            && let Some(flag) = smufl::flag(placed.event.length().duration, stem_up)
+        {
+            letters_start = letters_start.max(head + self.width(flag)?);
+        }
+        let plucks = self.plucks(lines, &placed.event, &heads, letters_start)?;
+        marks_end = marks_end.max(plucks.end);
+        if has_line_after(&placed.event) {
             let mut end = head;
             for each in &heads {
                 end = end.max(each.x + head);
@@ -173,20 +213,38 @@ impl Engraver {
                 end += (DOT_GAP + f32::from(dots - 1) * DOT_ADVANCE) * lines.space;
                 end += self.width(smufl::AUGMENTATION_DOT)?;
             }
+            // A curve up starts after a flag that hangs down at its height
+            if placed.event.bend_after().is_some_and(|steps| steps > 0)
+                && placed.beam.is_none()
+                && stem_up
+                && let Some(flag) = smufl::flag(placed.event.length().duration, stem_up)
+            {
+                end = end.max(head + self.width(flag)?);
+            }
+            end = end.max(plucks.end);
             let room = if placed.event.slides() {
                 SLIDE_ROOM.max(OPEN_TIE_ROOM)
+            } else if placed.event.bend_after().is_some() {
+                BEND_ROOM
             } else {
                 OPEN_TIE_ROOM
             };
             marks_end = marks_end.max(end + room * lines.space);
         }
         for &technique in placed.event.techniques() {
+            if technique == Technique::Schleifer {
+                continue;
+            }
             // So that those of fast notes can stand side by side
-            marks_end = marks_end.max(self.width(smufl::technique(technique))?);
+            marks_end = marks_end.max(self.technique_width(lines, technique)?);
         }
         if let Some(fermata) = placed.event.fermata() {
             // As much as another one after it needs, so that the two can stand side by side
             marks_end = marks_end.max(2.0 * fermata_reach(fermata) * lines.space);
+        }
+        let mut lyrics_right = 0.0_f32;
+        if !placed.event.held_verses().is_empty() {
+            lyrics_right = over;
         }
         // The syllables of lyrics are centered under it, with room for a hyphen after them
         for syllable in placed.event.syllables() {
@@ -196,8 +254,11 @@ impl Engraver {
                 _ => WORD_GAP,
             };
             room = room.max((width - over) / 2.0);
-            marks_end = marks_end.max((width + over) / 2.0 + after * lines.space);
+            let right = (width + over) / 2.0;
+            marks_end = marks_end.max(right + after * lines.space);
+            lyrics_right = lyrics_right.max(right + WORD_GAP * lines.space);
         }
+        let verse_numbers = self.verse_numbers_reach(lines, &placed.event, over)?;
         // A chord name over it starts where it does
         if let Some(name) = placed.event.chord_name() {
             let width = self.chord_name_width(lines, name)?;
@@ -207,15 +268,21 @@ impl Engraver {
         for each in &heads {
             dots_left = dots_left.max(each.x + head);
         }
+        let widest = if heads.is_empty() { over } else { dots_left };
+        let dots_end = self.dots_end(lines, placed.event.length(), widest);
+        for pair in self.parentheses(lines, &placed.event, (&heads, &signs), over, dots_end)? {
+            marks_end = marks_end.max(pair.end);
+        }
         Some(Layout {
             x: 0.0,
-            rest_position: rest_position(&placed),
+            rest_position: rest_position(lines, &placed),
             dots: if placed.side == Some(Side::Below) {
                 lower_voice_dots(&heads)
             } else {
                 dot_positions(&heads)
             },
             dots_left,
+            plucks,
             front_gap: 0.0,
             reach,
             placed,
@@ -228,6 +295,8 @@ impl Engraver {
             marks_end,
             word_end,
             sostenuto,
+            verse_numbers,
+            lyrics_right,
         })
     }
 
@@ -249,8 +318,9 @@ impl Engraver {
                 pitch.accidental.semitones(),
             )
         });
-        let head = self.width(smufl::notehead(event.length().duration))?;
+        let head = self.head_width(event)?;
         let heads = heads(
+            event,
             reading,
             &pitches,
             stem_up,
@@ -261,19 +331,28 @@ impl Engraver {
             left = left.max(-head.x);
         }
         let mut signs: Vec<Sign> = Vec::new();
+        let mut seen: Vec<Pitch> = Vec::new();
         for &pitch in &pitches {
+            // Later notes go by those that can be seen
+            if event.head_shape(pitch) == HeadShape::Slash {
+                continue;
+            }
             let shown = shown_accidental(event, pitch);
             let is_tied_in = tied_in.contains(&pitch);
-            if let Some(glyph) = written.next(pitch, is_tied_in, shown.is_some()) {
+            seen.push(pitch);
+            if let Some(sign) = written.next(pitch, is_tied_in, shown.is_some()) {
                 signs.push(Sign {
-                    glyph,
-                    has_parentheses: shown.is_some_and(|shown| shown.has_parentheses),
+                    glyph: sign.glyph,
+                    has_parentheses: sign.has_parentheses
+                        || shown.is_some_and(|shown| shown.has_parentheses),
                     position: staff_position(reading, pitch),
                     x: 0.0,
                 });
             }
         }
+        written.hear(&seen);
         let room = self.place_signs(lines, &mut signs, left)?;
+        let room = room.max(self.parentheses_reach(lines, event, &heads, &signs)?);
         Some((heads, signs, room))
     }
 
@@ -350,6 +429,11 @@ impl Engraver {
     }
 }
 
+/// Whether something goes on after its heads and dots, for which there must be room
+pub(super) fn has_line_after(event: &Event) -> bool {
+    event.slides() || event.has_open_tie_after() || event.bend_after().is_some()
+}
+
 fn shown_accidental(event: &Event, pitch: Pitch) -> Option<ShownAccidental> {
     let mut all = event.shown_accidentals().iter().copied();
     all.find(|shown| event.pitches()[shown.note] == pitch)
@@ -358,11 +442,18 @@ fn shown_accidental(event: &Event, pitch: Pitch) -> Option<ShownAccidental> {
 /// The heads on their side of the stem, which is the left of one that goes up and the right of
 /// one that goes down; of two heads a step apart, the one nearer to the stem's end is moved
 /// across it, by `across`
-fn heads(reading: Reading, pitches: &[Pitch], stem_up: bool, across: f32) -> Vec<Head> {
+fn heads(
+    event: &Event,
+    reading: Reading,
+    pitches: &[Pitch],
+    stem_up: bool,
+    across: f32,
+) -> Vec<Head> {
     let mut heads: Vec<Head> = Vec::new();
     for &pitch in pitches {
         heads.push(Head {
             pitch,
+            shape: event.head_shape(pitch),
             position: staff_position(reading, pitch),
             x: 0.0,
         });

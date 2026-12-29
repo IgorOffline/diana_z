@@ -1,5 +1,7 @@
-/// A sign over a note for what the fingers do there: an ornament, or something that string players
-/// do with the string
+use crate::Side;
+
+/// A sign over or under a note: an ornament, what a string player does with the string or an
+/// organist with the feet, or a place in the music
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Technique {
     /// The note and the one above it in fast turns, for as long as it lasts
@@ -38,4 +40,38 @@ pub enum Technique {
     LeftHandPizzicato,
     /// Plucked so hard that the string snaps back against the instrument
     SnapPizzicato,
+    /// Between open and stopped, as for a hi-hat or a mute
+    HalfOpen,
+    /// The note swells and fades again
+    Espressivo,
+    /// On the pedals of an organ, with either foot
+    Heel,
+    Toe,
+    LeftHeel,
+    LeftToe,
+    RightHeel,
+    RightToe,
+    /// Heels and a toe as other composers write them: open to the other side, or as a ring
+    UpsideDownHeel,
+    UpsideDownToe,
+    RoundHeel,
+    /// In front of its note: a fast slide up to it from two notes below
+    Schleifer,
+    /// Where the next voice of a canon comes in, or all of them wait for each other
+    SignumCongruentiae,
+    /// At a note, only as a sign: see [`crate::Mark`] for the ones that the music jumps to
+    Segno,
+    Coda,
+    SquareCoda,
+}
+
+impl Technique {
+    /// The side it always is on, which tells the feet apart; None for the others
+    pub fn own_side(self) -> Option<Side> {
+        match self {
+            Technique::LeftHeel | Technique::LeftToe => Some(Side::Below),
+            Technique::RightHeel | Technique::RightToe => Some(Side::Above),
+            _ => None,
+        }
+    }
 }

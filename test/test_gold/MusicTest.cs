@@ -164,6 +164,11 @@ public abstract class MusicTest : BatchedTest
             notes.join(" ")
         }
 
+        fn words(parts: &[TextPart]) -> String {
+            let words: Vec<&str> = parts.iter().map(|part| part.words.as_str()).collect();
+            words.join(" ")
+        }
+
         fn marked(note: &str, mark: char) -> String {
             match note.split_once(" with ") {
                 Some((own, second)) => format!("{own}{mark} with {second}"),
@@ -248,6 +253,9 @@ public abstract class MusicTest : BatchedTest
                     Some(Fermata::Normal) => "\\fermata",
                     Some(Fermata::Long) => "\\longfermata",
                     Some(Fermata::VeryLong) => "\\verylongfermata",
+                    Some(Fermata::VeryShort) => "\\veryshortfermata",
+                    Some(Fermata::HenzeShort) => "\\henzeshortfermata",
+                    Some(Fermata::HenzeLong) => "\\henzelongfermata",
                     None => "",
                 };
                 let bow = match event.bow() {
@@ -273,10 +281,12 @@ public abstract class MusicTest : BatchedTest
                 let marks = marks + &lines;
                 let fingers: Vec<String> = event.fingers().iter().map(|f| format!("-{f}")).collect();
                 let mut marks = marks + &fingers.concat();
-                for words in event.texts_over() {
+                for parts in event.texts_over() {
+                    let words = words(parts);
                     marks += &format!("^\"{words}\"");
                 }
-                for words in event.texts_under() {
+                for parts in event.texts_under() {
+                    let words = words(parts);
                     marks += &format!("_\"{words}\"");
                 }
                 for technique in event.techniques() {
@@ -426,7 +436,7 @@ public abstract class MusicTest : BatchedTest
                 pickup: meter.pickup,
                 events: events.to_vec(),
             }).collect();
-            Score { title: None, composer: None, staves, pianos: Vec::new(), chord_lines: Vec::new() }
+            Score { heading: Heading::default(), staves, pianos: Vec::new(), groups: Vec::new(), chord_lines: Vec::new() }
         }
 
         /// The meter that music starts with, together with the changes in these staves

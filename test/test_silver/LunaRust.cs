@@ -8,24 +8,32 @@ static class LunaRust
 {
     static readonly Regex pianoStaff = new Regex(@"PianoStaff \{ first: (\d+), last: (\d+), name");
     static readonly Regex heading = new Regex(
-        @"(title|composer|full|short): Some\(""([^""]*)""\.to_string\(\)\)|(\w*Staff) \{");
+        @"(\w+): Some\(""([^""]*)""\.to_string\(\)\)|(\w*Staff|StaffGroup) \{");
+    static readonly Regex staffGroup = new Regex(
+        @"StaffGroup \{ first: (\d+), last: (\d+), name.*?, joins_barlines: (true|false) \}");
     // What is before the length: a pitch, the pitches of a chord, or nothing for a rest
     static readonly Regex note = new Regex(
         @"Event::(\w+)\((.*?)Length::new\(Duration::(\w+), (\d)\)"
         + @"(?:\.(\w+)\((?<notes>\d+), (?<normal>\d+)\))?"
         + @"(?:\.(?<inner>\w+)\((?<innerNotes>\d+), (?<innerNormal>\d+)\))?\)"
         + @"(?<tempo>\.with_tempo\(Tempo::new\("
-        + @"Length::new\(Duration::(?<beat>\w+), (?<dots>\d)\), (?<number>\d+)\)\))?"
+        + @"Length::new\(Duration::(?<beat>\w+), (?<dots>\d)\), (?<number>\d+)\)(?:\.up_to\((?<fastest>\d+)\))?\))?"
         + @"(?:\.with_tempo_words\(""(?<words>[^""]*)""\))?"
         + @"(?<key>\.with_key\(Key \{ letter: Letter::(?<tonic>\w),"
         + @" accidental: Accidental::(?<sign>\w+), mode: Mode::(?<mode>\w+) \}\))?"
         + @"(?<clef>\.with_clef\(Clef::(?<sort>\w+)(?:\.with_octaves\((?<raised>-?\d)\))?\))?"
-        + @"(?<time>\.with_time\(Time \{ beats: (?<beats>\d+), beat: Duration::(?<unit>\w+) \}\))?"
+        + @"(?<time>\.with_time\(Time \{ beats: (?<beats>\d+), beat: Duration::(?<unit>\w+),"
+        + @" groups: &\[(?<groups>[\d, ]*)\] \}\))?"
         + @"((?:\.\w+\((?:[\w:, -]*|Sign::\w+\([\w:]+\), Side::\w+|JumpSign::\w+\(\d+\)|"
-        + @"Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*""|\d+, ""[^""]*"", SyllableEnd::\w+"
+        + @"Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*""|\d+, ""[^""]*""(?:, SyllableEnd::\w+)?"
+        + @"|vec!\[TextPart::[^\]]*\]|Pitch::new\([\w:, -]*\)"
         + @"|Ending \{[^}]*\})\))*)");
     static readonly Regex barRest = new Regex(
-        @"Event::bar_rest\(Time \{ beats: (\d+), beat: Duration::(\w+) \}\)");
+        @"Event::bar_rest\(Time \{ beats: (\d+), beat: Duration::(\w+), groups: &\[[\d, ]*\] \}\)");
+    static readonly Regex placedRest = new Regex(@"\.at_pitch\((Pitch::new\([\w:, -]*\))\)");
+    static readonly Regex again = new Regex(
+        @"Event::again\(Again \{ ticks: (\d+), pass_ticks: (\d+), sign: AgainSign::(\w+)"
+        + @"(?:\((\d)\))? \}\)");
     // Its notes have no marks but those for beams
     static readonly Regex grace = new Regex(
         @"\.with_grace\(Grace \{ notes: vec!\[(.*?)\], is_slashed: (\w+), is_slurred: (\w+) \}\)"
@@ -36,15 +44,29 @@ static class LunaRust
     // Nothing in it ends with these brackets
     static readonly Regex otherVoice = new Regex(@"\.with_voice\(vec!\[(.*?)\]\)");
     static readonly Regex articulation = new Regex(@"\(Articulation::(\w+)\)");
-    static readonly Regex tremolo = new Regex(@"\.with_tremolo\(Duration::(\w+)\)");
+    static readonly Regex tremolo = new Regex(
+        @"\.(with_tremolo|tremolo_start|tremolo_end)\(Duration::(\w+)\)");
+    static readonly Regex heads = new Regex(@"\.with_heads\(HeadShape::(\w+)\)");
+    static readonly Regex harmonic = new Regex(@"\.with_harmonic\((\d)\)");
+    static readonly Regex arpeggio = new Regex(@"\.with_arpeggio\(Arpeggio::(\w+)\)");
     static readonly Regex technique = new Regex(@"\(Technique::(\w+)\)");
     // Its first group is what has a side, such as Fermata, Staccato, Finger(0) or NoteFinger(1)
     static readonly Regex side = new Regex(
         @"\.on_side\(Sign::(?:\w+\(\w+::(\w+)\)|(\w+(?:\(\d+\))?)), Side::(\w+)\)");
     static readonly Regex text = new Regex(@"\.with_text_(\w+)\(""([^""]*)""\)");
+    static readonly Regex styledText =
+        new Regex(@"\.with_styled_text_(\w+)\(vec!\[([^\]]*)\]\)");
+    static readonly Regex textPart = new Regex(
+        @"TextPart::new\(""([^""]*)""\)((?:\.\w+\(-?\d*\))*)");
     static readonly Regex wordsLine = new Regex(@"\.words_line_start\(""([^""]*)""\)");
-    static readonly Regex finger = new Regex(@"\.with_finger\((\d)\)");
-    static readonly Regex noteFinger = new Regex(@"\.with_note_finger\((\d), (\d)\)");
+    static readonly Regex finger = new Regex(@"\.with_finger\((\d|THUMB)\)");
+    static readonly Regex noteFinger = new Regex(@"\.with_note_finger\((\d), (\d|THUMB)\)");
+    static readonly Regex inParentheses = new Regex(@"\.with_note_in_parentheses\((\d+)\)");
+    static readonly Regex bend = new Regex(@"\.with_bend_after\((-?\d+)\)");
+    static readonly Regex accidentalStyle = new Regex(
+        @"\.with_accidental_style\(AccidentalStyle::(\w+)\)");
+    static readonly Regex notePluck = new Regex(@"\.with_note_pluck\((\d+), (\d+)\)");
+    static readonly Regex noteString = new Regex(@"\.with_note_string\((\d+), (\d+)\)");
     static readonly Regex shown = new Regex(@"\.with_shown_accidental\((\d), (\w+)\)");
     static readonly Regex dynamic = new Regex(@"\.with_dynamic\(Dynamic::(\w+)\)");
     static readonly Regex fermata = new Regex(@"\.with_fermata\(Fermata::(\w+)\)");
@@ -56,6 +78,8 @@ static class LunaRust
     static readonly Regex jumpWords = new Regex(@"\.with_jump_after\(""([^""]*)""\)");
     static readonly Regex syllableMark =
         new Regex(@"\.with_syllable\((\d+), ""([^""]*)"", SyllableEnd::(\w+)\)");
+    static readonly Regex verseNumber =
+        new Regex(@"\.with_verse_number\((\d+), ""([^""]*)""\)");
     static readonly Regex heldMark = new Regex(@"\.held_in_verse\((\d+)\)");
     static readonly Regex chordName = new Regex(
         @"\.with_chord_name\(ChordName::(?:no_chord\(\)|of\(Letter::(\w), Accidental::(\w+)\)"
@@ -103,7 +127,7 @@ static class LunaRust
         return string.Join("\n", staves);
     }
 
-    /// <summary>The same with the pianos of the score, or the mistake in it</summary>
+    /// <summary>The same with the pianos and groups of the score, or the mistake in it</summary>
     public static string Score(string rust)
     {
         // Without a function it is the mistake in the score
@@ -114,6 +138,11 @@ static class LunaRust
         foreach (Match piano in pianoStaff.Matches(rust))
         {
             score += "\npiano from " + piano.Groups[1].Value + " to " + piano.Groups[2].Value;
+        }
+        foreach (Match group in staffGroup.Matches(rust))
+        {
+            string kind = group.Groups[3].Value == "true" ? "group" : "choir";
+            score += "\n" + kind + " from " + group.Groups[1].Value + " to " + group.Groups[2].Value;
         }
         return score;
     }
@@ -178,7 +207,7 @@ static class LunaRust
         return isScore ? Score(block) : Events(block);
     }
 
-    /// <summary>What is written around the music of a score: its title, its composer, and the names
+    /// <summary>What is written around the music of a score: its title and so on, and the names
     /// of its staves and pianos</summary>
     public static string Headings(string rust)
     {
@@ -197,7 +226,8 @@ static class LunaRust
     /// The notes, one after the other, written like this:
     ///
     /// - F#3 Quarter. is a dotted quarter, Bb3 is flat, and <C3 E3> Quarter is a chord
-    /// - "- Quarter" is a rest, and "- Bar5_Quarter" one for a whole bar of 5/4
+    /// - "- Quarter" is a rest, "- at A3 Quarter" one as high as that note, and "- Bar5_Quarter" one
+    ///   for a whole bar of 5/4
     /// - D3 Half~ is tied to the next note; D3 Half( starts a slur and D3 Half) ends one
     /// - D3 Eighth/3 is in a triplet, and D3 Eighth/3! is the last one of it; D3 Eighth/5:4 is one
     ///   of five in the time of four
@@ -206,13 +236,14 @@ static class LunaRust
     ///   with a slur; "ends with {D3 Eighth}" are the small notes at the end of a note
     /// - D3 Half mf is that loud; < and > start a hairpin that ! ends
     /// - fermatas, bow strokes, fingers, techniques and articulations have their names, and
-    ///   "over 'pizz.'" and "under 'dolce'" are words; (above) or (below) after any of these is the
-    ///   side that the music says it is on
+    ///   "over 'pizz.'" and "under 'dolce'.italic()" are words; (above) or (below) after any of
+    ///   these is the side that the music says it is on
     /// - "mark 1" and "mark 'Solo'" are rehearsal marks at the note's start; Segno(1) and Coda(1)
     ///   are signs after it, and "until 'Fine'" words that end with it
     /// - "at 90 Quarter." is a tempo that starts there, and 'Allegro' its words
     /// - "in Bb minor" is a key, "in Bass" a clef, "in Bass(-1)" one with an 8 under it, and
     ///   "in 3/4" a time
+    /// - "- TwoBars_4of8" is a sign that is 4 quarters long and plays 8 of them again
     /// - // after a note is a line break after it, and "// page" one that starts a new page too
     /// - |: before a note and :| 2 after one are repeat signs, for two passes; [1-2/3 starts an
     ///   ending for passes 1 and 2 of three, and ] ends one
@@ -221,6 +252,7 @@ static class LunaRust
     public static string Notes(string rust)
     {
         rust = barRest.Replace(rust, "Event::rest(Length::new(Duration::Bar$1_$2, 0))");
+        rust = again.Replace(rust, AgainAsRest);
         List<string> notes = new List<string>();
         foreach (string line in rust.Split('\n'))
         {
@@ -283,6 +315,8 @@ static class LunaRust
         if (kind == "rest") pitches = "-";
         if (kind == "skip") pitches = "s";
         string marks = match.Groups[6].Value;
+        Match height = placedRest.Match(marks);
+        if (height.Success) pitches += " at " + Pitches(height.Groups[1].Value);
         Dictionary<string, string> sides = new Dictionary<string, string>();
         foreach (Match one in side.Matches(marks))
         {
@@ -295,7 +329,10 @@ static class LunaRust
         if (sides.ContainsKey("Stem")) slur += " stem" + sides["Stem"];
         if (sides.ContainsKey("Tie")) slur += " tie" + sides["Tie"];
         if (marks.Contains(".slur_start()")) slur += "(" + Side(sides, "Slur");
+        // The ( of grace notes is in front of all of them
+        else if (sides.ContainsKey("Slur")) slur += " slur" + Side(sides, "Slur");
         // Longer slurs, trills with a wavy line, and words with a dashed one
+        if (marks.Contains(".going_on(true)")) slur += " goes on";
         if (marks.Contains(".phrase_end()")) slur += @"\)";
         if (marks.Contains(".phrase_start()")) slur += @"\(" + Side(sides, "Phrase");
         if (marks.Contains(".trill_line_end()")) slur += " wave ends";
@@ -311,8 +348,10 @@ static class LunaRust
         // The end of an inner one is right after its number
         tuplet += Tuplet(match.Groups["innerNotes"], match.Groups["innerNormal"]);
         tuplet += TupletEnd(match.Groups["inner"].Value);
+        last += Side(sides, "Tuplet");
         Match loud = dynamic.Match(marks);
         string loudness = loud.Success ? " " + loud.Groups[1].Value.ToLowerInvariant() : "";
+        loudness += Side(sides, "Dynamic");
         if (marks.Contains(".hairpin_end()")) loudness = " !" + loudness;
         foreach (Match up in pedalUp.Matches(marks)) loudness += " " + up.Groups[1].Value + " up";
         foreach (Match down in pedalDown.Matches(marks))
@@ -324,9 +363,20 @@ static class LunaRust
         if (marks.Contains("HairpinWord::Diminuendo")) loudness += " dim.";
         if (marks.Contains("Hairpin::Crescendo")) loudness += " <";
         if (marks.Contains("Hairpin::Decrescendo")) loudness += " >";
+        loudness += Side(sides, "Hairpin");
+        Match bent = bend.Match(marks);
+        if (bent.Success) slur += " bends " + bent.Groups[1].Value;
         if (marks.Contains(".with_open_tie_after()")) slur += " rings";
         if (marks.Contains(".with_open_tie_before()")) slur += " tied from nothing";
-        if (marks.Contains(".with_arpeggio()")) slur += " arpeggio";
+        foreach (Match one in heads.Matches(marks)) slur += " " + one.Groups[1].Value;
+        if (marks.Contains(".hidden()")) slur += " hidden";
+        foreach (Match one in harmonic.Matches(marks)) slur += " harmonic " + one.Groups[1].Value;
+        Match shape = arpeggio.Match(marks);
+        if (shape.Success)
+        {
+            string line = shape.Groups[1].Value;
+            slur += " arpeggio" + (line == "Wave" ? "" : " " + line);
+        }
         if (marks.Contains(".with_slide()")) slur += " slides";
         if (marks.Contains(".beam_start()")) slur += " [";
         if (marks.Contains(".beam_end()")) slur += " ]";
@@ -339,7 +389,9 @@ static class LunaRust
             loudness += Side(sides, "Fermata");
         }
         Match repeated = tremolo.Match(marks);
-        if (repeated.Success) loudness += " by " + repeated.Groups[1].Value;
+        if (repeated.Success) loudness += " by " + repeated.Groups[2].Value;
+        if (repeated.Groups[1].Value == "tremolo_start") loudness += " to";
+        if (repeated.Groups[1].Value == "tremolo_end") loudness += " and fro";
         if (marks.Contains("Bow::Down")) loudness += " Down bow" + Side(sides, "Bow");
         if (marks.Contains("Bow::Up")) loudness += " Up bow" + Side(sides, "Bow");
         int fingers = 0;
@@ -354,6 +406,23 @@ static class LunaRust
             loudness += " finger " + one.Groups[2].Value + " for note " + number
                 + Side(sides, "NoteFinger(" + number + ")");
         }
+        foreach (Match one in noteString.Matches(marks))
+        {
+            string number = one.Groups[1].Value;
+            loudness += " string " + one.Groups[2].Value + " for note " + number
+                + Side(sides, "NoteString(" + number + ")");
+        }
+        foreach (Match one in notePluck.Matches(marks))
+        {
+            string number = one.Groups[1].Value;
+            loudness += " plucked by " + one.Groups[2].Value + " for note " + number
+                + Side(sides, "NotePluck(" + number + ")");
+        }
+        if (marks.Contains(".in_parentheses()")) loudness += " in parentheses";
+        foreach (Match one in inParentheses.Matches(marks))
+        {
+            loudness += " note " + one.Groups[1].Value + " in parentheses";
+        }
         foreach (Match one in shown.Matches(marks))
         {
             loudness += " shown " + one.Groups[1].Value;
@@ -362,6 +431,14 @@ static class LunaRust
         foreach (Match one in text.Matches(marks))
         {
             loudness += " " + one.Groups[1].Value + " '" + one.Groups[2].Value + "'";
+        }
+        foreach (Match one in styledText.Matches(marks))
+        {
+            loudness += " " + one.Groups[1].Value;
+            foreach (Match part in textPart.Matches(one.Groups[2].Value))
+            {
+                loudness += " '" + part.Groups[1].Value + "'" + part.Groups[2].Value;
+            }
         }
         foreach (Match one in technique.Matches(marks))
         {
@@ -373,7 +450,9 @@ static class LunaRust
         }
         if (match.Groups["tempo"].Success)
         {
-            loudness += " at " + match.Groups["number"].Value + " " + match.Groups["beat"].Value
+            loudness += " at " + match.Groups["number"].Value
+                + (match.Groups["fastest"].Success ? "-" + match.Groups["fastest"].Value : "")
+                + " " + match.Groups["beat"].Value
                 + Repeat(".", int.Parse(match.Groups["dots"].Value));
         }
         Match marked = rehearsalMark.Match(marks);
@@ -393,8 +472,9 @@ static class LunaRust
         }
         if (match.Groups["time"].Success)
         {
-            loudness += " in " + match.Groups["beats"].Value + "/"
-                + Number(match.Groups["unit"].Value);
+            string groups = match.Groups["groups"].Value.Replace(", ", ",");
+            loudness += " in " + groups + (groups == "" ? "" : " ")
+                + match.Groups["beats"].Value + "/" + Number(match.Groups["unit"].Value);
         }
         int starts = Regex.Matches(marks, @"\.repeat_start\(\)").Count;
         pitches = Repeat("|: ", starts) + pitches;
@@ -413,6 +493,8 @@ static class LunaRust
         if (place.Success) pitches = "to staff " + place.Groups[1].Value + " " + pitches;
         Match octaves = ottava.Match(marks);
         if (octaves.Success) pitches = "(" + octaves.Groups[1].Value + ") " + pitches;
+        Match style = accidentalStyle.Match(marks);
+        if (style.Success) pitches = "accidentals " + style.Groups[1].Value + " " + pitches;
         if (marks.Contains(".with_numeric_times(true)")) pitches = "numbers " + pitches;
         if (marks.Contains(".with_numeric_times(false)")) pitches = "signs " + pitches;
         Match partial = partialBar.Match(marks);
@@ -435,6 +517,11 @@ static class LunaRust
         if (until.Success) loudness += " until '" + until.Groups[1].Value + "'";
         Match jumpAfter = jumpWords.Match(marks);
         if (jumpAfter.Success) loudness += " jump '" + jumpAfter.Groups[1].Value + "'";
+        foreach (Match number in verseNumber.Matches(marks))
+        {
+            loudness += " number " + Verse(number.Groups[1].Value) + "'" + number.Groups[2].Value
+                + "'";
+        }
         // Sings 'Twin' -- in the first verse, and holds 2 the syllable of the second one
         foreach (Match sung in syllableMark.Matches(marks))
         {
@@ -506,18 +593,29 @@ static class LunaRust
         return string.Join(" ", settings);
     }
 
-    /// <summary>The same text a number of times in a row</summary>
-    /// "" for the first verse, "2 " for the second one
+    /// <summary>What is written in front of a syllable of this verse, counted from 0: "" for the
+    /// first verse, "2 " for the second one</summary>
     private static string Verse(string verse)
     {
         int number = int.Parse(verse) + 1;
         return number == 1 ? "" : number + " ";
     }
 
+    /// <summary>The same text a number of times in a row</summary>
     private static string Repeat(string text, int times)
     {
         string all = "";
         for (int i = 0; i < times; i++) all += text;
         return all;
+    }
+
+    static string AgainAsRest(Match sign)
+    {
+        const int Quarter = 20160;
+        string name = sign.Groups[3].Value + sign.Groups[4].Value;
+        int length = int.Parse(sign.Groups[1].Value) / Quarter;
+        int passLength = int.Parse(sign.Groups[2].Value) / Quarter;
+        return "Event::rest(Length::new(Duration::" + name + "_" + length + "of" + passLength
+            + ", 0))";
     }
 }

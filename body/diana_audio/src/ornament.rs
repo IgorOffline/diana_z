@@ -12,7 +12,7 @@ const FAST_NOTE: f64 = 0.1;
 const SHORTEST_TRILL: u32 = 3;
 
 /// What an ornament does, in steps of the scale from the written note: 0 is that note, 1 the one
-/// above it and -1 the one below it; the same step again makes a note longer
+/// above it, -1 the one below it and -2 the one below that; the same step again makes a note longer
 #[derive(Clone, Copy)]
 enum Figure {
     /// The note and the one above it in turns until the end
@@ -23,13 +23,15 @@ enum Figure {
     StartAndEnd(&'static [i32], i32),
 }
 
-/// An ornament on one note, or on the highest note of a chord
+/// An ornament on one note, or on the highest note of a chord; a slide is on the lowest one
 pub(crate) struct Ornament {
     figure: Figure,
     /// As MIDI note numbers
     pub(crate) note: u8,
     above: u8,
     below: u8,
+    /// Two notes below it
+    lowest: u8,
 }
 
 /// The ornament sounds this note from this tick on
@@ -87,7 +89,8 @@ impl Ornament {
         let number = match step {
             0 => self.note,
             1 => self.above,
-            _ => self.below,
+            -1 => self.below,
+            _ => self.lowest,
         };
         if let Some(last) = notes.last()
             && last.number == number
@@ -120,7 +123,13 @@ pub(crate) fn ornaments(
         if event.starts_trill_line() {
             is_in_line = true;
         }
-        let Some(note) = highest(event) else {
+        let is_slide = event.techniques().contains(&Technique::Schleifer);
+        let note = if is_slide {
+            lowest(event)
+        } else {
+            highest(event)
+        };
+        let Some(note) = note else {
             ornaments.push(None);
             last_trill = None;
             continue;
@@ -138,6 +147,7 @@ pub(crate) fn ornaments(
             note: note.midi_note_number(),
             above: neighbor(events, &starts, index, meter, keys, note.natural_step(1)),
             below: neighbor(events, &starts, index, meter, keys, note.natural_step(-1)),
+            lowest: neighbor(events, &starts, index, meter, keys, note.natural_step(-2)),
         }));
     }
     ornaments
@@ -149,6 +159,14 @@ fn is_trill_held(events: &[Event], index: usize, last_trill: Option<Pitch>) -> b
         Some(note) => events[index - 1].held_into(&events[index]).contains(&note),
         None => false,
     }
+}
+
+fn lowest(event: &Event) -> Option<Pitch> {
+    event
+        .pitches()
+        .iter()
+        .copied()
+        .min_by_key(|pitch| pitch.diatonic_index())
 }
 
 fn highest(event: &Event) -> Option<Pitch> {
@@ -189,10 +207,26 @@ fn figure(technique: Technique) -> Option<Figure> {
         Technique::TrillThenUp => Figure::StartAndEnd(&[0, 1, 0, 1], 1),
         Technique::TrillThenDown => Figure::StartAndEnd(&[0, 1, 0, 1], -1),
         Technique::TrillAfterLongNote => Figure::Start(&[1, 1, 1, 0, 1, 0, 1]),
+        Technique::Schleifer => Figure::Start(&[-2, -1]),
         Technique::Harmonic
         | Technique::Open
         | Technique::LeftHandPizzicato
-        | Technique::SnapPizzicato => return None,
+        | Technique::SnapPizzicato
+        | Technique::HalfOpen
+        | Technique::Espressivo
+        | Technique::Heel
+        | Technique::Toe
+        | Technique::LeftHeel
+        | Technique::LeftToe
+        | Technique::RightHeel
+        | Technique::RightToe
+        | Technique::UpsideDownHeel
+        | Technique::UpsideDownToe
+        | Technique::RoundHeel
+        | Technique::SignumCongruentiae
+        | Technique::Segno
+        | Technique::Coda
+        | Technique::SquareCoda => return None,
     })
 }
 

@@ -27,6 +27,31 @@ public class LunaSettingTest : LunaTranslatorTest
         @"1:25: another \tempo starts at the same time, on line 1: all staves of a score share"
             + @" one")]
     [TestCase(@"c2 \tempo 8 = 90 d", "C3 Half, D3 Half at 90 Eighth")]
+    // A range, with or without spaces around its -
+    [TestCase(@"\tempo 4 = 72 - 80 c4", "C3 Quarter at 72-80 Quarter")]
+    [TestCase(@"\tempo 4. = 72-80 c4-1", "C3 Quarter finger 1 at 72-80 Quarter.")]
+    [TestCase(@"\tempo ""a"" 4 = 72 -80 c4", "C3 Quarter at 72-80 Quarter 'a'")]
+    [TestCase(@"\tempo 4 = 72- 80 \tempo 4 = 72 - 80 c4", "C3 Quarter at 72-80 Quarter")]
+    [TestCase(
+        @"\tempo 4 = 72 - 80 \tempo 4 = 72 c4",
+        @"1:30: another \tempo starts at the same time, on line 1: all staves of a score share"
+            + @" one")]
+    [TestCase(
+        @"\tempo 4 = 80 - 72 c4",
+        @"1:27: a range of tempos goes from the slowest to the fastest, as in \tempo 4 = 72 - 80,"
+            + " but 72 is not faster than 80")]
+    [TestCase(
+        @"\tempo 4 = 80-80 c4",
+        @"1:24: a range of tempos goes from the slowest to the fastest, as in \tempo 4 = 72 - 80,"
+            + " but 80 is not faster than 80")]
+    [TestCase(
+        @"\tempo 4 = 72 - 1000 c4", "1:27: a tempo needs 20 to 999 beats a minute, not 1000")]
+    [TestCase(
+        @"\tempo 4 = 72 - c4",
+        @"1:27: a range of tempos goes from one number to another, as in \tempo 4 = 72 - 80")]
+    [TestCase(
+        @"\tempo 4 = 72_80 c4",
+        @"1:24: a range of tempos has a - between its numbers, as in \tempo 4 = 72 - 80")]
     [TestCase(@"\tempo 4 = 90 c", "1:25: 'c' needs a length, like c4" + NoLength)]
     [TestCase(@"c4 \tempo 4 = 90", "1:14" + NothingPlayed)]
     [TestCase(@"\tempo 4 = 90", "1:11" + NothingPlayed)]
@@ -390,6 +415,28 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(
         @"c1 \time 3/4", @"1:14: nothing is played after this \time: a note or rest must follow")]
     [TestCase(@"c1 \time 3/5 d2.", @"1:20: \time 3/5: the beat must be 1, 2, 4, 8, 16, 32 or 64")]
+    // Groups of beats, which decide what is beamed together
+    [TestCase(
+        @"c1 \time 2,2,3 7/8 c2.. \time 3, 2 5/8 c8 c2 \time 5/8 c8 c2",
+        "C3 Whole, C3 Half.. in 2,2,3 7/8, C3 Eighth in 3,2 5/8, C3 Half, C3 Eighth in 5/8,"
+            + " C3 Half")]
+    [TestCase(@"\time 2,2,3 7/8 R2..", "- Bar7_Eighth in 2,2,3 7/8")]
+    [TestCase(
+        @"\time 2,2 7/8 c2..",
+        @"1:17: \time 2,2 7/8: the groups must have 7 beats in all, not 4")]
+    [TestCase(@"\time 0,7 7/8 c2..", "1:17: a group has 1 to 64 beats, not 0")]
+    [TestCase(@"\time 6,999 7/8 c2..", "1:19: a group has 1 to 64 beats, not 999")]
+    [TestCase(
+        @"\time 3,3,2 4/4 c1",
+        @"1:17: 4/4 always has the same beams, so it has no groups: write \time 4/4, or 8/8 as in"
+            + @" \time 3,3,2 8/8")]
+    [TestCase(
+        @"\time 1,2 3/4 c2.",
+        @"1:17: 3/4 always has the same beams, so it has no groups: write \time 3/4")]
+    [TestCase(
+        @"\time 2,2,3 c2..",
+        @"1:11: a \time with groups of beats needs a fraction after them, as in \time 2,2,3 7/8")]
+    [TestCase(@"\time 2, 7/8 c2..", "1:20: missing NUMBER at '7/8'")]
     public void ChangesOfTheTime(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -439,4 +486,26 @@ public class LunaSettingTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // Which notes have accidentals
+    [TestCase(
+        @"\accidentalStyle modern c2 \accidentalStyle ""modern-cautionary"" d",
+        "accidentals Modern C3 Half, accidentals ModernCautionary D3 Half")]
+    [TestCase(
+        @"\accidentalStyle Staff.forget c2 \accidentalStyle default d",
+        "accidentals Forget C3 Half, accidentals Default D3 Half")]
+    [TestCase(@"\accidentalStyle dodecaphonic r1", "accidentals Dodecaphonic - Whole")]
+    [TestCase(
+        @"\accidentalStyle piano c4", @"1:11: there is no accidental style piano: " + StyleNames)]
+    [TestCase(@"c4 \accidentalStyle", @"1:14: a \accidentalStyle needs its name: " + StyleNames)]
+    [TestCase(
+        @"c4 \accidentalStyle modern",
+        @"1:14: nothing is played after this \accidentalStyle modern: a note or rest must follow")]
+    public void AccidentalStyles(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string StyleNames =
+        @"write \accidentalStyle default, modern, modern-cautionary, forget or dodecaphonic";
 }

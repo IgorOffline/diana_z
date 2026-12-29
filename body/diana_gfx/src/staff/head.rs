@@ -1,0 +1,144 @@
+//! The heads of notes in all their shapes
+
+use diana_music::{Duration, Event, HeadShape};
+
+use super::beam::STEM_FROM_HEAD;
+use super::canvas::Canvas;
+use super::layout::Head;
+use crate::{Engraver, smufl};
+
+/// How far over the middle of its head a stem that goes up starts, in staff spaces
+const STEM_FROM_CROSS: f32 = 0.42;
+const STEM_FROM_HOLLOW_CROSS: f32 = 0.3;
+/// How far most heads reach over and under their middle, and slashes
+const HALF_HEAD: f32 = 0.5;
+const HALF_SLASH: f32 = 1.0;
+/// How far the upper edge of a slash is to the right of its lower one
+const SLASH_SLANT: f32 = 0.85;
+/// How thick the sides of a hollow slash are
+const SLASH_SIDE: f32 = 0.16;
+
+/// What the heads of one note or chord share
+pub(super) struct HeadColumn {
+    pub(super) duration: Duration,
+    pub(super) stem_up: bool,
+    /// The width of the widest one, before they are made smaller
+    pub(super) widest: f32,
+    pub(super) x: f32,
+    pub(super) scale: f32,
+}
+
+/// Each of these gives None when the font has no such glyph
+impl Engraver {
+    /// The width of its widest head, or of a usual one for a rest
+    pub(super) fn head_width(&self, event: &Event) -> Option<f32> {
+        let duration = event.length().duration;
+        if event.pitches().is_empty() {
+            return self.width(smufl::notehead(duration));
+        }
+        let mut widest = 0.0_f32;
+        for &pitch in event.pitches() {
+            widest = widest.max(self.shape_width(duration, event.head_shape(pitch))?);
+        }
+        Some(widest)
+    }
+
+    fn shape_width(&self, duration: Duration, shape: HeadShape) -> Option<f32> {
+        match smufl::shaped_notehead(duration, shape) {
+            Some(glyph) => self.width(glyph),
+            None => Some((slash_edge(duration) + SLASH_SLANT) * self.staff_space()),
+        }
+    }
+
+    /// Draws a head at the height `y`; one that is narrower than others is at the stem too
+    pub(super) fn head(
+        &self,
+        canvas: &mut Canvas,
+        column: &HeadColumn,
+        head: &Head,
+        y: f32,
+    ) -> Option<()> {
+        let duration = column.duration;
+        let scale = column.scale;
+        let width = self.shape_width(duration, head.shape)?;
+        let spare = column.widest - width;
+        // The stem is to the right of the heads in the column when it goes up, and of those that
+        // are not in the column when it goes down
+        let is_left_of_stem = column.stem_up == (head.x == 0.0);
+        let aside = if !duration.has_stem() {
+            spare / 2.0
+        } else if is_left_of_stem {
+            spare
+        } else {
+            0.0
+        };
+        let left = column.x + scale * (head.x + aside);
+        let Some(glyph) = smufl::shaped_notehead(duration, head.shape) else {
+            let space = scale * self.staff_space();
+            canvas.slash(
+                (left, y),
+                (scale * width, 2.0 * HALF_SLASH * space),
+                slash_edge(duration) * space,
+                is_hollow(duration).then_some(SLASH_SIDE * space),
+            );
+            return Some(());
+        };
+        if head.shape == HeadShape::Cross && is_hollow(duration) {
+            canvas.hollow_cross((left, y), scale * width);
+        } else if scale == 1.0 {
+            canvas.glyph(self, glyph, left, y)?;
+        } else {
+            canvas.scaled_glyph(self, glyph, left, y, scale)?;
+        }
+        Some(())
+    }
+}
+
+/// How far from the middle of the head that it starts at a stem is, in staff spaces
+pub(super) fn stem_from_head(duration: Duration, shape: HeadShape) -> f32 {
+    match shape {
+        HeadShape::Normal => STEM_FROM_HEAD,
+        HeadShape::Cross if is_hollow(duration) => STEM_FROM_HOLLOW_CROSS,
+        HeadShape::Cross => STEM_FROM_CROSS,
+        HeadShape::Diamond => 0.0,
+        HeadShape::Slash => HALF_SLASH,
+    }
+}
+
+/// The same for how long the stem is, which does not go by how tall a slash is
+pub(super) fn stem_length_from_head(duration: Duration, shape: HeadShape) -> f32 {
+    match shape {
+        HeadShape::Slash => STEM_FROM_HEAD,
+        _ => stem_from_head(duration, shape),
+    }
+}
+
+/// How far a head reaches over and under its middle, in staff spaces
+pub(super) fn half_head(shape: HeadShape) -> f32 {
+    match shape {
+        HeadShape::Slash => HALF_SLASH,
+        _ => HALF_HEAD,
+    }
+}
+
+/// How much farther that is than for most heads
+pub(super) fn beyond_head(shape: HeadShape) -> f32 {
+    half_head(shape) - HALF_HEAD
+}
+
+/// How wide the level edges of a slash are, in staff spaces: longer notes have wider ones
+fn slash_edge(duration: Duration) -> f32 {
+    match duration {
+        Duration::DoubleWhole => 2.4,
+        Duration::Whole => 1.7,
+        Duration::Half => 1.1,
+        _ => 0.45,
+    }
+}
+
+fn is_hollow(duration: Duration) -> bool {
+    matches!(
+        duration,
+        Duration::DoubleWhole | Duration::Whole | Duration::Half
+    )
+}

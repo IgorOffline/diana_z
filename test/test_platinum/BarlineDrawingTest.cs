@@ -44,6 +44,50 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // After the first pass of a \repeat percent there are only signs: one for a bar, one for two
+    // bars, or slashes
+    [TestCase(@"\repeat percent 3 { c1 }", "1 whole, 2 percent, 0 double percent, 0 slash")]
+    [TestCase(@"\repeat percent 2 { c1 d }", "2 whole, 0 percent, 1 double percent, 0 slash")]
+    [TestCase(@"\repeat percent 4 { c8 d }", "2 head, 0 percent, 0 double percent, 3 slash")]
+    [TestCase(@"\repeat percent 4 { c16 d e f }", "4 head, 0 percent, 0 double percent, 6 slash")]
+    [TestCase(@"\repeat percent 2 { c4 d8 e }", "2 head, 0 percent, 1 double percent, 0 slash")]
+    [TestCase(@"\repeat percent 2 { r2 }", "0 percent, 0 double percent, 1 slash, 0 whole rest")]
+    // Also at the end of a line
+    [TestCase(@"r1 r \repeat percent 2 { c d }", "1 double percent, 0 percent, 2 F clef")]
+    [TestCase(@"r1 \repeat percent 2 { c d }", "1 double percent, 0 percent, 2 F clef")]
+    public void PercentRepeatHasSigns(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\repeat percent 2 { c1 }", "c4 c c c c c c c")]
+    [TestCase(@"\repeat percent 2 { c1 }", "c1 c4 c c c")]
+    public void PercentSignIsInTheMiddleOfItsBar(string upper, string lower)
+    {
+        Assert.That(
+            Draw(new BarRestReader("percent"), CMajor, "4/4", upper, lower),
+            Is.EqualTo("in the middle of bar 2"));
+    }
+
+    [TestCase(@"\repeat percent 2 { c1 d } e", "on barline 3")]
+    [TestCase(@"\repeat percent 2 { c4 d8 e }", "on no barline")]
+    public void DoublePercentSignIsOnTheBarline(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new DoublePercentReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // They are on the middle line, also in one of several voices
+    [TestCase(@"\repeat percent 2 { c1 }", "percent", "percent: 4")]
+    [TestCase(@"\repeat percent 2 { c1 d }", "double percent", "double percent: 4")]
+    [TestCase(@"\repeat percent 2 { c2 }", "slash", "slash: 4")]
+    [TestCase(@"<< { \repeat percent 2 { c2 } } \\ { a,,1 } >>", "slash", "slash: 4")]
+    public void PercentSignsAreOnTheMiddleLine(string notes, string sign, string expected)
+    {
+        Assert.That(
+            Draw(new StepReader(sign), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // A line has four bars: the start of a repeat is only at the start of a line, and the end only
     // at the end of one
     [TestCase(@"r1 r1 r1 r1 \repeat volta 2 { r1 }", "4 repeat dot, 2 F clef")]

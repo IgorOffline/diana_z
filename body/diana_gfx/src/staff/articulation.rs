@@ -3,13 +3,14 @@
 use diana_music::{Articulation, Event, Side, Sign};
 
 use super::canvas::Canvas;
-use super::layout::Layout;
+use super::head::beyond_head;
+use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
 use crate::{Engraver, smufl};
 
 /// In staff positions, which are half a staff space: from the middle of a head to its edge
-const HEAD_EDGE: f32 = 1.0;
+pub(super) const HEAD_EDGE: f32 = 1.0;
 const TIED_EDGE: f32 = 2.8;
 const CLEARANCE: f32 = 0.6;
 /// The dot of a staccato and the line of a tenuto are small enough for a space of the staff
@@ -31,48 +32,82 @@ impl Engraver {
         side: Side,
     ) -> Option<Option<f32>> {
         let event = &layout.placed.event;
-        let articulations = articulations_on(event, layout.stem_up, side);
-        if articulations.is_empty() {
+        let signs = articulations_on(event, layout.stem_up, side);
+        let has_tie = event.is_tied() || !layout.placed.tied_in.is_empty();
+        let row = ArticulationRow {
+            signs: &signs,
+            heads: &layout.heads,
+            head_edge: if has_tie { TIED_EDGE } else { HEAD_EDGE },
+            x: at.x + head / 2.0,
+            scale: 1.0,
+        };
+        self.articulation_row(canvas, lines, at.staff, &row, side)
+    }
+
+    /// Draws one after the other, from the heads away; returns what [`Engraver::articulations`]
+    /// does
+    pub(super) fn articulation_row(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        staff: f32,
+        row: &ArticulationRow,
+        side: Side,
+    ) -> Option<Option<f32>> {
+        if row.signs.is_empty() {
             return Some(None);
         }
         let above = side == Side::Above;
         let away = if above { 1.0 } else { -1.0 };
         // Counted away from the middle line, so that it is the same above and below
         let middle = lines.middle_position();
+        let outer = if above { row.heads.len() - 1 } else { 0 };
         let nearest = if above {
-            layout.heads[layout.heads.len() - 1].position - middle
+            row.heads[outer].position - middle
         } else {
-            middle - layout.heads[0].position
+            middle - row.heads[outer].position
         };
-        let has_tie = event.is_tied() || !layout.placed.tied_in.is_empty();
-        let mut edge = nearest as f32 + if has_tie { TIED_EDGE } else { HEAD_EDGE };
+        let mut edge = nearest as f32;
+        edge += row.scale * (row.head_edge + 2.0 * beyond_head(row.heads[outer].shape));
         let half_staff = middle as f32;
+        let clearance = row.scale * CLEARANCE;
 
-        for articulation in articulations {
+        for &articulation in row.signs {
             let glyph = smufl::articulation(articulation, above);
             let bounds = self.outline(glyph)?.bounds;
-            let height = 2.0 * (bounds.y_max - bounds.y_min) / lines.space;
-            let mut center = edge + CLEARANCE + height / 2.0;
-            if is_small(articulation) && edge + IN_SPACE < half_staff {
-                center = space_from(edge + IN_SPACE);
+            let height = row.scale * 2.0 * (bounds.y_max - bounds.y_min) / lines.space;
+            let mut center = edge + clearance + height / 2.0;
+            let in_space = row.scale * IN_SPACE;
+            if is_small(articulation) && edge + in_space < half_staff {
+                center = space_from(edge + in_space);
             } else {
-                center = center.max(half_staff + CLEARANCE + height / 2.0);
+                center = center.max(half_staff + clearance + height / 2.0);
             }
             edge = center + height / 2.0;
 
-            let y = at.staff + (half_staff + away * center) * lines.space / 2.0;
-            let x = at.x + head / 2.0;
-            canvas.glyph(
+            let y = staff + (half_staff + away * center) * lines.space / 2.0;
+            canvas.scaled_glyph(
                 self,
                 glyph,
-                x - (bounds.x_min + bounds.x_max) / 2.0,
-                y - (bounds.y_min + bounds.y_max) / 2.0,
+                row.x - row.scale * (bounds.x_min + bounds.x_max) / 2.0,
+                y - row.scale * (bounds.y_min + bounds.y_max) / 2.0,
+                row.scale,
             )?;
         }
-        Some(Some(
-            at.staff + (half_staff + away * edge) * lines.space / 2.0,
-        ))
+        Some(Some(staff + (half_staff + away * edge) * lines.space / 2.0))
     }
+}
+
+/// Articulations next to the heads of one note or chord
+pub(super) struct ArticulationRow<'a> {
+    pub(super) signs: &'a [Articulation],
+    pub(super) heads: &'a [Head],
+    /// From the middle of the nearest head to its edge or its tie, in staff positions
+    pub(super) head_edge: f32,
+    /// Where their middles are
+    pub(super) x: f32,
+    /// Smaller than 1 for grace notes
+    pub(super) scale: f32,
 }
 
 /// The first middle of a space at `position` or farther from the middle line:
@@ -94,7 +129,7 @@ pub(super) fn articulations_on(event: &Event, stem_up: bool, side: Side) -> Vec<
     from_head(&here)
 }
 
-fn is_small(articulation: Articulation) -> bool {
+pub(super) fn is_small(articulation: Articulation) -> bool {
     matches!(articulation, Articulation::Staccato | Articulation::Tenuto)
 }
 

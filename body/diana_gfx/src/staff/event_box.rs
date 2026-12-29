@@ -1,16 +1,18 @@
 //! The room that each note, chord or rest takes, for what goes over or under several of them
 
 use diana_music::{
-    Articulation, ChordName, Dynamic, Fermata, Pedal, Side, Sign, Syllable, Tempo, Tuplet,
+    Articulation, ChordName, Dynamic, Event, Fermata, Pedal, Side, Sign, Syllable, Tempo, TextPart,
+    Tuplet, VerseNumber,
 };
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
 use super::dynamic::HairpinStyle;
+use super::head::beyond_head;
 use super::layout::Layout;
 use super::line::LineGroup;
 use super::note::Spot;
 use super::other_pedal::PedalMove;
-use super::outer_mark::{outer_marks, stem_marks};
+use super::outer_mark::{OuterMark, outer_marks, stem_marks};
 use super::pedal::pedal_glyphs;
 use super::words_line::WordsLine;
 
@@ -36,12 +38,26 @@ impl ChangeBox {
     }
 }
 
-/// One of the small notes at the end of a note, for the slurs
+/// One of the small notes in front of a note or at its end, for the slurs
 #[derive(Clone)]
 pub(super) struct SmallNote {
     pub(super) room: ChangeBox,
-    pub(super) starts_slur: bool,
-    pub(super) ends_slur: bool,
+    pub(super) event: Event,
+}
+
+/// What a grace note has at its full size: its dynamic and words
+#[derive(Clone)]
+pub(super) struct SmallSign {
+    pub(super) left: f32,
+    pub(super) center: f32,
+    pub(super) right: f32,
+    pub(super) dynamic: Option<Dynamic>,
+    pub(super) dynamic_side: Option<Side>,
+    pub(super) hairpin: Option<HairpinStyle>,
+    pub(super) hairpin_side: Option<Side>,
+    pub(super) ends_hairpin: bool,
+    pub(super) texts_over: Vec<Vec<TextPart>>,
+    pub(super) texts_under: Vec<Vec<TextPart>>,
 }
 
 /// One event of the system that is being drawn
@@ -69,7 +85,13 @@ pub(super) struct EventBox {
     pub(super) graces_left: f32,
     /// Where the small notes at its end stop; without any it is where the event does
     pub(super) graces_right: f32,
+    /// Those in front of it
+    pub(super) grace_notes: Vec<SmallNote>,
+    /// Those at its end
     pub(super) small_notes: Vec<SmallNote>,
+    /// Those of its grace notes, and of the small notes at its end
+    pub(super) signs_before: Vec<SmallSign>,
+    pub(super) signs_after: Vec<SmallSign>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
     pub(super) tempo_words: Option<String>,
@@ -80,6 +102,8 @@ pub(super) struct EventBox {
     pub(super) side: Option<Side>,
     pub(super) tuplet: Option<Tuplet>,
     pub(super) inner_tuplet: Option<Tuplet>,
+    /// Where the music says that the number of a tuplet that starts here is, if it does
+    pub(super) tuplet_side: Option<Side>,
     /// The side of the slur that starts here; None when none does
     pub(super) slur: Option<Side>,
     pub(super) ends_slur: bool,
@@ -98,7 +122,10 @@ pub(super) struct EventBox {
     pub(super) starts_octaves: bool,
     /// None when it is as loud as what comes before it
     pub(super) dynamic: Option<Dynamic>,
+    /// Where the music says that it is, if it does
+    pub(super) dynamic_side: Option<Side>,
     pub(super) hairpin: Option<HairpinStyle>,
+    pub(super) hairpin_side: Option<Side>,
     pub(super) ends_hairpin: bool,
     pub(super) fermata: Option<Fermata>,
     /// The glyphs of the right pedal, from left to right; none where it does not move
@@ -108,18 +135,19 @@ pub(super) struct EventBox {
     pub(super) soft_pedal: Option<PedalMove>,
     /// The articulations at the end of its stem, from the nearest to the farthest
     pub(super) stem_marks: Vec<Articulation>,
-    /// The glyphs over it, such as fingers, from the nearest to the farthest
-    pub(super) marks_over: Vec<char>,
+    /// The signs over it, such as fingers, from the nearest to the farthest
+    pub(super) marks_over: Vec<OuterMark>,
     /// The same under it
-    pub(super) marks_under: Vec<char>,
+    pub(super) marks_under: Vec<OuterMark>,
     /// The words over it, from the nearest to the farthest
-    pub(super) texts_over: Vec<String>,
+    pub(super) texts_over: Vec<Vec<TextPart>>,
     /// The same under it
-    pub(super) texts_under: Vec<String>,
+    pub(super) texts_under: Vec<Vec<TextPart>>,
     /// Where the head of a note or chord, or a rest, is: lyrics are centered under it
     pub(super) head_left: f32,
     pub(super) head_right: f32,
     pub(super) syllables: Vec<Syllable>,
+    pub(super) verse_numbers: Vec<VerseNumber>,
     pub(super) held_verses: Vec<usize>,
     pub(super) held_after: Vec<usize>,
     /// Drawn over the staff from `head_left`
@@ -144,6 +172,7 @@ impl EventBox {
             } else {
                 HALF_HEAD_HEIGHT
             };
+            half_height += beyond_head(layout.heads[0].shape);
         }
         let mut event_box = EventBox {
             staff: layout.placed.staff,
@@ -158,7 +187,13 @@ impl EventBox {
                 None => at.x,
             },
             graces_right: at.x + width,
+            grace_notes: Vec::new(),
             small_notes: Vec::new(),
+            signs_before: match &layout.grace {
+                Some(grace) => grace.small_signs(at.x),
+                None => Vec::new(),
+            },
+            signs_after: Vec::new(),
             right: at.x + width,
             low: lowest - half_height * lines.space,
             high: highest + half_height * lines.space,
@@ -171,6 +206,7 @@ impl EventBox {
             side: layout.placed.side,
             tuplet: event.length().tuplet,
             inner_tuplet: event.length().inner_tuplet,
+            tuplet_side: event.side(Sign::Tuplet),
             slur: layout.placed.slur,
             ends_slur: event.ends_slur(),
             phrase: layout.placed.phrase,
@@ -184,20 +220,23 @@ impl EventBox {
             octaves: layout.placed.reading.octaves,
             starts_octaves: event.ottava().is_some(),
             dynamic: event.dynamic(),
+            dynamic_side: event.side(Sign::Dynamic),
             hairpin: HairpinStyle::of(event),
+            hairpin_side: event.side(Sign::Hairpin),
             ends_hairpin: event.ends_hairpin(),
             fermata: event.fermata(),
             pedal: pedal_glyphs(event),
             sostenuto_pedal: PedalMove::of(event, Pedal::Sostenuto),
             soft_pedal: PedalMove::of(event, Pedal::Soft),
             stem_marks: stem_marks(event, layout.stem_up),
-            marks_over: outer_marks(event, Side::Above),
-            marks_under: outer_marks(event, Side::Below),
+            marks_over: outer_marks(event, layout.stem_up, Side::Above),
+            marks_under: outer_marks(event, layout.stem_up, Side::Below),
             texts_over: event.texts_over().to_vec(),
             texts_under: event.texts_under().to_vec(),
             head_left: at.x,
             head_right: at.x + width,
             syllables: event.syllables().to_vec(),
+            verse_numbers: event.verse_numbers().to_vec(),
             held_verses: event.held_verses().to_vec(),
             held_after: layout.placed.held_after.clone(),
             chord_name: event.chord_name().cloned(),

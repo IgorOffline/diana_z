@@ -25,6 +25,7 @@ pub fn ui() -> ZguiUi {
     }
 }
 
+/// The size of each window, in pixels on screen
 pub fn window_size() -> WindowSize {
     WindowSize {
         width_px: WINDOW_WIDTH_PX * WINDOW_SCALE,

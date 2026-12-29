@@ -29,6 +29,7 @@ impl Event {
         let last_index = strokes.len() - 1;
         for (index, stroke) in strokes.iter_mut().enumerate() {
             stroke.tremolo = None;
+            stroke.tremolo_place = None;
             if index < last_index {
                 stroke.is_tied = false;
             }
@@ -83,6 +84,10 @@ impl Event {
                 pitches: self.pitches.clone(),
                 length,
                 bar_rest: None,
+                bar_count: 1,
+                rest_goes_on: None,
+                rest_pitch: self.rest_pitch,
+                again: None,
                 is_skip: self.is_skip,
                 tempo: if is_first { self.tempo } else { None },
                 mark: if is_first { self.mark.clone() } else { None },
@@ -101,6 +106,11 @@ impl Event {
                 staff: if is_first { self.staff } else { None },
                 time: if is_first { self.time } else { None },
                 numeric_times: if is_first { self.numeric_times } else { None },
+                accidental_style: if is_first {
+                    self.accidental_style
+                } else {
+                    None
+                },
                 ottava: if is_first { self.ottava } else { None },
                 grace: if is_first { self.grace.clone() } else { None },
                 other_voices: if is_first {
@@ -144,7 +154,11 @@ impl Event {
                 barline: if is_last { self.barline } else { None },
                 is_tied: self.is_tied || !is_last && !self.is_rest(),
                 slides: self.slides && is_last,
-                has_arpeggio: self.has_arpeggio && is_first,
+                heads: self.heads,
+                is_hidden: self.is_hidden,
+                harmonics: self.harmonics.clone(),
+                arpeggio: if is_first { self.arpeggio } else { None },
+                bend_after: if is_last { self.bend_after } else { None },
                 has_open_tie_after: self.has_open_tie_after && is_last,
                 has_open_tie_before: self.has_open_tie_before && is_first,
                 starts_beam: self.starts_beam && is_first,
@@ -188,6 +202,18 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                note_strings: if is_first {
+                    self.note_strings.clone()
+                } else {
+                    Vec::new()
+                },
+                note_plucks: if is_first {
+                    self.note_plucks.clone()
+                } else {
+                    Vec::new()
+                },
+                is_in_parentheses: self.is_in_parentheses,
+                notes_in_parentheses: self.notes_in_parentheses.clone(),
                 shown_accidentals: if is_first {
                     self.shown_accidentals.clone()
                 } else {
@@ -208,6 +234,11 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                verse_numbers: if is_first {
+                    self.verse_numbers.clone()
+                } else {
+                    Vec::new()
+                },
                 chord_name: if is_first {
                     self.chord_name.clone()
                 } else {
@@ -224,6 +255,7 @@ impl Event {
                     Vec::new()
                 },
                 tremolo: self.tremolo,
+                tremolo_place: self.tremolo_place,
                 sides: self.sides.clone(),
                 articulations: if is_first {
                     self.articulations.clone()
@@ -233,6 +265,26 @@ impl Event {
             });
         }
         pieces
+    }
+
+    /// The other way around: this rest for a whole bar and others after it as one for so many bars,
+    /// with what is at the end of the last one
+    pub fn over_bars(&self, count: u32, last: &Event) -> Event {
+        Event {
+            bar_count: count,
+            ends_cadenza: last.ends_cadenza,
+            repeat_passes: last.repeat_passes.clone(),
+            ending_ends: last.ending_ends,
+            is_fine: last.is_fine,
+            breath: last.breath,
+            has_line_break: last.has_line_break,
+            has_page_break: last.has_page_break,
+            sign_after: last.sign_after,
+            words_after: last.words_after.clone(),
+            jump_after: last.jump_after.clone(),
+            barline: last.barline,
+            ..self.clone()
+        }
     }
 
     /// What a later piece of it holds on: the verses that it holds, and those whose syllable it has

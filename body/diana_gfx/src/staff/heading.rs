@@ -1,32 +1,161 @@
-//! What is written around the music: the title and the composer over it, and in front of its lines
-//! the names of the instruments and the numbers of the bars
+//! What is written around the music: the title, the composer and so on over it, a copyright under
+//! it, and in front of its lines the names of the instruments and the numbers of the bars
 
 use diana_glyph_spi::GlyphSource;
-use diana_music::{Bar, InstrumentName, Meter, Score};
+use diana_music::{Bar, Heading, InstrumentName, Meter, Score};
 
 use super::System;
 use super::canvas::Canvas;
 use super::text::{TextBox, text};
 use crate::Engraver;
 
-/// How much larger than other words the title is, and how much smaller the number of a bar
+/// How much larger than other words the title is, the subtitle and the instrument, and how much
+/// smaller the line under them and the number of a bar
 const TITLE_SCALE: f32 = 1.59;
+const LARGE_SCALE: f32 = 1.12;
+const SMALL_SCALE: f32 = 0.89;
 const NUMBER_SCALE: f32 = 0.8;
 /// All in staff spaces: between the music and the lowest of the words over it
 const OVER_MUSIC: f32 = 0.5;
-const TITLE_GAP: f32 = 0.8;
-/// How far letters reach under the line they stand on
+const ROW_GAP: f32 = 0.8;
+/// Between words next to each other
+const WORDS_GAP: f32 = 2.0;
+/// How far letters reach over the line they stand on, and under it; so lines are as far apart
+/// whatever their letters are
+const ASCENT: f32 = 1.6;
 const DESCENT: f32 = 0.5;
 const NAME_GAP: f32 = 0.35;
 const BETWEEN_NAMES: f32 = 0.8;
 const OVER_TOP_LINE: f32 = 1.0;
+/// The same with the end of a bracket there
+const OVER_BRACKET: f32 = 1.6;
+/// Those of a staff, its piano and its group
+const MOST_NAME_COLUMNS: usize = 3;
+
+/// Words on a line of their own, or on one with others
+struct Line<'a> {
+    words: &'a str,
+    font: &'a dyn GlyphSource,
+    /// How much larger than other words they are
+    scale: f32,
+}
+
+impl<'a> Line<'a> {
+    fn of(words: &'a Option<String>, font: &'a dyn GlyphSource, scale: f32) -> Option<Line<'a>> {
+        let words = words.as_deref()?;
+        Some(Line { words, font, scale })
+    }
+
+    /// With at least as much room over and under it as most letters need
+    fn size(&self, space: f32) -> Option<TextBox> {
+        let size = size_of(self.font, self.words, self.scale * space)?;
+        Some(TextBox {
+            right: size.right,
+            low: size.low.min(-DESCENT * self.scale * space),
+            high: size.high.max(ASCENT * self.scale * space),
+        })
+    }
+
+    fn draw(&self, canvas: &mut Canvas, x: f32, base: f32, space: f32) -> Option<()> {
+        text(canvas, self.font, self.words, x, base, self.scale * space)?;
+        Some(())
+    }
+}
+
+/// Up to three words that stand on the same line: at the left end, in the middle and up to the
+/// right end
+struct Row<'a> {
+    left: Option<Line<'a>>,
+    middle: Option<Line<'a>>,
+    right: Option<Line<'a>>,
+}
+
+impl<'a> Row<'a> {
+    fn of_middle(middle: Option<Line<'a>>) -> Row<'a> {
+        Row {
+            left: None,
+            middle,
+            right: None,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.left.is_none() && self.middle.is_none() && self.right.is_none()
+    }
+
+    /// How much room the words need next to each other, with those in the middle still there
+    fn width(&self, space: f32) -> Option<f32> {
+        let gap = WORDS_GAP * space;
+        let left = width_of(&self.left, space)?;
+        let right = width_of(&self.right, space)?;
+        if self.middle.is_some() {
+            let middle = width_of(&self.middle, space)?;
+            let side = left.max(right);
+            return Some(if side > 0.0 {
+                middle + 2.0 * (side + gap)
+            } else {
+                middle
+            });
+        }
+        Some(if left > 0.0 && right > 0.0 {
+            left + gap + right
+        } else {
+            left + right
+        })
+    }
+
+    /// Draws the words over `bottom`
+    fn draw(&self, canvas: &mut Canvas, bottom: f32, space: f32, width: f32) -> Option<()> {
+        let mut low = 0.0_f32;
+        for line in [&self.left, &self.middle, &self.right]
+            .into_iter()
+            .flatten()
+        {
+            low = low.min(line.size(space)?.low);
+        }
+        let base = bottom - low;
+        if let Some(line) = &self.left {
+            line.draw(canvas, 0.0, base, space)?;
+        }
+        if let Some(line) = &self.middle {
+            let left = (width - line.size(space)?.right) / 2.0;
+            line.draw(canvas, left, base, space)?;
+        }
+        if let Some(line) = &self.right {
+            let left = (width - line.size(space)?.right).max(0.0);
+            line.draw(canvas, left, base, space)?;
+        }
+        Some(())
+    }
+}
+
+/// 0 without a line
+fn width_of(line: &Option<Line>, space: f32) -> Option<f32> {
+    match line {
+        Some(line) => Some(line.size(space)?.right),
+        None => Some(0.0),
+    }
+}
+
+/// The words at the foot of a page, from the top down
+pub(super) fn foot_words(heading: &Heading, is_first: bool, is_last: bool) -> Vec<&str> {
+    let mut words = Vec::new();
+    if is_first && let Some(copyright) = &heading.copyright {
+        words.push(copyright.as_str());
+    }
+    if is_last && let Some(tagline) = &heading.tagline {
+        words.push(tagline.as_str());
+    }
+    words
+}
 
 pub(super) struct NameColumn {
     staves: Vec<InstrumentName>,
-    pianos: Vec<PianoName>,
+    /// Those of the pianos, and then those of the groups
+    joined: Vec<JoinedName>,
 }
 
-struct PianoName {
+struct JoinedName {
     first: usize,
     last: usize,
     name: InstrumentName,
@@ -35,7 +164,8 @@ struct PianoName {
 struct Name<'a> {
     words: &'a str,
     height: f32,
-    is_beside_another: bool,
+    /// How many columns of names are between it and the staves
+    column: usize,
     size: TextBox,
 }
 
@@ -43,16 +173,23 @@ impl NameColumn {
     pub(super) fn of(score: &Score) -> NameColumn {
         let mut names = NameColumn {
             staves: Vec::new(),
-            pianos: Vec::new(),
+            joined: Vec::new(),
         };
         for staff in &score.staves {
             names.staves.push(staff.name.clone());
         }
         for piano in &score.pianos {
-            names.pianos.push(PianoName {
+            names.joined.push(JoinedName {
                 first: piano.first,
                 last: piano.last,
                 name: piano.name.clone(),
+            });
+        }
+        for group in &score.groups {
+            names.joined.push(JoinedName {
+                first: group.first,
+                last: group.last,
+                name: group.name.clone(),
             });
         }
         names
@@ -80,60 +217,114 @@ pub(super) fn count_bars(bars: &[Bar], meter: &Meter) -> usize {
 }
 
 impl Engraver {
-    /// Draws the title over the middle of the music and the composer at its right end, over all
-    /// that is drawn already; None when a font does not have one of their letters
+    /// Draws the title and all other words over the music, over all that is drawn already; None
+    /// when a font does not have one of their letters
     ///
-    /// `music_right` is where the music ends, or the page does
+    /// `music_right` is where the music ends, or the page does; words next to each other that need
+    /// more room than that go on to the right
     pub(super) fn heading(
         &self,
         canvas: &mut Canvas,
-        score: &Score,
+        heading: &Heading,
         space: f32,
         music_right: f32,
     ) -> Option<()> {
-        if let Some(composer) = &score.composer {
-            let font = self.fonts.text.as_ref();
-            let size = size_of(font, composer, space)?;
-            let left = (music_right - size.right).max(0.0);
-            let descent = (-size.low).max(DESCENT * space);
-            let base = canvas.top() + OVER_MUSIC * space + descent;
-            text(canvas, font, composer, left, base, space)?;
+        let plain = self.fonts.text.as_ref();
+        let bold = self.fonts.bold_text.as_ref();
+        // From the bottom up
+        let rows = [
+            Row {
+                left: Line::of(&heading.piece, plain, 1.0),
+                middle: None,
+                right: Line::of(&heading.opus, plain, 1.0),
+            },
+            Row {
+                left: Line::of(&heading.meter, plain, 1.0),
+                middle: None,
+                right: Line::of(&heading.arranger, plain, 1.0),
+            },
+            Row {
+                left: Line::of(&heading.poet, plain, 1.0),
+                middle: Line::of(&heading.instrument, bold, LARGE_SCALE),
+                right: Line::of(&heading.composer, plain, 1.0),
+            },
+            Row::of_middle(Line::of(&heading.subsubtitle, bold, SMALL_SCALE)),
+            Row::of_middle(Line::of(&heading.subtitle, bold, LARGE_SCALE)),
+            Row::of_middle(Line::of(&heading.title, bold, TITLE_SCALE)),
+            Row::of_middle(Line::of(&heading.dedication, plain, 1.0)),
+        ];
+        let mut width = music_right;
+        for row in &rows {
+            width = width.max(row.width(space)?);
         }
-        if let Some(title) = &score.title {
-            let font = self.fonts.bold_text.as_ref();
-            let letters = TITLE_SCALE * space;
-            let size = size_of(font, title, letters)?;
-            let gap = if score.composer.is_some() {
-                TITLE_GAP
-            } else {
-                OVER_MUSIC
-            };
-            let base = canvas.top() + gap * space - size.low;
-            let left = (music_right - size.right) / 2.0;
-            text(canvas, font, title, left, base, letters)?;
+        let mut gap = OVER_MUSIC;
+        for row in &rows {
+            if !row.is_empty() {
+                row.draw(canvas, canvas.top() + gap * space, space, width)?;
+                gap = ROW_GAP;
+            }
         }
         Some(())
     }
 
     /// Draws the number of a page over all that is drawn already, on the outer side when the pages
-    /// are bound as a book: at the left of even pages, and at the right of odd ones
+    /// are bound as a book: at the left of even pages, and at the right of odd ones; the instrument
+    /// is in the middle
     pub(super) fn page_number(
         &self,
         canvas: &mut Canvas,
         number: usize,
+        heading: &Heading,
         space: f32,
         page_right: f32,
     ) -> Option<()> {
         let font = self.fonts.text.as_ref();
-        let digits = number.to_string();
-        let size = size_of(font, &digits, space)?;
-        let left = if number.is_multiple_of(2) {
-            0.0
+        let digits = Some(number.to_string());
+        let mut row = Row::of_middle(Line::of(&heading.instrument, font, 1.0));
+        if number.is_multiple_of(2) {
+            row.left = Line::of(&digits, font, 1.0);
         } else {
-            page_right - size.right
-        };
-        let base = canvas.top() + TITLE_GAP * space - size.low;
-        text(canvas, font, &digits, left, base, space)?;
+            row.right = Line::of(&digits, font, 1.0);
+        }
+        row.draw(canvas, canvas.top() + ROW_GAP * space, space, page_right)
+    }
+
+    /// How much room these words at the foot of a page need, with the gap over them
+    pub(super) fn foot_height(&self, words: &[&str], space: f32) -> Option<f32> {
+        let mut height = 0.0;
+        for words in words {
+            let line = Line {
+                words,
+                font: self.fonts.text.as_ref(),
+                scale: 1.0,
+            };
+            let size = line.size(space)?;
+            height += ROW_GAP * space + size.high - size.low;
+        }
+        Some(height)
+    }
+
+    /// Draws these words under each other, from `top` down, in the middle of the page
+    pub(super) fn foot(
+        &self,
+        canvas: &mut Canvas,
+        words: &[&str],
+        top: f32,
+        space: f32,
+        page_right: f32,
+    ) -> Option<()> {
+        let mut top = top;
+        for words in words {
+            let line = Line {
+                words,
+                font: self.fonts.text.as_ref(),
+                scale: 1.0,
+            };
+            let size = line.size(space)?;
+            let base = top - ROW_GAP * space - size.high;
+            line.draw(canvas, (page_right - size.right) / 2.0, base, space)?;
+            top = base + size.low;
+        }
         Some(())
     }
 
@@ -148,14 +339,19 @@ impl Engraver {
         let letters = NUMBER_SCALE * system.lines.space;
         let size = size_of(font, &digits, letters)?;
         let top_line = system.staves[0] + system.lines.height();
-        let base = top_line + OVER_TOP_LINE * system.lines.space - size.low;
+        let over = if system.groups.starts_with_bracket() {
+            OVER_BRACKET
+        } else {
+            OVER_TOP_LINE
+        };
+        let base = top_line + over * system.lines.space - size.low;
         text(canvas, font, &digits, -size.right, base, letters)?;
         Some(())
     }
 
     /// Draws the names of this system, which end in front of `right`: each is as high as the
-    /// middle of its staff or of all staves of its piano; the full names are centered under each
-    /// other
+    /// middle of its staff, or of all staves of its piano or group; the full names are centered
+    /// under each other, and one as high as another is in front of that one
     pub(super) fn names(
         &self,
         canvas: &mut Canvas,
@@ -172,39 +368,40 @@ impl Engraver {
                 found.push(Name {
                     words,
                     height: system.staves[staff] + lines.height() / 2.0,
-                    is_beside_another: false,
+                    column: 0,
                     size: size_of(font, words, space)?,
                 });
             }
         }
-        let mut width = 0.0_f32;
-        for name in &found {
-            width = width.max(name.size.right);
-        }
-        for piano in &names.pianos {
-            if let Some(words) = words_in(&piano.name, system.index) {
-                let ends = system.staves[piano.first] + lines.height() + system.staves[piano.last];
-                let height = ends / 2.0;
-                let is_near = |name: &Name| (name.height - height).abs() < lines.height() / 2.0;
-                let is_beside_another = found.iter().any(is_near);
-                let size = size_of(font, words, space)?;
-                if !is_beside_another {
-                    width = width.max(size.right);
+        for joined in &names.joined {
+            if let Some(words) = words_in(&joined.name, system.index) {
+                let top = system.staves[joined.first] + lines.height();
+                let height = (top + system.staves[joined.last]) / 2.0;
+                let mut column = 0;
+                for name in &found {
+                    if (name.height - height).abs() < lines.height() / 2.0 {
+                        column = column.max(name.column + 1);
+                    }
                 }
                 found.push(Name {
                     words,
                     height,
-                    is_beside_another,
-                    size,
+                    column,
+                    size: size_of(font, words, space)?,
                 });
             }
         }
+        let mut widths = [0.0_f32; MOST_NAME_COLUMNS];
+        for name in &found {
+            widths[name.column] = widths[name.column].max(name.size.right);
+        }
         for name in &found {
             let mut left = right - NAME_GAP * space - name.size.right;
-            if name.is_beside_another {
+            for width in &widths[..name.column] {
                 left -= width + BETWEEN_NAMES * space;
-            } else if system.index == 0 {
-                left -= (width - name.size.right) / 2.0;
+            }
+            if system.index == 0 {
+                left -= (widths[name.column] - name.size.right) / 2.0;
             }
             let base = name.height - (name.size.low + name.size.high) / 2.0;
             text(canvas, font, name.words, left, base, space)?;

@@ -209,6 +209,10 @@ public final class Music {
       return inTuplets(writtenTicks());
     }
 
+    boolean isWrittenAs(Length other) {
+      return ticks() == other.ticks() && writtenTicks() == other.writtenTicks();
+    }
+
     /** How long something that is written this long sounds in the same tuplets */
     int inTuplets(int ticks) {
       for (Tuplet each : new Tuplet[] {innerTuplet, tuplet}) {
@@ -241,16 +245,21 @@ public final class Music {
     /** 0 when it has only words */
     public final int perMinute;
 
-    public Tempo(String words, Length beat, int perMinute) {
+    /** The same number again, unless it is a range such as 72 - 80 */
+    public final int fastest;
+
+    public Tempo(String words, Length beat, int perMinute, int fastest) {
       this.words = words;
       this.beat = beat;
       this.perMinute = perMinute;
+      this.fastest = fastest;
     }
 
     boolean isSame(Tempo other) {
       boolean hasSameWords = words == null ? other.words == null : words.equals(other.words);
       return hasSameWords
           && perMinute == other.perMinute
+          && fastest == other.fastest
           && (beat == null || beat.ticks() == other.beat.ticks());
     }
   }
@@ -304,6 +313,27 @@ public final class Music {
     /** Whether it is in the first voice of << >>, which gets no syllables of lyrics */
     boolean isInVoices;
 
+    /** Whether \autoBeamOff lets it keep its flag */
+    boolean hasOwnFlag;
+
+    /** Cross, Diamond or Slash, by an \xNotesOn or the like before it; null for the usual heads */
+    String headShape;
+
+    /** Whether it is not drawn, by a \hideNotes before it */
+    boolean isHidden;
+
+    /** Whether it is under a beam after its first note, which \autoBeamOff sings to one syllable */
+    boolean isHeldByBeam;
+
+    /** One for each verse that has a syllable here */
+    public final List<Syllable> syllables = new ArrayList<Syllable>();
+
+    /** Those in front of what is sung here */
+    public final List<VerseNumber> verseNumbers = new ArrayList<VerseNumber>();
+
+    /** The verses whose syllable from a note before is held over this one */
+    public final List<Integer> heldVerses = new ArrayList<Integer>();
+
     Event(Length length, MarkGroup marks, ChangeGroup changes) {
       this.length = length;
       this.marks = marks;
@@ -311,7 +341,7 @@ public final class Music {
     }
 
     int ticks() {
-      return length.ticks();
+      return marks.tremoloPlace == null ? length.ticks() : length.ticks() / 2;
     }
 
     abstract Event withLength(Length other);
@@ -342,6 +372,9 @@ public final class Music {
     /** The sides that its stem, slur and tie are on, by a \stemUp, \slurDown and so on before it */
     public final List<SignSide> sides = new ArrayList<SignSide>();
 
+    /** Wave, ArrowUp, ArrowDown, Bracket or Parenthesis for its \arpeggio; null without one */
+    public String arpeggio;
+
     /** For every staff of the score */
     public Time time;
 
@@ -349,6 +382,9 @@ public final class Music {
      * Whether every time signature from here on is only numbers, or null when it stays as it was
      */
     public Boolean numericTimes;
+
+    /** A diana_music AccidentalStyle such as Modern, or null when it stays as it was */
+    public String accidentalStyle;
 
     /** How long after its start the bar that it is in ends, by a \partial before it; or null */
     public Length partial;
@@ -416,7 +452,7 @@ public final class Music {
     public final boolean isSlashed;
 
     /** With a slur from the first of them to the note after them */
-    public final boolean isSlurred;
+    public boolean isSlurred;
 
     Grace(List<Event> notes, boolean isSlashed, boolean isSlurred) {
       this.notes = notes;
@@ -455,6 +491,19 @@ public final class Music {
     }
   }
 
+  /** 1. in front of a syllable, or any other words that say who sings it or when */
+  public static class VerseNumber {
+    /** Which \addlyrics it is in, from 0 */
+    public final int verse;
+
+    public final String text;
+
+    VerseNumber(int verse, String text) {
+      this.verse = verse;
+      this.text = text;
+    }
+  }
+
   public static class NoteFinger {
     /** Which one of the chord's notes, counted from 0 */
     public final int note;
@@ -462,6 +511,34 @@ public final class Music {
     public final int finger;
 
     NoteFinger(int note, int finger) {
+      this.note = note;
+      this.finger = finger;
+    }
+  }
+
+  /** The string that one note is played on, as on a guitar */
+  public static class NoteString {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** 1 is the highest one */
+    public final int string;
+
+    NoteString(int note, int string) {
+      this.note = note;
+      this.string = string;
+    }
+  }
+
+  /** The finger of the right hand that plucks one note, as on a guitar */
+  public static class NotePluck {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** 1 is the thumb */
+    public final int finger;
+
+    NotePluck(int note, int finger) {
       this.note = note;
       this.finger = finger;
     }
@@ -492,6 +569,33 @@ public final class Music {
     }
   }
 
+  /** Words of one style over or under a note, with a space before the next ones */
+  public static class TextPart {
+    public final String words;
+
+    public final boolean isBold;
+
+    public final boolean isItalic;
+
+    /** Whether it is a dynamic such as f, in the letters of dynamics */
+    public final boolean isDynamic;
+
+    /** Each step is about an eighth larger, and six are twice as large; 0 is that of plain words */
+    public final int size;
+
+    TextPart(String words, boolean isBold, boolean isItalic, boolean isDynamic, int size) {
+      this.words = words;
+      this.isBold = isBold;
+      this.isItalic = isItalic;
+      this.isDynamic = isDynamic;
+      this.size = size;
+    }
+
+    boolean isPlain() {
+      return !isBold && !isItalic && !isDynamic && size == 0;
+    }
+  }
+
   /** What is written after a note or rest */
   public static class MarkGroup {
     /** Held on into the next note, as far as that one has the same pitches */
@@ -500,6 +604,9 @@ public final class Music {
     public boolean slides;
 
     /** Has a short tie to nothing after it, to ring on */
+    /** How many steps of the staff it rises after it, below 0 when it falls; 0 without that */
+    public int bend;
+
     public boolean hasOpenTieAfter;
 
     /** Has a short tie from nothing before it */
@@ -556,6 +663,12 @@ public final class Music {
     /** Struck again and again, each time for a diana_music Duration such as Sixteenth, or null */
     public String tremolo;
 
+    /**
+     * "Start" or "End" for the first or second of two notes that the tremolo goes between: each is
+     * written as long as both of them last
+     */
+    public String tremoloPlace;
+
     /** A diana_music Bow, Down or Up, or null */
     public String bow;
 
@@ -563,18 +676,12 @@ public final class Music {
     public final List<Integer> fingers = new ArrayList<Integer>();
 
     /** The words of ^"pizz.", in the order they are written */
-    public final List<String> textsOver = new ArrayList<String>();
+    public final List<List<TextPart>> textsOver = new ArrayList<List<TextPart>>();
 
-    public final List<String> textsUnder = new ArrayList<String>();
+    public final List<List<TextPart>> textsUnder = new ArrayList<List<TextPart>>();
 
     /** The name of the chord or N.C., in a line of chord names; null for anything else */
     public ChordName chordName;
-
-    /** One for each verse that has a syllable here */
-    public final List<Syllable> syllables = new ArrayList<Syllable>();
-
-    /** The verses whose syllable from a note before is held over this one */
-    public final List<Integer> heldVerses = new ArrayList<Integer>();
 
     /** Only for signs with a ^ or _ in front of them */
     public final List<SignSide> sides = new ArrayList<SignSide>();
@@ -582,8 +689,22 @@ public final class Music {
     /** Each is a diana_music Technique such as Trill */
     public final List<String> techniques = new ArrayList<String>();
 
+    /** Whether all of it is in one pair of parentheses */
+    public boolean isInParentheses;
+
+    /** Which of its notes have a pair of their own, by their places in the chord */
+    public final List<Integer> notesInParentheses = new ArrayList<Integer>();
+
+    /** Which of its notes have the head of a harmonic, by their places in the chord */
+    public final List<Integer> harmonics = new ArrayList<Integer>();
+
     /** Those that a chord has inside its < > */
     public final List<NoteFinger> noteFingers = new ArrayList<NoteFinger>();
+
+    /** Those of a chord's notes, or the one of a single note */
+    public final List<NoteString> noteStrings = new ArrayList<NoteString>();
+
+    public final List<NotePluck> notePlucks = new ArrayList<NotePluck>();
 
     public final List<ShownAccidental> shownAccidentals = new ArrayList<ShownAccidental>();
 
@@ -616,22 +737,26 @@ public final class Music {
   }
 
   public static class Rest extends Event {
-    public Rest(Length length, MarkGroup marks) {
-      this(length, marks, new ChangeGroup());
+    /** The note that it is as high as, as in a'4\rest; null when it has its usual place */
+    public final Pitch pitch;
+
+    public Rest(Length length, Pitch pitch, MarkGroup marks) {
+      this(length, pitch, marks, new ChangeGroup());
     }
 
-    private Rest(Length length, MarkGroup marks, ChangeGroup changes) {
+    private Rest(Length length, Pitch pitch, MarkGroup marks, ChangeGroup changes) {
       super(length, marks, changes);
+      this.pitch = pitch;
     }
 
     @Override
     Event withLength(Length other) {
-      return new Rest(other, marks, changes);
+      return new Rest(other, pitch, marks, changes);
     }
 
     @Override
     Event withChanges(ChangeGroup other) {
-      return new Rest(length, marks, other);
+      return new Rest(length, pitch, marks, other);
     }
   }
 
@@ -656,22 +781,80 @@ public final class Music {
     }
   }
 
+  /** The sign of a \repeat percent that plays its music again */
+  public static class Again extends Event {
+    /** A diana_music AgainSign such as Slashes(1) */
+    public final String sign;
+
+    /** How long the music is that it plays again: longer than the sign when that has two bars */
+    public final int passTicks;
+
+    private final int ticks;
+
+    Again(int ticks, int passTicks, String sign) {
+      this(ticks, passTicks, sign, new ChangeGroup());
+    }
+
+    private Again(int ticks, int passTicks, String sign, ChangeGroup changes) {
+      super(new Length("Whole", 0), new MarkGroup(), changes);
+      this.ticks = ticks;
+      this.passTicks = passTicks;
+      this.sign = sign;
+    }
+
+    @Override
+    int ticks() {
+      return ticks;
+    }
+
+    /** It is as long as what it plays again */
+    @Override
+    Event withLength(Length other) {
+      return this;
+    }
+
+    @Override
+    Event withChanges(ChangeGroup other) {
+      return new Again(ticks, passTicks, sign, other);
+    }
+  }
+
   /** R1: a rest for a whole bar */
   public static class BarRest extends Event {
     /** The time signature of its bar; null as long as it may be for several bars */
     public final Time time;
 
+    /** Whether it is one bar with a number over it when it is for several bars */
+    public final boolean isCompressed;
+
+    /** Whether it is a later bar of an R for several bars */
+    public final boolean goesOn;
+
     private final int ticks;
 
-    BarRest(int ticks, Time time, MarkGroup marks) {
-      this(ticks, time, marks, new ChangeGroup());
+    /** An R as it is written, for one bar or several */
+    BarRest(int ticks, boolean isCompressed, MarkGroup marks) {
+      this(ticks, null, isCompressed, false, marks, new ChangeGroup());
     }
 
-    private BarRest(int ticks, Time time, MarkGroup marks, ChangeGroup changes) {
+    private BarRest(
+        int ticks,
+        Time time,
+        boolean isCompressed,
+        boolean goesOn,
+        MarkGroup marks,
+        ChangeGroup changes) {
       // It looks like a whole rest
       super(new Length("Whole", 0), marks, changes);
       this.ticks = ticks;
       this.time = time;
+      this.isCompressed = isCompressed;
+      this.goesOn = goesOn;
+    }
+
+    /** The rest for one of its bars */
+    BarRest ofBar(Time bar, boolean isFirst, MarkGroup own) {
+      return new BarRest(bar.barTicks(), bar, isCompressed, !isFirst, own, new ChangeGroup());
     }
 
     @Override
@@ -687,7 +870,7 @@ public final class Music {
 
     @Override
     Event withChanges(ChangeGroup other) {
-      return new BarRest(ticks, time, marks, other);
+      return new BarRest(ticks, time, isCompressed, goesOn, marks, other);
     }
   }
 
@@ -737,13 +920,17 @@ public final class Music {
     public final int beats;
     public final String beat;
 
-    public Time(int beats, String beat) {
+    /** How many beats are in each group, as in \time 2,2,3 7/8; empty when nothing says so */
+    public final List<Integer> groups;
+
+    public Time(int beats, String beat, List<Integer> groups) {
       this.beats = beats;
       this.beat = beat;
+      this.groups = groups;
     }
 
     boolean isSame(Time other) {
-      return beats == other.beats && beat.equals(other.beat);
+      return beats == other.beats && beat.equals(other.beat) && groups.equals(other.groups);
     }
 
     int barTicks() {
@@ -756,6 +943,15 @@ public final class Music {
 
     String beatDuration() {
       return DURATIONS.get(beat);
+    }
+
+    /** With its groups, as after a \time: 2,2,3 7/8 */
+    String written() {
+      String text = "";
+      for (int group : groups) {
+        text += (text.isEmpty() ? "" : ",") + group;
+      }
+      return text + (text.isEmpty() ? "" : " ") + this;
     }
 
     @Override
@@ -821,10 +1017,44 @@ public final class Music {
     }
   }
 
-  /** \header { title = "Little Waltz" composer = "Anna Example" }; null for what is not given */
+  /** \new StaffGroup << ... >> or \new ChoirStaff << ... >>, with its staves as in PianoStaff */
+  public static class StaffGroup {
+    public final int first;
+    public final int last;
+    public final InstrumentName name;
+
+    /** Whether its barlines go from staff to staff, which those of a ChoirStaff do not */
+    public final boolean joinsBarlines;
+
+    public StaffGroup(int first, int last, InstrumentName name, boolean joinsBarlines) {
+      this.first = first;
+      this.last = last;
+      this.name = name;
+      this.joinsBarlines = joinsBarlines;
+    }
+  }
+
+  /** \header { title = "Little Waltz" composer = "Anna Example" } */
   public static class Header {
-    public String title;
-    public String composer;
+    /** The names of all fields, which are the same in Rust, from the top of a page down */
+    public static final List<String> FIELDS =
+        Arrays.asList(
+            "dedication",
+            "title",
+            "subtitle",
+            "subsubtitle",
+            "poet",
+            "instrument",
+            "composer",
+            "meter",
+            "arranger",
+            "piece",
+            "opus",
+            "copyright",
+            "tagline");
+
+    /** The words of each field that is given, by its name */
+    public final Map<String, String> words = new HashMap<String, String>();
   }
 
   /** score name << \new Staff { ... } ... >> */
@@ -833,6 +1063,7 @@ public final class Music {
     public final Header header;
     public final List<Staff> staves;
     public final List<PianoStaff> pianos;
+    public final List<StaffGroup> groups;
     public final List<ChordLine> chordLines;
 
     public Score(
@@ -840,11 +1071,13 @@ public final class Music {
         Header header,
         List<Staff> staves,
         List<PianoStaff> pianos,
+        List<StaffGroup> groups,
         List<ChordLine> chordLines) {
       this.name = name;
       this.header = header;
       this.staves = staves;
       this.pianos = pianos;
+      this.groups = groups;
       this.chordLines = chordLines;
     }
   }

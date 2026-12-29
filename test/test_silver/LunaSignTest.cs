@@ -26,8 +26,11 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase("r4:16", "1:13: a rest cannot have a :16, only a note can")]
     [TestCase("R1:16", "1:13: a rest cannot have a :16, only a note can")]
     [TestCase(
-        @"\grace c8:16 d4",
-        "1:20: a grace note cannot have a :16, only a ( or beams like d16[ e]")]
+        @"\grace { c8:16 d:32 } d4 \afterGrace e { f16:64 }",
+        "{C3 Eighth by Sixteenth, D3 Eighth by ThirtySecond} D3 Quarter,"
+            + " E3 Quarter ends with {F3 Sixteenth by SixtyFourth}")]
+    [TestCase(
+        @"\grace c1:16 d4", @"1:20: a grace note needs a stem for a tremolo, like \grace d8:32 e4")]
     [TestCase(
         @"\tuplet 16/1 { \repeat unfold 16 { c4:64 } }",
         @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
@@ -37,6 +40,63 @@ public class LunaSignTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
+    // \repeat tremolo: one note becomes one like c4:16, and two are each written as long as both of
+    // them last, "by Sixteenth to" and "by Sixteenth and fro"
+    [TestCase(@"\repeat tremolo 4 c16", "C3 Quarter by Sixteenth")]
+    [TestCase(@"\repeat tremolo 6 { <c e>32\p } d", "<C3 E3> Eighth. p by ThirtySecond, D3 ThirtySecond")]
+    [TestCase(@"\repeat tremolo 2 <c e>8", "<C3 E3> Quarter by Eighth")]
+    [TestCase(
+        @"\repeat tremolo 8 { c16 e }", "C3 Whole by Sixteenth to, E3 Whole by Sixteenth and fro")]
+    [TestCase(
+        @"c2. \repeat tremolo 2 { c16-. <e g> }",
+        "C3 Half., C3 Quarter by Sixteenth to Staccato, <E3 G3> Quarter by Sixteenth and fro")]
+    [TestCase(
+        @"\time 3/4 \repeat tremolo 12 { c32( e) }",
+        "C3 Half.( by ThirtySecond to in 3/4, E3 Half.) by ThirtySecond and fro")]
+    [TestCase(
+        @"\repeat percent 2 { \repeat tremolo 4 { c16 e } }",
+        "C3 Half by Sixteenth to, E3 Half by Sixteenth and fro, - Slashes2_2of2")]
+    [TestCase(
+        @"\repeat tremolo 4 { c16 d e }",
+        @"1:11: a \repeat tremolo has one or two notes or chords, and nothing else" + LikeTremolo)]
+    [TestCase(
+        @"\repeat tremolo 4 { c16 r }",
+        @"1:11: a \repeat tremolo has one or two notes or chords, and nothing else" + LikeTremolo)]
+    [TestCase(
+        @"\repeat tremolo 4 { }",
+        @"1:11: a \repeat tremolo has one or two notes or chords, and nothing else" + LikeTremolo)]
+    [TestCase(
+        @"\repeat tremolo 4 { c16 d8 }",
+        @"1:11: both notes of a \repeat tremolo are equally long" + LikeTremolo)]
+    [TestCase(
+        @"\repeat tremolo 2 { c4 d }",
+        @"1:11: the notes of a \repeat tremolo are 8, 16, 32 or 64, without a dot" + LikeTremolo)]
+    [TestCase(
+        @"\repeat tremolo 5 { c16 d }",
+        "1:27: no note is as long as 5 passes of this: use 2, 4, 8 or 16, or 3, 6 or 12")]
+    [TestCase(@"\repeat tremolo 1 c16", @"1:27: \repeat tremolo needs 2 to 9999 passes, not 1")]
+    [TestCase(
+        @"c2. \repeat tremolo 4 { c16 d }",
+        @"1:15: this \repeat tremolo crosses a barline: it must stay within one 4/4 bar")]
+    [TestCase(
+        @"\repeat tremolo 4 { c16[ d] }",
+        @"1:11: a \repeat tremolo has beams of its own: leave out the [, ] or \noBeam")]
+    [TestCase(
+        @"\repeat tremolo 4 c16:32",
+        @"1:11: a note in a \repeat tremolo cannot have another tremolo of its own")]
+    [TestCase(
+        @"\tuplet 3/2 { \repeat tremolo 3 c16 }",
+        @"1:25: \repeat tremolo inside \tuplet is not supported")]
+    [TestCase(
+        @"\repeat tremolo 4 { c16 d } \alternative { { e1 } { f1 } }",
+        @"1:39: a \repeat tremolo has no \alternative")]
+    public void RepeatTremolo(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string LikeTremolo = @", like \repeat tremolo 4 { c16 e }";
+
     // Arpeggios: the notes of a chord one after another
     [TestCase(
         @"<c e g>4\arpeggio <d f>8 \arpeggio\p <d f>-.\arpeggio~ <d f>",
@@ -45,10 +105,167 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"c4\arpeggio", "C3 Quarter arpeggio")]
     [TestCase(@"r4\arpeggio", @"1:13: a rest cannot have a \arpeggio, only a note can")]
     [TestCase(
-        @"\grace <c e>8\arpeggio c4",
-        @"1:24: a grace note cannot have a \arpeggio, only a ( or beams like d16[ e]")]
+        @"\grace <c e>8\arpeggio c4 \afterGrace d { e16\arpeggio }",
+        "{<C3 E3> Eighth arpeggio} C3 Quarter, D3 Quarter ends with {E3 Sixteenth arpeggio}")]
+    [TestCase(
+        @"\arpeggioArrowUp \grace <c e>8\arpeggio c4\arpeggio",
+        "{<C3 E3> Eighth arpeggio ArrowUp} C3 Quarter arpeggio ArrowUp")]
     [TestCase(@"<c e>4\arpeggio\arpeggio", @"1:26: a note has at most one \arpeggio")]
     public void Arpeggios(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Dynamics and hairpins over or under the staff, each for itself or all from there on
+    [TestCase(
+        @"c4^\p_\< d\! e^\cresc f-\f",
+        "C3 Quarter p (above) < (below), D3 Quarter !, E3 Quarter cresc. (above), F3 Quarter f")]
+    [TestCase(
+        @"\dynamicUp c4\p\< d_\f e \dynamicDown f\dim \dynamicNeutral g\mf",
+        "C3 Quarter p (above) < (above), D3 Quarter f (below), E3 Quarter,"
+            + " F3 Quarter dim. (below), G3 Quarter mf")]
+    [TestCase(
+        @"\dynamicUp R1\f r4\p s4\mf",
+        "- Bar4_Quarter f (above), - Quarter p (above), s Quarter mf (above)")]
+    [TestCase(
+        @"\dynamicUp << { c'4\p } \\ { e4\f \dynamicNeutral } >> d\mf",
+        "C4 Quarter p with {E3 Quarter f}, D3 Quarter mf (above)")]
+    [TestCase(
+        @"\dynamicUp << { \voiceOne c'4\p } \new Voice { \voiceTwo e4\f } >> \oneVoice d\mf",
+        "C4 Quarter p (above) with {E3 Quarter f}, D3 Quarter mf (above)")]
+    [TestCase(@"c4^\p_\f", @"1:17: a note has at most one dynamic, and this one has \p already")]
+    public void SidesOfDynamics(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // \textSpannerUp and the like also go on in the voice that passes through others
+    [Test]
+    public void SideOfWordsWithALineGoesThroughOtherVoices()
+    {
+        string line = @"\tweak bound-details.left.text ""rit."" \startTextSpan";
+        string music = @"\textSpannerDown << { \voiceOne c'4" + line
+            + @" } \new Voice { \voiceTwo e4 } >> \oneVoice d\stopTextSpan";
+        Assert.That(TranslateMusic(music), Does.Contain("'rit.' - - - (below)"));
+    }
+
+    // Notes and rests that sound but are not drawn, until \unHideNotes
+    [TestCase(
+        @"\hideNotes c4 r <d f>8\p s8 r4 R1 \unHideNotes e4",
+        "C3 Quarter hidden, - Quarter hidden, <D3 F3> Eighth hidden p, s Eighth, - Quarter hidden, - Bar4_Quarter, E3 Quarter")]
+    [TestCase(
+        @"\hideNotes \hideNotes c4 \unHideNotes \unHideNotes d",
+        "C3 Quarter hidden, D3 Quarter")]
+    [TestCase(@"c8[ \hideNotes d] \unHideNotes e4", "C3 Eighth [, D3 Eighth hidden ], E3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 { c4 \hideNotes d } e",
+        "C3 Quarter, D3 Quarter hidden, C3 Quarter hidden, D3 Quarter hidden, E3 Quarter hidden")]
+    [TestCase(
+        @"\hideNotes << { \voiceOne c'4 } \new Voice { \voiceTwo e4 } >> \oneVoice d",
+        "C4 Quarter hidden with {E3 Quarter}, D3 Quarter hidden")]
+    public void HiddenNotes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void GraceNotesAreHiddenLikeTheNotesAroundThem()
+    {
+        string rust = Answer(@"music m { \hideNotes \grace d8 c4 \unHideNotes \grace d8 c4 }");
+        Assert.That(rust.Split(".hidden()").Length - 1, Is.EqualTo(2));
+    }
+
+    // Heads of other shapes, until the ...Off
+    [TestCase(
+        @"\xNotesOn c4 <d f>8 r \xNotesOff e4 \harmonicsOn f \harmonicsOff g \deadNotesOn a",
+        "C3 Quarter Cross, <D3 F3> Eighth Cross, - Eighth, E3 Quarter, F3 Quarter Diamond,"
+            + " G3 Quarter, A3 Quarter Cross")]
+    // Either Off ends both kinds, and one without an On is nothing
+    [TestCase(
+        @"\xNotesOff c4 \harmonicsOn d \xNotesOff e", "C3 Quarter, D3 Quarter Diamond, E3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 { \xNotesOn c4 \xNotesOff d }",
+        "C3 Quarter Cross, D3 Quarter, C3 Quarter Cross, D3 Quarter")]
+    // Other voices start with the usual heads, and after them it is as it was
+    [TestCase(
+        @"\xNotesOn << { c'4 } \\ { \harmonicsOn e4 } >> d",
+        "C4 Quarter with {E3 Quarter Diamond}, D3 Quarter Cross")]
+    [TestCase(
+        @"\xNotesOn << { \voiceOne c'4 } \new Voice { \voiceTwo e4 } >> \oneVoice d",
+        "C4 Quarter Cross with {E3 Quarter}, D3 Quarter Cross")]
+    // One note of a chord, or a note alone; what repeats them has the usual heads again
+    [TestCase(
+        @"<c f\harmonic>4 q <c-1 g-4\harmonic>8 <c\harmonic-1>4 4 e\harmonic 8",
+        "<C3 F3> Quarter harmonic 1, <C3 F3> Quarter,"
+            + " <C3 G3> Eighth harmonic 1 finger 1 for note 0 finger 4 for note 1,"
+            + " C3 Quarter harmonic 0 finger 1 for note 0, C3 Quarter, E3 Quarter harmonic 0, E3 Eighth")]
+    [TestCase(
+        @"\xNotesOn c4 \harmonicsOn d", @"1:24: the \xNotesOn" + StillHolds + @"\xNotesOff first")]
+    [TestCase(
+        @"\repeat unfold 2 { \harmonicsOn c4 }",
+        @"1:30: the \harmonicsOn" + StillHolds + @"\harmonicsOff first")]
+    [TestCase(@"<c f>4\harmonic", @"1:17: " + OneNoteOfTheChord)]
+    [TestCase(@"<c f>4 q\harmonic", @"1:19: " + OneNoteOfTheChord)]
+    [TestCase(@"<c f>4 8\harmonic", @"1:19: " + OneNoteOfTheChord)]
+    [TestCase(
+        @"<c f\harmonic\harmonic>4", @"1:24: a note in a chord has at most one \harmonic")]
+    [TestCase(@"r4\harmonic", @"1:13: a rest cannot have a \harmonic, only a note can")]
+    [TestCase(
+        @"\grace <c f\harmonic>8 c4",
+        @"1:22: a grace note cannot have a \harmonic" + GraceNoteMarks)]
+    public void HeadsOfOtherShapes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void GraceNotesHaveTheHeadsOfTheNotesAroundThem()
+    {
+        string rust = Answer(
+            @"music m { \xNotesOn \grace d8 c4 \xNotesOff \grace d8 c4 }");
+        // The first grace note and the note after it
+        Assert.That(rust.Split(".with_heads(HeadShape::Cross)").Length - 1, Is.EqualTo(2));
+    }
+
+    [TestCase(
+        @"\improvisationOn cis4 <d f>8 r \improvisationOff e4",
+        "C#3 Quarter Slash, <D3 F3> Eighth Slash, - Eighth, E3 Quarter")]
+    [TestCase(
+        @"\improvisationOn c4 \xNotesOn d",
+        @"1:31: the \improvisationOn" + StillHolds + @"\improvisationOff first")]
+    public void Slashes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string StillHolds = " before this still holds here: write ";
+
+    private const string OneNoteOfTheChord =
+        @"in a chord a \harmonic is for one note, so write it after that one, as in <c f\harmonic>4";
+
+    // Each kind is for all arpeggios from there on, until the next one
+    [TestCase(
+        @"\arpeggioArrowUp c4\arpeggio d \arpeggioArrowDown e\arpeggio f\arpeggio",
+        "C3 Quarter arpeggio ArrowUp, D3 Quarter, E3 Quarter arpeggio ArrowDown,"
+            + " F3 Quarter arpeggio ArrowDown")]
+    [TestCase(
+        @"\arpeggioBracket c4\arpeggio \arpeggioParenthesis d\arpeggio \arpeggioNormal e\arpeggio f",
+        "C3 Quarter arpeggio Bracket, D3 Quarter arpeggio Parenthesis, E3 Quarter arpeggio,"
+            + " F3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 { c4\arpeggio \arpeggioArrowDown d\arpeggio }",
+        "C3 Quarter arpeggio, D3 Quarter arpeggio ArrowDown, C3 Quarter arpeggio ArrowDown,"
+            + " D3 Quarter arpeggio ArrowDown")]
+    // Other voices start with a wavy line, and after them it is as it was
+    [TestCase(
+        @"\arpeggioArrowDown << { c'4\arpeggio } \\ { \arpeggioBracket e4\arpeggio } >> d\arpeggio",
+        "C4 Quarter arpeggio with {E3 Quarter arpeggio Bracket}, D3 Quarter arpeggio ArrowDown")]
+    // The voice itself goes on in the first of these
+    [TestCase(
+        @"\arpeggioArrowDown << { \voiceOne c'4\arpeggio \arpeggioBracket } \new Voice {"
+            + @" \voiceTwo e4\arpeggio } >> \oneVoice d\arpeggio",
+        "C4 Quarter arpeggio ArrowDown with {E3 Quarter arpeggio}, D3 Quarter arpeggio Bracket")]
+    public void KindsOfArpeggios(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
@@ -136,7 +353,11 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(
         @"r4\fermata\fermata",
         @"1:21: a rest has at most one fermata, and this one has \fermata already")]
-    [TestCase(@"c4\veryshortfermata", @"1:13: '\veryshortfermata'" + NotInMusic)]
+    [TestCase(
+        @"c4\veryshortfermata d^\henzeshortfermata r\henzelongfermata",
+        "C3 Quarter veryshort fermata, D3 Quarter henzeshort fermata (above),"
+            + " - Quarter henzelong fermata")]
+    [TestCase(@"c4\tinyfermata", @"1:13: '\tinyfermata'" + NotInMusic)]
     public void Fermatas(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -167,11 +388,55 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"c4_""a\b""", @"1:14: words cannot have a '\'" + NotDrawable)]
     [TestCase(
         @"\grace d8^""a"" c4",
-        @"1:20: a grace note cannot have a ^""a"", only a ( or beams like d16[ e]")]
+        "{D3 Eighth over 'a'} C3 Quarter")]
     public void WordsOverAndUnderNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // A \markup has words with styles; those of one style are only one part
+    [TestCase(
+        @"c4^\markup \italic ""dolce"" d_\markup \bold solo e-\markup tutti f^\markup { a b }",
+        "C3 Quarter over 'dolce'.italic(), D3 Quarter under 'solo'.bold(),"
+            + " E3 Quarter under 'tutti', F3 Quarter over 'a b'")]
+    [TestCase(
+        @"c4^\markup { \italic { poco ""a poco"" \bold più } \dynamic f \dynamic p e }\p d",
+        "C3 Quarter p over 'poco a poco'.italic() 'più'.bold().italic() 'f'.dynamic()"
+            + " 'p'.dynamic() 'e', D3 Quarter")]
+    // Those before the brace are for all of it, and the last one of a kind counts
+    [TestCase(
+        @"c4^\markup\bold\large{ a \medium b \upright \small \normalsize c \tiny { d \huge e } }",
+        "C3 Quarter over 'a'.bold().with_size(1) 'b'.with_size(1) 'c'.bold()"
+            + " 'd'.bold().with_size(-2) 'e'.bold().with_size(2)")]
+    [TestCase(
+        "c4^\\markup { a % not } this\n %{ nor this %} b } d", "C3 Quarter over 'a b', D3 Quarter")]
+    [TestCase(@"c4^\markup \italic (x) r_\markup { y }",
+        "C3 Quarter over '(x)'.italic(), - Quarter under 'y'")]
+    [TestCase(@"c4^\markup { }", @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
+    [TestCase(@"c4^\markup \bold """"",
+        @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
+    [TestCase(@"c4^\markup \bold",
+        @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
+    [TestCase(
+        @"c4^\markup", @"1:14: a \markup needs words after it, as in c4^\markup \italic ""dolce""")]
+    [TestCase(@"\markup \bold ""x"" c4",
+        @"1:11: a \markup is only for words over or under a note, right after a ^ or _, as in"
+            + @" c4^\markup \italic ""dolce""")]
+    [TestCase(@"c4^\markup \box a", @"1:14: \box" + OtherCommands)]
+    [TestCase(@"c4^\markup { a \column { b } }", @"1:26: \column" + OtherCommands)]
+    [TestCase(
+        @"c4^\markup { più \dynamic forte }",
+        @"1:37: a \dynamic has only the letters f, m, n, p, r, s and z, as in \dynamic sfz")]
+    [TestCase(@"c4^\markup { ""a }", @"1:24: these words never end: close them with "" on the same line")]
+    [TestCase(@"c4^\markup ""a\b""", @"1:14: words cannot have a '\'" + NotDrawable)]
+    public void WordsWithStyles(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string OtherCommands =
+        @" is not supported in a \markup: use \bold, \italic, \dynamic, \medium, \upright, \tiny,"
+        + @" \small, \normalsize, \large or \huge";
 
     private const string NoSideOver =
         @"1:13: a ^ must be right in front of words or a sign, like c4^""dolce"", c4^., c4^1,"
@@ -206,19 +471,23 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"r4_\trill", @"1:13: a rest cannot have a _\trill, only a note can")]
     [TestCase("c4^7", "1:13: a finger is 0 to 5, like c4-1, not 7")]
     [TestCase(
-        @"\grace c8^. d4", "1:20: a grace note cannot have a ^., only a ( or beams like d16[ e]")]
+        @"\grace c8^. d4", "{C3 Eighth Staccato (above)} D3 Quarter")]
     [TestCase(
-        @"\grace c8^( d4)", "1:20: a grace note cannot have a ^(, only a ( or beams like d16[ e]")]
+        @"\grace c8^( d4) \grace { e16_( f } g4)",
+        "{( C3 Eighth slur (above)} D3 Quarter),"
+            + " {( E3 Sixteenth slur (below), F3 Sixteenth} G3 Quarter)")]
+    [TestCase(
+        @"\appoggiatura c8^( d4)", "1:28: \\appoggiatura has a slur already: leave out this (")]
     [TestCase("c4^d", NoSideOver)]
     [TestCase("c4^~ c", NoSideOver)]
-    [TestCase(@"c4^\p", NoSideOver)]
+    [TestCase(@"c4^\!", NoSideOver)]
     [TestCase("c8^[ d]", NoSideOver)]
     [TestCase(
         "c4_",
         @"1:13: a _ must be right in front of words or a sign, like c4_""dolce"", c4_., c4_1,"
             + @" c4_\fermata or c4_(")]
     [TestCase(@"c4_\verylongfermata", "C3 Quarter verylong fermata (below)")]
-    [TestCase(@"c4^\veryshortfermata", @"1:14: '\veryshortfermata'" + NotInMusic)]
+    [TestCase(@"c4^\tinyfermata", @"1:14: '\tinyfermata'" + NotInMusic)]
     public void SignsAboveAndBelowTheirNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -353,4 +622,121 @@ public class LunaSignTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // The strings of a guitar, for a note and for the notes of a chord
+    [TestCase(
+        @"c4\5 e^\4\p g_\10 a-\3-1",
+        "C3 Quarter string 5 for note 0, E3 Quarter p string 4 for note 0 (above),"
+            + " G3 Quarter string 10 for note 0 (below), A3 Quarter finger 1 string 3 for note 0")]
+    [TestCase(
+        @"<c\5 e-2\4 g^\3-0>4",
+        "<C3 E3 G3> Quarter finger 2 for note 1 finger 0 for note 2 string 5 for note 0"
+            + " string 4 for note 1 string 3 for note 2 (above)")]
+    [TestCase(@"<c\5 e\4>4 q", "<C3 E3> Quarter string 5 for note 0 string 4 for note 1, <C3 E3> Quarter")]
+    [TestCase(@"c4\0", @"1:13: a string is 1 to 14, like c4\5, not 0")]
+    [TestCase(@"c4\15", @"1:13: a string is 1 to 14, like c4\5, not 15")]
+    [TestCase(@"c4\3\2", @"1:15: a note has at most one string, and this one has \3 already")]
+    [TestCase(@"<c\3\2 e>4", "1:15: a note in a chord has at most one string")]
+    [TestCase(@"<c e>4\3", "1:17: " + StringOfOneNote)]
+    [TestCase(@"<c e>4 q\3", "1:19: " + StringOfOneNote)]
+    [TestCase(@"<c e>4 8\3", "1:19: " + StringOfOneNote)]
+    [TestCase(@"r4\3", @"1:13: a rest cannot have a \3, only a note can")]
+    public void Strings(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string StringOfOneNote =
+        @"in a chord a string is for one note, so write it after that one, as in <c\5 e\4>4";
+
+    [TestCase(
+        @"c4\espressivo d^\espressivo e\halfopen f_\halfopen",
+        "C3 Quarter Espressivo, D3 Quarter Espressivo (above), E3 Quarter HalfOpen,"
+            + " F3 Quarter HalfOpen (below)")]
+    [TestCase(
+        @"c4\heel d_\toe e\lheel f\ltoe g\rheel a-\rtoe",
+        "C3 Quarter Heel, D3 Quarter Toe (below), E3 Quarter LeftHeel, F3 Quarter LeftToe,"
+            + " G3 Quarter RightHeel, A3 Quarter RightToe")]
+    [TestCase(
+        @"c4\segno d\coda\fermata e_\varcoda",
+        "C3 Quarter Segno, D3 Quarter fermata Coda, E3 Quarter SquareCoda (below)")]
+    [TestCase(
+        @"c4^\lheel",
+        @"1:14: a \lheel is always under its note, for the left foot: only signs like \heel can"
+            + " have a ^ or _")]
+    [TestCase(
+        @"c4_\rtoe",
+        @"1:14: a \rtoe is always over its note, for the right foot: only signs like \heel can"
+            + " have a ^ or _")]
+    [TestCase(
+        @"c4\varheel d_\vartoe e\heelcircle f_\signumcongruentiae",
+        "C3 Quarter UpsideDownHeel, D3 Quarter UpsideDownToe (below), E3 Quarter RoundHeel,"
+            + " F3 Quarter SignumCongruentiae (below)")]
+    [TestCase(@"<c e>4\bachschleifer", "<C3 E3> Quarter Schleifer")]
+    [TestCase(
+        @"c4^\bachschleifer",
+        @"1:14: a \bachschleifer is always in front of its note: leave out the ^ or _")]
+    [TestCase(
+        @"\grace c8\bachschleifer d4", "{C3 Eighth Schleifer} D3 Quarter")]
+    [TestCase(@"r4\segno", @"1:13: a rest cannot have a \segno, only a note can")]
+    [TestCase(@"c4\heel\heel", @"1:18: a note has at most one \heel")]
+    public void SignsForFeetAndPlaces(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // The thumb is a finger, so there may be one at each note of a chord
+    [TestCase(
+        @"c4\thumb d_\thumb e-1\thumb",
+        "C3 Quarter finger THUMB, D3 Quarter finger THUMB (below), E3 Quarter finger 1 finger THUMB")]
+    [TestCase(
+        @"<c\thumb g-3>4 <c^\thumb>",
+        "<C3 G3> Quarter finger THUMB for note 0 finger 3 for note 1,"
+            + " C3 Quarter finger THUMB for note 0 (above)")]
+    [TestCase(@"r4\thumb", @"1:13: a rest cannot have a \thumb, only a note can")]
+    [TestCase(
+        @"<c\thumb-2 e>4",
+        "1:19: a note in a chord has at most one finger: write more after the chord,"
+            + " like <c e>4-1-3")]
+    public void Thumbs(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // The fingers of the right hand, for a note and for the notes of a chord
+    [TestCase(
+        @"c4\rightHandFinger 1 e^\rightHandFinger #2\p g_\rightHandFinger 5 a-\rightHandFinger 3-1",
+        "C3 Quarter plucked by 1 for note 0, E3 Quarter p plucked by 2 for note 0 (above),"
+            + " G3 Quarter plucked by 5 for note 0 (below),"
+            + " A3 Quarter finger 1 plucked by 3 for note 0")]
+    [TestCase(
+        @"<c\rightHandFinger 1\5 e g-2\rightHandFinger 3>4 q",
+        "<C3 E3 G3> Quarter finger 2 for note 2 string 5 for note 0 plucked by 1 for note 0"
+            + " plucked by 3 for note 2, <C3 E3 G3> Quarter")]
+    [TestCase(@"c4\rightHandFinger 0", "1:13: " + RightHandFingers + "0")]
+    [TestCase(@"c4\rightHandFinger 6", "1:13: " + RightHandFingers + "6")]
+    [TestCase(@"c4\rightHandFinger 12", "1:13: " + RightHandFingers + "12")]
+    [TestCase(
+        @"c4\rightHandFinger d",
+        @"1:13: a \rightHandFinger needs its number, 1 to 5 for p, i, m, a and x, like"
+            + @" c4\rightHandFinger 1")]
+    [TestCase(
+        @"c4\rightHandFinger 1\rightHandFinger 2",
+        @"1:31: a note has at most one \rightHandFinger, and this one has \rightHandFinger 1 already")]
+    [TestCase(
+        @"<c\rightHandFinger 1\rightHandFinger 2 e>4",
+        @"1:31: a note in a chord has at most one \rightHandFinger")]
+    [TestCase(
+        @"<c e>4\rightHandFinger 1",
+        @"1:17: in a chord a \rightHandFinger is for one note, so write it after that one, as in"
+            + @" <c\rightHandFinger 1 e>4")]
+    [TestCase(
+        @"r4\rightHandFinger 1", @"1:13: a rest cannot have a \rightHandFinger 1, only a note can")]
+    public void FingersOfTheRightHand(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string RightHandFingers =
+        @"a \rightHandFinger is 1 to 5, for p, i, m, a and x, like c4\rightHandFinger 1, not ";
 }

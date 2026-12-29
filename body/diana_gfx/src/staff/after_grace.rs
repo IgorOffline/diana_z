@@ -55,11 +55,21 @@ impl Engraver {
                 x: x + room,
                 staff: system.staves[each.staff],
             };
-            let room = self.grace_notes(canvas, system.lines, &each.grace, at)?;
+            let slide = parts[each.part].voices[each.voice].slide.take();
+            let mut room = self.grace_notes(canvas, system, &each.grace, at, slide)?;
+            self.grace_marks(canvas, system.lines, &each.grace, at, &mut room)?;
             parts[each.staff].graces.push(room.around);
-            if let Some(event) = parts[each.part].voices[each.voice].boxes.last_mut() {
+            let signs = each.grace.small_signs(at.x);
+            if let Some(word_end) = self.small_word_end(system.lines, &signs)? {
+                parts[each.staff].word_end = word_end;
+            }
+            let voice = &mut parts[each.part].voices[each.voice];
+            voice.ties.extend(room.ties);
+            voice.slide = room.slide;
+            if let Some(event) = voice.boxes.last_mut() {
                 event.graces_right = room.around.right;
                 event.small_notes = room.notes;
+                event.signs_after = signs;
             }
         }
         Some(x + room)

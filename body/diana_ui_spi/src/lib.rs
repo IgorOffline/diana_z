@@ -1,3 +1,6 @@
+//! What a window can show, without the library that draws it: sheet music, the symbol picker, or
+//! a Diana program
+
 mod page_turn;
 mod screen;
 mod sheet;

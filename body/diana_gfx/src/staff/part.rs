@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{BreathMark, Clef, Event, Key, Pedal, Side};
+use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Pedal, Side};
 
 use super::AfterBarline;
 use super::accidental::AccidentalMemory;
 use super::beam::BeamedNote;
-use super::dynamic::HairpinStyle;
+use super::dynamic::OpenHairpin;
 use super::event_box::{ChangeBox, EventBox};
 use super::note::TieStart;
 use super::other_pedal::PedalMove;
@@ -38,7 +38,7 @@ pub(super) struct Voice {
     pub(super) trill_line: Option<OpenTrill>,
     pub(super) words_line: Option<OpenText>,
     /// A hairpin that goes on in the next system
-    pub(super) hairpin: Option<HairpinStyle>,
+    pub(super) hairpin: Option<OpenHairpin>,
 }
 
 impl Voice {
@@ -66,10 +66,16 @@ impl Voice {
 
     pub(super) fn ends_hairpin_from(&self, tick: u32) -> bool {
         match self.placed.events.range(tick..).next() {
-            Some((_, placed)) => placed.event.ends_hairpin(),
+            Some((_, placed)) => {
+                placed.event.ends_hairpin() || ends_at_small_notes(placed.event.grace())
+            }
             None => false,
         }
     }
+}
+
+fn ends_at_small_notes(grace: Option<&Grace>) -> bool {
+    grace.is_some_and(Grace::ends_hairpin)
 }
 
 /// One staff's music, and what is still open while it is drawn
@@ -90,6 +96,8 @@ pub(super) struct Part {
     /// How far the last word in place of a hairpin reaches in this system; 0 without one
     pub(super) word_end: f32,
     pub(super) pedal_end: f32,
+    /// Where the syllables end, for the number of a verse after them
+    pub(super) lyrics_end: f32,
     /// Whether the middle pedal is down where the next system starts
     pub(super) is_sostenuto_down: bool,
     /// How far the system that was drawn last reaches over the top line and under the bottom one
@@ -128,7 +136,12 @@ impl Part {
     pub(super) fn ends_hairpin_at(&self, tick: u32) -> bool {
         for voice in &self.voices {
             if let Some(placed) = voice.placed.events.get(&tick)
-                && placed.event.ends_hairpin()
+                && (placed.event.ends_hairpin() || ends_at_small_notes(placed.event.grace()))
+            {
+                return true;
+            }
+            if let Some(placed) = voice.placed.ended_at(tick)
+                && ends_at_small_notes(placed.event.after_grace())
             {
                 return true;
             }
@@ -262,6 +275,23 @@ pub(super) fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
                 all.push((start, placed));
             }
         }
+    }
+    all
+}
+
+/// Which notes have accidentals, for every staff by the ticks from which on that holds
+pub(super) fn accidental_styles(parts: &[Part]) -> Vec<BTreeMap<u32, AccidentalStyle>> {
+    let mut all: Vec<BTreeMap<u32, AccidentalStyle>> = Vec::new();
+    for part in parts {
+        let mut styles: BTreeMap<u32, AccidentalStyle> = BTreeMap::new();
+        for voice in &part.voices {
+            for (&start, placed) in &voice.placed.events {
+                if let Some(style) = placed.event.accidental_style() {
+                    styles.insert(start, style);
+                }
+            }
+        }
+        all.push(styles);
     }
     all
 }

@@ -1,6 +1,7 @@
 using NUnit.Framework;
 
-/// <summary>Dynamics, hairpins and pedals, which are under the staff</summary>
+/// <summary>Dynamics, hairpins and pedals, which are under the staff unless the music says
+/// otherwise</summary>
 [TestFixture]
 public class DynamicDrawingTest : DrawingTest
 {
@@ -338,5 +339,46 @@ public class DynamicDrawingTest : DrawingTest
     public void HairpinWordsEndWhereARestBegins(string notes, string expected)
     {
         Assert.That(Draw(new RestReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\dynamicUp c4\p r r2", "over all")]
+    [TestCase(@"c4^\p r r2", "over all")]
+    [TestCase(@"\dynamicUp e'4\p r r2", "over all", Description = "over a high note")]
+    [TestCase(@"\dynamicUp c4\p\fermata r r2", "over all", Description = "over a fermata")]
+    [TestCase(@"\dynamicUp c4\p\downbow r r2", "over all", Description = "over a bow stroke")]
+    public void DynamicOverItsNote(string notes, string expected)
+    {
+        Assert.That(Draw(new OverReader("p"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void WordsAreOverADynamicThatIsOverTheStaff()
+    {
+        Assert.That(
+            Draw(new HeightReader("letter a", "p"), CMajor, "4/4", @"c4^\p^""a"" r r2"),
+            Is.EqualTo("over"));
+    }
+
+    // One that says nothing about its side is where the hairpin before it was
+    [TestCase(@"\dynamicUp d4\p\< d d\mf d", "p over, hairpin over, mf over")]
+    [TestCase(@"d4^\p d_\mf d\fff d", "p over, mf under, fff under")]
+    [TestCase(@"d4^\< d d\mf\> d\p", "hairpin over, mf over, hairpin over, p over")]
+    [TestCase(@"d4\< d d^\mf d\p", "hairpin under, mf over, p under")]
+    [TestCase(@"d4^\p_\< d d\mf d", "p over, hairpin under, mf under")]
+    [TestCase(
+        @"\dynamicUp d4\p \dynamicDown d\mf \dynamicNeutral d\fff d",
+        "p over, mf under, fff under")]
+    [TestCase(@"r2 d4^\p r", "p over")]
+    public void SidesOfDynamics(string notes, string expected)
+    {
+        Assert.That(Draw(new DynamicSideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void HairpinOverTheStaffIsAlsoOverTheNextLine()
+    {
+        Assert.That(
+            Draw(new DynamicSideReader(), CMajor, "4/4", @"d1^\< d \break d d\!"),
+            Does.Match("^hairpin over, hairpin over$"));
     }
 }

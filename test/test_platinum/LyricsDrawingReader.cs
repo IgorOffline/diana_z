@@ -3,17 +3,26 @@ using System.Collections.Generic;
 
 // The syllables of lyrics, their hyphens and the lines under the notes they are held for
 
-/// <summary>How far the middle of the first letter a is from that of the first quarter</summary>
+/// <summary>How far the middle of the first letter a is from that of one of the quarters</summary>
 class SyllableReader : IDrawingReader
 {
     // Each letter is 400 of the 1000 units of its font, which are 2.2 staff spaces, and each
     // glyph of the music font is 300 wide
     const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
 
+    readonly string quarter;
+    readonly int place;
+
+    public SyllableReader(string quarter, int place)
+    {
+        this.quarter = quarter;
+        this.place = place;
+    }
+
     public string Read(Drawing drawing)
     {
         Glyph letter = drawing.Glyphs("letter a")[0];
-        Glyph note = drawing.Glyphs("quarter stem up")[0];
+        Glyph note = drawing.Glyphs(quarter)[place];
         double distance = letter.X + LetterWidth / 2 - (note.X + 150);
         if (Math.Abs(distance) < 0.01) return "centered";
         return Math.Round(distance / Drawing.StaffSpace, 2) + " spaces off";
@@ -83,5 +92,41 @@ class ApartReader : IDrawingReader
         double start = double.PositiveInfinity;
         foreach (Glyph letter in drawing.Glyphs(second)) start = Math.Min(start, letter.X);
         return end < start ? "apart" : "overlapping";
+    }
+}
+
+/// <summary>Where the letters b of the number of a verse are: how far the first one is
+/// from the start of the staff, how far the last one is in front of the first a or quarter, and
+/// where that quarter is</summary>
+class VerseNumberReader : IDrawingReader
+{
+    const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
+
+    readonly string after;
+
+    public VerseNumberReader(string after)
+    {
+        this.after = after;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        string note = "note at " + Spaces(drawing.Glyphs("quarter stem down")[0].X);
+        List<Glyph> number = drawing.Glyphs("letter b");
+        if (number.Count == 0) return note;
+        double start = double.PositiveInfinity;
+        double end = double.NegativeInfinity;
+        foreach (Glyph letter in number)
+        {
+            start = Math.Min(start, letter.X);
+            end = Math.Max(end, letter.X + LetterWidth);
+        }
+        double gap = drawing.Glyphs(after)[0].X - end;
+        return "from " + Spaces(start) + ", " + Spaces(gap) + " in front, " + note;
+    }
+
+    static string Spaces(double distance)
+    {
+        return Math.Round(distance / Drawing.StaffSpace, 2) + "";
     }
 }

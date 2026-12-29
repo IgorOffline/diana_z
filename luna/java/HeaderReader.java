@@ -7,7 +7,7 @@ import java.util.Map;
 import luna.Music.Header;
 import luna.Music.InstrumentName;
 
-/** Reads the title and composer of a score, and the names of its staves */
+/** Reads the title of a score and the other words around it, and the names of its staves */
 final class HeaderReader {
   /** \header { title = "Little Waltz" composer = "Anna Example" }, in any order */
   static Header header(LunaParser.HeaderContext ctx) {
@@ -17,22 +17,52 @@ final class HeaderReader {
     }
     checkOnce(ctx.field(), "\\header");
     for (LunaParser.FieldContext field : ctx.field()) {
-      switch (field.name.getText()) {
-        case "title":
-          header.title = words(field, "Little Waltz");
-          break;
-        case "composer":
-          header.composer = words(field, "Anna Example");
-          break;
-        default:
-          throw CompileError.at(
-              field.name,
-              "'"
-                  + field.name.getText()
-                  + "' is not supported in a \\header: only title and composer are");
+      String name = field.name.getText();
+      if (!Header.FIELDS.contains(name)) {
+        throw CompileError.at(
+            field.name, "'" + name + "' is not supported in a \\header: use " + allFields());
       }
+      header.words.put(name, words(field, example(name)));
     }
     return header;
+  }
+
+  /** "dedication, title, ... or tagline" */
+  private static String allFields() {
+    int last = Header.FIELDS.size() - 1;
+    String others = String.join(", ", Header.FIELDS.subList(0, last));
+    return others + " or " + Header.FIELDS.get(last);
+  }
+
+  private static String example(String field) {
+    switch (field) {
+      case "dedication":
+        return "To Clara";
+      case "subtitle":
+        return "In the old style";
+      case "subsubtitle":
+        return "For beginners";
+      case "poet":
+        return "Words by Ben Example";
+      case "instrument":
+        return "Piano";
+      case "composer":
+        return "Anna Example";
+      case "meter":
+        return "Slowly";
+      case "arranger":
+        return "arr. Carl Example";
+      case "piece":
+        return "I. Allegro";
+      case "opus":
+        return "Op. 1";
+      case "copyright":
+        return "© 2026 Anna Example";
+      case "tagline":
+        return "The end";
+      default:
+        return "Little Waltz";
+    }
   }
 
   /** \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, in any order */

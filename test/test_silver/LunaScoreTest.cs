@@ -8,7 +8,7 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(
         @"\clef bass \key fis \minor \time 6/8 d4. d |",
         "clef: Clef::BASS, key: Key { letter: Letter::F, accidental: Accidental::Sharp,"
-            + " mode: Mode::Minor }, time: Time { beats: 6, beat: Duration::Eighth },"
+            + " mode: Mode::Minor }, time: Time { beats: 6, beat: Duration::Eighth, groups: &[] },"
             + " pickup: None,")]
     [TestCase(
         @"\key bes \major bes4",
@@ -25,13 +25,17 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(@"\clef bass \clef bass d", @"1:36: \clef given twice in one staff, first on line 1")]
     [TestCase(@"\time 0/4 d", "1:31: a time signature needs 1 to 64 beats, not 0")]
     [TestCase(@"\time 4/3 d", @"1:31: \time 4/3: the beat must be 1, 2, 4, 8, 16, 32 or 64")]
+    [TestCase(
+        @"\time 2,2,3 7/8 d2..",
+        "clef: Clef::TREBLE, " + CMajor + " time: Time { beats: 7, beat: Duration::Eighth,"
+            + " groups: &[2, 2, 3] }, pickup: None,")]
     [TestCase(@"\time 3/4 d4 d d d |", "1:44: bar check failed: this | comes 1/4 into a 3/4 bar")]
     public void SettingsOfAStaff(string staff, string expected)
     {
         Assert.That(TranslateStaff(staff), Is.EqualTo(expected));
     }
 
-    private const string ThreeFour = "time: Time { beats: 3, beat: Duration::Quarter },";
+    private const string ThreeFour = "time: Time { beats: 3, beat: Duration::Quarter, groups: &[] },";
 
     // \partial: the first bar check comes after the pickup, wherever the \time is
     [TestCase(
@@ -70,6 +74,9 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { \time 3/4 d2. } \new Staff { \time 6/8 d2. }",
         @"1:54: \time 6/8 after \time 3/4 in another staff: all staves of a score share one")]
+    [TestCase(
+        @"\new Staff { \time 2,2,3 7/8 d2.. } \new Staff { \time 7/8 d2.. }",
+        @"1:61: \time 7/8 after \time 2,2,3 7/8 in another staff: all staves of a score share one")]
     [TestCase(
         @"\new Staff { \partial 4 d4 } \new Staff { \partial 8 d8 }",
         "1:54: another staff has another \\partial: all staves of a score share one")]
@@ -221,13 +228,50 @@ public class LunaScoreTest : LunaTranslatorTest
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
             "1:36: mismatched input 'PianoStaff' expecting 'Staff'"),
         new TestCaseData(
-            @"\new StaffGroup << \new Staff { c1 } >>",
-            @"1:17: \new StaffGroup is not supported: use \new Staff { }, \new PianoStaff << >>"
-                + @" with the staves of a piano, or \new ChordNames \chordmode { } over a staff"),
+            @"\new GrandStaff << \new Staff { c1 } \new Staff { d1 } >>",
+            InC + "C3 Whole\n" + InC + "D3 Whole\npiano from 0 to 1"),
+        new TestCaseData(
+            @"\new DrumStaff << \new Staff { c1 } >>",
+            @"1:17: \new DrumStaff is not supported: use \new Staff { }, \new PianoStaff << >>"
+                + @" with the staves of a piano, \new ChoirStaff << >> or \new StaffGroup << >>"
+                + @" with those of singers or other players, or \new ChordNames \chordmode { }"
+                + " over a staff"),
     };
 
     [TestCaseSource(nameof(StavesOfAPianoAreAmongTheOthersCases))]
     public void StavesOfAPianoAreAmongTheOthers(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(expected));
+    }
+
+    // A bracket goes around staves, pianos and the chord names over them
+    [TestCase(
+        @"\new Staff { c1 } \new ChoirStaff << \new Staff { d1 } \new Staff { e1 } >>",
+        InC + "C3 Whole\n" + InC + "D3 Whole\n" + InC + "E3 Whole\nchoir from 1 to 2")]
+    [TestCase(
+        @"\new StaffGroup << \new Staff { c1 } \new PianoStaff << \new Staff { d1 } \new Staff {"
+            + @" e1 } >> >> \new ChoirStaff << \new Staff { f1 } >>",
+        InC + "C3 Whole\n" + InC + "D3 Whole\n" + InC + "E3 Whole\n" + InC
+            + "F3 Whole\npiano from 1 to 2\ngroup from 0 to 2\nchoir from 3 to 3")]
+    [TestCase(
+        @"\new ChoirStaff << \new Staff { c1 } \addlyrics { la } \chords { c1 } \new Staff { d1 }"
+            + " >>",
+        InC + "C3 Whole sings 'la'\n" + InC
+            + "D3 Whole\nchords over 1: <C4 E4 G4> Whole C\nchoir from 0 to 1")]
+    [TestCase(
+        @"\chords { c1 } \new StaffGroup << \new Staff { c1 } >>",
+        InC + "C3 Whole\nchords over 0: <C4 E4 G4> Whole C\ngroup from 0 to 0")]
+    [TestCase(
+        @"\chords { c1 } \new StaffGroup << \chords { c1 } \new Staff { c1 } >>",
+        "1:46: a staff has one line of chord names at most: join these to the ones before")]
+    [TestCase(
+        @"\new ChoirStaff << \new Staff { c1 } \chords { c1 } >> \new Staff { c1 }",
+        "1:49: chord names go right before the staff that they are over, not after it")]
+    [TestCase(
+        @"\new StaffGroup << \new Staff { c1 } \new ChoirStaff << \new Staff { c1 } >> >>",
+        @"1:49: a \new ChoirStaff inside a \new StaffGroup is not supported: only"
+            + @" \new Staff { }, \new PianoStaff << >> and chord names are")]
+    public void GroupsHaveStavesAndPianos(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
@@ -253,11 +297,29 @@ public class LunaScoreTest : LunaTranslatorTest
             + @" >> >>",
         "Staff, PianoStaff, full 'Piano'")]
     [TestCase(
+        @"<< \new ChoirStaff \with { instrumentName = ""Choir"" shortInstrumentName = ""Ch."" } <<"
+            + @" \new Staff { c1 } >> >>",
+        "Staff, StaffGroup, full 'Choir', short 'Ch.'")]
+    [TestCase(
         @"\header { title = ""A"" composer = ""B"" title = ""C"" }" + OneStaff,
         @"1:46: title given twice in one \header, first on line 1")]
     [TestCase(
-        @"\header { subtitle = ""A"" }" + OneStaff,
-        @"1:19: 'subtitle' is not supported in a \header: only title and composer are")]
+        @"\header { tagline = ""M"" copyright = ""©"" opus = ""K"" piece = ""J"" arranger = ""I"""
+            + @" meter = ""H"" composer = ""G"" instrument = ""F"" poet = ""E"" subsubtitle = ""D"""
+            + @" subtitle = ""C"" title = ""B"" dedication = ""A"" }" + OneStaff,
+        "dedication 'A', title 'B', subtitle 'C', subsubtitle 'D', poet 'E', instrument 'F',"
+            + " composer 'G', meter 'H', arranger 'I', piece 'J', opus 'K', copyright '©',"
+            + " tagline 'M', Staff")]
+    [TestCase(
+        @"\header { subTitle = ""A"" }" + OneStaff,
+        @"1:19: 'subTitle' is not supported in a \header: use dedication, title, subtitle,"
+            + " subsubtitle, poet, instrument, composer, meter, arranger, piece, opus, copyright or"
+            + " tagline")]
+    [TestCase(
+        @"\header { opus = 1 }" + OneStaff, "1:26: " + InQuotes)]
+    [TestCase(
+        @"\header { opus }" + OneStaff,
+        @"1:19: opus needs words between quotes, as in opus = ""Op. 1""")]
     [TestCase(
         @"\header { title }" + OneStaff,
         @"1:19: title needs words between quotes, as in title = ""Little Waltz""")]
@@ -426,6 +488,9 @@ public class LunaScoreTest : LunaTranslatorTest
         new TestCaseData(
             @"\new Staff { \clef treble \numericTimeSignature \key c \major \partial 4 c4 }",
             InC.Replace("None", "Some(Length::new(Duration::Quarter, 0))") + "numbers C3 Quarter"),
+        new TestCaseData(
+            @"\new Staff { \accidentalStyle modern \clef treble c1 }",
+            InC + "accidentals Modern C3 Whole"),
         // Every staff may ask for the same barline, or only one of them
         new TestCaseData(
             @"\new Staff { c1 \bar ""||"" } \new Staff { c1 \bar ""||"" d }",

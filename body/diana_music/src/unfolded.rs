@@ -1,3 +1,4 @@
+use crate::written_out::written_out;
 use crate::{Ending, Event};
 
 /// A repeat that is not over yet
@@ -23,13 +24,14 @@ impl Repeat {
 }
 
 /// The events in the order they are played: everything between two repeat signs as often as the
-/// second one says, each ending after the passes it is for, and without any signs
+/// second one says, each ending after the passes it is for, and without any signs, also those of
+/// [`Event::again_sign`]
 pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
     let mut played: Vec<Event> = Vec::new();
     for index in played_order(events) {
         played.push(events[index].without_repeat());
     }
-    played
+    written_out(&played)
 }
 
 /// The same as the place of each of them in `events`, so one that is repeated is there more often;

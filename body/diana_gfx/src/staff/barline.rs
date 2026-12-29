@@ -1,59 +1,19 @@
-//! What joins the staves of a piano, and barlines that the music asks for itself, in place of the
-//! usual ones or inside a bar
+//! Barlines that the music asks for itself, in place of the usual ones or inside a bar
 
 use std::collections::BTreeMap;
 
 use diana_music::{Barline, Meter, Score};
 
 use super::canvas::Canvas;
+use super::group::StaffRange;
 use super::line::LineGroup;
 use super::{System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
-use crate::smufl::{BRACE, REPEAT_DOT};
+use crate::smufl::REPEAT_DOT;
 
 const DOUBLE_GAP: f32 = 0.4;
 /// How much of a dashed one is drawn; the rest of it is gaps
 const DASH_PART: f32 = 0.55;
-pub(super) const BRACE_GAP: f32 = 0.36;
-
-/// The staves that a barline goes through without a gap: those of a piano, or any other one alone
-#[derive(Clone)]
-pub(super) struct StaffGroup {
-    pub(super) first: usize,
-    pub(super) last: usize,
-    pub(super) is_piano: bool,
-}
-
-/// All staves in groups, from the top down; None when the score has pianos that are not in this
-/// order or have staves that are not there
-pub(super) fn staff_groups(score: &Score) -> Option<Vec<StaffGroup>> {
-    let mut groups: Vec<StaffGroup> = Vec::new();
-    let mut next = 0;
-    for piano in &score.pianos {
-        if piano.first < next || piano.last < piano.first || piano.last >= score.staves.len() {
-            return None;
-        }
-        add_alone(&mut groups, next, piano.first);
-        groups.push(StaffGroup {
-            first: piano.first,
-            last: piano.last,
-            is_piano: true,
-        });
-        next = piano.last + 1;
-    }
-    add_alone(&mut groups, next, score.staves.len());
-    Some(groups)
-}
-
-fn add_alone(groups: &mut Vec<StaffGroup>, first: usize, end: usize) {
-    for staff in first..end {
-        groups.push(StaffGroup {
-            first: staff,
-            last: staff,
-            is_piano: false,
-        });
-    }
-}
 
 /// Every one of these barlines by its tick: whichever staff one is in, it is for all of them;
 /// when the music ends at a Fine before the end, that end has a plain barline
@@ -88,13 +48,13 @@ pub(super) fn own_barlines(score: &Score, meter: &Meter) -> BTreeMap<u32, Barlin
 }
 
 impl System {
-    fn staves_of(&self, group: &StaffGroup) -> &[f32] {
+    fn staves_of(&self, group: &StaffRange) -> &[f32] {
         &self.staves[group.first..=group.last]
     }
 
     /// Draws one line of a barline from `x`, through each group; returns where it ends
     pub(super) fn barline(&self, canvas: &mut Canvas, x: f32, width: f32) -> f32 {
-        for group in &self.groups {
+        for group in &self.groups.barlines {
             self.lines.barline(canvas, x, self.staves_of(group), width);
         }
         x + width * self.lines.space
@@ -102,25 +62,6 @@ impl System {
 }
 
 impl Engraver {
-    /// Draws the brace in front of each piano; returns how far to the left they reach, and None
-    /// when the font does not have it
-    pub(super) fn braces(&self, canvas: &mut Canvas, system: &System) -> Option<f32> {
-        let mut left = 0.0_f32;
-        for group in &system.groups {
-            if group.first == group.last {
-                continue;
-            }
-            let bounds = self.outline(BRACE)?.bounds;
-            let bottom = system.staves[group.last];
-            let height = system.staves[group.first] + system.lines.height() - bottom;
-            let scale = height / (bounds.y_max - bounds.y_min);
-            let x = -BRACE_GAP * system.lines.space - scale * bounds.x_max;
-            canvas.scaled_glyph(self, BRACE, x, bottom - scale * bounds.y_min, scale)?;
-            left = left.min(x + scale * bounds.x_min);
-        }
-        Some(left)
-    }
-
     /// Draws the barline from `x`; returns where it ends, and None when it needs dots that the
     /// font does not have
     pub(super) fn own_barline(
@@ -140,7 +81,7 @@ impl Engraver {
             }
             Barline::Final => Some(final_barline(canvas, system, x)),
             Barline::Dashed => {
-                for group in &system.groups {
+                for group in &system.groups.barlines {
                     dashed_barline(canvas, lines, system.staves_of(group), x);
                 }
                 Some(x + THIN_BARLINE * lines.space)
@@ -157,7 +98,7 @@ impl Engraver {
         }
     }
 
-    /// A dot in every space of every staff, and as many as fit between the staves of a piano
+    /// A dot in every space of every staff, and as many as fit between those that it joins
     fn dotted_barline(&self, canvas: &mut Canvas, system: &System, x: f32) -> Option<f32> {
         let bounds = self.outline(REPEAT_DOT)?.bounds;
         let lines = system.lines;
@@ -167,7 +108,7 @@ impl Engraver {
                 heights.push(lines.y(staff, position));
             }
         }
-        for group in &system.groups {
+        for group in &system.groups.barlines {
             for pair in system.staves_of(group).windows(2) {
                 let from = pair[1] + lines.height() - lines.space / 2.0;
                 let distance = pair[0] + lines.space / 2.0 - from;

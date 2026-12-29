@@ -99,7 +99,7 @@ final class ChordReader {
       if (chord.REST() != null) {
         MarkGroup marks = new MarkGroup();
         marks.chordName = new ChordName(null, null);
-        event = new Rest(length, marks);
+        event = new Rest(length, null, marks);
       } else if (chord.SKIP_REST() != null) {
         event = new Skip(length, new MarkGroup());
       } else {

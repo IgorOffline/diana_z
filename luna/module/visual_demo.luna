@@ -77,6 +77,20 @@ score times \header { title = "Time signatures" composer = "Famous beginnings, 1
   }
 >>
 
+score uneven \header { title = "Uneven Meters" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key d \major \time 2,2,3 7/8
+    \relative {
+      d'8 e fis g a b a | g16 a b a g8 fis e d e | \time 3,2,2 7/8 fis8 g a b a g fis |
+      e4. d4 d | \break
+      \time 2,3 5/8 d8 fis a g fis | \time 3,2 5/8 e fis g a16 g fis e | \time 5/8 d8 e fis g a |
+      \time 2,3,3 8/8 b8 a g fis e d e fis | \break
+      \time 2,2,2,3 9/8 g8 a b a g fis e fis g | \time 3,2 5/4 a8 g fis e d e fis g a b |
+      \time 7/8 a8 g fis e d cis b | d2.. \bar "|."
+    }
+  }
+>>
+
 score dynamics \header { title = "Dynamics" composer = "Ludwig van Beethoven: Ode to Joy, 1824" } <<
   \new Staff {
     \clef treble \key d \major \time 4/4
@@ -191,6 +205,249 @@ score voices \header { title = "Voices and staves" composer = "Johann Sebastian 
   >>
 >>
 
+score placed_rests \header { title = "Rests as High as Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    << { d''4 g''\rest d'' c'' } \\ { g'8 a' b' a' g' g'\rest g'4 } >> |
+    << { b'2 e''4\rest d'' } \\ { e'4\rest g' fis' e' } >> |
+    b'8[ d''\rest b'] a'[ g'\rest a'] g'4\rest | \break
+    d'1\rest | c''1\rest | a''1\rest | e'2\rest a'2\rest | f'4.\rest b'8\rest\p b'4.\rest\fermata c'8\rest |
+    \time 4/2 c''\breve\rest | \time 4/4 g'1 \bar "|."
+  }
+  \new Staff {
+    \clef bass \key g \major \time 4/4
+    \relative { g2 d'4\rest b | g4\rest d' c a | b1 }
+    s1*5 | s\breve | << { d2 b } \\ { g,4 b,\rest d,2 } >>
+  }
+>>
+
+score many_rests \header { title = "Many Bars of Rest" composer = "An exercise" } <<
+  \new Staff \with { instrumentName = "Flute" } {
+    \clef treble \key g \major \time 4/4 \tempo 4 = 72 - 80 \compressEmptyMeasures
+    g'4 a' b' d'' | R1*2 | R1*7\fermata | g'1 \bar "||" \tempo "Slower" 4 = 50 - 60 R1*24^"tacet" |
+    d''4\p b' g'2 | R1*3 | R1 | \time 3/4 R2.*4 | g'2. \bar "|."
+  }
+  \new Staff \with { instrumentName = "Cello" } {
+    \clef bass \key g \major \time 4/4
+    g,1 | R1*2 | R1*7 | g,1 | R1*24 |
+    g,1 | R1*2 g,1 | R1 | \time 3/4 R2.*4 | g,2. \bar "|."
+  }
+>>
+
+score parentheses \header { title = "Notes in Parentheses" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    \parenthesize g'4 a' \parenthesize cis''4. d''8 | \parenthesize <g' b' d''>4 q <g' \parenthesize b' d''> r |
+    \parenthesize r4 b'8 \parenthesize a' \parenthesize r8 g' \grace \parenthesize fis'8 g'4 |
+    << { \parenthesize d''2 b' } \\ { g' \parenthesize f' } >> | \parenthesize <a' b'>2~ q4 \parenthesize e'\p | g'1 \bar "|."
+  }
+>>
+
+score falls \header { title = "Falls and Doits" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key f \major \time 4/4
+    r8 c''\bendAfter -4 r a'->\bendAfter 5 r4 c''-.\bendAfter -8 | f''4.\bendAfter -6 d''8 c''2\f\bendAfter 3 |
+    <a' c'' f''>4\bendAfter -3 r <bes' d'' g''>2\bendAfter 4 | f''1\bendAfter -6 \bar "|."
+  }
+>>
+
+score notes_to_find \header { title = "Notes to Find" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    g'4 b' d'' \hideNotes g'' \unHideNotes | fis''8 e'' d'' \hideNotes c'' b' \unHideNotes a' g'4( |
+    \hideNotes a'4.) b'8 \grace d''8 c''4\f a'-. | \unHideNotes <g' b'>2 \hideNotes d''4 \unHideNotes g' \bar "|."
+  }
+>>
+
+score rhythm_slashes \header { title = "Rhythm Slashes" composer = "An exercise" } <<
+  \chords { c1:maj7 a2:m7 d:7 g1:7 c }
+  \new Staff {
+    \clef treble \key c \major \time 4/4
+    \improvisationOn b'4 b' b'8 b'4.~ | b'4 b'8-. b' b'4-> b' | b'2. b'4\f |
+    \improvisationOff <c' e' g'>4 \improvisationOn \grace b'8 b'4 b'2 \bar "|."
+  }
+>>
+
+score accidental_styles \header { title = "Styles of Accidentals" composer = "An exercise" } <<
+  \new Staff \with { instrumentName = "default" } {
+    \clef treble \key g \major \time 4/4 \accidentalStyle default
+    cis''4 cis''' c'' fis' | c'' c''' f'' fis' | c'' fis'' cis''2~ | cis''4 c'' cis'' fis'' | c''1 \bar "|."
+  }
+  \new Staff \with { instrumentName = "modern" } {
+    \clef treble \key g \major \time 4/4 \accidentalStyle modern
+    cis''4 cis''' c'' fis' | c'' c''' f'' fis' | c'' fis'' cis''2~ | cis''4 c'' cis'' fis'' | c''1 \bar "|."
+  }
+  \new Staff \with { instrumentName = "modern-cautionary" } {
+    \clef treble \key g \major \time 4/4 \accidentalStyle modern-cautionary
+    cis''4 cis''' c'' fis' | c'' c''' f'' fis' | c'' fis'' cis''2~ | cis''4 c'' cis'' fis'' | c''1 \bar "|."
+  }
+  \new Staff \with { instrumentName = "forget" } {
+    \clef treble \key g \major \time 4/4 \accidentalStyle forget
+    cis''4 cis''' c'' fis' | c'' c''' f'' fis' | c'' fis'' cis''2~ | cis''4 c'' cis'' fis'' | c''1 \bar "|."
+  }
+  \new Staff \with { instrumentName = "dodecaphonic" } {
+    \clef treble \key g \major \time 4/4 \accidentalStyle dodecaphonic
+    cis''4 cis''' c'' fis' | c'' c''' f'' fis' | c'' fis'' cis''2~ | cis''4 c'' cis'' fis'' | c''1 \bar "|."
+  }
+>>
+
+score guitar \header { title = "Strings of a Guitar" composer = "An exercise" } <<
+  \new Staff {
+    \clef "treble_8" \key a \minor \time 4/4
+    a,8\5 e\4 a\3 c'\2 e'-0\1 c' a e | <a,-0\5 e-2\4 a-3\3 c'-1\2 e'-0\1>2 b4^\2 g_\3 |
+    f-3\4 f->\4 e2\6\f | << { a'4\1 g'-3\1 e'2\1 } \\ { a,2-0\5 a,\10 } >> \bar "|."
+  }
+>>
+
+score right_hand \header { title = "Fingers of the Right Hand" composer = "An exercise" } <<
+  \new Staff {
+    \clef "treble_8" \key a \minor \time 4/4
+    a,8\rightHandFinger 1 e\rightHandFinger 2 a\rightHandFinger 3 c'\rightHandFinger 4 e'4.\rightHandFinger 5 c'8\rightHandFinger 1 |
+    <a,\rightHandFinger 1 e\rightHandFinger 2 a\rightHandFinger 3 c'\rightHandFinger 4>4 <e\rightHandFinger 1 f\rightHandFinger 2 a\rightHandFinger 3>4. f8\rightHandFinger 2 a4^\rightHandFinger 3 |
+    b4_\rightHandFinger 1 <a,_\rightHandFinger 1 c'^\rightHandFinger 2 e'^\rightHandFinger 3> a2-1\3^\rightHandFinger 1\fermata |
+    << { e'8\rightHandFinger 3 d'\rightHandFinger 2 c'4\rightHandFinger 3 b2\rightHandFinger 2 } \\ { a,2\rightHandFinger 1 e\rightHandFinger 1 } >> |
+    << { d'4\rightHandFinger 3 c'\rightHandFinger 2 b2\rightHandFinger 2 } \\ { c'4\rightHandFinger 1 b\rightHandFinger 1 b2\rightHandFinger 1 } >> |
+    f2~\rightHandFinger 1 f4\glissando\rightHandFinger 1 a | <a,\rightHandFinger 1 c\rightHandFinger 2>2~ q4 e\bendAfter -4 \rightHandFinger 2 \bar "|."
+  }
+>>
+
+score small_mark \header { title = "Fingers of Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef "treble_8" \key a \minor \time 4/4
+    \grace c'8-1 d'4-2 \acciaccatura e'8-3 d'4 \grace { c'16-1 d'-2 e'-3 } f'4-4 \grace <c-1 e-2 g-3>8 c4 |
+    \grace c'8\2 c'4\3 \grace { c'16-1\2 d'-3\2 } c'4 \grace c'8\rightHandFinger 1 c'4 \grace { c'16\rightHandFinger 1 d'\rightHandFinger 2 } c'4-1 |
+    \acciaccatura c'8_1 b4 \appoggiatura { c'16_1 d'_2 } b4 \grace c'8\thumb c'4 \afterGrace c'4 { d'16-3 c'-1 } |
+    << { \grace c'8-1 d'4 \appoggiatura { c'16-2 d'\2 } c'4 } \\ { \grace c8-1 d4 \appoggiatura { c16-3 d\3 } c4 } >> r2 \bar "|."
+  }
+>>
+
+score rare_sign \header { title = "Fermatas and Rare Signs" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    c''4\veryshortfermata c''\shortfermata c''\henzeshortfermata c''\henzelongfermata |
+    c''4_\veryshortfermata c''_\henzeshortfermata c''_\henzelongfermata c''\verylongfermata |
+    c''4\signumcongruentiae c''_\signumcongruentiae e'\signumcongruentiae c'''\signumcongruentiae |
+    c''4\bachschleifer <c'' e'' g''>\bachschleifer cis''\bachschleifer <f' gis''>\bachschleifer |
+    c''4\varheel c''_\varheel c''\vartoe c''_\vartoe | c''4\heelcircle c''_\heelcircle c''\heel c''_\toe |
+    \grace c''8\signumcongruentiae c''4\signumcongruentiae\henzelongfermata-1 c''2.\varheel-2\signumcongruentiae |
+    << { c''4\veryshortfermata c''\signumcongruentiae c''\varheel e''\bachschleifer } \\ { c'4\henzeshortfermata c'\signumcongruentiae c'\vartoe a'\bachschleifer } >> \bar "|."
+  }
+>>
+
+score small_glissando \header { title = "Glissandos at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c'8\glissando c''4 \grace { c'16\glissando g' } c''4 \grace { c'16 g'\glissando } c''4 c''4 |
+    c'4\glissando \grace d''8 c''4 c''\glissando \grace { c'16 d' } e'4 |
+    c''4\glissando \grace { c'16\glissando g'\glissando } d''4 \afterGrace c'4\glissando { g'16 a' } c''4 |
+    \afterGrace c'4 { g'16\glissando a'\glissando } e''4 \grace <c' e'>8\glissando <g' c''>4 \grace cis'8\glissando dis''4 |
+    \grace c''8\glissando d'4 \acciaccatura c'8\glissando b'4 \grace c'8.\glissando b'4 \grace c'8\glissando cis''4 |
+    << { \grace c''8\glissando g''4 d''4\glissando \grace a''8 g''4 } \\ { \grace c'8\glissando f'4 d'4\glissando \grace a'8 c'4 } >> r4 \bar "|."
+  }
+>>
+
+score small_tie \header { title = "Ties and Tremolos at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c''8~ c''4 \grace { c''16~ c'' } d''4 \grace { c''16 d''~ } d''4 \grace <c' e'>8~ <c' e' g'>4 |
+    c''4~ \grace { d''16 e'' } c''4 \grace { c'16~ <c' e'>~ <c' e' g'>~ } <c' e' g' c''>4 \grace cis''8~ cis''4 |
+    \tieDown \grace c''8~ c''4 \tieUp \grace c''8~ c''4 \tieNeutral \grace f'8~ f' f' \afterGrace d''4 { c''16 d''~ } |
+    d''4 \grace c''8:32 d''4 \grace { c''16:32 d'':32 } e''4 \grace c''4:32 d''4 |
+    \grace <c' e'>8:16 d'4 \grace c''2:32 d''4 \afterGrace d''2 { c''16:64 d'' } |
+    << { \grace c''8~ c''4 \grace c''8:32 c''4 } \\ { \grace c'8~ c'4 \grace e'8:32 c'4 } >> r2 \bar "|."
+  }
+>>
+
+score small_phrase \header { title = "Phrasing Slurs at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c''8\( d''4 e''\) \grace { c''16\( d'' } e''4\) f'' |
+    \grace { d''16\( e''\) } c''4 c''\( \grace { d''16 e''\) } f''4 g'' |
+    \grace { c''16^\( d'' } e''4 f''\) \grace { c''16\( d''( e'') } d''4( c'')\) |
+    \grace { c''16\(( d'') } e''4 f''\) \appoggiatura c''8\( b'4 a'\) |
+    \phrasingSlurDown \grace c''8\( d''4 e''\) \phrasingSlurNeutral c''4\( \afterGrace d'' { e''16 f''\) } |
+    \acciaccatura { c''16\( d'' } e''4\) \afterGrace c''4 { d''16\( e'' } f''4\) g'' |
+    << { \grace { d''16\( e'' } d''4\) \grace { d''16_\( e'' } d''4\) } \\ { \grace { d'16\( e' } d'4\) \grace { d'16^\( e'\) } d'4 } >> r2 \bar "|."
+  }
+>>
+
+score inner_slur \header { title = "Slurs within Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace { d''16( e'') } c''4 \grace { d''16^( e'') } c''4 \grace { c'16( e' g') } c''4 \grace { c''16( d'') e''( f'') } g''4 |
+    \grace { c''16( d'') e''( } f''4) \grace { c''16( d'' e'' } f''4) \grace { c''16 d''( e'') } c''4 \grace { d''8( c'') } b'4 |
+    c''4( \grace { d''16 e'' } f''4) c''4( \grace { d''16 e'') } f''4 |
+    \grace { c''16( d'' } e''4 f'') \grace { g'16( <a' c''>) } b'4 c''4 |
+    \grace { c''16 d''( } e''4) c''4 << { \grace { d''16( e'') } d''4 \grace { d''16_( e'') } d''4 } \\ { \grace { d'16( e') } d'4 \grace { d'16^( e') } d'4 } >> \bar "|."
+  }
+>>
+
+score small_slur \header { title = "Slurs of Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \appoggiatura <c' e' g'>8 c''4 \appoggiatura c'8 g''4 \appoggiatura g''8 c'4 \appoggiatura { c'16 g' c'' } g''4 |
+    \grace c''8^( c''4) \grace c''8_( c''4) \grace { c''16^( d'' e'' } f''4) \grace c'8^( c''4) |
+    \grace c''8^( f'4) \grace e'8^( f'4) \afterGrace c''4^( { d''16 c'') } \afterGrace c''4 { d''16^( e'') } |
+    << { \grace c''8_( d''4) \appoggiatura c''8 d''4 } \\ { \grace c'8^( d'4) \appoggiatura c'8 d'4 } >> \grace <c' g'>8^( <e' c''>4) \appoggiatura a''8 f''4 \bar "|."
+  }
+>>
+
+score small_arpeggio \header { title = "Arpeggios and Slides at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace <c' e' g'>8\arpeggio c''4 \grace { <c' e' g'>16\arpeggio <d' fis' a'>\arpeggio } c''4 \arpeggioArrowUp \grace <c' g' e''>8\arpeggio c''4 \arpeggioArrowDown \grace <c' g' e''>8\arpeggio c''4 |
+    \arpeggioBracket \grace <c' e' g'>8\arpeggio c''4 \arpeggioParenthesis \grace <c' e' g'>8\arpeggio c''4 \arpeggioNormal \appoggiatura <cis' e' gis'>8\arpeggio c''4 \grace c''8\arpeggio c''4 |
+    \grace c''8\bachschleifer c''4 \grace { c''16\bachschleifer cis''\bachschleifer } c''4 \appoggiatura <c' e'>8\bachschleifer c'4 \afterGrace c''4 { <c' e'>16\arpeggio d'\bachschleifer } |
+    << { \grace <c'' e''>8\arpeggio d''4 \grace c''8\bachschleifer d''4 \grace <e' a'>8\arpeggio d''4 } \\ { \grace <c' e'>8\arpeggio d'4 \grace g'8\bachschleifer d'4 \grace <d' f'>8\arpeggio d'4 } >> r4 \bar "|."
+  }
+>>
+
+score small_hairpin \header { title = "Hairpins at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c''8\< d''4\f \grace { c''16\p\< d'' e'' } f''4\f \grace { c''16\> d'' e''\! } f''4 r |
+    \grace c''8\< d''4 e''\f \grace c''8^\< d''4\! r |
+    c''4\< \grace { d''16 e''\! } f''4 \afterGrace c''4\< { d''16 e''\> } c''4\p |
+    c''4 \afterGrace c''4 { d''16\< e'' } c''4\f \grace c''8\cresc d''4 | e''2 \grace c''8\f d''2 |
+    \grace { c''16\< d''\> e''\! } c''2 \grace c''8\dim d''4\p r \bar "|."
+  }
+>>
+
+score small_dynamic \header { title = "Dynamics at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c''8\p d''4 \grace { c''16\f d''\p e'' } f''4\mf \grace <c' g'>8\sfz c'4 r |
+    \grace c''8^\p c''4 c''4\f \grace c''8\p c''4\f \grace { c''16\p d''\f } c''4 |
+    \grace c''8^"solo" c''4 \grace c''8_"dolce" c''4 \grace c''8^"a"-1 c''4^"b" \grace c''8^\markup \italic "poco" c''4 |
+    c''4\< \grace d''8\f c''4 \afterGrace c''4\p { d''16\f c''^"x" } c''4 |
+    \appoggiatura c'8\p c'4 \grace c'8_"x"\p c'4 << { \grace c''8\f d''4 \grace c''8^"up" c''4 } \\ { \grace c'8\p d'4 \grace c'8_"down" c'4 } >> \bar "|."
+  }
+>>
+
+score small_sign \header { title = "Signs at Grace Notes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4
+    \grace c''8-. d''4 \grace { c''16-. d''-> e''-- } f''4-. \grace <c' g'>8-> c'4 \grace a'8-.-> c''4 |
+    \grace c''8\prall c''4 \grace c''8\trill c''4 \grace { d''16\upbow e''\downbow } c''4 \grace c''8\fermata c''4 |
+    \grace c''8^. c''4 \grace c''8-.-1 c''4 \appoggiatura c''8-. b'4 \appoggiatura { c'16-> d'-- } c'4 |
+    \grace c''8-^ c''4 \grace c'8-! c'4 \grace e'8-_ c'4 \afterGrace c''4 { d''16-. c''-> } |
+    << { \grace c''8-. d''4 \appoggiatura { c''16-> d''-. } c''4 \grace c''8\prall c''4 } \\ { \grace c'8-. d'4 \appoggiatura { c'16-> d'-. } c'4 \grace c'8\prall c'4 } >> r4 \bar "|."
+  }
+>>
+
+score sign \header { title = "Signs at Notes" composer = "An exercise" } <<
+  \new Staff \with { instrumentName = "Cello" } {
+    \clef tenor \time 4/4
+    g'4\espressivo c\espressivo g'\halfopen c'\halfopen | a'\thumb <d'\thumb a'-3> g'-1\thumb d_\thumb |
+    c'\segno d'\coda-1 e'\varcoda f'\segno\fermata | c'-.\espressivo d'^\espressivo e'\espressivo\fermata c'_\espressivo \bar "|."
+  }
+  \new Staff \with { instrumentName = "Pedals" } {
+    \clef bass
+    c4\lheel d\ltoe e\rheel f\rtoe | c'\heel b\toe a_\heel g_\toe |
+    << { c'4\rtoe b\rheel a\rtoe g\halfopen } \\ { c\ltoe d\lheel e\ltoe f\espressivo } >> | g8\rtoe d\ltoe g\rheel d\lheel c2\lheel
+  }
+>>
+
 score chords \header { title = "Chords and octaves" composer = "Franz Xaver Gruber: Silent Night, 1818" } <<
   \new PianoStaff <<
     \new Staff {
@@ -219,6 +476,19 @@ score beams \header { title = "Beams, stems and tuplets" composer = "French song
       e64 f e f e f e f e8 f16 e d d d8[ c d e] | \break
       \stemDown c4 \stemUp c'' \stemNeutral c8 c, c' c, | c,1:32 |
     }
+  }
+>>
+
+score tuplet_sides \header { title = "Sides of Tuplets" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key f \major \time 4/4
+    \tupletUp \tuplet 3/2 { c''8 d'' c'' } \tuplet 3/2 { bes'8 a' g' } \tuplet 3/2 { a'4 bes' c'' } |
+    \tupletDown \tuplet 3/2 { f'8 g' a' } \tuplet 3/2 { g'8( f' e') } \tuplet 3/2 { f'4 g' a' } |
+    \tupletNeutral \tuplet 3/2 { c''8 d'' c'' } \tuplet 3/2 { f'8 g' a' } g'2 | \break
+    \tupletDown \tuplet 3/2 { f'4 \tupletUp \tuplet 3/2 { g'8 a' bes' } c''4 }
+    \tuplet 5/4 { c''16 bes' a' g' f' } g'4 |
+    \tupletDown << { a'4 \tuplet 3/2 { c''8 bes' a' } g'2 } \\ { \tupletUp f'2 \tuplet 3/2 { e'4 f' e' } } >> |
+    \tupletUp \tuplet 3/2 { r8 a' c'' } \tuplet 3/2 { f''8-. e''-. d''-. } c''2 \bar "|."
   }
 >>
 
@@ -278,6 +548,69 @@ score words \header { title = "Tempo, words and jumps" composer = "Scottish song
   }
 >>
 
+score styles \header { title = "Words with Styles" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 3/4
+    \relative {
+      d''4^\markup \italic "dolce" b g | a4_\markup { \italic poco \dynamic f } c e |
+      d8^\markup { \bold solo \small { (with \italic rubato) } } c b a g4 |
+      fis2._\markup \bold \italic "con fuoco" | \break
+      g8_\markup { più \dynamic ff e \large \bold largo } a b c d4 | e4^\markup \huge Tutti c a |
+      d,4_\markup { \italic { sempre \dynamic pp e \bold cantabile } } fis a |
+      g2.^\markup \tiny "as written" \bar "|."
+    }
+  }
+>>
+
+score heading_words \header {
+  dedication = "To Clara" title = "Words around the Music" subtitle = "in the old style"
+  subsubtitle = "for beginners" poet = "Words by Ben Example" instrument = "Violin"
+  composer = "Anna Example" meter = "Slowly" arranger = "arr. Carl Example" piece = "I. Allegro"
+  opus = "Op. 1" copyright = "© 2026 Anna Example" tagline = "The end"
+} <<
+  \new Staff {
+    \clef treble \key g \major \time 3/4
+    g'4 b' d'' | g''2 fis''4 | e'' c'' a' | d''2. | \pageBreak
+    d''4 b' g' | c''2 a'4 | g' b' a' | g'2. \bar "|."
+  }
+>>
+
+score arpeggios \header { title = "Kinds of Arpeggios" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key d \major \time 4/4
+    <d' fis' a' d''>2\arpeggio \arpeggioArrowUp <d' fis' a' d''>\arpeggio |
+    \arpeggioArrowDown <e' g' b' e''>\arpeggio <cis' eis' gis'>4\arpeggio cis'\arpeggio |
+    \arpeggioBracket <d' fis' a'>2\arpeggio <cis' eis' gis' b'>4\arpeggio d'\arpeggio | \break
+    \arpeggioParenthesis <d' fis' a'>2\arpeggio <cis' eis' gis' b'>4\arpeggio d'\arpeggio |
+    \arpeggioArrowDown << { <fis'' a''>2\arpeggio } \\ { <d' a'>2\arpeggio } >>
+    <e' g' cis''>2\arpeggio |
+    \arpeggioNormal <d' fis' a' d''>1\arpeggio \bar "|."
+  }
+>>
+
+score dynamics_over \header { title = "Dynamics over the Staff" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key f \major \time 4/4 \dynamicUp
+    \relative {
+      f'4\p g a\< bes | c2\f a\trill\mf | d4\cresc c bes a | g2\f\> c,\pp | \break
+      a'4\p^"dolce" bes c d | f2\ff\fermata r4 a,8\mp( bes) |
+      \dynamicNeutral c4\f a f^\p g_\mf | f1^\pp \bar "|."
+    }
+  }
+  \addlyrics { Sing it soft -- ly, loud -- er, now a lit -- tle, then rest.
+    Sweet -- ly now it goes, then on un -- til the end. }
+>>
+
+score heads \header { title = "Shapes of Note Heads" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    \xNotesOn g'8^"spoken" b' d''4 a'2 | b'4. c''8 <g' b'>4 \grace a'8 g'4 | fis'1 | \xNotesOff \break
+    <d' g'\harmonic>4 <e' a'\harmonic>8 <fis' b'\harmonic> <g' c''\harmonic>2 |
+    \harmonicsOn d''4 g''8 b'' a''2 | <a' b'>4 \harmonicsOff b'\harmonic
+    << { d''4 c'' } \\ { \deadNotesOn d''4 fis' } >> | <g d'\harmonic>1 \bar "|."
+  }
+>>
+
 score segno \header { title = "D.S. al Coda" composer = "An exercise" } <<
   \new Staff {
     \clef treble \key g \major \time 3/4
@@ -309,8 +642,123 @@ score song \header { title = "Morning Song" composer = "An exercise" } <<
     \clef treble \key g \major \time 3/4
     \relative { d'4 g a | b2 a4 | g( a) b | c2. | b4 a g | a2 d,4 | g2.~ | g2. \bar "|." | }
   }
-  \addlyrics { Morn -- ing comes ear -- ly, light __ on hills, birds sing a song for me __ }
-  \addlyrics { Eve -- ning falls slow -- ly, gold __ on fields, stars come out one by one __ }
+  \addlyrics { \set stanza = "1." Morn -- ing comes ear -- ly, light __ on hills, birds sing a song for me __ }
+  \addlyrics { \set stanza = "2." Eve -- ning falls slow -- ly, gold __ on fields, stars come out one by one __ }
+>>
+
+score duet \header { title = "Evening Duet" composer = "An exercise" } <<
+  \new Staff \with { instrumentName = "Sopranos" shortInstrumentName = "S." } <<
+    \clef treble \key f \major \time 3/4
+    \new Voice = "high" {
+      \voiceOne \autoBeamOff
+      \relative { a'4 c d8 c | bes8[( a]) g4 r | a8 a c4 d | c2. |
+        d8[ c] bes4 d | c8 c a4 g | bes8 a g4 e | f2. \bar "|." | }
+    }
+    \new Voice = "low" {
+      \voiceTwo \autoBeamOff
+      \relative { f'4 f f | e2 r4 | f8 f f4 f | e8[ f] g4 e |
+        f4 g f | e8 e f4 e | d8 d c4 c | c2. | }
+    }
+  >>
+  \new Lyrics \lyricsto "high" {
+    Now the sun is go -- ing, soft -- ly shines the moon,
+    all the wa -- ter flow -- ing hums a soft, sleep -- y tune.
+  }
+  \new Lyrics \lyricsto "low" {
+    Sun and moon, soft -- ly shines the qui -- et moon,
+    wa -- ter flows, it flows, and hums, it hums a sleep -- y tune.
+  }
+  \new Staff \with { instrumentName = "Tenor" shortInstrumentName = "T." } \new Voice = "tenor" {
+    \clef "treble_8" \key f \major \autoBeamOff
+    c'4 a bes | c'2 r4 | \repeat unfold 2 { c'8 c' a4 bes | c'2. | } bes8 bes bes4 bes | a2. |
+  }
+  \new Lyrics \lyricsto "tenor" {
+    Sun and moon, soft -- ly shines the pale moon,
+    wa -- ter flow -- ing on, hums a sleep -- y tune.
+  }
+>>
+
+score descant \header { title = "Song with a Descant" composer = "An exercise" } <<
+  \new Staff \new Voice = "tune" {
+    \clef treble \key d \major \time 4/4 \autoBeamOff
+    \relative {
+      d'4 fis a a | b8 a g fis e2( | << { \voiceOne fis2) a4 b | cis8[( b] a4) d2~ | }
+        \new Voice { \voiceTwo d,4 e fis g | a8 g fis4 fis2 | } >> \oneVoice \break
+      d'8 cis b a g4 fis | <<
+        { \voiceOne e'4 d cis b | }
+        \new Voice { \voiceTwo g4. g8 g2 | }
+        \new Voice { \voiceThree b4 b a a | }
+      >> \oneVoice a2( g4 e | d1) \bar "|."
+    }
+  }
+  \new Lyrics \lyricsto "tune" {
+    Hear the bells ring out o -- ver the hill __ side in the morn -- ing,
+    call -- ing the birds to join the glad song. __
+  }
+>>
+
+score choir \header { title = "Choir and Piano" composer = "Louis Bourgeois: Old Hundredth, 1551" } <<
+  \new ChoirStaff \with { instrumentName = "Choir" shortInstrumentName = "Ch." } <<
+    \new Staff {
+      \clef treble \key g \major \time 4/4 \partial 4
+      <d' g'>4 | q <d' fis'> <b e'> <b d'> | <d' g'> <d' a'> <d' b'> <g' b'> | \break
+      <g' b'> q <d' a'> <e' g'> | <g' c''> <g' b'> <fis' a'> r | \bar "|."
+    }
+    \addlyrics { All peo -- ple that on earth do dwell, sing to the Lord with cheer -- ful voice. }
+    \new Staff {
+      \clef bass \key g \major
+      <g b>4 | q <d a> <e g> <b, fis> | <g, b> <fis, a> <g, g> <g d'> | \break
+      q <e d'> <fis d'> <e b> | <c e'> <g, d'> <d d'> r |
+    }
+  >>
+  \new PianoStaff \with { instrumentName = "Piano" shortInstrumentName = "Pno." } <<
+    \new Staff { \clef treble \key g \major r4 | <b d' g'>1 | <d' g' b'> | <d' g' b'> | <e' g' c''>2 <d' fis' a'> | }
+    \new Staff { \clef bass \key g \major r4 | <g, g>1 | q | q | <c g>2 <d, d> | }
+  >>
+>>
+
+score strings \header { title = "Strings" composer = "An exercise" } <<
+  \new StaffGroup \with { instrumentName = "Strings" } <<
+    \new Staff { \clef treble \time 3/4 \repeat volta 2 { e''4 d'' c'' | b'2. | } g''4 f'' e'' | \bar ";" c''2. \bar "|." | }
+    \new GrandStaff \with { instrumentName = "Violas" } <<
+      \new Staff { \clef alto \repeat volta 2 { c'4 d' e' | d'2. | } e'4 d' c' | e'2. | }
+      \new Staff { \clef alto \repeat volta 2 { g2. | g | } g | g | }
+    >>
+    \new Staff { \clef bass \repeat volta 2 { c2. | g, | } g, | c | }
+  >>
+>>
+
+score percent \header { title = "Percent Repeats" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key a \minor \time 4/4 \tempo 4 = 100
+      \repeat percent 2 { a'8 c'' e'' c'' b' d'' f'' d'' | } | \break
+      \repeat percent 2 { e''4 d'' c'' b' | c'' b' a'2 | } | \break
+      \repeat percent 4 { a'8 c'' } | \repeat percent 4 { a'16 b' c'' d'' } | \repeat percent 2 { e''4 d''8 c'' } | a'1 \bar "|." |
+    }
+    \new Staff {
+      \clef bass \key a \minor
+      \repeat percent 6 { <a, e>2 <e b> | } |
+      \repeat percent 3 { <a, e>1 | } | q |
+    }
+  >>
+>>
+
+score tremolo \header { title = "Tremolos" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key a \minor \time 4/4 \tempo 4 = 80
+      \repeat tremolo 8 { a'16\p c'' } | \repeat tremolo 4 { b'16 d'' } \repeat tremolo 4 { c''16 e'' } |
+      \repeat tremolo 2 { a'16 c'' } \repeat tremolo 2 { e'16 a' } \repeat tremolo 8 { <c'' e''>32 a'' } | \break
+      \repeat tremolo 12 { gis'32\< b' } \repeat tremolo 4 e''16 | \repeat tremolo 6 { a'16\f e'' } \repeat tremolo 2 { d''16 b' } |
+      <a' c''>1 \bar "|." |
+    }
+    \new Staff {
+      \clef bass \key a \minor
+      a,2 e | gis a | c d | \break
+      \repeat tremolo 8 { e16 e, } | \repeat tremolo 4 { a,8 a } | \repeat tremolo 16 { a,32 e } |
+    }
+  >>
 >>
 
 score chord_names \header { title = "Chord Names" composer = "Each played as it is named" } <<

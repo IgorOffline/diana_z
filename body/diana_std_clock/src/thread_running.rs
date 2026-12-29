@@ -4,6 +4,8 @@ use std::thread::JoinHandle;
 use diana_clock_spi::Running;
 use log::error;
 
+/// A job on a thread of its own: dropping `stop` tells the thread to end, and stopping waits
+/// until it has
 pub(crate) struct ThreadRunning {
     pub(crate) stop: Option<Sender<()>>,
     pub(crate) thread: Option<JoinHandle<()>>,

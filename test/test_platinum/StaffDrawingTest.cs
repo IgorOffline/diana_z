@@ -25,6 +25,42 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(JoinStaves(pianos, staves), Is.EqualTo(expected));
     }
 
+    // A choir has a bracket, but no lines between its staves; other groups have both
+    [TestCase(
+        @"\new StaffGroup << {} {} >>", "start 13; brace ; bracket 13; end 13; apart 9")]
+    [TestCase(
+        @"\new ChoirStaff << {} {} >>", "start 13; brace ; bracket 13; end 4 4; apart 9")]
+    // One staff needs neither, and there is more room after a group
+    [TestCase(@"\new StaffGroup << {} >> {}", "start 14.5; brace ; end 4 4; apart 10.5")]
+    [TestCase(
+        @"{} \new StaffGroup << {} {} >> {}",
+        "start 32.5; brace ; bracket 13; end 4 13 4; apart 9 9 10.5")]
+    [TestCase(
+        @"\new ChoirStaff << {} {} >> \new PianoStaff << {} {} >>",
+        "start 32.5; brace 13; bracket 13; end 4 4 13; apart 9 10.5 9")]
+    // The brace of a piano in a group goes in front of the bracket
+    [TestCase(
+        @"\new StaffGroup << {} \new PianoStaff << {} {} >> {} >>",
+        "start 34; brace 13 outside of a bracket; bracket 34; end 34; apart 10.5 9 10.5")]
+    [TestCase(
+        @"\new ChoirStaff << {} \new PianoStaff << {} {} >> >>",
+        "start 23.5; brace 13 outside of a bracket; bracket 23.5; end 4 13; apart 10.5 9")]
+    public void BracketsJoinTheStavesOfAGroup(string staves, string expected)
+    {
+        Assert.That(JoinScore(staves), Is.EqualTo(expected));
+    }
+
+    [TestCase(1, 2, "start 32.5; brace 13 outside of a bracket; bracket 13; end 4 13 4;"
+        + " apart 9 9 10.5")]
+    [TestCase(0, 1, "nothing is drawn", Description = "only a part of the piano")]
+    [TestCase(2, 3, "nothing is drawn", Description = "only a part of the piano")]
+    [TestCase(3, 4, "nothing is drawn", Description = "a staff that is not there")]
+    [TestCase(3, 0, "nothing is drawn", Description = "from the bottom up")]
+    public void GroupsWithWrongStavesAreNotDrawn(int first, int last, string expected)
+    {
+        Assert.That(JoinGroup(first, last), Is.EqualTo(expected));
+    }
+
     // Notes on the other staff go by its clef, 18 steps down, and so do rests, also after a barline
     // and after a new system starts
     [TestCase(
@@ -128,6 +164,14 @@ public class StaffDrawingTest : DrawingTest
         Description = "marks on the right staff")]
     [TestCase(@"c''2\p\< \left c\!", "p under", Description = "a hairpin")]
     [TestCase(@"\tuplet 3/2 { c''8 \left c c } r2.", "triplet between", Description = "a triplet")]
+    [TestCase(
+        @"\tupletUp \tuplet 3/2 { c''8 \left c c } r2.",
+        "triplet over",
+        Description = "a triplet over both staves")]
+    [TestCase(
+        @"\tupletDown \tuplet 3/2 { c''8 \left c c } r2.",
+        "triplet under",
+        Description = "a triplet under both staves")]
     public void MarksOfNotesOnTheOtherStaff(string rightHand, string expected)
     {
         Assert.That(DrawPiano(new CrossingMarkReader(), rightHand, "s1"), Is.EqualTo(expected));

@@ -41,21 +41,84 @@ public class LunaGraceTest : LunaTranslatorTest
     [TestCase(
         @"\grace { c8 r } c4", "1:11: \\grace can only have plain notes and chords in its { }")]
     [TestCase(
-        @"\grace c8-. d4", "1:20: a grace note cannot have a -., only a ( or beams like d16[ e]")]
+        @"\grace { c16-.\prall d^>\upbow } e4",
+        "{C3 Sixteenth ShortTrill Staccato, D3 Sixteenth Up bow Accent (above)} E3 Quarter")]
     [TestCase(
-        @"\grace <c-1 e>8 d4",
-        "1:20: a grace note cannot have a -1, only a ( or beams like d16[ e]")]
+        @"\grace c8_\fermata d4", "{C3 Eighth fermata (below)} D3 Quarter")]
+    [TestCase(@"\grace c8-.-. d4", "1:22: a note has at most one -.")]
+    [TestCase(@"\grace { c16\p d^\f } e4", "{C3 Sixteenth p, D3 Sixteenth f (above)} E3 Quarter")]
+    [TestCase(@"\dynamicUp \grace c8\p d4", "{C3 Eighth p (above)} D3 Quarter")]
+    [TestCase(
+        @"\dynamicUp \grace \parenthesize c8\p d4",
+        "{C3 Eighth p (above) in parentheses} D3 Quarter")]
+    [TestCase(@"\grace c8^""a""_""b"" d4", "{C3 Eighth over 'a' under 'b'} D3 Quarter")]
+    [TestCase(@"\grace c8\< d4\f", "{C3 Eighth <} D3 Quarter f")]
+    [TestCase(
+        @"\grace { c16\p^\< d\> e\! } f4",
+        "{C3 Sixteenth p < (above), D3 Sixteenth >, E3 Sixteenth !} F3 Quarter")]
+    [TestCase(@"\dynamicUp \grace c8\< d4\!", "{C3 Eighth < (above)} D3 Quarter !")]
+    [TestCase(
+        @"\afterGrace c4\< { d16 e\! } f4",
+        "C3 Quarter < ends with {D3 Sixteenth, E3 Sixteenth !}, F3 Quarter")]
+    [TestCase(
+        @"\grace c8( d4) \grace e8\<( f4)\!",
+        "{( C3 Eighth} D3 Quarter), {( E3 Eighth <} F3 Quarter) !")]
+    [TestCase(
+        @"\grace c8\! d4",
+        @"1:20: this \! ends no hairpin: an earlier note or rest needs a \< or \>, like d4\< e\!")]
+    [TestCase(
+        @"\grace c8\< d4",
+        @"1:20: this \< never ends: a later note or rest needs a \! or a dynamic, like d4\< e\f")]
+    [TestCase(
+        @"\grace c8\sustainOn d4", @"1:20: a grace note cannot have a \sustainOn" + GraceNoteMarks)]
+    [TestCase(@"c4\< \grace d8\f e4", "C3 Quarter <, {D3 Eighth f} E3 Quarter")]
+    [TestCase(
+        @"c4\< \grace d8\f e4\!",
+        @"1:30: this \! ends no hairpin: an earlier note or rest needs a \< or \>, like d4\< e\!")]
+    [TestCase(
+        @"c4\< \grace d8 e4",
+        @"1:13: this \< never ends: a later note or rest needs a \! or a dynamic, like d4\< e\f")]
+    [TestCase(
+        @"\grace <c-1 e\2>8 d4",
+        "{<C3 E3> Eighth finger 1 for note 0 string 2 for note 1} D3 Quarter")]
+    [TestCase(
+        @"\grace { c16-1^\2 d\thumb_3 } e4-1",
+        "{C3 Sixteenth finger 1 string 2 for note 0 (above), D3 Sixteenth finger THUMB finger 3"
+            + " (below)} E3 Quarter finger 1")]
+    [TestCase(
+        @"\acciaccatura <c\rightHandFinger 1 e^\rightHandFinger 2>8 d4",
+        "{/( <C3 E3> Eighth plucked by 1 for note 0 plucked by 2 for note 1 (above)}"
+            + " D3 Quarter")]
+    [TestCase(@"\grace c8-6 d4", "1:20: a finger is 0 to 5, like c4-1, not 6")]
     [TestCase(
         @"\grace c8( d4 e)",
-        @"1:20: this slur must end at the note after the grace notes, like \grace d8( c4)")]
+        "{C3 Eighth(} D3 Quarter, E3 Quarter)")]
+    [TestCase(
+        @"\grace { c16( d) e( } f4) \grace { g16_( a) } b4",
+        "{C3 Sixteenth(, D3 Sixteenth), E3 Sixteenth(} F3 Quarter),"
+            + " {G3 Sixteenth( (below), A3 Sixteenth)} B3 Quarter")]
+    [TestCase(
+        @"c4( \grace { d16 e)( } f4)",
+        "C3 Quarter(, {D3 Sixteenth, E3 Sixteenth)(} F3 Quarter)")]
+    [TestCase(
+        @"\grace { c16 d) } e4",
+        "1:25: this ) ends no slur: an earlier note needs a (, like d4( e)")]
+    [TestCase(
+        @"\grace { c16( d } e4) f)",
+        "1:34: this ) ends no slur: an earlier note needs a (, like d4( e)")]
+    [TestCase(
+        @"\acciaccatura { c16 d) } e4",
+        "1:32: \\acciaccatura has a slur already: leave out this )")]
+    [TestCase(
+        @"\grace { c16( d } e4",
+        "1:23: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase(
         @"c4( \grace c8( d4)",
         "1:24: this ( starts a slur inside the one from line 1: that one must end with a ) first")]
     [TestCase(
         @"\appoggiatura c8( d4)", "1:27: \\appoggiatura has a slur already: leave out this (")]
     [TestCase(
-        @"\grace { c16 d( } e4)",
-        "1:25: only the first grace note can start a slur: it goes over all")]
+        @"\grace { c16 d( } e4)", "{C3 Sixteenth, D3 Sixteenth(} E3 Quarter)")]
     [TestCase(
         @"\grace { c16[ d } e4]",
         "1:23: this beam never ends: a later note needs a ], like d8[ e]")]
@@ -153,19 +216,18 @@ public class LunaGraceTest : LunaTranslatorTest
         "1:36: a ( cannot go into or out of the voices of a << >>")]
     [TestCase(
         @"\afterGrace c2 { d16^( e } f2)",
-        @"1:31: a small note of an \afterGrace cannot have a ^(,"
-            + @" only slurs like d16( e) or beams like d16[ e]")]
+        "C3 Half ends with {D3 Sixteenth( (above), E3 Sixteenth}, F3 Half)")]
     [TestCase(
-        @"\afterGrace c2 { d16-. } f2",
-        @"1:31: a small note of an \afterGrace cannot have a -.,"
-            + @" only slurs like d16( e) or beams like d16[ e]")]
+        @"\afterGrace c2 { d16\sustainOn } f2",
+        @"1:31: a small note of an \afterGrace cannot have a \sustainOn,"
+            + @" only signs like d16-. or d16\p, slurs like d16( e) or beams like d16[ e]")]
     [TestCase(
-        @"\afterGrace c2 { <d-1 f>16 } f2",
-        @"1:30: a small note of an \afterGrace cannot have a -1,"
-            + @" only slurs like d16( e) or beams like d16[ e]")]
+        @"\afterGrace c2 { <d-1 f>16 e\3 } f2",
+        "C3 Half ends with {<D3 F3> Sixteenth finger 1 for note 0,"
+            + " E3 Sixteenth string 3 for note 0}, F3 Half")]
     [TestCase(
         @"\afterGrace c2\glissando { d16 } f2",
-        @"1:25: a \glissando to grace notes is not supported")]
+        "C3 Half slides ends with {D3 Sixteenth}, F3 Half")]
     public void SmallNotesAtTheEndOfANote(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

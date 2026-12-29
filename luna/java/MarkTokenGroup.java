@@ -13,6 +13,9 @@ final class MarkTokenGroup {
   /** A \glissando */
   Token slide;
 
+  /** A \bendAfter -4 */
+  Token bend;
+
   /** A \laissezVibrer */
   Token openTieAfter;
 
@@ -20,6 +23,7 @@ final class MarkTokenGroup {
   Token openTieBefore;
 
   Token arpeggio;
+  Token harmonic;
 
   Token slurStart;
   Token slurEnd;
@@ -55,13 +59,25 @@ final class MarkTokenGroup {
   /** The R itself, for a rest that has no other place to report a mistake at */
   Token barRest;
 
+  /** The \repeat of a \repeat percent, for a sign that plays its music again */
+  Token again;
+
+  /** The \repeat of a \repeat tremolo, for the first of the two notes that it goes between */
+  Token tremoloRepeat;
+
   /** Those such as -1, in the order they are written; there may be several */
   final List<Token> fingers = new ArrayList<Token>();
 
-  /** The strings of ^"pizz." and _"dolce", in the order they are written */
-  final List<Token> textsOver = new ArrayList<Token>();
+  /** The \5 for the string that a note is played on; null without one */
+  Token stringNumber;
 
-  final List<Token> textsUnder = new ArrayList<Token>();
+  /** The \rightHandFinger 1 for the finger that plucks a note; null without one */
+  Token pluck;
+
+  /** The words of ^"pizz." and _"dolce", in the order they are written */
+  final List<LunaParser.TextContext> textsOver = new ArrayList<LunaParser.TextContext>();
+
+  final List<LunaParser.TextContext> textsUnder = new ArrayList<LunaParser.TextContext>();
 
   /** Those such as \sustainOn and \sostenutoOn, in the order they are written */
   final List<Token> pedalsDown = new ArrayList<Token>();

@@ -204,6 +204,16 @@ public class FontTest : BatchedTest
             Is.EqualTo(Missing));
     }
 
+    [TestCase(@"\xNotesOn c4", "noteheadXBlack")]
+    [TestCase(@"\harmonicsOn c4 r2. d1", "noteheadDiamondHalf restQuarter restHalf"
+        + " noteheadDiamondWhole")]
+    [TestCase(@"\time 4/2 \harmonicsOn e\breve", "fClef timeSig4 timeSig2"
+        + " noteheadDiamondDoubleWhole")]
+    public void HeadsOfOtherShapes(string notes, string expected)
+    {
+        Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
+    }
+
     // An s is no glyph at all
     [Test]
     public void SpacerHasNoGlyph()
@@ -383,6 +393,10 @@ public class FontTest : BatchedTest
     [TestCase("c4:32 r", "noteheadBlack tremolo3 restQuarter")]
     [TestCase("c4:64 r", "noteheadBlack tremolo4 restQuarter")]
     [TestCase(@"c4\downbow", "noteQuarterUp stringsDownBow")]
+    // The dynamics in words are one glyph when there is such a one, and one for each letter if not
+    [TestCase(@"c4^\markup \dynamic sfz", "noteQuarterUp dynamicSforzato")]
+    [TestCase(@"c4^\markup \dynamic mnrs", "noteQuarterUp dynamicMezzo dynamicNiente"
+        + " dynamicRinforzando dynamicSforzando")]
     [TestCase(@"c4\upbow", "noteQuarterUp stringsUpBow")]
     [TestCase(@"c4_\fermata_\downbow", "noteQuarterUp fermataBelow stringsDownBowTurned")]
     [TestCase(@"c4_\upbow", "noteQuarterUp stringsUpBowTurned")]
@@ -404,6 +418,7 @@ public class FontTest : BatchedTest
         @"c4\upmordent\downmordent\slashturn\haydnturn",
         "noteQuarterUp ornamentPrecompSlideTrillBach ornamentPrecompInvertedMordentUpperPrefix"
             + " ornamentTurnSlash ornamentHaydn")]
+    [TestCase(@"c4\bachschleifer", "ornamentSchleifer noteQuarterUp")]
     [TestCase(@"c1\startTrillSpan c1\stopTrillSpan", "noteWhole ornamentTrill wiggleTrill")]
     [TestCase(
         @"c4\open\stopped\snappizzicato\flageolet",
@@ -454,6 +469,27 @@ public class FontTest : BatchedTest
         Assert.That(
             Answer("drawn_for_piano(" + music.Part("r1") + ")"),
             Is.EqualTo("fClef timeSigCommon restWhole brace"));
+    }
+
+    // The five is the number of the bar that the second line starts with
+    [Test]
+    public void LelandHasTheSignsOfPercentRepeats()
+    {
+        Assert.That(
+            GlyphsOf(
+                @"\repeat percent 2 { c1 } \repeat percent 2 { d1 e } \repeat percent 2 { r2 }"),
+            Is.EqualTo("noteWhole repeat1Bar repeat2Bars restHalf repeatBarSlash five"));
+    }
+
+    [Test]
+    public void LelandHasTheBracketOfAGroup()
+    {
+        string score = music.Score(
+            @"\new ChoirStaff << \new Staff { \clef bass r1 } \new Staff { \clef bass r1 } >>");
+
+        Assert.That(
+            Answer("drawn_score(" + score + ")"),
+            Is.EqualTo("fClef timeSigCommon restWhole bracketTop bracketBottom"));
     }
 
     [Test]
@@ -549,6 +585,7 @@ public class FontTest : BatchedTest
                 text: named(diana_gfx::EDWIN_ROMAN_OTF),
                 bold_text: named(diana_gfx::EDWIN_BOLD_OTF),
                 italic_text: named(diana_gfx::EDWIN_ITALIC_OTF),
+                bold_italic_text: named(diana_gfx::EDWIN_BOLD_ITALIC_OTF),
             };
             diana_gfx::Engraver::new(fonts, 96.0)
         }
@@ -594,11 +631,17 @@ public class FontTest : BatchedTest
                 name: InstrumentName::default(),
                 clef: Clef::BASS,
                 key: Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major },
-                time: Time { beats: 4, beat: Duration::Quarter },
+                time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                 pickup: None,
                 events: events.to_vec(),
             };
-            Score { title: None, composer: None, staves: vec![staff; count], pianos, chord_lines: Vec::new() }
+            Score {
+                heading: Heading::default(),
+                staves: vec![staff; count],
+                pianos,
+                groups: Vec::new(),
+                chord_lines: Vec::new(),
+            }
         }
 
         fn rastral() -> diana_rastral_spi::Rastral {
@@ -612,8 +655,8 @@ public class FontTest : BatchedTest
         /// Whether the fonts have a title and composer with these letters
         fn titled(words: &str, events: &[Event]) -> String {
             let mut score = score_of(events, 1, Vec::new());
-            score.title = Some(words.to_string());
-            score.composer = Some(words.to_string());
+            score.heading.title = Some(words.to_string());
+            score.heading.composer = Some(words.to_string());
             match engraver().score(&rastral(), &score) {
                 Some(_) => "drawn".to_string(),
                 None => "a glyph is missing".to_string(),

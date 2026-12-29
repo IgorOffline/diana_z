@@ -22,6 +22,26 @@ class TieReader : IDrawingReader
     }
 }
 
+/// <summary>Whether all ties are between the middle of the first head and that of the last one, and
+/// go to the right</summary>
+class SmallTieReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> heads = SlurReader.Notes(drawing);
+        heads.Sort((one, other) => one.X.CompareTo(other.X));
+        // A head is 300 wide in the test's font
+        double left = heads[0].X + 150 * heads[0].Scale;
+        double right = heads[heads.Count - 1].X + 150;
+        foreach (Tie tie in drawing.Ties)
+        {
+            if (tie.FromX < left || tie.ToX > right) return "not between";
+            if (tie.ToX - tie.FromX < Drawing.StaffSpace / 2) return "too short";
+        }
+        return "between";
+    }
+}
+
 /// <summary>How many heads each open tie is to the right of, which way it curves, and whether all
 /// glyphs start clear of it</summary>
 class OpenTieReader : IDrawingReader
@@ -95,7 +115,7 @@ class SlideReader : IDrawingReader
         {
             foreach (Glyph note in drawing.Glyphs(name))
             {
-                if (slide.ToX > note.X && slide.FromX < note.X + 300) isClear = false;
+                if (slide.ToX > note.X && slide.FromX < note.X + 300 * note.Scale) isClear = false;
             }
         }
         return Math.Abs(steps) + " steps " + (steps < 0 ? "down" : "up")
@@ -107,7 +127,9 @@ class SlideReader : IDrawingReader
 /// </summary>
 class SlurReader : IDrawingReader
 {
-    readonly string[] notes = { "head", "quarter stem up", "quarter stem down" };
+    static readonly string[] all = { "head", "quarter stem up", "quarter stem down" };
+
+    readonly string[] notes = all;
 
     public SlurReader()
     {
@@ -117,6 +139,17 @@ class SlurReader : IDrawingReader
     public SlurReader(params string[] names)
     {
         notes = names;
+    }
+
+    /// <summary>All notes, also those that have their stem in one glyph with the head</summary>
+    public static List<Glyph> Notes(Drawing drawing)
+    {
+        List<Glyph> found = new List<Glyph>();
+        foreach (string name in all)
+        {
+            found.AddRange(drawing.Glyphs(name));
+        }
+        return found;
     }
 
     public string Read(Drawing drawing)
@@ -141,6 +174,66 @@ class SlurReader : IDrawingReader
         if (below == 0) return "above all " + above;
         if (above == 0) return "below all " + below;
         return "above " + above + " and below " + below;
+    }
+}
+
+/// <summary>How many slurs there are, how many heads of each size the first one goes over, and on
+/// which side of them it is if asked</summary>
+class SlurredHeadsReader : IDrawingReader
+{
+    readonly bool hasSide;
+
+    public SlurredHeadsReader()
+    {
+    }
+
+    public SlurredHeadsReader(bool hasSide)
+    {
+        this.hasSide = hasSide;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        Slur slur = drawing.Slurs[0];
+        int small = 0;
+        int others = 0;
+        foreach (Glyph head in SlurReader.Notes(drawing))
+        {
+            // The middle of a head, which is 300 wide in the test's font
+            double x = head.X + 150 * head.Scale;
+            // One may end a bit in front of the last head, beside its stem
+            if (x < slur.FromX - 50 || x > slur.ToX + Drawing.StaffSpace) continue;
+            if (head.Scale < 1) small++;
+            else others++;
+        }
+        string found = drawing.Slurs.Count + " slur, over " + small + " small and " + others
+            + " others";
+        if (!hasSide) return found;
+        double middle = slur.HeightAt((slur.FromX + slur.ToX) / 2);
+        double ends = (slur.HeightAt(slur.FromX) + slur.HeightAt(slur.ToX)) / 2;
+        return found + (middle > ends ? ", above" : ", below");
+    }
+}
+
+/// <summary>Whether the first slur, which is below, touches no head</summary>
+class SlurAroundHeadsReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        Slur slur = drawing.Slurs[0];
+        foreach (Glyph head in SlurReader.Notes(drawing))
+        {
+            // A head is 300 wide in the test's font
+            for (double x = head.X; x <= head.X + 300 * head.Scale; x += 10)
+            {
+                if (x < slur.FromX || x > slur.ToX) continue;
+                if (slur.HeightAt(x) > head.Y - Drawing.StaffSpace / 4)
+                {
+                    return "through a head of size " + head.Scale;
+                }
+            }
+        }
+        return "around all";
     }
 }
 
@@ -334,5 +427,77 @@ class SmallSlurReader : IDrawingReader
         bool isBefore = slur.ToX < note.X;
         bool isNear = Math.Abs(slur.HeightAt(slur.ToX) - note.Y) < 2 * Drawing.StaffSpace;
         return isBefore && isNear ? "ends beside the head" : "ends elsewhere";
+    }
+}
+
+/// <summary>The dynamics and hairpins in their order from left to right, and whether each is over
+/// or under the notes of its line of music</summary>
+class DynamicSideReader : IDrawingReader
+{
+    static readonly string[] notes = { "head", "quarter stem up", "quarter stem down", "whole" };
+
+    public string Read(Drawing drawing)
+    {
+        SortedDictionary<double, string> found = new SortedDictionary<double, string>();
+        foreach (string name in new[] { "p", "mf", "fff" })
+        {
+            foreach (Glyph glyph in drawing.Glyphs(name))
+            {
+                found[glyph.X] = name + Side(drawing, glyph.Y);
+            }
+        }
+        foreach (Hairpin hairpin in drawing.Hairpins)
+        {
+            found[hairpin.FromX] = "hairpin" + Side(drawing, hairpin.Y);
+        }
+        return string.Join(", ", found.Values);
+    }
+
+    static string Side(Drawing drawing, double y)
+    {
+        double nearest = double.PositiveInfinity;
+        foreach (string name in notes)
+        {
+            foreach (Glyph note in drawing.Glyphs(name))
+            {
+                if (Math.Abs(y - note.Y) < Math.Abs(nearest)) nearest = y - note.Y;
+            }
+        }
+        return nearest > 0 ? " over" : " under";
+    }
+}
+
+/// <summary>For each curve after a note: how far it is from the end of the first glyph with some
+/// name, how far it goes up or down, and how far it ends in front of the glyph after it</summary>
+class BendReader : IDrawingReader
+{
+    // Every glyph of the test's font is that wide
+    const double Width = 300;
+
+    readonly string name;
+    readonly string next;
+
+    public BendReader(string name, string next)
+    {
+        this.name = name;
+        this.next = next;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        double end = drawing.Glyphs(name)[0].X + Width;
+        double after = drawing.Glyphs(next)[0].X;
+        List<string> bends = new List<string>();
+        foreach (Slide bend in drawing.Bends)
+        {
+            string room = bend.ToX < after ? "clear" : "touching";
+            bends.Add(Spaces(bend.FromX - end) + " by " + Spaces(bend.ToY - bend.FromY) + " " + room);
+        }
+        return string.Join(", ", bends);
+    }
+
+    static double Spaces(double distance)
+    {
+        return Math.Round(distance / Drawing.StaffSpace, 2);
     }
 }

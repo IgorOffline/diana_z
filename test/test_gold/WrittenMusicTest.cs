@@ -495,6 +495,50 @@ public class WrittenMusicTest : MusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
+    // \time 2,2,3 7/8 says itself which notes belong together
+    [TestCase("2,2,3 7/8", "d8 d8 d8 d8 d8 d8 d8", "d8[ d8] d8[ d8] d8[ d8 d8]")]
+    [TestCase("3,2,2 7/8", "d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8] d8[ d8] d8[ d8]")]
+    [TestCase(
+        "2,2,3 7/8",
+        "d16 d16 d16 d16 d16 d16 d16 d16 d16 d16 d16 d16 d16 d16",
+        "d16[ d16 d16 d16] d16[ d16 d16 d16] d16[ d16 d16 d16 d16 d16]")]
+    [TestCase("2,3 5/8", "d8 d8 d8 d8 d8", "d8[ d8] d8[ d8 d8]")]
+    [TestCase("2,3,3 8/8", "d8 d8 d8 d8 d8 d8 d8 d8", "d8[ d8] d8[ d8 d8] d8[ d8 d8]")]
+    [TestCase("2,2,2 6/8", "d8 d8 d8 d8 d8 d8", "d8[ d8] d8[ d8] d8[ d8]")]
+    [TestCase("3,2 5/4", "d8 d8 d8 d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8 d8 d8 d8] d8[ d8 d8 d8]")]
+    [TestCase("1,2,1 4/8", "d8 d8 d8 d8", "d8 d8[ d8] d8")]
+    [TestCase("7 7/8", "d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8 d8 d8 d8 d8]")]
+    [TestCase("3,2,2 7/8", "d8 d16 d16 d8 d8 d8 d8 d8", "d8[ d16 d16 d8] d8[ d8] d8[ d8]")]
+    [TestCase("3,2 5/8", "d8. d16 d8 d8 d8", "d8.[ d16 d8] d8[ d8]")]
+    [TestCase("2,3 5/8 \\partial 8", "d8 d8 d8 d8 d8 d8", "d8 d8[ d8] d8[ d8 d8]")]
+    public void GroupsOfBeatsHaveTheirOwnBeams(string meter, string notes, string expected)
+    {
+        Assert.That(Beams(meter, notes), Is.EqualTo(expected));
+    }
+
+    // Very short notes go a quarter at a time in them too
+    [TestCase(
+        "1,2 3/2",
+        "d32 d32 d32 d32 d8 d8 d8 d8 d8 d8 d8 d8 d8 d8 d8",
+        "d32[ d32 d32 d32 d8] d8[ d8] d8[ d8 d8 d8 d8 d8 d8 d8]")]
+    [TestCase(
+        "3,3 6/4",
+        "d16 d16 d8 d8 d8 d8 d8 d8 d8 d8 d8 d8 d8",
+        "d16[ d16 d8] d8[ d8 d8 d8] d8[ d8 d8 d8 d8 d8]")]
+    public void ShortNotesInGroupsOfBeatsGoAQuarterAtATime(
+        string meter, string notes, string expected)
+    {
+        Assert.That(Beams(meter, notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void GroupsOfBeatsChangeInsideTheMusic()
+    {
+        Assert.That(
+            Beams("4/4", @"d1 \time 2,3 5/8 d8 d8 d8 d8 d8 \time 5/8 d8 d8 d8 d8 d8"),
+            Is.EqualTo(@"d1 \time 5/8 d8[ d8] d8[ d8 d8] \time 5/8 d8[ d8 d8] d8[ d8]"));
+    }
+
     // A half is a long beat, and sixteenths only stay in it in 2/2 and 3/2
     [TestCase(
         "2/2",

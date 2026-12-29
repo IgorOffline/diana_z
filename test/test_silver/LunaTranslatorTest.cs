@@ -26,19 +26,21 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @"pedals like"
         + @" d4\sustainOn e\sustainOff or d4\unaCorda e\treCorde,"
         + @" fingers like d4-1 or <c-1 e-3>4,"
-        + @" words like d4^""pizz."" or d4_""dolce"", or with a line like"
+        + @" strings like d4\4 or <c\5 e\4>4,"
+        + @" words like d4^""pizz."", d4_""dolce"" or d4^\markup \italic ""dolce"", or with a line like"
         + @" d4\tweak bound-details.left.text ""rit."" \startTextSpan e\stopTextSpan,"
         + @" chords like <c e g>4 or <c e g>4\arpeggio, q for the last chord again,"
-        + @" 8 for the last note or chord again, rests like r4 or R1, s4 or"
+        + @" 8 for the last note or chord again, rests like r4, R1 or a'4\rest, s4 or"
         + @" \skip 4 for silence without a rest,"
         + @" bar checks |,"
         + @" barlines like \bar ""||"", \breathe, \caesura, \break, \pageBreak,"
         + @" \tempo ""Allegro"" 4 = 90, \mark \default, \segnoMark \default, \codaMark \default,"
         + @" \textMark ""Trio"", \textEndMark ""Fine"", \key d \major, \clef bass,"
-        + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \time 3/4,"
+        + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \autoBeamOff, \arpeggioArrowDown, \xNotesOn, \harmonicsOff, \improvisationOn, \hideNotes, \time 3/4, \time 2,2,3 7/8,"
         + @" \partial 4,"
-        + @" \numericTimeSignature, \cadenzaOn, \repeat unfold 2 { },"
+        + @" \numericTimeSignature, \accidentalStyle modern, \cadenzaOn, \repeat unfold 2 { },"
         + @" \repeat volta 2 { } \alternative { { } { } },"
+        + @" \repeat percent 2 { }, \repeat tremolo 4 { c16 e },"
         + @" \repeat segno 2 { c d \volta 2 \fine \volta 1 { e } }, \fine, \section,"
         + @" \sectionLabel ""Trio"","
         + @" \tuplet 3/2 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
@@ -47,12 +49,15 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" or \melody for what is in music melody { }, and close with }";
 
     // What words cannot have
+    protected const string GraceNoteMarks =
+        @", only signs like d16-. or d16\p, slurs like d16( e) or beams like d16[ e]";
+
     protected const string NotDrawable = ": only letters, digits and punctuation can be drawn";
 
     protected const string CMajor =
         "key: Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major },";
 
-    protected const string FourFour = "time: Time { beats: 4, beat: Duration::Quarter },"
+    protected const string FourFour = "time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },"
         + " pickup: None,";
 
     protected const string InC = "clef: Clef::TREBLE, " + CMajor + " " + FourFour + " ";

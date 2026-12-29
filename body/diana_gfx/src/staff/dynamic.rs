@@ -1,10 +1,11 @@
 //! Dynamics, such as p and mf, and hairpins or words such as cresc., under their notes
+//! or over them
 
-use diana_music::{Dynamic, Event, Hairpin, HairpinWord};
+use diana_music::{Dynamic, Event, Hairpin, HairpinWord, Side};
 
 use super::System;
 use super::canvas::{Canvas, Wedge};
-use super::event_box::{ChangeBox, EventBox, lowest};
+use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
 use super::line::LineGroup;
 use super::text::{TextBox, text};
 use crate::{Engraver, smufl};
@@ -12,6 +13,8 @@ use crate::{Engraver, smufl};
 /// All in staff spaces: from the bottom line of the staff down to the line the letters stand on;
 /// farther when something else is there
 const FROM_STAFF: f32 = 2.8;
+/// The same up from the top line, when they are over the staff
+const OVER_STAFF: f32 = 1.2;
 const CLEARANCE: f32 = 0.4;
 /// The middle of a hairpin is this far above the line the letters stand on
 const HAIRPIN_MIDDLE: f32 = 0.5;
@@ -21,6 +24,7 @@ const HAIRPIN_GAP: f32 = 0.4;
 /// Between a wedge that ends at the first note after a barline and that barline
 const BEFORE_BARLINE: f32 = 0.75;
 const MIN_HAIRPIN: f32 = 1.8;
+const MIN_SMALL_HAIRPIN: f32 = 1.2;
 /// How far it reaches out in front of the first note, when it comes from the system before
 const FROM_BEFORE: f32 = 1.2;
 
@@ -45,6 +49,13 @@ impl HairpinStyle {
     }
 }
 
+/// A hairpin that goes on in the next system
+#[derive(Clone, Copy)]
+pub(super) struct OpenHairpin {
+    style: HairpinStyle,
+    side: Side,
+}
+
 struct DynamicText {
     glyph: char,
     left: f32,
@@ -55,11 +66,33 @@ struct DynamicText {
 
 /// Dynamics and hairpins that follow each other, all at one height
 struct Row {
-    /// The lowest staff that has one of their notes: they are under that one
-    staff: usize,
+    side: Side,
+    /// The lowest staff that has one of their notes, as they are under that one, or the highest one
+    /// when they are over it; None before the first one
+    staff: Option<usize>,
     letters: Vec<DynamicText>,
     wedges: Vec<Wedge>,
     dashed: Vec<Dashed>,
+}
+
+impl Row {
+    fn new(side: Side) -> Row {
+        Row {
+            side,
+            staff: None,
+            letters: Vec::new(),
+            wedges: Vec::new(),
+            dashed: Vec::new(),
+        }
+    }
+
+    fn include(&mut self, staff: usize) {
+        self.staff = Some(match (self.staff, self.side) {
+            (None, _) => staff,
+            (Some(own), Side::Above) => own.min(staff),
+            (Some(own), Side::Below) => own.max(staff),
+        });
+    }
 }
 
 /// The part of a word and its line that is in this system
@@ -77,6 +110,7 @@ struct Dashed {
 /// A hairpin whose end is still to come
 struct Open {
     hairpin: HairpinStyle,
+    side: Side,
     from_x: f32,
     is_from_before: bool,
 }
@@ -89,86 +123,161 @@ pub(super) struct SystemEnd {
     pub(super) ends_hairpin: bool,
 }
 
+/// A place where a dynamic can be or a hairpin can start or end: an event, or one of the small
+/// notes before or after it
+struct Stop {
+    staff: usize,
+    dynamic: Option<Dynamic>,
+    dynamic_side: Option<Side>,
+    center: f32,
+    hairpin: Option<HairpinStyle>,
+    hairpin_side: Option<Side>,
+    /// Where a hairpin starts that has no dynamic before it
+    start: f32,
+    ends_hairpin: bool,
+    /// Where a wedge ends that has no dynamic after it, and starts no other one there
+    wedge_end: f32,
+    /// The barline that a wedge ends at instead of here
+    barline_before: Option<f32>,
+}
+
+impl Stop {
+    /// Those of an event, from left to right
+    fn all_of(event: &EventBox) -> Vec<Stop> {
+        let mut stops: Vec<Stop> = Vec::new();
+        for sign in &event.signs_before {
+            stops.push(Stop::small(event, sign));
+        }
+        let has_grace = event.graces_left < event.start;
+        stops.push(Stop {
+            staff: event.staff,
+            dynamic: event.dynamic,
+            dynamic_side: event.dynamic_side,
+            center: event.dynamic_center(),
+            hairpin: event.hairpin,
+            hairpin_side: event.hairpin_side,
+            start: event.start,
+            ends_hairpin: event.ends_hairpin,
+            wedge_end: if event.is_rest() {
+                event.start
+            } else {
+                event.right
+            },
+            barline_before: event.barline_before.filter(|_| !has_grace),
+        });
+        for sign in &event.signs_after {
+            stops.push(Stop::small(event, sign));
+        }
+        stops
+    }
+
+    fn small(event: &EventBox, sign: &SmallSign) -> Stop {
+        Stop {
+            staff: event.staff,
+            dynamic: sign.dynamic,
+            dynamic_side: sign.dynamic_side,
+            center: sign.center,
+            hairpin: sign.hairpin,
+            hairpin_side: sign.hairpin_side,
+            start: sign.left,
+            ends_hairpin: sign.ends_hairpin,
+            wedge_end: sign.right,
+            barline_before: None,
+        }
+    }
+}
+
 impl Engraver {
     /// Draws the dynamics and hairpins of these events, which are those of one voice in the system,
-    /// under all that is in the `room` of their staff, and adds what they take to it and to their
-    /// boxes; `open` is the hairpin that comes from the system before;
-    /// returns the one that goes on in the next system
+    /// under or over all that is in the `room` of their staff, and adds what they take to it and to
+    /// their boxes; `open` is the hairpin that comes from the system before; returns the one that
+    /// goes on in the next system
     pub(super) fn dynamics(
         &self,
         canvas: &mut Canvas,
         system: &System,
         room: &mut [Vec<ChangeBox>],
         events: &mut [EventBox],
-        open: Option<HairpinStyle>,
+        open: Option<OpenHairpin>,
         end: SystemEnd,
-    ) -> Option<Option<HairpinStyle>> {
+    ) -> Option<Option<OpenHairpin>> {
         if events.is_empty() {
             return Some(open);
         }
         let lines = system.lines;
         let space = lines.space;
         let gap = HAIRPIN_GAP * space;
-        let mut open: Option<Open> = open.map(|hairpin| Open {
-            hairpin,
+        let mut open: Option<Open> = open.map(|open| Open {
+            hairpin: open.style,
+            side: open.side,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
         });
-        let mut row = Row {
-            staff: 0,
-            letters: Vec::new(),
-            wedges: Vec::new(),
-            dashed: Vec::new(),
-        };
-        for index in 0..events.len() {
-            let event = &events[index];
-            if open.is_some() || event.dynamic.is_some() || event.hairpin.is_some() {
-                row.staff = row.staff.max(event.staff);
+        let mut over = Row::new(Side::Above);
+        let mut under = Row::new(Side::Below);
+        let mut stops: Vec<Stop> = Vec::new();
+        for event in events.iter() {
+            stops.extend(Stop::all_of(event));
+        }
+        for (index, stop) in stops.iter().enumerate() {
+            // What says nothing about its side goes on where the hairpin before it was
+            let side_before = open.as_ref().map(|open| open.side);
+            let dynamic_side = stop.dynamic_side.or(side_before).unwrap_or(Side::Below);
+            let hairpin_side = match stop.hairpin_side {
+                Some(side) => side,
+                None => dynamic_side,
+            };
+            if let Some(side) = side_before {
+                row_on(side, &mut over, &mut under).include(stop.staff);
             }
-            let letters = match event.dynamic {
-                Some(dynamic) => Some(self.letters(dynamic, event.dynamic_center())?),
+            if stop.dynamic.is_some() {
+                row_on(dynamic_side, &mut over, &mut under).include(stop.staff);
+            }
+            if stop.hairpin.is_some() {
+                row_on(hairpin_side, &mut over, &mut under).include(stop.staff);
+            }
+            let letters = match stop.dynamic {
+                Some(dynamic) => Some(self.letters(dynamic, stop.center)?),
                 None => None,
             };
-            if event.ends_hairpin
+            if stop.ends_hairpin
                 && let Some(ended) = open.take()
             {
                 let is_wedge = matches!(ended.hairpin, HairpinStyle::Wedge(_));
-                let has_grace = event.graces_left < event.start;
                 let to_x = match &letters {
-                    _ if is_wedge
-                        && !has_grace
-                        && let Some(barline) = event.barline_before =>
-                    {
+                    _ if is_wedge && let Some(barline) = stop.barline_before => {
                         barline - BEFORE_BARLINE * space
                     }
                     Some(letters) => letters.left - gap,
-                    None if event.hairpin.is_some() => event.start - gap,
-                    None if !is_wedge => event.start - gap,
-                    None if event.is_rest() => event.start,
-                    None => event.right,
+                    None if stop.hairpin.is_some() => stop.start - gap,
+                    None if !is_wedge => stop.start - gap,
+                    None => stop.wedge_end,
                 };
                 if !(ended.is_from_before && index == 0) {
-                    self.add_hairpin(&mut row, lines, &ended, to_x, true)?;
+                    let row = row_on(ended.side, &mut over, &mut under);
+                    self.add_hairpin(row, lines, &ended, to_x, true)?;
                 }
             }
-            let mut from_x = event.start;
+            let mut from_x = stop.start;
             if let Some(letters) = letters {
                 from_x = letters.right + gap;
-                row.letters.push(letters);
+                row_on(dynamic_side, &mut over, &mut under)
+                    .letters
+                    .push(letters);
             }
-            if let Some(hairpin) = event.hairpin {
+            if let Some(hairpin) = stop.hairpin {
                 open = Some(Open {
                     hairpin,
+                    side: hairpin_side,
                     from_x,
                     is_from_before: false,
                 });
             }
             if open.is_none() {
-                self.row(canvas, system, room, events, &row)?;
-                row.staff = 0;
-                row.letters.clear();
-                row.wedges.clear();
-                row.dashed.clear();
+                self.row(canvas, system, room, events, &over)?;
+                self.row(canvas, system, room, events, &under)?;
+                over = Row::new(Side::Above);
+                under = Row::new(Side::Below);
             }
         }
         if let Some(open) = &open {
@@ -176,10 +285,15 @@ impl Engraver {
                 HairpinStyle::Wedge(_) if end.ends_hairpin => end.barline - BEFORE_BARLINE * space,
                 _ => end.x - gap,
             };
-            self.add_hairpin(&mut row, lines, open, to_x, end.ends_hairpin)?;
-            self.row(canvas, system, room, events, &row)?;
+            let row = row_on(open.side, &mut over, &mut under);
+            self.add_hairpin(row, lines, open, to_x, end.ends_hairpin)?;
+            self.row(canvas, system, room, events, &over)?;
+            self.row(canvas, system, room, events, &under)?;
         }
-        Some(open.map(|open| open.hairpin))
+        Some(open.map(|open| OpenHairpin {
+            style: open.hairpin,
+            side: open.side,
+        }))
     }
 
     pub(super) fn hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
@@ -188,6 +302,62 @@ impl Engraver {
             HairpinStyle::Word(word) => self.hairpin_word(lines, word)?.right,
         };
         Some(length + 2.0 * HAIRPIN_GAP * lines.space)
+    }
+
+    /// How far the hairpin that starts at a grace note reaches from the left of its head, which is
+    /// `head` wide, when a dynamic or another hairpin comes right after it at `next`
+    pub(super) fn small_hairpin_end(
+        &self,
+        lines: LineGroup,
+        event: &Event,
+        head: f32,
+        next: Option<&Event>,
+    ) -> Option<f32> {
+        let Some(hairpin) = HairpinStyle::of(event) else {
+            return Some(0.0);
+        };
+        if next.is_some_and(|next| next.dynamic().is_none() && next.hairpin().is_none()) {
+            return Some(0.0);
+        }
+        let mut end = self.small_hairpin_room(lines, hairpin)?;
+        if let Some(dynamic) = event.dynamic() {
+            end += self.letters(dynamic, head / 2.0)?.right + HAIRPIN_GAP * lines.space;
+        }
+        if let Some(dynamic) = next.and_then(Event::dynamic) {
+            end += (-self.letters(dynamic, head / 2.0)?.left).max(0.0);
+        }
+        Some(end)
+    }
+
+    /// The same without what is around it, but for a gap at its end
+    fn small_hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
+        let length = match hairpin {
+            HairpinStyle::Wedge(_) => MIN_SMALL_HAIRPIN * lines.space,
+            HairpinStyle::Word(word) => self.hairpin_word(lines, word)?.right,
+        };
+        Some(length + HAIRPIN_GAP * lines.space)
+    }
+
+    /// How far the words in place of hairpins at these grace notes reach to the right; None without
+    /// any
+    pub(super) fn small_word_end(
+        &self,
+        lines: LineGroup,
+        signs: &[SmallSign],
+    ) -> Option<Option<f32>> {
+        let mut end: Option<f32> = None;
+        for sign in signs {
+            if let Some(hairpin @ HairpinStyle::Word(_)) = sign.hairpin {
+                let from = match sign.dynamic {
+                    Some(dynamic) => {
+                        self.letters(dynamic, sign.center)?.right + HAIRPIN_GAP * lines.space
+                    }
+                    None => sign.left,
+                };
+                end = Some(from + self.small_hairpin_room(lines, hairpin)?);
+            }
+        }
+        Some(end)
     }
 
     fn hairpin_word(&self, lines: LineGroup, word: HairpinWord) -> Option<TextBox> {
@@ -242,7 +412,7 @@ impl Engraver {
         })
     }
 
-    /// Draws a row as high as it can be under what is on its staff, and adds the room it takes
+    /// Draws a row as near as it can be to what is on its staff, and adds the room it takes
     fn row(
         &self,
         canvas: &mut Canvas,
@@ -252,12 +422,16 @@ impl Engraver {
         row: &Row,
     ) -> Option<()> {
         let space = system.lines.space;
+        let Some(staff) = row.staff else {
+            return Some(());
+        };
         if row.letters.is_empty() && row.wedges.is_empty() && row.dashed.is_empty() {
             return Some(());
         }
         // The f is the tallest letter: with room for it everywhere, all of them stand equally low
         // under equal notes
-        let letter_height = self.outline(smufl::dynamic(Dynamic::F))?.bounds.y_max;
+        let tallest = self.outline(smufl::dynamic(Dynamic::F))?.bounds;
+        let letter_height = tallest.y_max;
         let wedge_low = (HAIRPIN_MIDDLE - HAIRPIN_OPEN / 2.0) * space;
         let mut things: Vec<(f32, f32, f32)> = Vec::new();
         for letters in &row.letters {
@@ -270,10 +444,22 @@ impl Engraver {
             things.push((dashed.from_x, dashed.to_x.max(dashed.word_end), dashed.low));
         }
 
-        let mut y = system.staves[row.staff] - FROM_STAFF * space;
+        let bottom_line = system.staves[staff];
+        let mut y = match row.side {
+            Side::Above => bottom_line + system.lines.height() + OVER_STAFF * space,
+            Side::Below => bottom_line - FROM_STAFF * space,
+        };
         for &(left, right, _) in &things {
-            let low = lowest(&[], &room[row.staff], left, right);
-            y = y.min(low - CLEARANCE * space - letter_height);
+            y = match row.side {
+                Side::Above => {
+                    let high = highest(&[], &room[staff], left, right);
+                    y.max(high + CLEARANCE * space - tallest.y_min)
+                }
+                Side::Below => {
+                    let low = lowest(&[], &room[staff], left, right);
+                    y.min(low - CLEARANCE * space - letter_height)
+                }
+            };
         }
         for letters in &row.letters {
             let bounds = self.outline(letters.glyph)?.bounds;
@@ -298,13 +484,16 @@ impl Engraver {
         }
         for event in events.iter_mut() {
             for &(left, right, low) in &things {
-                if event.staff == row.staff && event.left < right && event.right > left {
-                    event.include(y + low);
+                if event.staff == staff && event.left < right && event.right > left {
+                    event.include(match row.side {
+                        Side::Above => y + letter_height,
+                        Side::Below => y + low,
+                    });
                 }
             }
         }
         for (left, right, low) in things {
-            room[row.staff].push(ChangeBox {
+            room[staff].push(ChangeBox {
                 left,
                 right,
                 low: y + low,
@@ -312,6 +501,13 @@ impl Engraver {
             });
         }
         Some(())
+    }
+}
+
+fn row_on<'a>(side: Side, over: &'a mut Row, under: &'a mut Row) -> &'a mut Row {
+    match side {
+        Side::Above => over,
+        Side::Below => under,
     }
 }
 

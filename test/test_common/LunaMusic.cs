@@ -39,11 +39,14 @@ public class LunaMusic
         return "&" + names[kind + source] + "()";
     }
 
-    /// <summary>4/4 -> the Rust for that time signature</summary>
+    /// <summary>4/4 or 2,2,3 7/8 -> the Rust for that time signature</summary>
     public static string Time(string time)
     {
-        string[] parts = time.Split('/');
-        return "Time { beats: " + parts[0] + ", beat: " + Duration(parts[1]) + " }";
+        string[] words = time.Split(' ');
+        string groups = words.Length == 1 ? "" : words[0];
+        string[] parts = words[words.Length - 1].Split('/');
+        return "Time { beats: " + parts[0] + ", beat: " + Duration(parts[1]) + ", groups: &["
+            + groups + "] }";
     }
 
     /// <summary>4/4, or 4/4 \partial 8. -> the Rust for that time signature and pickup</summary>

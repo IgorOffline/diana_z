@@ -155,6 +155,14 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo("more than 9 spaces"));
     }
 
+    [TestCase(@"\tempo 4 = 72 c1", "=72")]
+    [TestCase(@"\tempo 4 = 72 - 108 c1", "=72-108")]
+    [TestCase(@"\tempo ""A"" 4 = 72 - 108 c1", "=72-108")]
+    public void RangeOfTemposHasALineBetweenItsNumbers(string notes, string expected)
+    {
+        Assert.That(Draw(new TempoReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // A tempo mark is a note, a = of two lines, and a number, once over all of the staves
     [TestCase(@"\tempo 4 = 90 c4 d e f", "1 tempo quarter, 1 small 9, 1 small 0")]
     [TestCase(@"c4 \tempo 8.. = 100 d e f", "1 tempo eighth, 2 tempo dot, 1 small 1, 2 small 0")]

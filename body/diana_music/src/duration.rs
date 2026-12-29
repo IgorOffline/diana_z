@@ -43,7 +43,8 @@ impl Duration {
     }
 
     /// How many flags a single note has, or how many beams join it to its neighbors: 1 for an
-    /// eighth, one more for each shorter duration up to 5 for a 128th, and 0 for a quarter or longer
+    /// eighth, one more for each shorter duration up to 5 for a 128th, and 0 for a quarter or
+    /// longer
     pub const fn beams(self) -> u32 {
         match self {
             Duration::DoubleWhole | Duration::Whole | Duration::Half | Duration::Quarter => 0,

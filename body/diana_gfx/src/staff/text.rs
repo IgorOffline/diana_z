@@ -1,16 +1,20 @@
 //! Words such as pizz. over a note, or dolce under it, and the lines of letters they are made of
 
 use diana_glyph_spi::GlyphSource;
-use diana_music::Side;
+use diana_music::{Side, TextPart};
 
 use super::canvas::Canvas;
-use super::event_box::{ChangeBox, EventBox, highest, lowest};
+use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
 use super::line::LineGroup;
 use super::outer_mark::{Place, free_place};
-use crate::Engraver;
+use crate::{Engraver, smufl};
 
 /// All in staff spaces: the height of a line of words, from one to the next
 const LETTER_SIZE: f32 = 2.2;
+/// Between two parts of words that have different styles
+const WORD_SPACE: f32 = 0.6;
+/// How much larger letters are with each step of their size
+const SIZE_STEP: f32 = 1.122_462;
 const CLEARANCE: f32 = 0.4;
 const GAP: f32 = 0.15;
 /// How far a tall letter reaches over the line it stands on, and a p under it; so words next to
@@ -39,14 +43,14 @@ impl Engraver {
     ) -> Option<()> {
         let mut drawn: Vec<Place> = Vec::new();
         for event in events {
-            for words in &event.texts_over {
-                let place = self.place(lines, event, words, Side::Above)?;
+            for (spot, words) in words_of(event, Side::Above) {
+                let place = self.place(lines, spot, words, Side::Above)?;
                 let edge = highest(events, changes, place.left, place.right);
                 let near = edge.max(staff + lines.height()) + CLEARANCE * lines.space;
                 self.words(canvas, lines, words, place.at(near), &mut drawn)?;
             }
-            for words in &event.texts_under {
-                let place = self.place(lines, event, words, Side::Below)?;
+            for (spot, words) in words_of(event, Side::Below) {
+                let place = self.place(lines, spot, words, Side::Below)?;
                 let edge = lowest(events, changes, place.left, place.right);
                 let near = -edge.min(staff) + CLEARANCE * lines.space;
                 self.words(canvas, lines, words, place.at(near), &mut drawn)?;
@@ -68,11 +72,19 @@ impl Engraver {
     }
 
     /// The room that words need, with a gap at both ends, as if the staff were at height 0
-    fn place(&self, lines: LineGroup, event: &EventBox, words: &str, side: Side) -> Option<Place> {
+    fn place(
+        &self,
+        lines: LineGroup,
+        spot: WordSpot,
+        words: &[TextPart],
+        side: Side,
+    ) -> Option<Place> {
         let space = lines.space;
-        let font = self.fonts.text.as_ref();
-        let size = text(&mut Canvas::new(), font, words, 0.0, 0.0, space)?;
-        let left = text_left(event, size.right);
+        let size = self.parts(&mut Canvas::new(), words, 0.0, 0.0, space)?;
+        let left = match spot {
+            WordSpot::Start(x) => x,
+            WordSpot::Middle(x) => x - size.right / 2.0,
+        };
         let ascent = size.high.max(ASCENT * space);
         let descent = (-size.low).max(DESCENT * space);
         Some(Place {
@@ -89,30 +101,111 @@ impl Engraver {
         &self,
         canvas: &mut Canvas,
         lines: LineGroup,
-        words: &str,
+        words: &[TextPart],
         wanted: Place,
         drawn: &mut Vec<Place>,
     ) -> Option<()> {
         let space = lines.space;
-        let font = self.fonts.text.as_ref();
         let place = free_place(drawn, lines, wanted);
-        let size = text(&mut Canvas::new(), font, words, 0.0, 0.0, space)?;
+        let size = self.parts(&mut Canvas::new(), words, 0.0, 0.0, space)?;
         let base = match place.side {
             Side::Above => place.near + (-size.low).max(DESCENT * space),
             Side::Below => -place.near - size.high.max(ASCENT * space),
         };
-        text(canvas, font, words, place.left + GAP * space, base, space)?;
+        self.parts(canvas, words, place.left + GAP * space, base, space)?;
         drawn.push(place);
         Some(())
     }
+
+    /// Draws parts of words after each other from `x`, on a line at `base`
+    fn parts(
+        &self,
+        canvas: &mut Canvas,
+        parts: &[TextPart],
+        x: f32,
+        base: f32,
+        space: f32,
+    ) -> Option<TextBox> {
+        let mut all = TextBox {
+            right: x,
+            low: base,
+            high: base,
+        };
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                all.right += WORD_SPACE * space;
+            }
+            let larger = SIZE_STEP.powi(i32::from(part.size));
+            let (font, size) = if part.is_dynamic {
+                (self.fonts.music.as_ref(), smufl::EM_SPACES)
+            } else {
+                (self.text_font(part), LETTER_SIZE)
+            };
+            let words = if part.is_dynamic {
+                smufl::dynamic_letters(&part.words)?
+            } else {
+                part.words.clone()
+            };
+            let drawn = sized_text(canvas, font, &words, all.right, base, space, size * larger)?;
+            all.right = drawn.right;
+            all.low = all.low.min(drawn.low);
+            all.high = all.high.max(drawn.high);
+        }
+        Some(all)
+    }
+
+    fn text_font(&self, part: &TextPart) -> &dyn GlyphSource {
+        match (part.is_bold, part.is_italic) {
+            (false, false) => self.fonts.text.as_ref(),
+            (true, false) => self.fonts.bold_text.as_ref(),
+            (false, true) => self.fonts.italic_text.as_ref(),
+            (true, true) => self.fonts.bold_italic_text.as_ref(),
+        }
+    }
 }
 
-/// Words start where their note does; at a rest in the middle of its bar their middle is there too
-fn text_left(event: &EventBox, width: f32) -> f32 {
-    if event.left > event.start {
-        event.center() - width / 2.0
+/// Where words are
+#[derive(Clone, Copy)]
+enum WordSpot {
+    Start(f32),
+    Middle(f32),
+}
+
+/// The words on one side of an event and of the small notes before and after it, from left to
+/// right
+fn words_of(event: &EventBox, side: Side) -> Vec<(WordSpot, &[TextPart])> {
+    let mut all: Vec<(WordSpot, &[TextPart])> = Vec::new();
+    add_small_words(&mut all, &event.signs_before, side);
+    // Words start where their note does; at a rest in the middle of its bar their middle is there
+    let spot = if event.left > event.start {
+        WordSpot::Middle(event.center())
     } else {
-        event.left
+        WordSpot::Start(event.left)
+    };
+    let texts = match side {
+        Side::Above => &event.texts_over,
+        Side::Below => &event.texts_under,
+    };
+    for words in texts {
+        all.push((spot, words));
+    }
+    add_small_words(&mut all, &event.signs_after, side);
+    all
+}
+
+fn add_small_words<'a>(
+    all: &mut Vec<(WordSpot, &'a [TextPart])>,
+    signs: &'a [SmallSign],
+    side: Side,
+) {
+    for sign in signs {
+        let texts = match side {
+            Side::Above => &sign.texts_over,
+            Side::Below => &sign.texts_under,
+        };
+        for words in texts {
+            all.push((WordSpot::Start(sign.left), words));
+        }
     }
 }
 

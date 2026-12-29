@@ -211,6 +211,30 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Draw(new ArpeggioReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // An arrow is a part of the height, a bracket goes on past the heads, and a parenthesis does not
+    [TestCase(@"\arpeggioArrowUp <c e g>4\arpeggio r2.", "up 3")]
+    [TestCase(@"\arpeggioArrowDown <c c''>4\arpeggio r2.", "down 8")]
+    [TestCase(@"\arpeggioArrowDown c4\arpeggio r2.", "down 2")]
+    [TestCase(@"\arpeggioBracket <c e g>4\arpeggio r2.", "bracket 3.4")]
+    [TestCase(@"\arpeggioBracket c4\arpeggio r2.", "bracket 1.4")]
+    [TestCase(@"\arpeggioParenthesis <c e g>4\arpeggio r2.", "parenthesis 2")]
+    [TestCase(@"\arpeggioParenthesis c4\arpeggio r2.", "parenthesis 1.2")]
+    public void ShapesOfArpeggios(string notes, string expected)
+    {
+        Assert.That(Draw(new ArpeggioShapeReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Each of these has a wavy line, or none
+    [TestCase(@"\arpeggioArrowUp <c e>4\arpeggio r2.", "1 arpeggio, 1 arrow")]
+    [TestCase(@"\arpeggioBracket <c e>4\arpeggio r2.", "0 arpeggio, 1 bracket")]
+    [TestCase(@"\arpeggioParenthesis <c e>4\arpeggio r2.", "0 arpeggio, 1 parenthesis")]
+    // Only the first of two tied notes has one
+    [TestCase(@"\arpeggioArrowUp r2 c1\arpeggio r2", "1 arpeggio, 1 arrow, 1 tie")]
+    public void ShapesOfArpeggios_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [TestCase(@"c4\arpeggio r2.", "2 high, 2 waves, clear", Description = "arpeggio of one note")]
     [TestCase(
         @"<cis eis gis b>4\arpeggio r2.",
@@ -532,5 +556,189 @@ public class SignDrawingTest : DrawingTest
     public void StaccatoOfAWholeNoteFitsIntoTheStaff_Slur(string notes, string expected)
     {
         Assert.That(Draw(new SlurReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A reminder of what differs in another octave of the bar, or in the bar before
+    [TestCase(@"cis4 c' r2 c1", "1 sharp, 2 natural")]
+    [TestCase(@"cis1 r1 c1", "1 sharp, 0 natural", Description = "a bar later")]
+    [TestCase(@"\compressMMRests { cis1 R1*3 c1 }", "1 sharp, 0 natural")]
+    [TestCase(@"cis1 \break c1", "1 sharp, 1 natural, 2 F clef", Description = "on a new line")]
+    [TestCase(@"cis1 \key d \minor c1", "1 sharp, 0 natural, 1 flat")]
+    [TestCase(@"cis1~ cis1 c1", "1 sharp, 1 natural", Description = "after a tie")]
+    [TestCase(@"<< { cis'2 c' } \\ { cis2 c } >> << { c'1 } \\ { cis1 } >>", "3 sharp, 2 natural")]
+    // A note of the chord itself needs none, in whichever order they are written
+    [TestCase(@"<cis c'>2 c'", "1 sharp, 0 natural")]
+    [TestCase(@"<c' cis>2 cis", "1 sharp, 0 natural")]
+    [TestCase(@"cis2 \clef treble c2 cis1 c1", "2 sharp, 2 natural")]
+    [TestCase(@"\grace cis8 c'1 c1", "1 sharp, 2 natural")]
+    [TestCase(@"beses4 bes r2", "1 double flat, 1 flat, 0 natural flat")]
+    [TestCase(@"cis1 \accidentalStyle default c1 cis1", "2 sharp, 0 natural")]
+    [TestCase(@"cis2 cis' c'1", "2 sharp, 1 natural")]
+    public void ModernAccidentals(string notes, string expected)
+    {
+        string music = @"\accidentalStyle modern " + notes;
+        Assert.That(Count(expected, CMajor, "4/4", music), Is.EqualTo(expected));
+    }
+
+    // Only what the usual style would not write is in parentheses
+    [TestCase(@"modern-cautionary cis4 c c' cis r1", "2 sharp, 1 natural, 0 left parenthesis")]
+    [TestCase(@"modern-cautionary cis4 c' r2 c1", "1 sharp, 2 natural, 2 left parenthesis")]
+    [TestCase(@"modern-cautionary cis4 c'! c'? r", "1 sharp, 2 natural, 1 left parenthesis")]
+    [TestCase(@"forget cis4 cis c c!", "2 sharp, 1 natural")]
+    [TestCase(@"dodecaphonic cis4 c cis2~ cis4 b, cisis cis", "3 sharp, 2 natural, 1 double sharp")]
+    public void OtherStylesOfAccidentals(string notes, string expected)
+    {
+        string music = @"\accidentalStyle " + notes;
+        Assert.That(Count(expected, CMajor, "4/4", music), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void StyleOfAccidentalsIsForItsStaff()
+    {
+        Assert.That(
+            Count("2 sharp, 1 natural", CMajor, "4/4", @"\accidentalStyle modern cis1 c1", "cis1 c1"),
+            Is.EqualTo("2 sharp, 1 natural"));
+    }
+
+    // A string is a number in a circle, farther from the note than the fingers
+    [TestCase(@"c4\5 r r2", "(5) over")]
+    [TestCase(@"c4_\5 r r2", "(5) under")]
+    [TestCase(@"c4\10 r r2", "(10) over")]
+    [TestCase(@"g4\3-1\fermata r r2", "1 (3) fermata over")]
+    [TestCase(@"<c\5 e\4 g\3>4 r r2", "(4) (3) over, (5) under")]
+    [TestCase(@"<c-3\5 e-2\4 g-0\3>4 r r2", "2 0 (4) (3) over, 3 (5) under")]
+    [TestCase(@"<c_\5 e_\4 g^\6>4 r r2", "(6) over, (4) (5) under")]
+    [TestCase(@"<< { g'4\1 r r2 } \\ { c4\9 r r2 } >>", "(1) over, (9) under")]
+    [TestCase(@"c1\5~ c", "(5) over", Description = "only at the first of two tied notes")]
+    public void StringsAreInCircles(string notes, string expected)
+    {
+        Assert.That(Draw(new StringReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Left feet are under the notes and right ones over them
+    [TestCase(@"c4\lheel c\ltoe c\rheel c\rtoe",
+        "U under, V under, upside-down U over, upside-down V over")]
+    [TestCase(@"c4\heel c\toe c_\heel c_\toe",
+        "U over, upside-down V over, U under, upside-down V under")]
+    // Also those of the other voice
+    [TestCase(@"<< { c'1\ltoe } \\ { c1\rheel } >>", "V under, upside-down U over")]
+    [TestCase(@"<< { c'1\toe } \\ { c1\heel } >>", "U under, upside-down V over")]
+    [TestCase(@"c4\thumb c-1\thumb c_\thumb r",
+        "thumb over, finger 1 over, thumb over, thumb under")]
+    [TestCase(@"<c\thumb g-1>4 r r2", "thumb under, finger 1 over")]
+    // Where the stem is not, as an accent
+    [TestCase(@"c2\espressivo c'2\espressivo", "swell under, swell over")]
+    [TestCase(@"c2^\espressivo c'2_\espressivo\fermata", "swell over, swell under, fermata over")]
+    [TestCase(@"c2\halfopen c_\halfopen", "cut ring over, cut ring under")]
+    [TestCase(@"c4\segno\fermata c\coda-1 c\varcoda r",
+        "segno over, fermata over, coda over, finger 1 over, square coda over")]
+    [TestCase(@"c4\veryshortfermata c_\henzeshortfermata c\henzelongfermata r",
+        "very short fermata over, Henze short fermata under, Henze long fermata over")]
+    [TestCase(@"c4\varheel c_\vartoe c\heelcircle c\signumcongruentiae",
+        "upside-down U over, V under, ring over, signum over")]
+    [TestCase(@"<< { c'1\signumcongruentiae } \\ { c1\signumcongruentiae } >>",
+        "signum under, signum over")]
+    public void SignsAtNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new DrawnSignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The fingers of the right hand are letters after the heads, unless they have a side
+    [TestCase(
+        @"c4\rightHandFinger 1 e\rightHandFinger 2 g\rightHandFinger 3 b\rightHandFinger 4",
+        "p after, i after, m after, a after")]
+    [TestCase(@"c4^\rightHandFinger 1 c_\rightHandFinger 5 r2", "p over, x under")]
+    [TestCase(
+        @"<c\rightHandFinger 1 e\rightHandFinger 2 g\rightHandFinger 3>4 r r2",
+        "p after, i after, m after")]
+    [TestCase(
+        @"<c_\rightHandFinger 1 e^\rightHandFinger 2 g^\rightHandFinger 3>4 r r2",
+        "p under, i over, m over")]
+    // Side by side where the heads are a step apart
+    [TestCase(@"<c\rightHandFinger 1 d\rightHandFinger 2>4 r r2", "p after, i after")]
+    [TestCase(@"c4.\rightHandFinger 1 c8\rightHandFinger 2 r2", "p after, i after")]
+    [TestCase(@"c4\rightHandFinger 1\glissando g\bendAfter -4 \rightHandFinger 2 r2",
+        "p after, i after")]
+    [TestCase(@"<< { b4\rightHandFinger 2 r r2 } \\ { c4\rightHandFinger 1 r r2 } >>",
+        "p after, i after")]
+    [TestCase(@"<< { e4\rightHandFinger 2 r r2 } \\ { d4\rightHandFinger 1 r r2 } >>",
+        "i after, p after")]
+    [TestCase(@"<< { e4 r r2 } \\ { d4\rightHandFinger 1 r r2 } >>", "p after")]
+    [TestCase(@"<< { e4\rightHandFinger 2 r r2 } \\ { d4 r r2 } >>", "i after")]
+    [TestCase(@"<< { e4\rightHandFinger 2 r r2 } \\ { e4\rightHandFinger 1 r r2 } >>",
+        "i after, p after")]
+    [TestCase(@"c4\rightHandFinger 1~ c r2", "p after")]
+    public void FingersThatPluck(string notes, string expected)
+    {
+        Assert.That(Draw(new PluckReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // From the note outward: the finger, the letter and the string
+    [Test]
+    public void LetterIsBetweenTheFingerAndTheString()
+    {
+        Assert.That(
+            Draw(new OverReader("letter p"), CMajor, "4/4", @"c4-1\3^\rightHandFinger 1 r r2"),
+            Is.EqualTo("over all"));
+    }
+
+    // Those of grace notes are as small as their notes
+    [TestCase(@"\grace c'8-1 c'4-2 r r2", "1 over, large 2 over")]
+    [TestCase(@"\grace { c'16-1 d'-2 e'\3 } c'4 r r2", "1 over, 2 over, string 3 over")]
+    [TestCase(@"\grace c'8_1 c'4\2 r r2", "1 under, large string 2 over")]
+    [TestCase(@"\acciaccatura c'8_1 c'4 r r2", "1 under")]
+    [TestCase(@"\grace <c-1 e-2>8 c'4 r r2", "1 under, 2 over")]
+    [TestCase(@"\grace <c\rightHandFinger 1 e\rightHandFinger 2>8 c'4 r r2", "p beside, i beside")]
+    [TestCase(@"\afterGrace c'2 { d'16-3 c'-1 } r2", "3 over, 1 over")]
+    [TestCase(@"\appoggiatura { c'16_1 d'_2 } c'4 r r2", "1 under, 2 under")]
+    // On the side of their voice
+    [TestCase(@"<< { \grace c'8-1 c'2 } \\ { \grace e8-2 e2 } >> r2", "2 under, 1 over")]
+    public void SmallNotesHaveSmallMarks(string notes, string expected)
+    {
+        Assert.That(Draw(new SmallMarkReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The slur is right under the heads, and the fingers are under the slur
+    [Test]
+    public void SlurOfGraceNotesIsOverTheirFingers()
+    {
+        Assert.That(
+            Draw(new FingerUnderSlurReader(), CMajor, "4/4", @"\appoggiatura { c'16_1 d'_1 } c'4 r r2"),
+            Is.EqualTo("under the slur"));
+    }
+
+    // Where the stem is not, as at other notes, but smaller
+    [TestCase(@"\grace d8-. c'4-. r r2", "staccato in; large staccato over")]
+    [TestCase(@"\grace d8-> c'4 r r2", "accent under")]
+    [TestCase(@"\grace d8^> c'4 r r2", "accent over")]
+    [TestCase(@"\grace { d16\turn e\upbow } c'4\trill r r2", "turn over; up over; large trill over")]
+    [TestCase(@"\grace d8_\fermata c'4 r r2", "fermata under")]
+    [TestCase(@"\afterGrace c'2 { d16-. e-> } r2", "staccato in; accent under")]
+    // A dot is between its head and the slur, and an accent is outside
+    [TestCase(@"\appoggiatura d8-. c4 r r2", "staccato in, over the slur")]
+    [TestCase(@"\appoggiatura d8-> c4 r r2", "accent under, under the slur")]
+    [TestCase(@"<< { \grace c'8-> c'2 } \\ { \grace e8-> e2 } >> r2", "accent under; accent over")]
+    public void SmallNotesHaveSmallSigns(string notes, string expected)
+    {
+        Assert.That(Draw(new SmallSignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Two signs that are wider than their notes have room side by side
+    [Test]
+    public void WideSignsOfSmallNotesAreSideBySide()
+    {
+        Assert.That(
+            Draw(new FarApartReader(), CMajor, "4/4", @"\grace { d16\espressivo e\espressivo } c'2 r2"),
+            Is.EqualTo("apart"));
+    }
+
+    // Its end is at the lowest head, and accidentals and an arpeggio are on either side of it
+    [TestCase(@"c'4\bachschleifer r r2", "quarter stem down")]
+    [TestCase(@"cis'4\bachschleifer r r2", "sharp")]
+    public void ASlideIsInFrontOfItsNote(string notes, string next)
+    {
+        Assert.That(
+            Draw(new LeftReader("schleifer", next), CMajor, "4/4", notes),
+            Is.EqualTo("farther left"));
     }
 }

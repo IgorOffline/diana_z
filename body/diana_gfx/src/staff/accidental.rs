@@ -2,14 +2,37 @@
 
 use std::collections::{HashMap, HashSet};
 
-use diana_music::{Accidental, Key, Pitch};
+use diana_music::{Accidental, AccidentalStyle, Key, Pitch};
 
 use crate::smufl::{DOUBLE_FLAT, DOUBLE_SHARP, FLAT, NATURAL, NATURAL_FLAT, NATURAL_SHARP, SHARP};
+
+/// The accidental that a note has
+#[derive(Clone, Copy)]
+pub(super) struct WrittenSign {
+    pub(super) glyph: char,
+    /// It only reminds the reader, and says so with parentheses
+    pub(super) has_parentheses: bool,
+}
+
+/// The last note at some height
+#[derive(Clone, Copy)]
+struct HeardNote {
+    pitch: Pitch,
+    /// Counted from the first bar that the memory is for
+    bar: u32,
+    /// Notes that start later have a larger one
+    order: u32,
+}
 
 /// The accidentals written so far in one bar of one staff: a barline cancels them
 #[derive(Clone)]
 pub(super) struct AccidentalMemory {
     key: Key,
+    style: AccidentalStyle,
+    bar: u32,
+    order: u32,
+    /// The last note at each diatonic index in this bar and the one before, with or without a sign
+    heard: HashMap<i32, HeardNote>,
     /// The last note that has one, by its line or space as a diatonic index
     written: HashMap<i32, Pitch>,
     /// The diatonic indices where a reader can no longer be sure what holds, as a tie brought in a
@@ -24,9 +47,44 @@ impl AccidentalMemory {
     pub(super) fn new(key: Key) -> AccidentalMemory {
         AccidentalMemory {
             key,
+            style: AccidentalStyle::Default,
+            bar: 0,
+            order: 0,
+            heard: HashMap::new(),
             written: HashMap::new(),
             unsure: HashSet::new(),
             starts_line: false,
+        }
+    }
+
+    pub(super) fn set_style(&mut self, style: AccidentalStyle) {
+        self.style = style;
+    }
+
+    /// After a barline only the notes right before it still count, for a reminder
+    pub(super) fn next_bar(&mut self) {
+        self.written.clear();
+        self.unsure.clear();
+        self.bar += 1;
+        let last = self.bar - 1;
+        self.heard.retain(|_, note| note.bar >= last);
+    }
+
+    /// After several bars of rest nothing needs a reminder
+    pub(super) fn forget_notes(&mut self) {
+        self.heard.clear();
+    }
+
+    /// Notes at one time, once all of them have their accidentals from `next`
+    pub(super) fn hear(&mut self, pitches: &[Pitch]) {
+        self.order += 1;
+        for &pitch in pitches {
+            let note = HeardNote {
+                pitch,
+                bar: self.bar,
+                order: self.order,
+            };
+            self.heard.insert(pitch.diatonic_index(), note);
         }
     }
 
@@ -42,7 +100,9 @@ impl AccidentalMemory {
     /// only from C major to A minor, say, where no signature is seen, all of it still holds
     pub(super) fn change_key(&mut self, key: Key) {
         if key.fifths() != 0 || self.key.fifths() != 0 {
+            let style = self.style;
             *self = AccidentalMemory::new(key);
+            self.style = style;
         }
     }
 
@@ -62,7 +122,12 @@ impl AccidentalMemory {
     /// A note tied from the one before it keeps its pitch without one, unless a new line starts
     /// between the two, where a reader would have to look back; `is_shown` is for a note
     /// that has one in any case
-    pub(super) fn next(&mut self, pitch: Pitch, is_tied_in: bool, is_shown: bool) -> Option<char> {
+    pub(super) fn next(
+        &mut self,
+        pitch: Pitch,
+        is_tied_in: bool,
+        is_shown: bool,
+    ) -> Option<WrittenSign> {
         let line = pitch.diatonic_index();
         let wanted = pitch.accidental.semitones();
         let current = self.current(pitch);
@@ -72,17 +137,65 @@ impl AccidentalMemory {
             }
             self.unsure.insert(line);
             if self.starts_line {
-                return Some(sign(pitch.accidental, current));
+                return Some(WrittenSign {
+                    glyph: sign(pitch.accidental, current),
+                    has_parentheses: false,
+                });
             }
             return None;
         }
         let is_unsure = self.unsure.remove(&line);
-        if wanted == current && !is_unsure && !is_shown {
+        let is_needed = match self.style {
+            AccidentalStyle::Forget => wanted != self.key.alteration(pitch.letter),
+            AccidentalStyle::Dodecaphonic => true,
+            _ => wanted != current || is_unsure,
+        };
+        if !is_needed && !is_shown && !self.has_reminder(pitch) {
             return None;
         }
         self.written.insert(line, pitch);
-        let before = if is_unsure { 0 } else { current };
-        Some(sign(pitch.accidental, before))
+        // Only the default style has a natural in front of the sharp after a double sharp
+        let before = if is_unsure || self.style != AccidentalStyle::Default {
+            0
+        } else {
+            current
+        };
+        Some(WrittenSign {
+            glyph: sign(pitch.accidental, before),
+            has_parentheses: self.style == AccidentalStyle::ModernCautionary
+                && !is_needed
+                && !is_shown,
+        })
+    }
+
+    /// Whether the reader may still have another accidental in mind, from another octave in this
+    /// bar, or from the same height in the bar before
+    fn has_reminder(&self, pitch: Pitch) -> bool {
+        if !matches!(
+            self.style,
+            AccidentalStyle::Modern | AccidentalStyle::ModernCautionary
+        ) {
+            return false;
+        }
+        let same_height = self.heard.get(&pitch.diatonic_index());
+        if same_height.is_some_and(|note| note.pitch.accidental != pitch.accidental) {
+            return true;
+        }
+        let mut last: Option<HeardNote> = None;
+        for &note in self.heard.values() {
+            if note.bar != self.bar || note.pitch.letter != pitch.letter {
+                continue;
+            }
+            // Of notes at the same time it is the one at this height, or else the highest one
+            let place = |note: HeardNote| {
+                let line = note.pitch.diatonic_index();
+                (note.order, line == pitch.diatonic_index(), line)
+            };
+            if last.is_none_or(|last| place(note) > place(last)) {
+                last = Some(note);
+            }
+        }
+        last.is_some_and(|last| last.pitch.accidental != pitch.accidental)
     }
 
     /// Adds what these notes of one voice leave behind, in `voice`, where the voices before it have
@@ -94,10 +207,14 @@ impl AccidentalMemory {
         notes: &[Pitch],
         others: &[Pitch],
     ) {
+        self.order = self.order.max(voice.order);
         for pitch in notes {
             let line = pitch.diatonic_index();
             if others.iter().any(|other| other.diatonic_index() == line) {
                 continue;
+            }
+            if let Some(&note) = voice.heard.get(&line) {
+                self.heard.insert(line, note);
             }
             match voice.written.get(&line) {
                 Some(&written) => self.written.insert(line, written),
