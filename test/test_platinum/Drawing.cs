@@ -560,6 +560,12 @@ public class Drawing
             case "cross": return "E0A9";
             case "diamond": return "E0D9";
             case "whole diamond": return "E0D8";
+            case "filled diamond": return "E0DB";
+            case "circled cross": return "E0B3";
+            case "triangle": return "E0BE";
+            case "hollow triangle": return "E0BD";
+            case "percussion clef": return "E069";
+            case "percussion box clef": return "E06A";
             case "double whole head": return "E0A0";
             case "longa head": return "E0A1";
             case "whole head": return "E0A2";
@@ -653,6 +659,7 @@ public class Drawing
             case "mordent": return "E56D";
             case "turn": return "E567";
             case "open": return "E5E7";
+            case "stopped": return "E5E5";
             case "harmonic": return "E614";
             case "finger 0": return "ED10";
             case "finger 1": return "ED11";

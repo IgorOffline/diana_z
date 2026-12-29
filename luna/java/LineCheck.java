@@ -19,7 +19,8 @@ final class LineCheck {
   /**
    * A tied note must be followed by a note of the same pitch; only what is between events, such as
    * a bar check, may sit in between. After a chord one pitch that both have is enough, and only
-   * what both have is held on; but a ~ inside the chord, as in <c~ e>4, needs its own pitch
+   * what both have is held on; but a ~ inside the chord, as in <c~ e>4, needs its own pitch. Drums
+   * go by their order instead, as DrumReader.checkTies says
    */
   static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
@@ -121,6 +122,9 @@ final class LineCheck {
       one.add(item.pitches().get(tied.get(i)));
       checkTie(item.marks.noteTies.get(i), one, after);
     }
+    if (DrumReader.areDrums(item.pitches())) {
+      DrumReader.checkTies(item, after);
+    }
   }
 
   /** A ~ that holds these pitches on into `after`, which must have one of them at least */
@@ -135,7 +139,9 @@ final class LineCheck {
               + show(pitches)
               + " to "
               + show(after.pitches())
-              + ": a tie needs the same pitch on both sides");
+              + ": a tie needs the same "
+              + (DrumReader.areDrums(pitches) ? "drum" : "pitch")
+              + " on both sides");
     }
     if (after.marks.openTieBefore != null) {
       throw tiedAlready(after.marks.openTieBefore, "from", "to the one before");
@@ -629,7 +635,7 @@ final class LineCheck {
     return false;
   }
 
-  /** D3 for a note, and <C3 E3> for a chord */
+  /** D3 for a note, <C3 E3> for a chord, and sn for a drum */
   private static String show(List<Pitch> pitches) {
     if (pitches.size() == 1) {
       return pitches.get(0).toString();

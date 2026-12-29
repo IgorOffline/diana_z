@@ -447,6 +447,37 @@ public abstract class MusicTest : BatchedTest
             }
         }
 
+        /// Keeps the notes that are struck on each of the 16 channels
+        #[derive(Clone, Default)]
+        struct ChannelLog(Arc<Mutex<[Vec<String>; 16]>>);
+
+        impl diana_midi_spi::MidiSink for ChannelLog {
+            fn send(&mut self, message: &[u8]) -> Result<(), String> {
+                if message[0] & 0xF0 == 0x90 {
+                    let channel = (message[0] & 0x0F) as usize;
+                    self.0.lock().unwrap()[channel].push(message[1].to_string());
+                }
+                Ok(())
+            }
+        }
+
+        /// The notes on each channel that has any, counted from 1
+        fn channels(meter: Meter, part: &[Event]) -> String {
+            let log = ChannelLog::default();
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(log.clone())));
+            let mut clock = Clock { moments: Vec::new(), goes_on: true };
+            let part = voices(part, 0)[0].events.clone();
+            diana_audio::Musician::new("test", part, meter, Vec::new(), Vec::new(), Vec::new(), player)
+                .play(&mut clock);
+            let mut channels: Vec<String> = Vec::new();
+            for (index, notes) in log.0.lock().unwrap().iter().enumerate() {
+                if !notes.is_empty() {
+                    channels.push(format!("{}: {}", index + 1, notes.join(" ")));
+                }
+            }
+            channels.join(", ")
+        }
+
         fn score(meter: Meter, staves: &[&[Event]]) -> Score {
             let key = Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major };
             let staves = staves.iter().map(|events| Staff {

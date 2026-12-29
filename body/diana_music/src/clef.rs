@@ -9,6 +9,10 @@ pub enum ClefSign {
     C,
     /// The F under middle C
     F,
+    /// Two thick strokes, for drums; a note with a pitch is where the C clef on its line has it
+    Percussion,
+    /// The same as a tall box
+    PercussionBox,
 }
 
 /// The sign at the start of a staff, or where it changes, which says which line each note sits on
@@ -35,6 +39,9 @@ impl Clef {
     pub const BASS: Clef = Clef::new(ClefSign::F, 6);
     pub const SUBBASS: Clef = Clef::new(ClefSign::F, 8);
 
+    pub const PERCUSSION: Clef = Clef::new(ClefSign::Percussion, 4);
+    pub const PERCUSSION_BOX: Clef = Clef::new(ClefSign::PercussionBox, 4);
+
     const fn new(sign: ClefSign, line: i32) -> Clef {
         Clef {
             sign,
@@ -56,7 +63,9 @@ impl Clef {
     pub const fn bottom_line(self) -> i32 {
         let named = match self.sign {
             ClefSign::G => Pitch::new(Letter::G, Accidental::Natural, 4),
-            ClefSign::C => Pitch::new(Letter::C, Accidental::Natural, 4),
+            ClefSign::C | ClefSign::Percussion | ClefSign::PercussionBox => {
+                Pitch::new(Letter::C, Accidental::Natural, 4)
+            }
             ClefSign::F => Pitch::new(Letter::F, Accidental::Natural, 3),
         };
         named.diatonic_index() - self.line + 7 * self.octaves

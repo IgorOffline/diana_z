@@ -23,12 +23,13 @@ pub(crate) fn extra_velocity(articulations: &[Articulation]) -> u8 {
     extra
 }
 
-/// Those of the notes of `event` that this key of the piano plays, without those of all its notes
+/// The articulations of those notes of `event` that have this MIDI note number, without those of
+/// all its notes
 pub(crate) fn own_articulations(event: &Event, note_number: u8) -> Vec<Articulation> {
     let mut own: Vec<Articulation> = Vec::new();
     for each in event.note_articulations() {
-        if let Some(pitch) = event.pitches().get(each.note)
-            && pitch.midi_note_number() == note_number
+        if let Some(&pitch) = event.pitches().get(each.note)
+            && event.midi_note_number(pitch) == note_number
         {
             own.push(each.articulation);
         }

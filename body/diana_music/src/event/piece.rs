@@ -54,7 +54,10 @@ impl Event {
     pub fn held_into(&self, next: &Event) -> Vec<Pitch> {
         let mut held: Vec<Pitch> = Vec::new();
         for &pitch in &self.pitches {
-            if self.ties(pitch) && next.pitches.contains(&pitch) {
+            // Two drums may share a place, but a tie is between two notes of the same one
+            let is_same =
+                next.pitches.contains(&pitch) && self.drum_at(pitch) == next.drum_at(pitch);
+            if self.ties(pitch) && is_same {
                 held.push(pitch);
             }
         }
@@ -96,6 +99,7 @@ impl Event {
             }
             pieces.push(Event {
                 pitches: self.pitches.clone(),
+                drums: self.drums.clone(),
                 length,
                 bar_rest: None,
                 bar_count: 1,

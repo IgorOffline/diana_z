@@ -80,6 +80,8 @@ final class SymbolReader {
     CLEFS.put("bass", "BASS");
     CLEFS.put("F", "BASS");
     CLEFS.put("subbass", "SUBBASS");
+    CLEFS.put("percussion", "PERCUSSION");
+    CLEFS.put("varpercussion", "PERCUSSION_BOX");
 
     CLEF_NUMBERS.put("_8", -1);
     CLEF_NUMBERS.put("^8", 1);
@@ -173,7 +175,11 @@ final class SymbolReader {
     return pitch(ctx, OCTAVE_WITHOUT_MARKS + marks(ctx.octave()));
   }
 
+  /** The same, but the octave is given; a \transpose, for example, cannot go to a drum */
   static Pitch pitch(LunaParser.PitchContext ctx, int octave) {
+    if (DrumReader.isDrum(ctx)) {
+      throw CompileError.at(ctx, "this must be a pitch like c', not a drum like " + ctx.getText());
+    }
     Token name = ctx.NOTE_NAME().getSymbol();
     return new Pitch(letter(name), accidental(name), octave);
   }

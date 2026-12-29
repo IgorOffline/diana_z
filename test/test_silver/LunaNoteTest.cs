@@ -272,10 +272,11 @@ public class LunaNoteTest : LunaTranslatorTest
         @"<c\trill e\trill>4",
         @"1:21: a chord has at most one \trill, whether it is inside its < > or after them")]
     // The length belongs to the whole chord
-    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {CROSS, '\\hide', NOTE_NAME, '>',"
+    [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {CROSS, '\\hide', NOTE_NAME,"
+        + " DRUM_NAME, '>',"
         + " '\\parenthesize'}")]
     [TestCase("<>4", "1:12: mismatched input '>' expecting {CROSS, '\\hide', NOTE_NAME,"
-        + " '\\parenthesize'}")]
+        + " DRUM_NAME, '\\parenthesize'}")]
     public void Chords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

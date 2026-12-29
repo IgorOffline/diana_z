@@ -7,8 +7,8 @@ use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::{Part, System};
 use crate::smufl::{
-    C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF, NATURAL, SHARP,
-    SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
+    C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF, NATURAL,
+    PERCUSSION_BOX_CLEF, PERCUSSION_CLEF, SHARP, SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
 };
 use crate::{Engraver, smufl};
 
@@ -18,7 +18,12 @@ struct ClefLook {
     number: Option<char>,
     /// Where the middle of the number is, as a part of the width of the sign
     number_middle: f32,
+    /// How large the sign is drawn: 1 for the size of its glyph
+    scale: f32,
 }
+
+/// The font has no small clefs for drums, but the other small ones are about this much smaller
+const SMALL_PERCUSSION_CLEF: f32 = 0.75;
 
 /// Where the clef changes, its sign `is_small`
 const fn look(clef: Clef, is_small: bool) -> ClefLook {
@@ -26,6 +31,8 @@ const fn look(clef: Clef, is_small: bool) -> ClefLook {
     let (sign, small, number_middle) = match clef.sign {
         ClefSign::G => (G_CLEF, SMALL_G_CLEF, if is_under { 0.4 } else { 0.55 }),
         ClefSign::C => (C_CLEF, SMALL_C_CLEF, 0.5),
+        ClefSign::Percussion => (PERCUSSION_CLEF, PERCUSSION_CLEF, 0.5),
+        ClefSign::PercussionBox => (PERCUSSION_BOX_CLEF, PERCUSSION_BOX_CLEF, 0.5),
         ClefSign::F => (F_CLEF, SMALL_F_CLEF, if is_under { 0.35 } else { 0.4 }),
     };
     ClefLook {
@@ -36,6 +43,10 @@ const fn look(clef: Clef, is_small: bool) -> ClefLook {
             _ => Some(CLEF_15),
         },
         number_middle,
+        scale: match clef.sign {
+            ClefSign::Percussion | ClefSign::PercussionBox if is_small => SMALL_PERCUSSION_CLEF,
+            _ => 1.0,
+        },
     }
 }
 
@@ -159,7 +170,7 @@ impl Engraver {
     ) -> Option<ChangeBox> {
         let look = look(clef, is_small);
         let y = system.lines.y(staff, clef.line);
-        let width = canvas.glyph(self, look.sign, x, y)?;
+        let width = canvas.scaled_glyph(self, look.sign, x, y, look.scale)?;
         let (low, high) = self.clef_reach(system, clef, is_small, staff)?;
         if let Some(number) = look.number {
             let bounds = self.outline(number)?.bounds;
@@ -195,8 +206,8 @@ impl Engraver {
         let look = look(clef, is_small);
         let sign = self.outline(look.sign)?.bounds;
         let y = system.lines.y(staff, clef.line);
-        let mut low = y + sign.y_min;
-        let mut high = y + sign.y_max;
+        let mut low = y + look.scale * sign.y_min;
+        let mut high = y + look.scale * sign.y_max;
         if let Some(number) = look.number {
             let bounds = self.outline(number)?.bounds;
             let height = bounds.y_max - bounds.y_min;

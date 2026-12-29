@@ -610,6 +610,33 @@ score later_dynamic \header { title = "Louder and Softer on One Note" composer =
   >>
 >>
 
+score drum_set \header { title = "Drums" composer = "An exercise" } <<
+  \new DrumStaff \with { instrumentName = "Drums" } <<
+    \new DrumVoice \drummode {
+      \voiceOne \time 4/4 \tempo 4 = 96
+      cymc8 hh hh hh hh hh hh hho | hhc hh <hh sn>-> hh hh hh <hh sn>-> hho | \break
+      cymr8 cymr rb cymr cymr4 cymch | ss8 hc cb vibs hhho4 cyms | \break
+      sn16 sn sn sn tomh tomh tommh tommh tomml tomml toml toml tomfh tomfh tomfl tomfl |
+      \tuplet 3/2 { sn8 sn sn } sn8 \acciaccatura sn8 sn sn2:32\< | \break
+      \stemUp sn1:32~ | <sn cymc>4\f r <cymc sn>2 \bar "|."
+    }
+    \new DrumVoice \drummode {
+      \voiceTwo
+      bd4 sn bd8 bd sn4 | bd4 hhp bd hhp | \break
+      bd4 hhs bd hhs | bd2 bda | \break
+      bd4 hhp bd hhp | bd hhp bd2 | \break
+      bd4 bd bd bd | bd r bd2
+    }
+  >>
+  \new Staff \with { instrumentName = "Bass" } {
+    \clef bass
+    d,4 d8 a, d,4 a, | d, fis, g, a, | \break
+    b,,4 b,8 a, g,4 e, | a,,2 a, | \break
+    d4 c b, a, | g,2 a, | \break
+    a,,1 | d,4 r d,2 |
+  }
+>>
+
 score chord_open_tie \header { title = "Open Ties inside Chords" composer = "An exercise" } <<
   \new PianoStaff <<
     \new Staff {

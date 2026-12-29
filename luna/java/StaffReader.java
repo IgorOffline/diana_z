@@ -25,6 +25,11 @@ final class StaffReader {
   /** The chord names that have no staff under them yet, or null */
   private LunaParser.ChordNamesContext lastChords;
 
+  /** \new DrumStaff \drummode { bd4 sn }, or \drums { bd4 sn } */
+  static boolean isForDrums(LunaParser.StaffContext ctx) {
+    return ctx.DRUMS() != null || ctx.kind.getType() == LunaLexer.DRUM_STAFF;
+  }
+
   /** All parts of a score, or of a group */
   void read(List<LunaParser.ScorePartContext> parts) {
     for (LunaParser.ScorePartContext part : parts) {

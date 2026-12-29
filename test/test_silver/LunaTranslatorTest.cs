@@ -9,9 +9,8 @@ public abstract class LunaTranslatorTest : BatchedTest
 
     protected const string UnknownClef =
         " is not supported: use treble, french, soprano, mezzosoprano, alto, tenor, baritone,"
-        + " varbaritone, bass or subbass, or one of them with _8, ^8, _15 or ^15 between quotes,"
-        + " like"
-        + " \\clef \"treble_8\"";
+        + " varbaritone, bass, subbass, percussion or varpercussion, or one of them with _8, ^8,"
+        + " _15 or ^15 between quotes, like \\clef \"treble_8\"";
 
     protected const string NotInMusic =
         " is not allowed in music: write notes like d4 fis8. bes'2~,"
@@ -53,7 +52,7 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" \after 4 \f c2,"
         + @" << { c'4 } \\ { e4 } >>,"
         + @" \relative { }, \fixed c' { }, \transpose c d { }, \change Staff = ""left"","
-        + @" or \melody for what is in music melody { }, and close with }";
+        + @" \drummode { bd4 sn hh } for drums on a \new DrumStaff, or \melody for what is in music melody { }, and close with }";
 
     // What words cannot have
     protected const string GraceNoteMarks =

@@ -209,6 +209,13 @@ public class FontTest : BatchedTest
         + " noteheadDiamondWhole")]
     [TestCase(@"\time 4/2 \harmonicsOn e\breve", "fClef timeSig4 timeSig2"
         + " noteheadDiamondDoubleWhole")]
+    [TestCase(
+        @"\drummode { hh4 cb cb2 }",
+        "noteheadXBlack noteheadTriangleUpBlack noteheadTriangleUpWhite")]
+    [TestCase(
+        @"\drummode { cymc4 vibs hhc hho }",
+        "noteheadCircleX noteheadDiamondBlack noteheadXBlack brassMuteClosed"
+            + " brassMuteOpen")]
     public void HeadsOfOtherShapes(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));

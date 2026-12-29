@@ -701,9 +701,11 @@ impl Engraver {
         } else {
             &note.heads[note.heads.len() - 1]
         };
-        let mut from_head = SCALE * stem_from_head(note.length.duration, first.shape) * lines.space;
-        let mut to_head =
-            SCALE * stem_length_from_head(note.length.duration, first.shape) * lines.space;
+        let mut from_head =
+            SCALE * stem_from_head(note.length.duration, first.shape, grace.stem_up) * lines.space;
+        let mut to_head = SCALE
+            * stem_length_from_head(note.length.duration, first.shape, grace.stem_up)
+            * lines.space;
         let mut stem_x = at.x + note.x;
         if grace.stem_up {
             stem_x += SCALE * (head - STEM_THICKNESS * lines.space);

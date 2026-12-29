@@ -23,8 +23,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
   /** What comes after the name of a clef that there is not */
   static final String UNKNOWN_CLEF =
       " is not supported: use treble, french, soprano, mezzosoprano, alto, tenor, baritone,"
-          + " varbaritone, bass or subbass, or one of them with _8, ^8, _15 or ^15 between quotes,"
-          + " like \\clef \"treble_8\"";
+          + " varbaritone, bass, subbass, percussion or varpercussion, or one of them with _8, ^8,"
+          + " _15 or ^15 between quotes, like \\clef \"treble_8\"";
 
   static final String ACCIDENTAL_STYLES =
       "write \\accidentalStyle default, modern, modern-cautionary, forget or dodecaphonic";
@@ -39,6 +39,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
   private static final String OMISSIONS =
       "write \\omit Stem, Flag, Dots, Accidental, TupletNumber or TupletBracket, or \\hide c4 for a"
           + " note without its head";
+
+  /** What comes after a name in a \drummode that is not the name of a drum */
+  static final String DRUM_NAMES =
+      " is not the name of a drum: use bda or bd for a bass drum, sn, sna, sne, ss or hc for a"
+          + " snare, its rim or a clap, tomfl, tomfh, toml, tomml, tommh or tomh for a tom, hh,"
+          + " hhc, hho, hhho, hhp or hhs for a hi-hat, cymc, cymca, cymcb, cymr, cymra, cymrb,"
+          + " cymch, cyms or rb for a cymbal, cb for a cowbell, or vibs for a vibraslap";
 
   /** What comes after something that music cannot have */
   static final String NOT_IN_MUSIC =
@@ -74,7 +81,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " \\volta 1 { e } }, \\fine, \\section, \\sectionLabel \"Trio\", \\tuplet 3/2 { },"
           + " \\grace d8 c4, \\afterGrace c2 { d16 e }, \\after 4 \\f c2,"
           + " << { c'4 } \\\\ { e4 } >>, \\relative { },"
-          + " \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\", or \\melody for what"
+          + " \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\","
+          + " \\drummode { bd4 sn hh } for drums on a \\new DrumStaff, or \\melody for what"
           + " is in music melody { }, and close with }";
 
   /**
@@ -90,9 +98,11 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterVoiceEquals = false;
     NameIndex names = new NameIndex(tokens.getTokens());
     boolean isAfterTonic = false;
-    // How many braces and << are open, and how many were where the last \new Staff is
+    // How many braces and << are open, and how many were where the last staff started
     int depth = 0;
     int staffDepth = -1;
+    // The same for the \drummode or \drums that is open; -1 outside of them
+    int drumDepth = -1;
     boolean isAfterVerseNumber = false;
     // After the 72 of 4 = 72 - 80, and after its -
     boolean isAfterSpeed = false;
@@ -188,18 +198,30 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + token.getText()
                 + " { c1 g:7 }");
       }
+      if (token.getText().equals("\\drummode") || token.getText().equals("\\drums")) {
+        throw CompileError.at(
+            token,
+            token.getText() + " has its drums in braces, as in " + token.getText() + " { bd4 sn }");
+      }
       if (token.getType() == LunaLexer.ADD_LYRICS && depth != staffDepth) {
         throw CompileError.at(
             token,
             "\\addlyrics comes right after the } of a staff, as in \\new Staff { c'4 d' }"
                 + " \\addlyrics { Hel -- lo }");
       }
-      if (token.getType() == LunaLexer.STAFF
-          && before != null
-          && before.getType() == LunaLexer.NEW) {
+      boolean isStaff =
+          token.getType() == LunaLexer.STAFF || token.getType() == LunaLexer.DRUM_STAFF;
+      if (token.getType() == LunaLexer.DRUMS
+          || isStaff && before != null && before.getType() == LunaLexer.NEW) {
         staffDepth = depth;
       }
+      if (token.getType() == LunaLexer.DRUM_MODE || token.getType() == LunaLexer.DRUMS) {
+        drumDepth = depth;
+      }
       depth += depthChange(token);
+      if (depth == drumDepth) {
+        drumDepth = -1;
+      }
       boolean isAfterClef = before != null && before.getType() == LunaLexer.CLEF;
       if (isAfterClef && !canBeClef(token)) {
         throw CompileError.at(token, "clef '" + token.getText() + "'" + UNKNOWN_CLEF);
@@ -251,8 +273,14 @@ public final class LunaError implements CompileError.LexerErrorWording {
       boolean isEquals = token.getType() == LunaLexer.EQUALS;
       boolean isStaffName = isAfterStaffEquals;
       boolean isVoiceName = isAfterVoiceEquals;
-      isAfterVoiceEquals = isEquals && before != null && before.getType() == LunaLexer.VOICE;
-      isAfterStaffEquals = isEquals && before != null && before.getType() == LunaLexer.STAFF;
+      isAfterVoiceEquals =
+          isEquals
+              && before != null
+              && (before.getType() == LunaLexer.VOICE || before.getType() == LunaLexer.DRUM_VOICE);
+      isAfterStaffEquals =
+          isEquals
+              && before != null
+              && (before.getType() == LunaLexer.STAFF || before.getType() == LunaLexer.DRUM_STAFF);
       boolean isAfterNew = before != null && before.getType() == LunaLexer.NEW;
       boolean isAfterEquals = before != null && before.getType() == LunaLexer.EQUALS;
       boolean isAfterChordNames = before != null && before.getType() == LunaLexer.CHORD_NAMES;
@@ -275,7 +303,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
             token,
             "\\new "
                 + token.getText()
-                + " is not supported: use \\new Staff { }, \\new PianoStaff << >> with the"
+                + " is not supported: use \\new Staff { }, \\new DrumStaff \\drummode { } for"
+                + " drums, \\new PianoStaff << >> with the"
                 + " staves of a piano, \\new ChoirStaff << >> or \\new StaffGroup << >> with"
                 + " those of singers or other players, or \\new ChordNames \\chordmode { } over a"
                 + " staff");
@@ -297,6 +326,11 @@ public final class LunaError implements CompileError.LexerErrorWording {
             token,
             "a \\header comes before the << of its score, as in score waltz"
                 + " \\header { title = \"Little Waltz\" } << >>");
+      }
+      if (token.getType() == LunaLexer.WORD
+          && drumDepth >= 0
+          && !token.getText().startsWith("\\")) {
+        throw CompileError.at(token, token.getText() + DRUM_NAMES);
       }
       if (token.getType() == LunaLexer.WORD) {
         throw CompileError.at(token, "'" + token.getText() + "'" + NOT_IN_MUSIC);
@@ -372,6 +406,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
   private static boolean canBeInParentheses(Token token) {
     int type = token.getType();
     return type == LunaLexer.NOTE_NAME
+        || type == LunaLexer.DRUM_NAME
         || type == LunaLexer.NUMBER
         || type == LunaLexer.BREVE
         || type == LunaLexer.LONGA
@@ -401,6 +436,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
       case LunaLexer.ADD_LYRICS:
       case LunaLexer.LYRICS_TO:
       case LunaLexer.CHORD_MODE:
+      case LunaLexer.DRUM_MODE:
+      case LunaLexer.DRUMS:
       case LunaLexer.CHORDS:
         return 1;
       case LunaLexer.RBRACE:
@@ -525,7 +562,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
   }
 
   private static boolean isName(Token token) {
-    return token.getType() == LunaLexer.NOTE_NAME || isOctave(token);
+    int type = token.getType();
+    return type == LunaLexer.NOTE_NAME || type == LunaLexer.DRUM_NAME || isOctave(token);
   }
 
   private static boolean isOctave(Token token) {

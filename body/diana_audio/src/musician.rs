@@ -64,7 +64,11 @@ impl Musician {
             timeline: Timeline::new(tempos),
             pedals,
             keys,
-            player,
+            player: if has_drums(&events) {
+                player.for_drums()
+            } else {
+                player
+            },
         }
     }
 
@@ -158,7 +162,7 @@ impl Musician {
     fn early_ends(&self, index: usize, start: u32, end: f64) -> Vec<NoteEnd> {
         let event = &self.events[index];
         let seconds_per_tick = self.timeline.tempo(start).seconds_per_tick();
-        let held = note_numbers(&self.held_after(index));
+        let held = note_numbers(event, &self.held_after(index));
         let times = (f64::from(start), f64::from(event.ticks()));
         early_ends(event, &held, times, seconds_per_tick, end)
     }
@@ -226,13 +230,13 @@ impl Musician {
 
             let mut held_pitches = self.held_at(index);
             held_pitches.extend(self.held_from_graces(index));
-            let mut held = note_numbers(&held_pitches);
-            let mut notes = note_numbers(event.pitches());
+            let mut held = note_numbers(event, &held_pitches);
+            let mut notes = note_numbers(event, event.pitches());
             let ticks_per_second = 1.0 / self.timeline.tempo(event_start).seconds_per_tick();
             let slide_steps = slide_steps(
                 event,
                 graces.first().or(self.events.get(index + 1)),
-                &note_numbers(&self.held_after(index)),
+                &note_numbers(event, &self.held_after(index)),
                 (f64::from(event_start), end.min(grace_start)),
                 ticks_per_second,
             );
@@ -277,7 +281,7 @@ impl Musician {
             sounding = notes;
 
             if let Some(ornament) = &ornaments[index] {
-                let mut chord = note_numbers(event.pitches());
+                let mut chord = note_numbers(event, event.pitches());
                 let velocity = own_velocity(event, ornament.note, velocities[index].velocity);
                 for note in &ornament_notes {
                     while !early.is_empty() && early[0].at <= note.at {
@@ -336,7 +340,7 @@ impl Musician {
                     break;
                 }
                 // What a tie holds on is as long as the note it is tied to
-                let held_on = note_numbers(&self.held_after(index));
+                let held_on = note_numbers(event, &self.held_after(index));
                 for &note_number in &sounding {
                     if !held_on.contains(&note_number) {
                         self.player.note_off(note_number);
@@ -351,7 +355,7 @@ impl Musician {
                     finished = false;
                     break;
                 }
-                let held_on = note_numbers(&self.held_after(index));
+                let held_on = note_numbers(event, &self.held_after(index));
                 for &note_number in &sounding {
                     if !held_on.contains(&note_number) {
                         self.player.note_off(note_number);
@@ -440,7 +444,7 @@ fn play_grace(
     let mut held: Vec<u8> = Vec::new();
     let velocities = grace_velocities(notes, before, after);
     for (index, note) in notes.iter().enumerate() {
-        let mut numbers = note_numbers(note.pitches());
+        let mut numbers = note_numbers(note, note.pitches());
         for &note_number in &numbers {
             if !held.contains(&note_number) {
                 let velocity = own_velocity(note, note_number, velocities[index]);
@@ -449,7 +453,7 @@ fn play_grace(
         }
         let next = notes.get(index + 1).or(next);
         held = match next {
-            Some(next) => note_numbers(&note.held_into(next)),
+            Some(next) => note_numbers(note, &note.held_into(next)),
             None => Vec::new(),
         };
         let start = from + (to - from) * f64::from(done) / total;
@@ -523,7 +527,7 @@ fn early_ends(
         return early;
     }
     let full = Duration::from_secs_f64(ticks * seconds_per_tick);
-    for number in note_numbers(event.pitches()) {
+    for number in note_numbers(event, event.pitches()) {
         let mut articulations = own_articulations(event, number);
         if articulations.is_empty() || held.contains(&number) {
             continue;
@@ -551,6 +555,16 @@ fn strokes(notes: &[Event]) -> Vec<Event> {
     strokes
 }
 
+/// Whether these events are for drums: a voice has either only drums or only notes with a pitch
+fn has_drums(events: &[Event]) -> bool {
+    for event in events {
+        if !event.struck_drums().is_empty() {
+            return true;
+        }
+    }
+    false
+}
+
 /// How many notes these grace notes strike: not those that a tie between them holds on
 fn struck(notes: &[Event]) -> usize {
     let mut count = 0;
@@ -576,11 +590,12 @@ fn written_ticks(notes: &[Event]) -> u32 {
     ticks
 }
 
-/// The MIDI note numbers of these pitches, each one once: C sharp and D flat share one
-fn note_numbers(pitches: &[Pitch]) -> Vec<u8> {
+/// The MIDI note numbers of these pitches of `event`, or of the drums written there, each one once:
+/// C sharp and D flat share one, and so do the hi-hat and the closed hi-hat
+fn note_numbers(event: &Event, pitches: &[Pitch]) -> Vec<u8> {
     let mut numbers: Vec<u8> = Vec::new();
-    for pitch in pitches {
-        let number = pitch.midi_note_number();
+    for &pitch in pitches {
+        let number = event.midi_note_number(pitch);
         if !numbers.contains(&number) {
             numbers.push(number);
         }
