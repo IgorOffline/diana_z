@@ -8,6 +8,7 @@ final class GraceMark {
   final Grace grace;
   final Token start;
 
+  /** The ( at the first of them when it has just one, and null otherwise */
   final Token slurStart;
 
   GraceMark(Grace grace, Token start, Token slurStart) {

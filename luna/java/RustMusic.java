@@ -19,12 +19,15 @@ import luna.Music.Grace;
 import luna.Music.Header;
 import luna.Music.InstrumentName;
 import luna.Music.Key;
+import luna.Music.LaterMark;
 import luna.Music.Length;
 import luna.Music.MarkGroup;
 import luna.Music.Note;
+import luna.Music.NoteArticulation;
 import luna.Music.NoteFinger;
 import luna.Music.NotePluck;
 import luna.Music.NoteString;
+import luna.Music.NoteTechnique;
 import luna.Music.PianoStaff;
 import luna.Music.Pitch;
 import luna.Music.RehearsalMark;
@@ -32,13 +35,16 @@ import luna.Music.Rest;
 import luna.Music.Score;
 import luna.Music.ShownAccidental;
 import luna.Music.SignSide;
+import luna.Music.SignStyle;
 import luna.Music.Skip;
+import luna.Music.SlurPoint;
 import luna.Music.Staff;
 import luna.Music.StaffGroup;
 import luna.Music.Syllable;
 import luna.Music.Tempo;
 import luna.Music.TextPart;
 import luna.Music.Time;
+import luna.Music.TrillNote;
 import luna.Music.Tuplet;
 import luna.Music.VerseNumber;
 
@@ -254,6 +260,7 @@ public class RustMusic {
           + changes(event.changes)
           + marks(event)
           + sides(event.changes.sides)
+          + styles(event.changes.styles)
           + (rest.goesOn ? ".going_on(" + rest.isCompressed + ")" : "");
     }
     if (!(event instanceof Note)) {
@@ -264,6 +271,7 @@ public class RustMusic {
           + changes(event.changes)
           + marks(event)
           + sides(event.changes.sides)
+          + styles(event.changes.styles)
           + (height == null ? "" : ".at_pitch(" + pitch(height) + ")");
     }
     Note note = (Note) event;
@@ -279,7 +287,8 @@ public class RustMusic {
         + ")"
         + changes(event.changes)
         + marks(event)
-        + sides(event.changes.sides);
+        + sides(event.changes.sides)
+        + styles(event.changes.styles);
   }
 
   /**
@@ -423,38 +432,78 @@ public class RustMusic {
     return ".with_styled_text_" + side + "(vec![" + String.join(", ", all) + "])";
   }
 
-  /** .tied().with_dynamic(Dynamic::P) for ~\p, and so on */
+  /** .slur_start(), .slur_start_at(0) for one at the first note of its chord, and so on */
+  private String slur(SlurPoint point) {
+    String end = point.isStart ? "start" : "end";
+    boolean isAtNote = point.note >= 0;
+    if (point.label < 0) {
+      String name = (point.isPhrase ? "phrase_" : "slur_") + end;
+      return "." + name + (isAtNote ? "_at(" + point.note + ")" : "()");
+    }
+    imports.add("Sign");
+    String note = isAtNote ? "Some(" + point.note + ")" : "None";
+    return ".with_slur_" + end + "(Sign::" + point.sign() + ", " + note + ")";
+  }
+
+  /** .tied().with_dynamic(Dynamic::P) for ~\p, .with_tied_note(0) for <c~ e>, and so on */
   private String marks(Event event) {
     MarkGroup marks = event.marks;
     String rust = marks.isTied ? ".tied()" : "";
+    for (int note : marks.tiedNotes) {
+      rust += ".with_tied_note(" + note + ")";
+    }
     rust += marks.bend != 0 ? ".with_bend_after(" + marks.bend + ")" : "";
     rust += marks.hasOpenTieAfter ? ".with_open_tie_after()" : "";
     rust += marks.hasOpenTieBefore ? ".with_open_tie_before()" : "";
+    for (int note : marks.openNotesAfter) {
+      rust += ".with_open_tie_after_note(" + note + ")";
+    }
+    for (int note : marks.openNotesBefore) {
+      rust += ".with_open_tie_before_note(" + note + ")";
+    }
     if (event.headShape != null) {
       imports.add("HeadShape");
       rust += ".with_heads(HeadShape::" + event.headShape + ")";
     }
     rust += event.isHidden ? ".hidden()" : "";
+    for (int note : marks.hiddenHeads) {
+      rust += ".with_hidden_head(" + note + ")";
+    }
+    rust += marks.hidesRest ? ".with_hidden_rest()" : "";
+    rust += event.size != 0 ? ".with_size(" + event.size + ")" : "";
+    for (String omission : event.omissions) {
+      imports.add("Omission");
+      rust += ".without(Omission::" + omission + ")";
+    }
     for (int note : marks.harmonics) {
       rust += ".with_harmonic(" + note + ")";
+    }
+    for (int note : marks.crosses) {
+      rust += ".with_cross(" + note + ")";
     }
     if (event.changes.arpeggio != null) {
       imports.add("Arpeggio");
       rust += ".with_arpeggio(Arpeggio::" + event.changes.arpeggio + ")";
     }
     rust += marks.slides ? ".with_slide()" : "";
-    rust += marks.endsSlur ? ".slur_end()" : "";
-    rust += marks.startsSlur ? ".slur_start()" : "";
-    rust += marks.endsPhrase ? ".phrase_end()" : "";
-    rust += marks.startsPhrase ? ".phrase_start()" : "";
+    for (SlurPoint point : marks.slurs) {
+      rust += slur(point);
+    }
     rust += marks.endsTrillLine ? ".trill_line_end()" : "";
     rust += marks.startsTrillLine ? ".trill_line_start()" : "";
+    if (marks.trillNote != null) {
+      TrillNote second = marks.trillNote;
+      rust += ".with_trill_note(" + pitch(second.pitch) + ", " + second.showsAccidental + ")";
+    }
     rust += marks.endsWordsLine ? ".words_line_end()" : "";
     rust += marks.wordsWithLine == null ? "" : ".words_line_start(\"" + marks.wordsWithLine + "\")";
     rust += marks.startsBeam ? ".beam_start()" : "";
     rust += marks.endsBeam ? ".beam_end()" : "";
     rust += marks.hasNoBeam || event.hasOwnFlag ? ".without_beam()" : "";
     rust += marks.endsHairpin ? ".hairpin_end()" : "";
+    for (LaterMark later : marks.laters) {
+      rust += ".with_later(" + later(event, later) + ")";
+    }
     for (String pedal : marks.liftedPedals) {
       imports.add("Pedal");
       rust += ".pedal_up(Pedal::" + pedal + ")";
@@ -532,6 +581,10 @@ public class RustMusic {
       imports.add("Technique");
       rust += ".with_technique(Technique::" + technique + ")";
     }
+    for (NoteTechnique one : marks.noteTechniques) {
+      imports.add("Technique");
+      rust += ".with_note_technique(" + one.note + ", Technique::" + one.technique + ")";
+    }
     if (marks.tremolo != null) {
       imports.add("Duration");
       String place = marks.tremoloPlace;
@@ -542,7 +595,41 @@ public class RustMusic {
       imports.add("Articulation");
       rust += ".articulated(Articulation::" + articulation + ")";
     }
-    return rust + sides(marks.sides);
+    for (NoteArticulation one : marks.noteArticulations) {
+      imports.add("Articulation");
+      rust += ".with_note_articulation(" + one.note + ", Articulation::" + one.articulation + ")";
+    }
+    List<SignSide> sides = new ArrayList<SignSide>(marks.sides);
+    for (SlurPoint point : marks.slurs) {
+      if (point.isAbove != null) {
+        sides.add(new SignSide(point.sign(), point.isAbove));
+      }
+    }
+    return rust + sides(sides);
+  }
+
+  /** The \f of \after 8 \f c4 -> Event::skip(Length::new(Duration::Eighth, 0)).with_dynamic(...) */
+  private String later(Event event, LaterMark later) {
+    Skip skip = new Skip(later.wait, later.marks);
+    skip.size = event.laterSize;
+    if (event.isLaterAbove != null) {
+      if (later.marks.dynamic != null) {
+        skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove));
+      }
+      if (later.marks.hairpin != null || later.marks.hairpinWord != null) {
+        skip.changes.sides.add(new SignSide("Hairpin", event.isLaterAbove));
+      }
+    }
+    return event(skip);
+  }
+
+  private String styles(List<SignStyle> styles) {
+    String rust = "";
+    for (SignStyle style : styles) {
+      imports.addAll(Arrays.asList("Sign", "CurveStyle"));
+      rust += ".with_curve_style(Sign::" + style.sign + ", CurveStyle::" + style.style + ")";
+    }
+    return rust;
   }
 
   private String sides(List<SignSide> sides) {
@@ -566,16 +653,22 @@ public class RustMusic {
   }
 
   /**
-   * Length::new(Duration::Eighth, 0), with .in_tuplet(3, 2) or .ends_tuplet(3, 2) after it in a
-   * triplet, and then .in_inner_tuplet(5, 4) or .ends_inner_tuplet(5, 4) in another one inside it
+   * Length::new(Duration::Eighth, 0), with .multiplied(2, 3) after it for a *2/3, .in_tuplet(3, 2)
+   * or .ends_tuplet(3, 2) in a triplet, and then .in_inner_tuplet(5, 4) or .ends_inner_tuplet(5, 4)
+   * in another one inside it
    */
   private String length(Length length) {
     imports.addAll(Arrays.asList("Length", "Duration"));
+    String multiplied = "";
+    if (length.isMultiplied()) {
+      multiplied = ".multiplied(" + length.times + ", " + length.parts + ")";
+    }
     return "Length::new(Duration::"
         + length.duration
         + ", "
         + length.dots
         + ")"
+        + multiplied
         + tuplet(length.tuplet, "tuplet")
         + tuplet(length.innerTuplet, "inner_tuplet");
   }

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import luna.Music.Event;
 import luna.Music.Note;
+import luna.Music.SlurPoint;
 import luna.Music.Syllable;
 import luna.Music.VerseNumber;
 import org.antlr.v4.runtime.Token;
@@ -85,7 +86,8 @@ final class LyricsReader {
    */
   private static List<Integer> sungNotes(List<Event> events, boolean hasVoices) {
     List<Integer> sung = new ArrayList<Integer>();
-    boolean isInSlur = false;
+    // Those that are open, by their signs, such as LabeledSlur(1)
+    List<String> slurs = new ArrayList<String>();
     boolean isTiedIn = false;
     for (int i = 0; i < events.size(); i++) {
       Event event = events.get(i);
@@ -94,30 +96,44 @@ final class LyricsReader {
         continue;
       }
       boolean isSung = hasVoices || !event.isInVoices;
-      boolean isHeldBySlur = isInSlur;
+      List<String> slursBefore = new ArrayList<String>(slurs);
       if (event.changes.grace != null) {
         for (Event note : event.changes.grace.notes) {
           // A slur that starts at a grace note does not take the syllable of the note after it
-          isHeldBySlur = isHeldBySlur && !note.marks.endsSlur;
-          isInSlur = isInSlurAfter(note, isInSlur);
+          endSlurs(note, slursBefore);
+          followSlurs(note, slurs);
         }
       }
-      if (isSung && !isHeldBySlur && !isTiedIn && !event.isHeldByBeam) {
+      if (isSung && slursBefore.isEmpty() && !isTiedIn && !event.isHeldByBeam) {
         sung.add(i);
       }
-      isInSlur = isInSlurAfter(event, isInSlur);
+      followSlurs(event, slurs);
       if (event.changes.afterGrace != null) {
         for (Event note : event.changes.afterGrace.notes) {
-          isInSlur = isInSlurAfter(note, isInSlur);
+          followSlurs(note, slurs);
         }
       }
-      isTiedIn = event.marks.isTied;
+      isTiedIn = event.marks.hasTie();
     }
     return sung;
   }
 
-  private static boolean isInSlurAfter(Event note, boolean isInSlur) {
-    return note.marks.startsSlur || isInSlur && !note.marks.endsSlur;
+  /** Takes the slurs that end at this note out of those that are open, and adds those it starts */
+  private static void followSlurs(Event note, List<String> open) {
+    endSlurs(note, open);
+    for (SlurPoint point : note.marks.slurs) {
+      if (point.isStart && !point.isPhrase) {
+        open.add(point.sign());
+      }
+    }
+  }
+
+  private static void endSlurs(Event note, List<String> open) {
+    for (SlurPoint point : note.marks.slurs) {
+      if (!point.isStart) {
+        open.remove(point.sign());
+      }
+    }
   }
 
   private static void addVerse(

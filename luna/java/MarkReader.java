@@ -1,19 +1,27 @@
 package luna;
 
 import compiler.CompileError;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import luna.Music.Length;
 import luna.Music.MarkGroup;
+import luna.Music.NoteArticulation;
 import luna.Music.NotePluck;
 import luna.Music.NoteString;
+import luna.Music.NoteTechnique;
 import luna.Music.SignSide;
+import luna.Music.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
 /** Reads the marks after a note or rest, such as its ties, fingers and dynamics */
 final class MarkReader {
   /** How many steps of the staff a \bendAfter may go up or down */
   private static final int MAX_BEND = 12;
+
+  static final String NO_SLUR_AFTER_LABEL =
+      "a \\=1 is only for slurs, right in front of them: ( ) \\( or \\), like d4\\=1( e\\=1)";
 
   static final String WORDS_LINE_EXAMPLE =
       "\\tweak bound-details.left.text \"rit.\" \\startTextSpan";
@@ -49,6 +57,9 @@ final class MarkReader {
     if (each == null || !TREMOLOS.contains(number)) {
       throw CompileError.at(ctx, "a tremolo is :8, :16, :32 or :64, not :" + number);
     }
+    if (length.isMultiplied()) {
+      throw CompileError.at(ctx, "a note with a * cannot have a tremolo");
+    }
     int ticks = Music.TICKS.get(each);
     if (ticks >= Music.TICKS.get(length.duration)) {
       throw CompileError.at(
@@ -61,12 +72,16 @@ final class MarkReader {
     return each;
   }
 
+  static CompileError twoLinesAfter(Token bend, Token other) {
+    return CompileError.at(
+        bend, "a note has only one line after it: a \\bendAfter or a " + other.getText());
+  }
+
   /** \bendAfter -4 -> -4 */
   private static int bend(MarkTokenGroup tokens) {
     Token other = tokens.slide != null ? tokens.slide : tokens.openTieAfter;
     if (other != null) {
-      throw CompileError.at(
-          tokens.bend, "a note has only one line after it: a \\bendAfter or a " + other.getText());
+      throw twoLinesAfter(tokens.bend, other);
     }
     String steps = tokens.bend.getText().replaceAll("[^-0-9]", "");
     int bend = steps.length() > 3 ? Integer.MAX_VALUE : Integer.parseInt(steps);
@@ -94,8 +109,9 @@ final class MarkReader {
     if (tokens.harmonic != null) {
       marks.harmonics.add(0);
     }
-    marks.startsSlur = tokens.slurStart != null;
-    marks.endsSlur = tokens.slurEnd != null;
+    for (SlurToken slur : tokens.slurs) {
+      marks.slurs.add(slur.point);
+    }
     marks.startsBeam = tokens.beamStart != null;
     marks.endsBeam = tokens.beamEnd != null;
     marks.hasNoBeam = tokens.noBeam != null;
@@ -109,10 +125,6 @@ final class MarkReader {
     if (tokens.fermata != null) {
       marks.fermata = fermata(tokens.fermata);
     }
-    addSide(marks.sides, "Slur", tokens.sides.get(tokens.slurStart));
-    marks.startsPhrase = tokens.phrase.start != null;
-    marks.endsPhrase = tokens.phrase.end != null;
-    addSide(marks.sides, "Phrase", tokens.sides.get(tokens.phrase.start));
     marks.startsTrillLine = tokens.trill.start != null;
     marks.endsTrillLine = tokens.trill.end != null;
     addSide(marks.sides, "TrillLine", tokens.sides.get(tokens.trill.start));
@@ -124,7 +136,7 @@ final class MarkReader {
     addSide(marks.sides, "Fermata", tokens.sides.get(tokens.fermata));
     addSide(marks.sides, "Bow", tokens.sides.get(tokens.bow));
     if (tokens.bow != null) {
-      marks.bow = tokens.bow.getType() == LunaLexer.DOWN_BOW ? "Down" : "Up";
+      marks.bow = bow(tokens.bow);
     }
     addSide(marks.sides, "Dynamic", tokens.sides.get(tokens.dynamic));
     addSide(marks.sides, "Hairpin", tokens.sides.get(tokens.hairpin));
@@ -168,6 +180,119 @@ final class MarkReader {
     return marks;
   }
 
+  /**
+   * Adds the signs of the note at this place in a chord to those of the chord, which has each only
+   * once but for the articulations: each of its notes may have those of its own
+   */
+  static void addNoteSigns(
+      MarkTokenGroup tokens, MarkGroup marks, int note, List<LunaParser.NoteSignContext> signs) {
+    List<Token> articulations = new ArrayList<Token>();
+    for (LunaParser.NoteSignContext one : signs) {
+      Token sign = one.stop;
+      Boolean isAbove = isAbove(one.start);
+      switch (sign.getType()) {
+        case LunaLexer.FERMATA:
+          checkOnce(sign, tokens.fermata, "fermata");
+          tokens.fermata = sign;
+          marks.fermata = fermata(sign);
+          addSide(marks.sides, "Fermata", isAbove);
+          break;
+        case LunaLexer.DOWN_BOW:
+        case LunaLexer.UP_BOW:
+          checkOnce(sign, tokens.bow, "bow stroke");
+          tokens.bow = sign;
+          marks.bow = bow(sign);
+          addSide(marks.sides, "Bow", isAbove);
+          break;
+        case LunaLexer.TECHNIQUE:
+          checkOnce(sign, sameText(tokens.techniques, sign), sign.getText());
+          tokens.techniques.add(sign);
+          String technique = technique(sign);
+          checkSide(sign, technique, isAbove);
+          addSide(marks.sides, "Technique(Technique::" + technique + ")", isAbove);
+          marks.noteTechniques.add(new NoteTechnique(note, technique));
+          break;
+        default:
+          String name = articulation(sign);
+          if (sameKind(articulations, sign) != null) {
+            throw CompileError.at(
+                sign, "a note in a chord has at most one " + name.toLowerCase(Locale.ROOT));
+          }
+          articulations.add(sign);
+          addSide(marks.sides, "NoteArticulation(" + marks.noteArticulations.size() + ")", isAbove);
+          marks.noteArticulations.add(new NoteArticulation(note, name));
+          break;
+      }
+    }
+  }
+
+  /** Adds the slurs that start or end at the note at this place in a chord to those of the chord */
+  static void addNoteSlurs(
+      MarkTokenGroup tokens, MarkGroup marks, int note, List<LunaParser.SlurSignContext> signs) {
+    for (LunaParser.SlurSignContext sign : signs) {
+      SlurToken slur = slur(sign, note);
+      SlurPoint point = slur.point;
+      if (tokens.slur(point.isStart, point.isPhrase, point.label) != null) {
+        throw CompileError.at(
+            slur.token,
+            "a chord has at most one "
+                + slur.text()
+                + ", whether it is inside its < > or after them"
+                + labelHint(slur));
+      }
+      tokens.slurs.add(slur);
+      marks.slurs.add(point);
+    }
+  }
+
+  /** \=1^( -> the start of slur 1, over the notes; the note is that in its chord, or below 0 */
+  private static SlurToken slur(LunaParser.SlurSignContext ctx, int note) {
+    Token sign = ctx.stop;
+    Boolean isAbove = null;
+    if (ctx.OVER() != null) {
+      isAbove = true;
+    } else if (ctx.UNDER() != null) {
+      // Null for a -(
+      isAbove = isAbove(ctx.UNDER().getSymbol());
+    }
+    int label = ctx.SLUR_LABEL() == null ? -1 : label(ctx.SLUR_LABEL().getSymbol());
+    boolean isPhrase =
+        sign.getType() == LunaLexer.PHRASE_START || sign.getType() == LunaLexer.PHRASE_END;
+    boolean isStart =
+        sign.getType() == LunaLexer.SLUR_START || sign.getType() == LunaLexer.PHRASE_START;
+    return new SlurToken(sign, new SlurPoint(isStart, isPhrase, label, note, isAbove));
+  }
+
+  /** \=12 -> 12 */
+  private static int label(Token token) {
+    String number = token.getText().substring("\\=".length()).trim();
+    if (!number.matches("[0-9]{1,3}")) {
+      throw CompileError.at(
+          token, "the label of a slur is a number from 0 to 999, like d4\\=1( e\\=1)");
+    }
+    return Integer.parseInt(number);
+  }
+
+  /** What to do about a second one: only for one without a label, which may not know of them */
+  static String labelHint(SlurToken slur) {
+    if (slur.point.label >= 0) {
+      return "";
+    }
+    String sign = slur.token.getText();
+    return "; overlapping ones need labels, like \\=1" + sign + " and \\=2" + sign;
+  }
+
+  private static void checkOnce(Token sign, Token other, String kind) {
+    if (other != null) {
+      throw CompileError.at(
+          sign, "a chord has at most one " + kind + ", whether it is inside its < > or after them");
+    }
+  }
+
+  private static String bow(Token token) {
+    return token.getType() == LunaLexer.DOWN_BOW ? "Down" : "Up";
+  }
+
   /** Nothing when the side is null, which leaves the sign where it always is */
   static void addSide(List<SignSide> sides, String sign, Boolean isAbove) {
     if (isAbove != null) {
@@ -189,7 +314,8 @@ final class MarkReader {
 
   /** The sign itself, without the ^ or _ in front of it; words are the ^ or _ before them */
   private static Token sign(LunaParser.MarkContext mark) {
-    boolean isFirst = mark.sided() == null && mark.wordsWithLine() == null;
+    boolean isFirst =
+        mark.sided() == null && mark.wordsWithLine() == null && mark.slurSign() == null;
     LunaParser.WordsWithLineContext words = wordsWithLine(mark);
     if (words != null && words.LINE_START() == null) {
       throw CompileError.at(
@@ -439,7 +565,20 @@ final class MarkReader {
   static MarkTokenGroup marksAfter(List<LunaParser.MarkContext> ctx, String owner) {
     MarkTokenGroup marks = new MarkTokenGroup();
     for (LunaParser.MarkContext mark : ctx) {
+      if (mark.slurSign() != null) {
+        SlurToken slur = slur(mark.slurSign(), -1);
+        SlurPoint point = slur.point;
+        if (marks.slur(point.isStart, point.isPhrase, point.label) != null) {
+          throw CompileError.at(
+              slur.token, "a " + owner + " has at most one " + slur.text() + labelHint(slur));
+        }
+        marks.slurs.add(slur);
+        continue;
+      }
       Token token = sign(mark);
+      if (token.getType() == LunaLexer.SLUR_LABEL) {
+        throw CompileError.at(token, NO_SLUR_AFTER_LABEL);
+      }
       if (mark.text() == null && isAbove(mark.start) != null) {
         marks.sides.put(token, isAbove(mark.start));
       }
@@ -480,22 +619,6 @@ final class MarkReader {
         case LunaLexer.GLISSANDO:
           before = marks.slide;
           marks.slide = token;
-          break;
-        case LunaLexer.SLUR_START:
-          before = marks.slurStart;
-          marks.slurStart = token;
-          break;
-        case LunaLexer.SLUR_END:
-          before = marks.slurEnd;
-          marks.slurEnd = token;
-          break;
-        case LunaLexer.PHRASE_START:
-          before = marks.phrase.start;
-          marks.phrase.start = token;
-          break;
-        case LunaLexer.PHRASE_END:
-          before = marks.phrase.end;
-          marks.phrase.end = token;
           break;
         case LunaLexer.TRILL_START:
           before = marks.trill.start;
@@ -610,6 +733,53 @@ final class MarkReader {
       }
     }
     return marks;
+  }
+
+  /** An \after has a length and then one sign: a dynamic, or the start or end of a hairpin */
+  static void checkAfter(LunaParser.AfterContext ctx) {
+    String example = ", as in \\after 8 \\f c4";
+    // Without a note right after it, \after 8 \f is read as if its 8 were one
+    if (ctx.noteLength() == null && ctx.sameNote() != null) {
+      throw noNoteAfter(ctx);
+    }
+    if (ctx.noteLength() == null) {
+      throw CompileError.at(
+          ctx,
+          "an \\after says first how long after the start of the note its sign comes" + example);
+    }
+    if (ctx.mark().isEmpty()) {
+      throw CompileError.at(
+          ctx, "an \\after needs a sign between its length and the note" + example);
+    }
+    if (ctx.mark().size() > 1) {
+      throw CompileError.at(
+          ctx.mark(1),
+          "an \\after is for one sign: write another one for this "
+              + ctx.mark(1).getText()
+              + ", as in \\after 8 \\f \\after 8 \\> c4");
+    }
+    LunaParser.MarkContext mark = ctx.mark(0);
+    switch (mark.start.getType()) {
+      case LunaLexer.DYNAMIC:
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
+      case LunaLexer.HAIRPIN_END:
+        return;
+      default:
+        throw CompileError.at(
+            mark,
+            "an \\after is only for a dynamic, \\<, \\>, \\cresc, \\decresc, \\dim or \\!, without"
+                + " a ^ or _ in front of it, not for "
+                + mark.getText());
+    }
+  }
+
+  static CompileError noNoteAfter(LunaParser.AfterContext ctx) {
+    return CompileError.at(
+        ctx,
+        "an \\after goes in front of one note, chord, r or s, as in \\after 8 \\f c4: write it"
+            + " right before that one");
   }
 
   static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks) {

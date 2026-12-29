@@ -4,11 +4,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import luna.Music.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
 /** Where the marks after a note or rest are; null for those it does not have */
 final class MarkTokenGroup {
+  /** The start of the note, chord, rest or skip that they are at, or null */
+  Token start;
+
   Token tie;
+
+  /** The ~ of each note in a chord that has one of its own, as in <c~ e>4 */
+  final List<Token> noteTies = new ArrayList<Token>();
 
   /** A \glissando */
   Token slide;
@@ -22,13 +29,25 @@ final class MarkTokenGroup {
   /** A \repeatTie */
   Token openTieBefore;
 
+  /** Those inside a chord, in the order of the notes they are for */
+  final List<Token> noteOpenTiesAfter = new ArrayList<Token>();
+
+  final List<Token> noteOpenTiesBefore = new ArrayList<Token>();
+
   Token arpeggio;
   Token harmonic;
 
-  Token slurStart;
-  Token slurEnd;
+  /** The ~ after it, or else the first one in its chord; null without any */
+  Token anyTie() {
+    if (tie != null || noteTies.isEmpty()) {
+      return tie;
+    }
+    return noteTies.get(0);
+  }
 
-  final LineTokenPair phrase = new LineTokenPair();
+  /** Every (, ), \( and \) at it, in the order they are written, those inside a chord last */
+  final List<SlurToken> slurs = new ArrayList<SlurToken>();
+
   final LineTokenPair trill = new LineTokenPair();
   final LineTokenPair words = new LineTokenPair();
 
@@ -41,6 +60,10 @@ final class MarkTokenGroup {
   Token hairpin;
 
   Token hairpinEnd;
+
+  /** Those of each \after at it, in the order they come */
+  final List<MarkTokenGroup> laters = new ArrayList<MarkTokenGroup>();
+
   Token fermata;
 
   /** The : of a :16 */
@@ -94,10 +117,35 @@ final class MarkTokenGroup {
   /** Those such as -. and ->, in the order they are written; empty without any */
   final List<Token> articulations = new ArrayList<Token>();
 
+  /** The one that starts or ends the slur with this label here, or null; below 0 is no label */
+  SlurToken slur(boolean isStart, boolean isPhrase, int label) {
+    for (SlurToken slur : slurs) {
+      SlurPoint point = slur.point;
+      if (point.isStart == isStart && point.isPhrase == isPhrase && point.label == label) {
+        return slur;
+      }
+    }
+    return null;
+  }
+
+  /** The ( at it when it has just one, and null otherwise */
+  Token onlySlurStart() {
+    Token start = null;
+    for (SlurToken slur : slurs) {
+      if (slur.point.isStart && !slur.point.isPhrase) {
+        if (start != null) {
+          return null;
+        }
+        start = slur.token;
+      }
+    }
+    return start;
+  }
+
   LineTokenPair of(Line line) {
     switch (line) {
       case PHRASE:
-        return phrase;
+        throw new IllegalArgumentException("a phrasing slur may have a label: use slur()");
       case TRILL:
         return trill;
       default:

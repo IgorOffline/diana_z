@@ -7,16 +7,19 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import luna.Music.Event;
+import luna.Music.Grace;
+import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.Pitch;
+import luna.Music.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
 /** Checks what goes from one note to another: ties, slides, slurs, beams, hairpins and pedals */
 final class LineCheck {
   /**
    * A tied note must be followed by a note of the same pitch; only what is between events, such as
-   * a bar check, may sit in between. In chords one pitch that both have is enough, and only what
-   * both have is held on
+   * a bar check, may sit in between. After a chord one pitch that both have is enough, and only
+   * what both have is held on; but a ~ inside the chord, as in <c~ e>4, needs its own pitch
    */
   static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
@@ -24,17 +27,52 @@ final class LineCheck {
       if (item.smallNotes != null) {
         checkSmallTies(items, i);
       }
-      Token tie = item.marks.tie;
+      Token tie = item.marks.anyTie();
       if (tie == null) {
         continue;
       }
       if (item.marks.openTieAfter != null) {
-        throw CompileError.at(
-            item.marks.openTieAfter,
-            "a \\laissezVibrer is a tie to nothing, but this note is tied to the next one already");
+        throw tiedAlready(item.marks.openTieAfter, "to", "to the next one");
       }
-      checkTie(item, noteAfter(items, i, tie));
+      Item after = noteAfter(items, i, tie);
+      checkTies(item, after);
+      checkOpenTies(item, after);
     }
+  }
+
+  /** A note of a chord that is tied to one of `after` has no open tie on that side as well */
+  private static void checkOpenTies(Item item, Item after) {
+    List<Pitch> tied = new ArrayList<Pitch>();
+    for (int i = 0; i < item.pitches().size(); i++) {
+      boolean isTied = item.marks.tie != null || item.event.marks.tiedNotes.contains(i);
+      if (isTied && isIn(after.pitches(), item.pitches().get(i))) {
+        tied.add(item.pitches().get(i));
+      }
+    }
+    List<Integer> open = item.event.marks.openNotesAfter;
+    for (int i = 0; i < open.size(); i++) {
+      if (isIn(tied, item.pitches().get(open.get(i)))) {
+        throw tiedAlready(item.marks.noteOpenTiesAfter.get(i), "to", "to the next one");
+      }
+    }
+    open = after.event.marks.openNotesBefore;
+    for (int i = 0; i < open.size(); i++) {
+      if (isIn(tied, after.pitches().get(open.get(i)))) {
+        throw tiedAlready(after.marks.noteOpenTiesBefore.get(i), "from", "to the one before");
+      }
+    }
+  }
+
+  private static CompileError tiedAlready(Token open, String way, String other) {
+    return CompileError.at(
+        open,
+        "a "
+            + open.getText()
+            + " is a tie "
+            + way
+            + " nothing, but this note is tied "
+            + other
+            + " already");
   }
 
   /**
@@ -43,12 +81,12 @@ final class LineCheck {
   private static void checkSmallTies(List<Item> items, int index) {
     List<Item> notes = items.get(index).smallNotes;
     for (int i = 0; i < notes.size(); i++) {
-      Token tie = notes.get(i).marks.tie;
+      Token tie = notes.get(i).marks.anyTie();
       if (tie == null) {
         continue;
       }
       if (i + 1 < notes.size()) {
-        checkTie(notes.get(i), notes.get(i + 1));
+        checkTies(notes.get(i), notes.get(i + 1));
         continue;
       }
       Item after = noteAfter(items, index, tie);
@@ -58,7 +96,7 @@ final class LineCheck {
               tie, "a ~ from one group of grace notes to another is not supported");
         }
       }
-      checkTie(notes.get(i), after);
+      checkTies(notes.get(i), after);
     }
   }
 
@@ -72,24 +110,35 @@ final class LineCheck {
     return items.get(next);
   }
 
-  private static void checkTie(Item item, Item after) {
-    Token tie = item.marks.tie;
+  /** The ~ after this item, and each one inside it, going to `after` */
+  private static void checkTies(Item item, Item after) {
+    if (item.marks.tie != null) {
+      checkTie(item.marks.tie, item.pitches(), after);
+    }
+    List<Integer> tied = item.event.marks.tiedNotes;
+    for (int i = 0; i < tied.size(); i++) {
+      List<Pitch> one = new ArrayList<Pitch>();
+      one.add(item.pitches().get(tied.get(i)));
+      checkTie(item.marks.noteTies.get(i), one, after);
+    }
+  }
+
+  /** A ~ that holds these pitches on into `after`, which must have one of them at least */
+  private static void checkTie(Token tie, List<Pitch> pitches, Item after) {
     if (after.pitches().isEmpty()) {
       throw CompileError.at(tie, "this ~ ties to a rest: a note of the same pitch must follow");
     }
-    if (!haveOneTogether(item.pitches(), after.pitches())) {
+    if (!haveOneTogether(pitches, after.pitches())) {
       throw CompileError.at(
           tie,
           "this ~ ties "
-              + show(item.pitches())
+              + show(pitches)
               + " to "
               + show(after.pitches())
               + ": a tie needs the same pitch on both sides");
     }
     if (after.marks.openTieBefore != null) {
-      throw CompileError.at(
-          after.marks.openTieBefore,
-          "a \\repeatTie is a tie from nothing, but this note is tied to the one before already");
+      throw tiedAlready(after.marks.openTieBefore, "from", "to the one before");
     }
   }
 
@@ -164,7 +213,28 @@ final class LineCheck {
    * them too, and one from the first of these to the note they belong to becomes a slur of theirs
    */
   static void checkSlurs(List<Item> items) {
-    Token open = null;
+    for (int label : slurLabels(items, false)) {
+      checkSlurs(items, label);
+    }
+  }
+
+  /** The labels of all slurs, or of all phrasing slurs, each once; below 0 for those without one */
+  private static List<Integer> slurLabels(List<Item> items, boolean isPhrase) {
+    List<Integer> labels = new ArrayList<Integer>();
+    for (Item item : withSmallNotes(items)) {
+      for (SlurToken slur : item.marks.slurs) {
+        if (slur.point.isPhrase == isPhrase && !labels.contains(slur.point.label)) {
+          labels.add(slur.point.label);
+        }
+      }
+    }
+    return labels;
+  }
+
+  private static void checkSlurs(List<Item> items, int label) {
+    String example =
+        ", like d4" + SlurToken.withLabel("(", label) + " e" + SlurToken.withLabel(")", label);
+    SlurToken open = null;
     GraceMark before = null;
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
@@ -172,7 +242,7 @@ final class LineCheck {
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
         if (open != null && isOpenInVoices) {
-          throw acrossVoicesEdge(open);
+          throw acrossVoicesEdge(open.token);
         }
       }
       if (item.grace != null) {
@@ -181,25 +251,33 @@ final class LineCheck {
       boolean isAfterGraces =
           before != null && item.event != null && !before.grace.notes.contains(item.event);
       // Whichever is written first: a note ends the slur before it, and then starts its own
-      if (item.marks.slurEnd != null) {
+      SlurToken end = item.marks.slur(false, false, label);
+      if (end != null) {
         if (open == null) {
           throw CompileError.at(
-              item.marks.slurEnd, "this ) ends no slur: an earlier note needs a (, like d4( e)");
+              end.token,
+              "this "
+                  + end.text()
+                  + " ends no slur: an earlier note needs a "
+                  + SlurToken.withLabel("(", label)
+                  + example);
         }
         if (isInVoices != isOpenInVoices) {
-          throw acrossVoicesEdge(item.marks.slurEnd);
+          throw acrossVoicesEdge(end.token);
         }
-        if (isAfterGraces && open == before.slurStart) {
-          before.grace.isSlurred = true;
-          before.grace.notes.get(0).marks.startsSlur = false;
+        // One at a note inside a chord goes from head to head, as between other chords
+        boolean isInChord = open.point.note >= 0 || end.point.note >= 0;
+        if (isAfterGraces && !isInChord && open.token == before.slurStart) {
+          takeSlur(before.grace, open.point);
         }
         open = null;
       }
-      if (item.marks.slurStart != null) {
+      SlurToken start = item.marks.slur(true, false, label);
+      if (start != null) {
         if (open != null) {
-          throw slurInside(item.marks.slurStart, open);
+          throw slurInside(start, open);
         }
-        open = item.marks.slurStart;
+        open = start;
         isOpenInVoices = isInVoices;
       }
       if (isAfterGraces) {
@@ -207,7 +285,21 @@ final class LineCheck {
       }
     }
     if (open != null) {
-      throw CompileError.at(open, "this slur never ends: a later note needs a ), like d4( e)");
+      throw CompileError.at(
+          open.token,
+          "this slur never ends: a later note needs a "
+              + SlurToken.withLabel(")", label)
+              + example);
+    }
+  }
+
+  /** Makes the slur that starts at the first of the grace notes one of all of them */
+  private static void takeSlur(Grace grace, SlurPoint start) {
+    MarkGroup marks = grace.notes.get(0).marks;
+    // Where the grace notes are played again, it is theirs already
+    if (marks.slurs.remove(start)) {
+      grace.isSlurred = true;
+      MarkReader.addSide(marks.sides, "Slur", start.isAbove);
     }
   }
 
@@ -225,57 +317,78 @@ final class LineCheck {
 
   /** Every \( needs a \) on a later note of the same voice, before the next \(, and so on */
   static void checkLines(List<Item> items) {
-    for (Line line : Line.values()) {
-      String example = ", like d4" + exampleStart(line) + " e" + line.end();
-      Token open = null;
-      boolean isInVoices = false;
-      boolean isOpenInVoices = false;
-      for (Item item : withSmallNotes(items)) {
-        if (item.isOuterEdge()) {
-          isInVoices = !item.otherVoices.isEmpty();
-          if (open != null && isOpenInVoices) {
-            throw acrossVoicesEdge(open);
-          }
-        }
-        LineTokenPair tokens = item.marks.of(line);
-        // Whichever is written first: a note ends the one before it, and then starts its own
-        if (tokens.end != null) {
-          if (open == null) {
-            throw CompileError.at(
-                tokens.end,
-                "this "
-                    + line.end()
-                    + " ends nothing: an earlier note needs a "
-                    + line.start()
-                    + example);
-          }
-          if (isInVoices != isOpenInVoices) {
-            throw acrossVoicesEdge(tokens.end);
-          }
-          open = null;
-        }
-        if (tokens.start != null) {
-          if (open != null) {
-            throw CompileError.at(
-                tokens.start,
-                "this "
-                    + line.start()
-                    + " is inside the one from line "
-                    + open.getLine()
-                    + ": that one must end with a "
-                    + line.end()
-                    + " first");
-          }
-          open = tokens.start;
-          isOpenInVoices = isInVoices;
+    for (int label : slurLabels(items, true)) {
+      checkLine(items, Line.PHRASE, label);
+    }
+    checkLine(items, Line.TRILL, -1);
+    checkLine(items, Line.WORDS, -1);
+  }
+
+  /**
+   * @param label of the phrasing slurs to check; below 0 for those without one, and other lines
+   */
+  private static void checkLine(List<Item> items, Line line, int label) {
+    String startText = SlurToken.withLabel(line.start(), label);
+    String endText = SlurToken.withLabel(line.end(), label);
+    String example = ", like d4" + SlurToken.withLabel(exampleStart(line), label) + " e" + endText;
+    Token open = null;
+    boolean isInVoices = false;
+    boolean isOpenInVoices = false;
+    for (Item item : withSmallNotes(items)) {
+      if (item.isOuterEdge()) {
+        isInVoices = !item.otherVoices.isEmpty();
+        if (open != null && isOpenInVoices) {
+          throw acrossVoicesEdge(open);
         }
       }
-      if (open != null) {
-        throw CompileError.at(
-            open,
-            "this " + line.start() + " never ends: a later note needs a " + line.end() + example);
+      // Whichever is written first: a note ends the one before it, and then starts its own
+      Token end = lineToken(item.marks, line, label, false);
+      if (end != null) {
+        if (open == null) {
+          throw CompileError.at(
+              end,
+              "this " + endText + " ends nothing: an earlier note needs a " + startText + example);
+        }
+        if (isInVoices != isOpenInVoices) {
+          throw acrossVoicesEdge(end);
+        }
+        open = null;
+      }
+      Token start = lineToken(item.marks, line, label, true);
+      if (start != null) {
+        if (open != null) {
+          String hint = "";
+          if (line == Line.PHRASE) {
+            hint = MarkReader.labelHint(item.marks.slur(true, true, label));
+          }
+          throw CompileError.at(
+              start,
+              "this "
+                  + startText
+                  + " is inside the one from line "
+                  + open.getLine()
+                  + ": that one must end with a "
+                  + endText
+                  + " first"
+                  + hint);
+        }
+        open = start;
+        isOpenInVoices = isInVoices;
       }
     }
+    if (open != null) {
+      throw CompileError.at(
+          open, "this " + startText + " never ends: a later note needs a " + endText + example);
+    }
+  }
+
+  private static Token lineToken(MarkTokenGroup marks, Line line, int label, boolean isStart) {
+    if (line == Line.PHRASE) {
+      SlurToken slur = marks.slur(isStart, true, label);
+      return slur == null ? null : slur.token;
+    }
+    LineTokenPair tokens = marks.of(line);
+    return isStart ? tokens.start : tokens.end;
   }
 
   private static String exampleStart(Line line) {
@@ -291,12 +404,18 @@ final class LineCheck {
     return null;
   }
 
-  private static CompileError slurInside(Token slurStart, Token open) {
+  private static CompileError slurInside(SlurToken start, SlurToken open) {
+    int label = start.point.label;
     return CompileError.at(
-        slurStart,
-        "this ( starts a slur inside the one from line "
-            + open.getLine()
-            + ": that one must end with a ) first");
+        start.token,
+        "this "
+            + start.text()
+            + " starts a slur inside the one from line "
+            + open.token.getLine()
+            + ": that one must end with a "
+            + SlurToken.withLabel(")", label)
+            + " first"
+            + MarkReader.labelHint(start));
   }
 
   /**
@@ -370,10 +489,26 @@ final class LineCheck {
    * have
    */
   static void checkHairpins(List<Item> items) {
+    checkHairpinsInOrder(withLaterMarks(withSmallNotes(items)));
+  }
+
+  /** Each item, and after it one for each \after that it has */
+  private static List<Item> withLaterMarks(List<Item> items) {
+    List<Item> all = new ArrayList<Item>();
+    for (Item item : items) {
+      all.add(item);
+      for (MarkTokenGroup later : item.marks.laters) {
+        all.add(Item.event(item.event, later));
+      }
+    }
+    return all;
+  }
+
+  private static void checkHairpinsInOrder(List<Item> items) {
     Token open = null;
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
-    for (Item item : withSmallNotes(items)) {
+    for (Item item : items) {
       MarkTokenGroup marks = item.marks;
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
