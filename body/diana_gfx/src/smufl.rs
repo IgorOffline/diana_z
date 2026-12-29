@@ -16,9 +16,10 @@ pub const BRACKET_BOTTOM: char = '\u{E004}';
 pub const G_CLEF: char = '\u{E050}';
 pub const C_CLEF: char = '\u{E05C}';
 pub const F_CLEF: char = '\u{E062}';
+/// Two thick strokes for drums, and the same as a tall box
 pub const PERCUSSION_CLEF: char = '\u{E069}';
 pub const PERCUSSION_BOX_CLEF: char = '\u{E06A}';
-/// The same three clefs, smaller, for where the clef changes
+/// The G, C and F clefs, smaller, for where the clef changes
 pub const SMALL_G_CLEF: char = '\u{E07A}';
 pub const SMALL_C_CLEF: char = '\u{E07B}';
 pub const SMALL_F_CLEF: char = '\u{E07C}';
@@ -382,7 +383,7 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
 }
 
 /// The bare head of a note in this shape, as for [`notehead`]; the font has no hollow x for longer
-/// notes, but `Canvas::hollow_cross` draws one that is as large as this, and no slashes and thin
+/// notes, but `Canvas::hollow_cross` draws one that is as large as this; it has no slashes or thin
 /// diamonds at all
 pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<char> {
     let glyph = match shape {

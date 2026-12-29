@@ -12,6 +12,7 @@ public class LunaDrumTest : LunaTranslatorTest
         + " hho, hhho, hhp or hhs for a hi-hat, cymc, cymca, cymcb, cymr, cymra, cymrb, cymch, cyms"
         + " or rb for a cymbal, cb for a cowbell, or vibs for a vibraslap";
 
+    // Only the names differ from those of other notes: lengths, chords and signs are the same
     [TestCase("sn4 8 bd16.", "Snare Quarter, Snare Eighth, BassDrum Sixteenth.")]
     [TestCase(
         "snare4 bassdrum openhihat acousticbassdrum",
@@ -83,6 +84,7 @@ public class LunaDrumTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
+    // Whatever needs a pitch or a string gets a clear error, and so does a name that is no drum
     [TestCase("bd4 c", "1:43: c" + NotADrum)]
     [TestCase("tamb4", "1:39: tamb" + NotADrum)]
     [TestCase("bd'4", "1:41: a drum has no octaves: leave out this '")]
@@ -132,6 +134,8 @@ public class LunaDrumTest : LunaTranslatorTest
         Assert.That(TranslateDrums(drums), Is.EqualTo(expected));
     }
 
+    // A tie goes by order: the first drum that is tied goes on as the first one of the next chord,
+    // and so on
     [TestCase("sn4~ sn", "Snare Quarter~, Snare Quarter")]
     [TestCase("sn4~ <sn bd>", "Snare Quarter~, <Snare BassDrum> Quarter")]
     [TestCase("<hh~ sn>4 <hh sn>", "<HiHat~ Snare> Quarter, <HiHat Snare> Quarter")]

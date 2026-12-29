@@ -40,6 +40,7 @@ public class MusicReader {
   /** Defaults for a staff that does not say otherwise */
   private static final Clef DEFAULT_CLEF = new Clef("TREBLE", 0);
 
+  /** The same for a drum staff */
   private static final Clef DRUM_CLEF = new Clef("PERCUSSION", 0);
 
   private static final Key DEFAULT_KEY = new Key("C", "Natural", "Major");

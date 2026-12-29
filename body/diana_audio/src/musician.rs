@@ -590,7 +590,8 @@ fn written_ticks(notes: &[Event]) -> u32 {
     ticks
 }
 
-/// The MIDI note numbers of these pitches of `event`, each one once: C sharp and D flat share one
+/// The MIDI note numbers of these pitches of `event`, or of the drums written there, each one once:
+/// C sharp and D flat share one, and so do the hi-hat and the closed hi-hat
 fn note_numbers(event: &Event, pitches: &[Pitch]) -> Vec<u8> {
     let mut numbers: Vec<u8> = Vec::new();
     for &pitch in pitches {

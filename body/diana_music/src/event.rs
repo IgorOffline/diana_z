@@ -23,10 +23,11 @@ fn find(points: &[SlurPoint], sign: Sign) -> Option<SlurPoint> {
     points.iter().find(|point| point.sign == sign).copied()
 }
 
-/// One thing a musician plays: a note, a chord or a rest, with its length
+/// One thing a musician plays: a note, a chord, drums or a rest, with its length
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Event {
-    /// One for a note, more for a chord in the order they are written, and none for a rest
+    /// One for a note, more for a chord in the order they are written, and none for a rest; for
+    /// drums these are their places on the staff
     pitches: Vec<Pitch>,
     /// The drums that are struck, whose places are the `pitches`; none for notes with a pitch
     drums: Vec<Drum>,
@@ -246,6 +247,7 @@ impl Event {
         }
     }
 
+    /// One drum that is struck
     pub fn drum(drum: Drum, length: Length) -> Event {
         Event::drums(vec![drum], length)
     }
@@ -311,6 +313,7 @@ impl Event {
         &self.drums
     }
 
+    /// The drum that is written at this place; None for a note with a pitch
     fn drum_at(&self, pitch: Pitch) -> Option<Drum> {
         for (index, &drum) in self.drums.iter().enumerate() {
             if self.pitches.get(index) == Some(&pitch) {
@@ -320,8 +323,8 @@ impl Event {
         None
     }
 
-    /// The number of this one of its pitches, or of the drum there, whose number is for the drum
-    /// channel
+    /// The MIDI note number of this one of its pitches, or that of the drum written there, which
+    /// is for the drum channel
     pub fn midi_note_number(&self, pitch: Pitch) -> u8 {
         match self.drum_at(pitch) {
             Some(drum) => drum.midi_note_number(),
@@ -626,7 +629,7 @@ impl Event {
         false
     }
 
-    /// The head of this one of its pitches
+    /// The head of this one of its pitches; a drum has its own, unless the music asks for another
     pub fn head_shape(&self, pitch: Pitch) -> HeadShape {
         for &note in &self.harmonics {
             if self.pitches().get(note) == Some(&pitch) {

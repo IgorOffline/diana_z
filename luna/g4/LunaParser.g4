@@ -143,7 +143,8 @@ staff     : ( NEW kind=( STAFF | DRUM_STAFF ) ( EQUALS name=STRING )? with?
           | DRUMS event* RBRACE ) lyrics* ;
 staffStart : setting | tempo | timeStyle | accidentalStyle | rehearsalMark | startWords ;
 // \new Voice = "alto" { \voiceTwo e'4 f' }, whose name is for its lyrics
-// On a drum staff each is a \new DrumVoice, and the other one gets a clear error
+// On a drum staff each is a \new DrumVoice; a \new Voice there gets a clear error, and so does a
+// \new DrumVoice on another staff
 voice     : NEW kind=( VOICE | DRUM_VOICE ) ( EQUALS name=STRING )? body ;
 voiceNumber : VOICE_NUMBER ;  // Only at the start of one of several \new Voice
 // \new Lyrics \lyricsto "alto" { la la }, right after the staff with that voice

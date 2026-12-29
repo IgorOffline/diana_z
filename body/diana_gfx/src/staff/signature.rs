@@ -18,6 +18,7 @@ struct ClefLook {
     number: Option<char>,
     /// Where the middle of the number is, as a part of the width of the sign
     number_middle: f32,
+    /// How large the sign is drawn: 1 for the size of its glyph
     scale: f32,
 }
 

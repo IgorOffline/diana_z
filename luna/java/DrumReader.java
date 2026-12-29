@@ -57,10 +57,12 @@ final class DrumReader {
     PLACES.put(drum, place);
   }
 
+  /** Whether it is the name of a drum, such as sn, and not of a pitch */
   static boolean isDrum(LunaParser.PitchContext ctx) {
     return ctx.DRUM_NAME() != null;
   }
 
+  /** Whether these are drums: the notes of one chord are all drums, or none of them is */
   static boolean areDrums(List<Pitch> pitches) {
     return !pitches.isEmpty() && pitches.get(0).drum != null;
   }
@@ -76,7 +78,10 @@ final class DrumReader {
     return Pitch.ofDrum(name, drum, PLACES.get(drum));
   }
 
-  /** Two drums of a chord, such as hh and hho, would be one on top of the other */
+  /**
+   * Refuses two drums of a chord at the same place, such as hh and hho, which would be drawn one on
+   * top of the other, and two that both have the sign of an open hi-hat
+   */
   static void checkPlace(LunaParser.PitchContext ctx, List<Pitch> others, Pitch drum) {
     for (Pitch other : others) {
       if (other.steps() == drum.steps()) {
@@ -143,6 +148,7 @@ final class DrumReader {
     }
   }
 
+  /** A ! or ? is for an accidental, which a drum does not have */
   static void checkShown(List<LunaParser.ShownContext> shown) {
     if (!shown.isEmpty()) {
       throw CompileError.at(
@@ -155,6 +161,7 @@ final class DrumReader {
         sign, "a drum has no pitch and no strings, so it cannot have a " + sign.getText());
   }
 
+  /** Refuses the sign that one of these drums always has, such as the \open of an hho */
   private static void checkOwnSign(List<Pitch> drums, Token sign) {
     for (Pitch drum : drums) {
       if (sign.getText().equals(sign(drum))) {
@@ -165,8 +172,8 @@ final class DrumReader {
   }
 
   /**
-   * A tie between drums goes by their order: the first one that is tied goes on in the first one of
-   * the next chord, and so on, so they must be the same ones there
+   * A tie between drums goes by their order: the first drum that is tied goes on as the first one
+   * of the next chord, and so on, so they must be the same drums there
    */
   static void checkTies(Item item, Item after) {
     List<Pitch> drums = item.pitches();

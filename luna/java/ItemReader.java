@@ -173,7 +173,7 @@ final class ItemReader {
     return items;
   }
 
-  /** \drummode { bd4 sn }, where only the names are read in another way than around it */
+  /** \drummode { bd4 sn }, where names are those of drums; all else is read as around it */
   private List<Item> drumMode(LunaParser.DrumModeContext ctx) {
     boolean wasInDrumMode = isInDrumMode;
     isInDrumMode = true;

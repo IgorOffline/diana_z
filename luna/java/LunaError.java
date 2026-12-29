@@ -40,7 +40,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       "write \\omit Stem, Flag, Dots, Accidental, TupletNumber or TupletBracket, or \\hide c4 for a"
           + " note without its head";
 
-  /** What comes after a name that is not one of these */
+  /** What comes after a name in a \drummode that is not the name of a drum */
   static final String DRUM_NAMES =
       " is not the name of a drum: use bda or bd for a bass drum, sn, sna, sne, ss or hc for a"
           + " snare, its rim or a clap, tomfl, tomfh, toml, tomml, tommh or tomh for a tom, hh,"
@@ -98,7 +98,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterVoiceEquals = false;
     NameIndex names = new NameIndex(tokens.getTokens());
     boolean isAfterTonic = false;
-    // How many braces and << are open, and how many were where the last \new Staff is
+    // How many braces and << are open, and how many were where the last staff started
     int depth = 0;
     int staffDepth = -1;
     // The same for the \drummode or \drums that is open; -1 outside of them

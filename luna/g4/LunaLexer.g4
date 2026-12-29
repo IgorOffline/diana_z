@@ -158,12 +158,13 @@ UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuse
 // d, fis (sharp), bes (flat), fisis and beses (double); es and as are short for ees and aes
 NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ;
 // The drums and cymbals of a drum set, each with a short name and a long one; DrumReader.java says
-// what they are, and refuses them outside of \drummode
+// what they are, and ItemReader.java refuses them outside of a \drummode
 DRUM_NAME   : 'bda' | 'acousticbassdrum' | 'bd' | 'bassdrum' | 'ss' | 'sidestick'
             | 'sna' | 'acousticsnare' | 'sn' | 'snare' | 'sne' | 'electricsnare' | 'hc' | 'handclap'
             | 'tomfl' | 'lowfloortom' | 'tomfh' | 'highfloortom' | 'toml' | 'lowtom'
             | 'tomml' | 'lowmidtom' | 'tommh' | 'himidtom' | 'tomh' | 'hightom'
-            | 'hhc' | 'closedhihat' | 'hh' | 'hihat' | 'hho' | 'openhihat' | 'hhho' | 'halfopenhihat'
+            | 'hhc' | 'closedhihat' | 'hh' | 'hihat' | 'hho' | 'openhihat'
+            | 'hhho' | 'halfopenhihat'
             | 'hhp' | 'pedalhihat' | 'hhs' | 'splashhihat'
             | 'cymca' | 'crashcymbala' | 'cymc' | 'crashcymbal' | 'cymcb' | 'crashcymbalb'
             | 'cymra' | 'ridecymbala' | 'cymr' | 'ridecymbal' | 'cymrb' | 'ridecymbalb'

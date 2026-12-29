@@ -18,8 +18,9 @@ const HALF_SLASH: f32 = 1.0;
 const SLASH_SLANT: f32 = 0.85;
 /// How thick the sides of a hollow slash are
 const SLASH_SIDE: f32 = 0.16;
-/// How wide and high a thin diamond is, and how thick its sides are when it is hollow
+/// How wide and high a thin diamond is
 const THIN_DIAMOND: (f32, f32) = (0.6, 1.1);
+/// How thick its sides are when it is hollow
 const THIN_DIAMOND_SIDE: f32 = 0.1;
 /// A triangle has its stem at one end of its lowest edge, this far under its middle
 const TRIANGLE_EDGE: f32 = 0.5;
@@ -104,9 +105,8 @@ impl Engraver {
     }
 }
 
-/// How far from the middle of the head that it starts at a stem is, in staff spaces towards its
-/// other
-/// end
+/// How far a stem starts from the middle of its head, in staff spaces toward the other end of the
+/// stem
 pub(super) fn stem_from_head(duration: Duration, shape: HeadShape, stem_up: bool) -> f32 {
     match shape {
         HeadShape::Normal => STEM_FROM_HEAD,

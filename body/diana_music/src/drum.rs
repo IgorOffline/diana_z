@@ -2,8 +2,8 @@ use crate::{Accidental, HeadShape, Letter, Pitch, Side, Technique};
 
 /// A drum or cymbal of a drum set, or another way to strike one
 ///
-/// On a drum staff each has a line or space and a head of its own, and it is no pitch: accidentals,
-/// keys and clefs do not change it
+/// On a drum staff each has a line or space and a head of its own; it has no pitch, so accidentals,
+/// keys and clefs do not move it
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drum {
     AcousticBassDrum,
@@ -45,7 +45,8 @@ pub enum Drum {
 }
 
 impl Drum {
-    /// The note that is written where it is, in [`crate::Clef::PERCUSSION`]
+    /// The note that is written where it is, in [`crate::Clef::PERCUSSION`]; several drums may
+    /// share one
     pub fn place(self) -> Pitch {
         const MIDDLE_LINE: Pitch = Pitch::new(Letter::C, Accidental::Natural, 4);
         // In steps over the middle line of the staff
@@ -78,6 +79,7 @@ impl Drum {
         MIDDLE_LINE.natural_step(steps)
     }
 
+    /// The shape of its head; Normal for the drums that have the usual one
     pub fn head(self) -> HeadShape {
         match self {
             Drum::SideStick
@@ -128,7 +130,7 @@ impl Drum {
         }
     }
 
-    /// The sign that always is at it, and the side that it has to be on, if any
+    /// The sign that it always has, and the side that the sign has to be on, if any
     pub fn sign(self) -> Option<(Technique, Option<Side>)> {
         match self {
             Drum::ClosedHiHat => Some((Technique::LeftHandPizzicato, None)),

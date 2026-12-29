@@ -78,7 +78,7 @@ public final class Music {
     TICKS.put("TwoHundredFiftySixth", 315);
   }
 
-  /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3 */
+  /** A pitch in absolute octaves: F#3 is letter F, Sharp, octave 3; or a drum at its place */
   public static class Pitch {
     public final String letter;
 
@@ -1154,7 +1154,7 @@ public final class Music {
     public String shortened;
   }
 
-  /** \new Staff { ... } */
+  /** \new Staff { ... }, or \new DrumStaff \drummode { ... } */
   public static class Staff {
     public final InstrumentName name;
 

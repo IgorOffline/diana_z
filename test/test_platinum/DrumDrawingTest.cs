@@ -13,6 +13,7 @@ public class DrumDrawingTest : DrawingTest
         Assert.That(DrawDrums(new StepReader(glyph), drums), Is.EqualTo(expected));
     }
 
+    // A drum has the head of its own at every length, but some are hollow for long notes
     [TestCase("sn4 hh hh2", "1 quarter stem down, 1 cross, 1 hollow cross")]
     [TestCase("cymc4 r hhho2 cymc1", "3 circled cross, 0 cross")]
     [TestCase("cb4 hc cb2 cb1", "2 triangle, 2 hollow triangle")]
@@ -32,6 +33,7 @@ public class DrumDrawingTest : DrawingTest
         Assert.That(DrawDrums(new StepReader(glyph), drums), Is.EqualTo(expected));
     }
 
+    // A drum staff starts with the percussion clef, and has no key
     [TestCase(@"\clef percussion", "1 percussion clef, 0 percussion box clef")]
     [TestCase(@"\clef varpercussion", "0 percussion clef, 1 percussion box clef")]
     [TestCase("", "1 percussion clef, 0 sharp")]

@@ -5,7 +5,7 @@ using NUnit.Framework;
 [TestFixture]
 public class DrumTest : MusicTest
 {
-    // Numbers of General MIDI
+    // Their numbers in General MIDI, where some drums share one
     [TestCase("bda4 bd ss sna sn hc sne", "10: 35 36 37 38 38 39 40")]
     [TestCase("tomfl4 tomfh toml tomml tommh tomh", "10: 41 43 45 47 48 50")]
     [TestCase("hhc4 hh hhp hhs hho hhho", "10: 42 42 44 44 46 46")]
@@ -16,6 +16,7 @@ public class DrumTest : MusicTest
         Assert.That(PlayDrums(drums), Is.EqualTo(expected));
     }
 
+    // A tie holds a drum on, and an ornament is only drawn, as a drum has no notes next to it
     [TestCase("<bd hh>4 q", "10: 36 42 36 42")]
     [TestCase("sn4~ sn sn", "10: 38 38")]
     [TestCase("<sn hh>4~ <sn hh bd>", "10: 38 42 36")]
@@ -27,7 +28,7 @@ public class DrumTest : MusicTest
         Assert.That(PlayDrums(drums), Is.EqualTo(expected));
     }
 
-    // The drums would sound if a note with a pitch came to their channel
+    // No note with a pitch goes to channel 10, where it would sound as a drum
     [Test]
     public void NotesArePlayedOnAllOtherChannels()
     {
