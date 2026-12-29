@@ -26,18 +26,17 @@ public class LunaFileTest : LunaTranslatorTest
     [TestCase(
         @"score s << \new Staff { d4 r } >>",
         """
-        use diana_music::{Accidental, Clef, Duration, Event, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, Time};
+        use diana_music::{Accidental, Clef, Duration, Event, Heading, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, Time};
 
         pub fn s() -> Score {
             Score {
-                title: None,
-                composer: None,
+                heading: Heading::default(),
                 staves: vec![
                     Staff {
                         name: InstrumentName::default(),
                         clef: Clef::TREBLE,
                         key: Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major },
-                        time: Time { beats: 4, beat: Duration::Quarter },
+                        time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                         pickup: None,
                         events: vec![
                             Event::note(Pitch::new(Letter::D, Accidental::Natural, 3), Length::new(Duration::Quarter, 0)),
@@ -46,6 +45,7 @@ public class LunaFileTest : LunaTranslatorTest
                     },
                 ],
                 pianos: Vec::new(),
+                groups: Vec::new(),
                 chord_lines: Vec::new(),
             }
         }
@@ -182,7 +182,7 @@ public class LunaFileTest : LunaTranslatorTest
     private const string InThree =
         "clef: Clef::TREBLE, key: Key { letter: Letter::C, accidental: Accidental::Natural,"
         + " mode:"
-        + " Mode::Major }, time: Time { beats: 3, beat: Duration::Quarter }, pickup:"
+        + " Mode::Major }, time: Time { beats: 3, beat: Duration::Quarter, groups: &[] }, pickup:"
         + " Some(Length::new(Duration::Quarter, 0)), ";
 
     // Music may be only for other music to use, such as settings: it is checked where it is used
@@ -273,7 +273,7 @@ public class LunaFileTest : LunaTranslatorTest
             Is.EqualTo(
                 "clef: Clef::TREBLE, key: Key { letter: Letter::G,"
                     + " accidental: Accidental::Natural, mode: Mode::Major },"
-                    + " time: Time { beats: 3, beat: Duration::Quarter }, pickup: None,"
+                    + " time: Time { beats: 3, beat: Duration::Quarter, groups: &[] }, pickup: None,"
                     + " |: D5 Quarter at 120 Quarter, G4 Eighth, A4 Eighth, B4 Eighth,"
                     + " C5 Eighth, D5 Quarter, G4 Quarter, G4 Quarter, E5 Quarter Mordent,"
                     + " C5 Eighth, D5 Eighth, E5 Eighth, F#5 Eighth, G5 Quarter, G4 Quarter,"
@@ -299,7 +299,7 @@ public class LunaFileTest : LunaTranslatorTest
                     + " A4 Quarter, B4 Eighth, D5 Eighth, G4 Quarter, F#4 Quarter Trill,"
                     + " G4 Half. :| 2\nclef: Clef::BASS, key: Key { letter: Letter::G,"
                     + " accidental: Accidental::Natural, mode: Mode::Major },"
-                    + " time: Time { beats: 3, beat: Duration::Quarter }, pickup: None,"
+                    + " time: Time { beats: 3, beat: Duration::Quarter, groups: &[] }, pickup: None,"
                     + " |: <G3 B3 D4> Half, A3 Quarter, B3 Half., C4 Half., B3 Half., A3 Half.,"
                     + " G3 Half., D4 Quarter, B3 Quarter, G3 Quarter, D4 Quarter, D3 Eighth,"
                     + " C4 Eighth, B3 Eighth, A3 Eighth, B3 Half, A3 Quarter, G3 Quarter,"

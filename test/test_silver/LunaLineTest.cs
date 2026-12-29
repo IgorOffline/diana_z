@@ -14,7 +14,7 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(@"r4\laissezVibrer", @"1:13: a rest cannot have a \laissezVibrer, only a note can")]
     [TestCase(
         @"\grace c8\repeatTie d4",
-        @"1:20: a grace note cannot have a \repeatTie, only a ( or beams like d16[ e]")]
+        @"1:20: a grace note cannot have a \repeatTie" + GraceNoteMarks)]
     [TestCase(@"c4\repeatTie\repeatTie", @"1:23: a note has at most one \repeatTie")]
     [TestCase(
         @"c4~\laissezVibrer c",
@@ -28,6 +28,41 @@ public class LunaLineTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // Falls and rises to nothing, by so many steps of the staff
+    [TestCase(
+        @"c4\bendAfter -4 <c e>\p\bendAfter #+3 8.\bendAfter 12 c\bendAfter #-12 d~\bendAfter 1 d",
+        "C3 Quarter bends -4, <C3 E3> Quarter bends 3 p, <C3 E3> Eighth. bends 12,"
+            + " C3 Eighth. bends -12, D3 Eighth.~ bends 1, D3 Eighth.")]
+    [TestCase(@"c4\bendAfter d", "1:13: " + BendNeedsSteps)]
+    [TestCase(@"c4\bendAfter", "1:13: " + BendNeedsSteps)]
+    [TestCase(@"c4\bendAfter 0", "1:13: " + StepsOfABend + "0")]
+    [TestCase(@"c4\bendAfter -13", "1:13: " + StepsOfABend + "-13")]
+    [TestCase(@"c4\bendAfter +99999", "1:13: " + StepsOfABend + "99999")]
+    [TestCase(@"r4\bendAfter -4", @"1:13: a rest cannot have a \bendAfter -4, only a note can")]
+    [TestCase(
+        @"\grace c8\bendAfter -4 d4",
+        @"1:20: a grace note cannot have a \bendAfter -4" + GraceNoteMarks)]
+    [TestCase(
+        @"c4\bendAfter -4\bendAfter 3",
+        @"1:26: a note has at most one \bendAfter, and this one has \bendAfter -4 already")]
+    [TestCase(
+        @"c4\bendAfter -4\glissando d",
+        @"1:13: a note has only one line after it: a \bendAfter or a \glissando")]
+    [TestCase(
+        @"c4\laissezVibrer\bendAfter -4",
+        @"1:27: a note has only one line after it: a \bendAfter or a \laissezVibrer")]
+    public void FallsAndRises(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string BendNeedsSteps =
+        @"a \bendAfter needs how far it goes, in steps of the staff: c4\bendAfter -4 falls and"
+        + @" c4\bendAfter 4 rises";
+
+    private const string StepsOfABend =
+        @"a \bendAfter falls by -1 to -12 steps of the staff or rises by 1 to 12, not ";
 
     // Slides go to the next note or chord
     [TestCase(
@@ -43,10 +78,20 @@ public class LunaLineTest : LunaTranslatorTest
         "C3 Quarter slides, C3 Quarter slides, D3 Quarter")]
     [TestCase(@"c4\glissando", @"1:13: this \glissando slides to nothing: a note must follow")]
     [TestCase(@"c4\glissando r d", @"1:13: this \glissando slides to a rest: a note must follow")]
-    [TestCase(@"c4\glissando \grace d8 e4", @"1:13: a \glissando to grace notes is not supported")]
+    [TestCase(@"c4\glissando \grace d8 e4", "C3 Quarter slides, {D3 Eighth} E3 Quarter")]
+    [TestCase(@"\grace c8\glissando e4", "{C3 Eighth slides} E3 Quarter")]
     [TestCase(
-        @"\grace c8\glissando e4",
-        @"1:20: a grace note cannot have a \glissando, only a ( or beams like d16[ e]")]
+        @"\grace { c16\glissando d\glissando } e4",
+        "{C3 Sixteenth slides, D3 Sixteenth slides} E3 Quarter")]
+    [TestCase(
+        @"\afterGrace c4 { d16\glissando } e4",
+        "C3 Quarter ends with {D3 Sixteenth slides}, E3 Quarter")]
+    [TestCase(
+        @"\afterGrace c4 { d16\glissando }",
+        @"1:31: this \glissando slides to nothing: a note must follow")]
+    [TestCase(
+        @"\afterGrace c4 { d16\glissando } r4",
+        @"1:31: this \glissando slides to a rest: a note must follow")]
     [TestCase(@"r4\glissando c", @"1:13: a rest cannot have a \glissando, only a note can")]
     [TestCase(@"c4\glissando\glissando d", @"1:23: a note has at most one \glissando")]
     public void SlidesGoToTheNextNoteOrChord(string music, string expected)
@@ -130,7 +175,7 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(@"c4\sustainOn\sustainOn", @"1:23: a note has at most one \sustainOn")]
     [TestCase(
         @"\grace c8\sustainOn d4",
-        @"1:20: a grace note cannot have a \sustainOn, only a ( or beams like d16[ e]")]
+        @"1:20: a grace note cannot have a \sustainOn" + GraceNoteMarks)]
     public void Pedals(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -197,8 +242,7 @@ public class LunaLineTest : LunaTranslatorTest
         @"1:19: a note has at most one \<, \>, \cresc, \decresc or \dim,"
             + @" and this one has \cresc already")]
     [TestCase(
-        @"\grace c8\cresc d4\!",
-        @"1:20: a grace note cannot have a \cresc, only a ( or beams like d16[ e]")]
+        @"\grace c8\cresc d4\!", "{C3 Eighth cresc.} D3 Quarter !")]
     public void HairpinsWrittenAsWords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -232,6 +276,17 @@ public class LunaLineTest : LunaTranslatorTest
         // At the end there is nothing left for it to change
         new TestCaseData(@"c1 \stemUp", "C3 Whole"),
         new TestCaseData(@"<< { c'2 \stemDown } \\ { e } >> c'", "C4 Half with {E3 Half}, C4 Half"),
+        // One for tuplets is at each note in them, of which the first one counts
+        new TestCaseData(
+            @"\tupletUp c4 \tuplet 3/2 { c8 r \tupletDown e }"
+                + @" \tupletNeutral \tuplet 3/2 { c8 d e }",
+            "C3 Quarter, C3 Eighth/3 (above), - Eighth/3 (above), E3 Eighth/3! (below),"
+                + " C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!"),
+        new TestCaseData(
+            @"\tupletUp << { c'4 } \\ { \tupletDown \tuplet 3/2 { c8 d e } } >>"
+                + @" \tuplet 3/2 { c8 d e }",
+            "C4 Quarter with {C3 Eighth/3 (below), D3 Eighth/3 (below), E3 Eighth/3! (below)},"
+                + " C3 Eighth/3 (above), D3 Eighth/3 (above), E3 Eighth/3! (above)"),
         // Right before grace notes it is for them too, but only sometimes
         new TestCaseData(@"\stemUp \grace d8 c1", "{D3 Eighth} C3 Whole stem (above)"),
         new TestCaseData(@"\slurDown \acciaccatura d8 c1", "{/( D3 Eighth} C3 Whole"),
@@ -257,6 +312,10 @@ public class LunaLineTest : LunaTranslatorTest
             @"<< { c'2 } \\ { c2 \tieNeutral } >> r2",
             @"1:30: a \tieNeutral in one of several voices is not supported yet: write \tieUp or"
                 + @" \tieDown"),
+        new TestCaseData(
+            @"<< { \tupletNeutral c'2 } \\ { c2 } >> r2",
+            @"1:16: a \tupletNeutral in one of several voices is not supported yet: write"
+                + @" \tupletUp or \tupletDown"),
         new TestCaseData(@"\stemup c1", @"1:11: '\stemup'" + NotInMusic),
     };
 
@@ -289,8 +348,19 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(@"r4\( c\)", @"1:13: a rest cannot have a \(, only a note can")]
     [TestCase(@"c4\( r\)", @"1:17: a rest cannot have a \), only a note can")]
     [TestCase(
-        @"\grace c8\( d4\)",
-        @"1:20: a grace note cannot have a \(, only a ( or beams like d16[ e]")]
+        @"\grace c8\( d4\) \grace { e16_\( f( } g4) a\)",
+        @"{C3 Eighth\(} D3 Quarter\), {E3 Sixteenth\( (below), F3 Sixteenth(} G3 Quarter),"
+            + @" A3 Quarter\)")]
+    [TestCase(
+        @"\phrasingSlurUp \grace c8\( d4\) \afterGrace e4\( { f16\) }",
+        @"{C3 Eighth\( (above)} D3 Quarter\), E3 Quarter\( (above) ends with {F3 Sixteenth\)}")]
+    [TestCase(
+        @"\acciaccatura { c16\( d\) } e4", @"{/( C3 Sixteenth\(, D3 Sixteenth\)} E3 Quarter")]
+    [TestCase(
+        @"\grace c8\( d4", @"1:20: this \( never ends: a later note needs a \), like d4\( e\)")]
+    [TestCase(
+        @"c4\( \grace d8\( e4\)",
+        @"1:25: this \( is inside the one from line 1: that one must end with a \) first")]
     [TestCase(
         @"<< { c'2\( } \\ { c2 } >> d'2\)",
         @"1:19: a \( cannot go into or out of the voices of a << >>")]
@@ -408,6 +478,33 @@ public class LunaLineTest : LunaTranslatorTest
     [TestCase(@"c8[ d\noBeam e]", @"1:16: a note under a beam cannot have a \noBeam")]
     [TestCase("c8[[ d]", "1:14: a note has at most one [")]
     public void BeamsSetByHand(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace c8~ c4", "{C3 Eighth~} C3 Quarter")]
+    [TestCase(@"\grace { c16~ c } d4", "{C3 Sixteenth~, C3 Sixteenth} D3 Quarter")]
+    [TestCase(
+        @"\afterGrace c4 { d16~ } d4", "C3 Quarter ends with {D3 Sixteenth~}, D3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 { \grace c8~ c4 }",
+        "{C3 Eighth~} C3 Quarter, {C3 Eighth~} C3 Quarter")]
+    [TestCase(
+        @"\grace c8~ d4",
+        "1:20: this ~ ties C3 to D3: a tie needs the same pitch on both sides")]
+    [TestCase(
+        @"\grace { c16~ d } c4",
+        "1:23: this ~ ties C3 to D3: a tie needs the same pitch on both sides")]
+    [TestCase(
+        @"\afterGrace c4 { d16~ } r4",
+        "1:31: this ~ ties to a rest: a note of the same pitch must follow")]
+    [TestCase(
+        @"\afterGrace c4 { d16~ }",
+        "1:31: this ~ ties to nothing: a note of the same pitch must follow")]
+    [TestCase(
+        @"\afterGrace c4 { d16~ } \grace d8 d4",
+        "1:31: a ~ from one group of grace notes to another is not supported")]
+    public void TiesOfGraceNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }

@@ -277,8 +277,8 @@ public class LunaBarTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // \repeat segno: played like \repeat volta, but written with a segno, D.S. and codas; the D.S. is
-    // under the staff, so a \textEndMark over it may end there too
+    // \repeat segno: played like \repeat volta, but written with a segno, D.S. and codas; the D.S.
+    // is under the staff, so a \textEndMark over it may end there too
     [TestCase(
         @"c1 \repeat segno 2 { d1 e } f",
         "C3 Whole Segno(1), |: D3 Whole by segno, E3 Whole by segno jump 'D.S.' :| 2, F3 Whole")]
@@ -316,6 +316,77 @@ public class LunaBarTest : LunaTranslatorTest
         "C3 Whole Segno(1), |: D3 Whole by segno Segno(2) jump 'D.S.' :| 2,"
             + " |: D3 Whole by segno jump 'D.S.' :| 2")]
     public void RepeatSegno(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // \repeat percent: the first pass is written, and there is a sign for each other one
+    [TestCase(
+        @"\repeat percent 3 { c2 d | } e1",
+        "C3 Half, D3 Half, - Bar_4of4, - Bar_4of4, E3 Whole")]
+    [TestCase(@"\time 3/4 \repeat percent 2 { R2. }", "- Bar3_Quarter in 3/4, - Bar_3of3")]
+    [TestCase(@"\repeat percent 1 { c1 }", "C3 Whole")]
+    [TestCase(
+        @"\repeat percent 2 { c1 | d }", "C3 Whole, D3 Whole, - TwoBars_4of8, - TwoBarsEnd_4of8")]
+    [TestCase(
+        @"\repeat percent 2 { c1. d2 }",
+        "C3 Whole., D3 Half, - TwoBars_4of8, - TwoBarsEnd_4of8")]
+    [TestCase(@"\partial 4 c4 \repeat percent 2 { d1 }", "C3 Quarter, D3 Whole, - Bar_4of4")]
+    // For less than a bar it has slashes, more of them for shorter notes
+    [TestCase(@"\repeat percent 2 { c2 }", "C3 Half, - Slashes1_2of2")]
+    [TestCase(@"\time 6/8 \repeat percent 2 { c4. }", "C3 Quarter. in 6/8, - Slashes1_1of1")]
+    [TestCase(
+        @"\repeat percent 3 { c8 r } d4", "C3 Eighth, - Eighth, - Slashes1_1of1, - Slashes1_1of1,"
+            + " D3 Quarter")]
+    [TestCase(
+        @"\repeat percent 2 { c16 d e f }",
+        "C3 Sixteenth, D3 Sixteenth, E3 Sixteenth, F3 Sixteenth, - Slashes2_1of1")]
+    [TestCase(
+        @"\repeat percent 2 { c32 c c c c c c c }",
+        "C3 ThirtySecond, C3 ThirtySecond, C3 ThirtySecond, C3 ThirtySecond, C3 ThirtySecond,"
+            + " C3 ThirtySecond, C3 ThirtySecond, C3 ThirtySecond, - Slashes3_1of1")]
+    [TestCase(
+        @"\repeat percent 2 { c4 d8 e }", "C3 Quarter, D3 Eighth, E3 Eighth, - Mixed_2of2")]
+    [TestCase(
+        @"\repeat percent 2 { \repeat percent 4 { c4 } }",
+        "C3 Quarter, - Slashes1_1of1, - Slashes1_1of1, - Slashes1_1of1, - Bar_4of4")]
+    [TestCase(
+        @"\repeat volta 2 { \repeat percent 2 { c1 } }", "|: C3 Whole, - Bar_4of4 :| 2")]
+    [TestCase(
+        @"\repeat percent 2 { << { c'1 } \\ { e1 } >> }",
+        "C4 Whole with {E3 Whole}, - Bar_4of4")]
+    [TestCase(
+        @"<< { \repeat percent 2 { c'2 } } \\ { \repeat percent 4 { e4 } } >>",
+        "C4 Half with {E3 Quarter, - Slashes1_1of1, - Slashes1_1of1, - Slashes1_1of1},"
+            + " - Slashes1_2of2")]
+    [TestCase(
+        @"c4 \repeat percent 2 { d1 }",
+        @"1:14: a \repeat percent repeats one or two whole bars, or a part of a bar, but a pass of"
+            + @" this one goes over a barline: use \repeat unfold for it")]
+    [TestCase(
+        @"\repeat percent 2 { d1 d d }",
+        @"1:11: a \repeat percent repeats one or two whole bars, or a part of a bar, but a pass of"
+            + @" this one goes over a barline: use \repeat unfold for it")]
+    [TestCase(@"\repeat percent 0 { d1 }", "1:27: a repeat needs 1 to 9999 passes, not 0")]
+    [TestCase(
+        @"\repeat percent 2 { \clef bass }",
+        @"1:11: this \repeat percent has nothing to repeat: it needs a note or rest")]
+    [TestCase(
+        @"\repeat percent 2 { \repeat volta 2 { d1 } }",
+        @"1:31: a \repeat percent has no \repeat volta inside it")]
+    [TestCase(
+        @"\repeat percent 2 { d1 } \alternative { { e1 } { f1 } }",
+        @"1:36: a \repeat percent has no \alternative")]
+    [TestCase(
+        @"\repeat percent 2 { d1 \grace e8 }",
+        @"1:11: a \repeat percent cannot end with grace notes: a note or rest must follow them")]
+    [TestCase(
+        @"\repeat percent 2 { d1 \tempo 4 = 90 }",
+        @"1:34: a \tempo at the end of a \repeat percent goes after its }")]
+    [TestCase(
+        @"\tuplet 3/2 { \repeat percent 3 { c8 } }",
+        @"1:25: \repeat percent inside \tuplet is not supported")]
+    public void RepeatPercent(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }

@@ -133,6 +133,18 @@ class WordsReader : IDrawingReader
     }
 }
 
+/// <summary>How far the line that the lowest words stand on is over the bottom of the page, in
+/// staff spaces</summary>
+class FootReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        double lowest = double.PositiveInfinity;
+        foreach (Glyph letter in drawing.Letters()) lowest = Math.Min(lowest, letter.Y);
+        return Drawing.Spaces(lowest - drawing.Bottom);
+    }
+}
+
 /// <summary>The barlines and repeat signs of one line of music, from left to right</summary>
 class SignReader : IDrawingReader
 {
@@ -178,28 +190,51 @@ class EndingReader : IDrawingReader
 /// spaces, and how far the staves are apart</summary>
 class JoinReader : IDrawingReader
 {
+    // 0.45 staff spaces wide, and 0.8 in front of the staves
+    const double BracketLeft = -1.25 * Drawing.StaffSpace;
+
     public string Read(Drawing drawing)
     {
         List<Glyph> clefs = drawing.Glyphs("F clef");
         if (clefs.Count == 0) return "nothing is drawn";
         List<string> starts = new List<string>();
         List<string> ends = new List<string>();
+        List<string> brackets = new List<string>();
         for (int i = 0; i < drawing.Barlines.Count; i++)
         {
             string height = Rounded(drawing.BarlineHeights[i]);
             if (drawing.Barlines[i] == 0) starts.Add(height);
+            else if (drawing.Barlines[i] < 0) brackets.Add(Bracket(drawing, i));
             else if (drawing.BarlineWidths[i] < Drawing.StaffSpace / 3) ends.Add(height);
         }
         List<string> braces = new List<string>();
         foreach (Glyph brace in drawing.Glyphs("brace"))
         {
             // The glyph is one staff space high before it is stretched
-            braces.Add(Rounded(brace.Scale * Drawing.StaffSpace) + (brace.X < 0 ? "" : " inside"));
+            string place = brace.X < 0 ? "" : " inside";
+            // Each glyph is 300 wide
+            if (brace.X + 300 * brace.Scale < BracketLeft) place = " outside of a bracket";
+            braces.Add(Rounded(brace.Scale * Drawing.StaffSpace) + place);
         }
         List<string> distances = new List<string>();
         for (int i = 1; i < clefs.Count; i++) distances.Add(Rounded(clefs[i - 1].Y - clefs[i].Y));
-        return "start " + string.Join(" ", starts) + "; brace " + string.Join(" ", braces)
+        string bracket = brackets.Count == 0 ? "" : "; bracket " + string.Join(" ", brackets);
+        return "start " + string.Join(" ", starts) + "; brace " + string.Join(" ", braces) + bracket
             + "; end " + string.Join(" ", ends) + "; apart " + string.Join(" ", distances);
+    }
+
+    /// <summary>How high it is without the 0.2 staff spaces that it goes over and under its staves
+    /// </summary>
+    static string Bracket(Drawing drawing, int box)
+    {
+        int ends = 0;
+        foreach (string end in new[] { "bracket top", "bracket bottom" })
+        {
+            foreach (Glyph glyph in drawing.Glyphs(end)) if (glyph.X == BracketLeft) ends++;
+        }
+        bool isBracket = drawing.Barlines[box] == BracketLeft && ends >= 2;
+        double height = drawing.BarlineHeights[box] - 0.4 * Drawing.StaffSpace;
+        return Rounded(height) + (isBracket ? "" : " without ends");
     }
 
     static string Rounded(double height)

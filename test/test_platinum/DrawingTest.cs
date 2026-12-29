@@ -72,6 +72,25 @@ public abstract class DrawingTest : BatchedTest
         return DrawStaves(new JoinReader(), pianos, BassClefs(staves), CMajor, "4/4", parts);
     }
 
+    /// <summary>How the staves of a score are joined, where {} is a staff with a whole rest
+    /// </summary>
+    protected string JoinScore(string staves)
+    {
+        string score = staves.Replace("{}", @"\new Staff { \clef bass r1 }");
+        return DrawScore(new JoinReader(), score);
+    }
+
+    /// <summary>The same for four staves, the middle two of them a piano, with a group from one
+    /// place to the other</summary>
+    protected string JoinGroup(int first, int last)
+    {
+        string staff = @"\new Staff { \clef bass r1 } ";
+        string score = music.Score(
+            staff + @"\new PianoStaff << " + staff + staff + ">> " + staff);
+        return Read(
+            new JoinReader(), "svg_in_group(" + score + ", " + first + ", " + last + ")");
+    }
+
     protected string PageStarts(string staves)
     {
         return Answer("page_starts(" + music.Score(staves) + ")");
@@ -163,7 +182,13 @@ public abstract class DrawingTest : BatchedTest
                 last,
                 name: InstrumentName::default(),
             }).collect();
-            svg_of(&Score { title: None, composer: None, staves, pianos, chord_lines: Vec::new() })
+            svg_of(&Score {
+                heading: Heading::default(),
+                staves,
+                pianos,
+                groups: Vec::new(),
+                chord_lines: Vec::new(),
+            })
         }
 
         /// The score with the only note of its first staff on this one
@@ -171,6 +196,14 @@ public abstract class DrawingTest : BatchedTest
             let mut score = score.clone();
             let note = score.staves[0].events[0].clone();
             score.staves[0].events = vec![note.with_staff(staff)];
+            svg_of(&score)
+        }
+
+        /// The score with a bracket from one of these staves to the other
+        fn svg_in_group(score: &Score, first: usize, last: usize) -> String {
+            let mut score = score.clone();
+            let name = InstrumentName::default();
+            score.groups.push(StaffGroup { first, last, name, joins_barlines: true });
             svg_of(&score)
         }
 
@@ -186,6 +219,7 @@ public abstract class DrawingTest : BatchedTest
                 text: Box::new(NamedBoxFont),
                 bold_text: Box::new(NamedBoxFont),
                 italic_text: Box::new(NamedBoxFont),
+                bold_italic_text: Box::new(NamedBoxFont),
             };
             diana_gfx::Engraver::new(fonts, 96.0)
         }

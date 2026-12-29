@@ -8,6 +8,8 @@ public class LoudnessTest : MusicTest
     [TestCase(@"d4 d\ppp d\pp d\p d\mp d\mf d\f d\ff d\fff d", "90 53 62 69 77 86 95 101 107 107")]
     [TestCase(@"<d f>4\f r d d\p", "95 95 95 69")]
     [TestCase(@"d4\ppppp d\pppp d\ffff d\fffff", "31 43 116 120")]
+    // On either side of the staff
+    [TestCase(@"\dynamicUp d4\f d_\p d^\mf", "95 69 86")]
     public void EachDynamicIsForAllTheNotesStruckFromThereOn(string notes, string expected)
     {
         Assert.That(Loudness(notes), Is.EqualTo(expected));
@@ -91,6 +93,44 @@ public class LoudnessTest : MusicTest
     [TestCase(@"\afterGrace d4\p e8 d4\f", "69 69 95")]
     [TestCase(@"\afterGrace d2\p\< e8 d4\f \afterGrace d2-> e8", "69 95 95 115 95")]
     public void AfterGraceNotesAreAsLoudAsTheMusicThere(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
+    // A dynamic at one of them is for it and what follows it, and ends a hairpin
+    [TestCase(@"\grace e8\p d4 d", "69 69 69")]
+    [TestCase(@"d4\f \grace { e16 f\p g } d4 d", "95 95 69 69 69 69")]
+    [TestCase(@"d4\f \grace e8\p d4\f", "95 69 95")]
+    [TestCase(@"d4\p\< d \grace e8\f d4 d", "69 82 95 95 95")]
+    [TestCase(@"\afterGrace d4\p { e16 f\f } d4", "69 69 95 95")]
+    // A sudden one is only for its own note
+    [TestCase(@"d4\p \grace { e16\sfz f } d4", "69 98 69 69")]
+    [TestCase(@"d4\f \grace e8\pp d4\sfz d", "95 62 95 62")]
+    public void DynamicsOfGraceNotes(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
+    // A hairpin that starts at one of them goes on evenly to the note where it ends
+    [TestCase(@"\grace { e16\p\< f } d4\f d", "69 82 95 95")]
+    [TestCase(@"d4\f \grace { e16\> f g\p } d4", "95 95 82 69 69")]
+    [TestCase(@"d4\p \grace e8\< d4 d d\f", "69 69 69 82 95")]
+    [TestCase(@"d4\p \afterGrace d4 { e16\< f } d4\f", "69 69 69 82 95")]
+    [TestCase(@"d4\p\< \grace { e16 f\! } d4\f", "69 95 95 95")]
+    // Without a dynamic it goes as far as at other notes
+    [TestCase(@"d4\p \grace { e16\< f } d4\! d", "69 69 84 98 98")]
+    [TestCase(@"d4\p \grace { e16\< f\> g\! } d4", "69 69 98 69 69")]
+    [TestCase(@"d4\f \grace { e16\> f\! } d4\f", "95 95 66 95")]
+    public void HairpinsOfGraceNotes(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
+    // An accent of their own makes them louder too
+    [TestCase(@"d4\p \grace e8-> d4", "69 89 69")]
+    [TestCase(@"d4\fff \grace e8-^ d4", "107 127 107")]
+    [TestCase(@"\afterGrace d4\p e8-> d4", "69 89 69")]
+    public void AccentsOfGraceNotes(string notes, string expected)
     {
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }

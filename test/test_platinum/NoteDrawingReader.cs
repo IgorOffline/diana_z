@@ -200,6 +200,32 @@ class HighReader : IDrawingReader
     }
 }
 
+/// <summary>Where each beam starts, when the stems go down from the left of their heads</summary>
+class TremoloBeamReader : IDrawingReader
+{
+    // Every glyph of the test's font is that wide
+    const double Width = 300;
+
+    readonly string head;
+
+    public TremoloBeamReader(string head)
+    {
+        this.head = head;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        double left = drawing.Glyphs(head)[0].X;
+        List<string> places = new List<string>();
+        foreach (double start in drawing.BeamStarts)
+        {
+            if (Math.Abs(start - left) < 1) places.Add("at the stem");
+            else places.Add(start > left + Width ? "after the head" : "apart");
+        }
+        return string.Join(", ", places);
+    }
+}
+
 /// <summary>Whether the lines of a tremolo are above or below the head of their note</summary>
 class TremoloReader : IDrawingReader
 {
@@ -215,9 +241,16 @@ class TremoloReader : IDrawingReader
     }
 }
 
-/// <summary>Where the first whole rest is in the second bar</summary>
+/// <summary>Where the first whole rest, or another glyph, is in the second bar</summary>
 class BarRestReader : IDrawingReader
 {
+    readonly string name;
+
+    public BarRestReader(string name = "whole rest")
+    {
+        this.name = name;
+    }
+
     // Every glyph of the test's font is that wide
     const double Width = 300;
 
@@ -227,9 +260,75 @@ class BarRestReader : IDrawingReader
         double first = barlines[0];
         double second = barlines.Find(x => x > first);
         double middle = (first + second) / 2;
-        double distance = drawing.Glyphs("whole rest")[0].X + Width / 2 - middle;
+        double distance = drawing.Glyphs(name)[0].X + Width / 2 - middle;
         if (Math.Abs(distance) < 25) return "in the middle of bar 2";
         return distance < 0 ? "left of the middle" : "right of the middle";
+    }
+}
+
+/// <summary>The rests in each bar of the first line of music on its top staff, with the number over
+/// them: W is a whole rest, D a double whole one, L and M those of four and eight whole ones, and
+/// = a thick line; - is a bar without any</summary>
+class ManyRestReader : IDrawingReader
+{
+    const string Signs = "MLDW";
+
+    public string Read(Drawing drawing)
+    {
+        SortedDictionary<double, string> numbers = new SortedDictionary<double, string>();
+        SortedDictionary<double, string> rests = new SortedDictionary<double, string>();
+        for (int digit = 0; digit <= 9; digit++)
+        {
+            foreach (Glyph glyph in drawing.Glyphs("time " + digit))
+            {
+                if (glyph.Y > 4 * Drawing.StaffSpace) numbers[glyph.X] = digit + "";
+            }
+        }
+        for (int i = 0; i < Signs.Length; i++)
+        {
+            foreach (Glyph glyph in drawing.Glyphs("rest sign " + i))
+            {
+                if (glyph.Y > 0) rests[glyph.X] = Signs[i] + "";
+            }
+        }
+        foreach (double[] line in drawing.RestLines) if (line[1] > 0) rests[line[0]] = "=";
+        List<string> bars = new List<string>();
+        double start = 0;
+        foreach (double barline in new SortedSet<double>(drawing.Barlines))
+        {
+            if (barline - start < 2 * Drawing.StaffSpace) continue;
+            string number = Between(numbers, start, barline);
+            string signs = Between(rests, start, barline);
+            bars.Add(number + (signs == "" ? "-" : signs));
+            start = barline;
+        }
+        return string.Join(" | ", bars);
+    }
+
+    static string Between(SortedDictionary<double, string> parts, double start, double end)
+    {
+        string all = "";
+        foreach (KeyValuePair<double, string> part in parts)
+        {
+            if (part.Key > start && part.Key < end) all += part.Value;
+        }
+        return all;
+    }
+}
+
+/// <summary>On which barline the first double percent sign is, counted from 1 in its line of music
+/// </summary>
+class DoublePercentReader : IDrawingReader
+{
+    const double Width = 300;
+
+    public string Read(Drawing drawing)
+    {
+        double middle = drawing.Glyphs("double percent")[0].X + Width / 2;
+        List<double> barlines = drawing.Barlines.FindAll(x => x > 0);
+        for (int i = 0; i < barlines.Count; i++)
+            if (Math.Abs(barlines[i] - middle) < 25) return "on barline " + (i + 1);
+        return "on no barline";
     }
 }
 
@@ -255,6 +354,18 @@ class SharpReader : IDrawingReader
     {
         List<Glyph> sharps = drawing.Glyphs("sharp");
         return sharps[0].X == sharps[1].X ? "in line" : "apart";
+    }
+}
+
+/// <summary>Whether the outer beams of the first group and the last one start equally high
+/// </summary>
+class BeamHeightReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        int count = drawing.Beams.Count;
+        double away = Math.Abs(drawing.Beams[0] - drawing.Beams[count / 2]);
+        return count + " beams, " + (away < 0.01 ? "" : "not ") + "equally high";
     }
 }
 
@@ -396,5 +507,60 @@ class RestDotReader : IDrawingReader
     {
         double up = drawing.Glyphs("dot")[0].Y - drawing.Glyphs(rest)[0].Y;
         return Drawing.Spaces(up) + " spaces up";
+    }
+}
+
+/// <summary>Whether the first two heads of two voices are at the same place</summary>
+class TwoHeadsReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<double> places = new List<double>();
+        foreach (string name in new[] { "quarter stem up", "cross", "diamond" })
+        {
+            foreach (Glyph glyph in drawing.Glyphs(name)) places.Add(glyph.X);
+        }
+        return Math.Abs(places[0] - places[1]) < 0.1 ? "same place" : "beside";
+    }
+}
+
+/// <summary>For each pair of small parentheses: how far the first one is in front of a glyph, how
+/// far the second one is behind the end of another, and how much higher than the first glyph they
+/// are, in staff spaces</summary>
+class ParenthesesReader : IDrawingReader
+{
+    // Every glyph of the test's font is that wide
+    const double Width = 300;
+
+    readonly string first;
+    readonly string last;
+
+    public ParenthesesReader(string first, string last)
+    {
+        this.first = first;
+        this.last = last;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        Glyph start = drawing.Glyphs(first)[0];
+        Glyph end = drawing.Glyphs(last)[0];
+        List<Glyph> left = drawing.Glyphs("left parenthesis");
+        List<Glyph> right = drawing.Glyphs("right parenthesis");
+        List<string> pairs = new List<string>();
+        for (int i = 0; i < left.Count; i++)
+        {
+            double before = start.X - (left[i].X + Width * left[i].Scale);
+            double after = right[i].X - (end.X + Width * end.Scale);
+            double over = left[i].Y - start.Y;
+            pairs.Add(
+                Spaces(before) + " before, " + Spaces(after) + " after, " + Spaces(over) + " over");
+        }
+        return string.Join("; ", pairs);
+    }
+
+    static double Spaces(double distance)
+    {
+        return Math.Round(distance / Drawing.StaffSpace, 2);
     }
 }

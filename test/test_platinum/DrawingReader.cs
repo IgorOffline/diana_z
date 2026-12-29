@@ -58,6 +58,29 @@ class StepReader : IDrawingReader
     }
 }
 
+/// <summary>How many steps above the bottom line the named rests and their short lines are</summary>
+class RestHeightReader : IDrawingReader
+{
+    readonly string name;
+
+    public RestHeightReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        string rests = new StepReader(name).Read(drawing);
+        List<string> lines = new List<string>();
+        foreach (double line in drawing.LedgerLines)
+        {
+            double step = Math.Round(line / (Drawing.StaffSpace / 2), 2);
+            lines.Add(step.ToString(CultureInfo.InvariantCulture));
+        }
+        return rests + (lines.Count == 0 ? "" : " with lines at " + string.Join(" ", lines));
+    }
+}
+
 /// <summary>Whether a glyph is under everything else that is drawn at the same place, and under
 /// the staff</summary>
 class UnderReader : IDrawingReader
@@ -260,5 +283,42 @@ class OrderReader : IDrawingReader
         }
         if (names.Length > 2) return "in order";
         return "in order, " + Math.Round(distance / LetterWidth, 2) + " letters apart";
+    }
+}
+
+/// <summary>How far the last glyph with some name is from the first one</summary>
+class NoteRoomReader : IDrawingReader
+{
+    readonly string name;
+
+    public NoteRoomReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> glyphs = new List<Glyph>(drawing.Glyphs(name));
+        double distance = glyphs[glyphs.Count - 1].X - glyphs[0].X;
+        return Math.Round(distance).ToString();
+    }
+}
+
+/// <summary>How high the first slash of a rhythm is, and whether a sign is over it
+/// </summary>
+class SlashReader : IDrawingReader
+{
+    readonly string sign;
+
+    public SlashReader(string sign)
+    {
+        this.sign = sign;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        Slide slash = drawing.Slashes[0];
+        string height = Drawing.Spaces(slash.ToY - slash.FromY) + " high, ";
+        return height + sign + (drawing.Glyphs(sign)[0].Y > slash.ToY ? " over it" : " touches it");
     }
 }

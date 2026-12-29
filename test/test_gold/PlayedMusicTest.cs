@@ -105,9 +105,32 @@ public class PlayedMusicTest : MusicTest
         @"\tuplet 3/2 { d4:8 e f }",
         "2 seconds: on 50, off 50, on 50, off 50, on 52, off 52, on 53, off 53;"
             + " waits for 0.33333, 0.66667, 1.33333, 2")]
+    // A \repeat tremolo goes to and fro between two notes
+    [TestCase(
+        @"\repeat tremolo 2 { d8 e } fis4",
+        "3 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 54, off 54;"
+            + " waits for 0.5, 1, 1.5, 2, 3")]
+    [TestCase(
+        @"\repeat tremolo 2 { <d f>8 e~ } e4",
+        "3 seconds: on 50, on 53, off 50, off 53, on 52, off 52, on 50, on 53, off 50, off 53,"
+            + " on 52, off 52; waits for 0.5, 1, 1.5, 2, 3")]
+    [TestCase(
+        @"\repeat percent 2 { \repeat tremolo 2 { d8 e } }",
+        "4 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 50, off 50,"
+            + " on 52, off 52, on 50, off 50, on 52, off 52; waits for 0.5, 1, 1.5, 2, 2.5, 3, 3.5,"
+            + " 4")]
     public void TremoloStrikesANoteAgainAndAgain(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    // The first voice goes on, so a tie may lead into the others and out of them
+    [Test]
+    public void TieGoesThroughPassingVoices()
+    {
+        Assert.That(
+            Play(@"d4~ << { \voiceOne d~ } \new Voice { \voiceTwo a, } >> \oneVoice d e"),
+            Is.EqualTo("4 seconds: on 50, off 50, on 52, off 52; waits for 1, 2, 3, 4"));
     }
 
     [Test]
@@ -126,13 +149,60 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("1 seconds: on 50, off 50, on 50, off 50; waits for 0.25, 0.5, 0.75, 1"));
     }
 
-    // A slide is only a line: each note keeps its own pitch
-    [Test]
-    public void SlideIsOnlyALine()
+    // In half steps of 0.05 seconds at the end of the note, up or down
+    [TestCase(
+        @"d4\glissando e",
+        "2 seconds: on 50, off 50, on 51, off 51, on 52, off 52; waits for 0.95, 1, 2")]
+    [TestCase(
+        @"f4\glissando d",
+        "2 seconds: on 53, off 53, on 52, off 52, on 51, off 51, on 50, off 50;"
+            + " waits for 0.9, 0.95, 1, 2")]
+    [TestCase(
+        @"d4\glissando dis", "2 seconds: on 50, off 50, on 51, off 51; waits for 1, 2")]
+    [TestCase(@"d4\glissando d", "2 seconds: on 50, off 50, on 50, off 50; waits for 1, 2")]
+    // In at most half the time of a short note, where some half steps are left out
+    [TestCase(
+        @"\tempo 4 = 240 d16\glissando a r8",
+        "0.25 seconds: on 50, off 50, on 54, off 54, on 57, off 57;"
+            + " waits for 0.03125, 0.0625, 0.125, 0.25")]
+    // Before the end of a short note
+    [TestCase(
+        @"d4-.\glissando e",
+        "2 seconds: on 50, off 50, on 51, off 51, on 52, off 52; waits for 0.45, 0.5, 1, 2")]
+    // Each note of a chord to its own one; the third has none, and a tied one stays
+    [TestCase(
+        @"<d f a>4\glissando <e gis>",
+        "2 seconds: on 50, on 53, on 57, off 50, off 53, on 51, on 54, off 54, on 55,"
+            + " off 51, off 55, off 57, on 52, on 56, off 52, off 56; waits for 0.9, 0.95, 1, 2")]
+    [TestCase(
+        @"<d f>4~\glissando <d g>",
+        "2 seconds: on 50, on 53, off 53, on 54, off 54, on 55, off 50, off 55;"
+            + " waits for 0.95, 1, 2")]
+    // After the notes of an ornament
+    [TestCase(
+        @"d4\mordent\glissando e",
+        "2 seconds: on 50, off 50, on 48, off 48, on 50, off 50, on 51, off 51, on 52, off 52;"
+            + " waits for 0.1, 0.2, 0.95, 1, 2")]
+    public void SlidesGoInHalfSteps(string notes, string expected)
     {
-        Assert.That(
-            Play(@"d4\glissando e"),
-            Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(
+        @"\grace d8\glissando f4",
+        "1 seconds: on 50, off 50, on 51, off 51, on 52, off 52, on 53, off 53;"
+            + " waits for 0.05625, 0.08438, 0.1125, 1")]
+    [TestCase(
+        @"d4\glissando \grace f8 g4",
+        "2 seconds: on 50, off 50, on 51, off 51, on 52, off 52, on 53, off 53, on 55, off 55;"
+            + " waits for 0.7875, 0.8375, 0.8875, 1, 2")]
+    [TestCase(
+        @"\afterGrace d4 { e16 f\glissando } d4",
+        "2 seconds: on 50, off 50, on 52, off 52, on 53, off 53, on 51, off 51, on 50, off 50;"
+            + " waits for 0.8875, 0.94375, 0.97188, 1, 2")]
+    public void SlidesFromAndToGraceNotes(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
     // A slur changes nothing here: notes last until the next one anyway
@@ -238,12 +308,62 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("4 seconds: on 50, off 50, on 52, off 52; waits for 0.5, 1, 2, 4"));
     }
 
+    // A range is played at its middle, here at 60
+    [Test]
+    public void RangeOfTemposIsPlayedAtItsMiddle()
+    {
+        Assert.That(
+            Play(@"\tempo 4 = 50 - 70 d1"),
+            Is.EqualTo("4 seconds: on 50, off 50; waits for 4"));
+    }
+
     [Test]
     public void TempoAtTheStartOfANoteDecidesHowLongHalfASecondOfItIs()
     {
         Assert.That(
             Play(@"\tempo 4 = 240 d1-. \tempo 4 = 30 d-."),
             Is.EqualTo("9 seconds: on 50, off 50, on 50, off 50; waits for 0.5, 1, 1.5, 9"));
+    }
+
+    [Test]
+    public void AccidentalsOfOtherStylesSoundTheSame()
+    {
+        Assert.That(
+            Play(@"\accidentalStyle forget dis4 d"),
+            Is.EqualTo("2 seconds: on 51, off 51, on 50, off 50; waits for 1, 2"));
+    }
+
+    [Test]
+    public void NoteThatFallsSoundsTheSame()
+    {
+        Assert.That(
+            Play(@"d1\bendAfter -4"), Is.EqualTo("4 seconds: on 50, off 50; waits for 4"));
+    }
+
+    [Test]
+    public void NotesInParenthesesSoundTheSame()
+    {
+        Assert.That(
+            Play(@"\parenthesize d1 <d \parenthesize d'>1"),
+            Is.EqualTo("8 seconds: on 50, off 50, on 50, on 62, off 50, off 62; waits for 4, 8"));
+    }
+
+    [Test]
+    public void ManyBarsOfRestInOneAreAsLong()
+    {
+        Assert.That(
+            Play(@"d1 \compressMMRests R1*3 d1"),
+            Is.EqualTo("20 seconds: on 50, off 50, on 50, off 50; waits for 4, 8, 12, 16, 20"));
+    }
+
+    [Test]
+    public void SidesOfTupletsChangeNoTimes()
+    {
+        Assert.That(
+            Play(@"\tupletUp \tuplet 3/2 { d2 \tupletDown e d }"),
+            Is.EqualTo(
+                "4 seconds: on 50, off 50, on 52, off 52, on 50, off 50; waits for 1.33333,"
+                    + " 2.66667, 4"));
     }
 
     // One in another staff holds too, also when it starts during a note
@@ -357,6 +477,28 @@ public class PlayedMusicTest : MusicTest
         @"d1 \repeat segno 3 { e4 \volta 3 \fine \volta 1,2 { fis4 } }",
         "9 seconds: on 50, off 50, on 52, off 52, on 54, off 54, on 52, off 52, on 54, off 54,"
             + " on 52, off 52; waits for 4, 5, 6, 7, 8, 9")]
+    // So is what a sign of a \repeat percent stands for
+    [TestCase(
+        @"\repeat percent 2 { d4 e4 } fis4",
+        "5 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 54, off 54;"
+            + " waits for 1, 2, 3, 4, 5")]
+    [TestCase(
+        @"\repeat volta 2 { \repeat percent 2 { d1 e } }",
+        "32 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52, on 50, off 50,"
+            + " on 52, off 52, on 50, off 50, on 52, off 52; waits for 4, 8, 12, 16, 20, 24, 28,"
+            + " 32")]
+    [TestCase(
+        @"\repeat percent 2 { d1. e2 }",
+        "16 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52; waits for 6, 8,"
+            + " 14, 16")]
+    [TestCase(
+        @"\repeat percent 2 { \repeat percent 2 { d4 } e2 }",
+        "8 seconds: on 50, off 50, on 50, off 50, on 52, off 52, on 50, off 50, on 50, off 50,"
+            + " on 52, off 52; waits for 1, 2, 4, 5, 6, 8")]
+    [TestCase(
+        @"\repeat percent 2 { \tempo 4 = 120 d4 \tempo 4 = 60 e }",
+        "3 seconds: on 50, off 50, on 52, off 52, on 50, off 50, on 52, off 52; waits for 0.5,"
+            + " 1.5, 2, 3")]
     public void RepeatIsPlayedAgain(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));
@@ -510,6 +652,27 @@ public class PlayedMusicTest : MusicTest
     }
 
     [Test]
+    public void RestsAsHighAsNotesAreSilent()
+    {
+        Assert.That(
+            Play(@"d4 a\rest d"),
+            Is.EqualTo("3 seconds: on 50, off 50, on 50, off 50; waits for 1, 2, 3"));
+    }
+
+    [TestCase(@"\xNotesOn <d e>4")]
+    [TestCase(@"\hideNotes <d e>4")]
+    [TestCase(@"<d\4 e\3>4")]
+    [TestCase(@"<d\rightHandFinger 1 e\rightHandFinger 2>4")]
+    [TestCase(@"<d\thumb e>4\espressivo\coda\rtoe")]
+    [TestCase(@"\improvisationOn <d e>4")]
+    [TestCase(@"<d e\harmonic>4")]
+    public void NotesWithOtherHeadsOrNoneSoundTheSame(string notes)
+    {
+        Assert.That(
+            Play(notes), Is.EqualTo("1 seconds: on 50, on 52, off 50, off 52; waits for 1"));
+    }
+
+    [Test]
     public void BarlineTakesNoTime()
     {
         Assert.That(
@@ -629,5 +792,48 @@ public class PlayedMusicTest : MusicTest
     public void NoPageTurnsBeforeTheMusicStarts()
     {
         Assert.That(PageTurns("0, 1", @"\tempo 4 = 960 c1 d"), Is.EqualTo("1 at 0"));
+    }
+
+    // A staccato grace note is half as long, and what is after it comes at the same time
+    [TestCase(
+        @"\grace e8-. fis4", "1 seconds: on 52, off 52, on 54, off 54; waits for 0.05625, 0.1125, 1")]
+    [TestCase(
+        @"\grace e8\prall\fermata\bachschleifer\arpeggio fis4",
+        "1 seconds: on 52, off 52, on 54, off 54; waits for 0.1125, 1")]
+    public void SignsOfGraceNotes(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    // What a tie holds on is struck only once, at the first of its notes
+    [TestCase(@"\grace fis8~ fis4", "1 seconds: on 54, off 54; waits for 0.1125, 1")]
+    [TestCase(
+        @"\grace { e16~ e } fis4",
+        "1 seconds: on 52, off 52, on 54, off 54; waits for 0.05625, 0.1125, 1")]
+    [TestCase(
+        @"d4 \grace { e16 fis~ } fis4",
+        "2 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 0.8875, 0.94375, 1, 2")]
+    [TestCase(
+        @"\afterGrace d4 { e16 fis~ } fis4",
+        "2 seconds: on 50, off 50, on 52, off 52, on 54, off 54; waits for 0.8875, 0.94375, 1, 2")]
+    [TestCase(
+        @"\grace e8~ <e g>4", "1 seconds: on 52, on 55, off 52, off 55; waits for 0.1125, 1")]
+    [TestCase(
+        @"\grace <e g>8~ e4", "1 seconds: on 52, on 55, off 55, off 52; waits for 0.1125, 1")]
+    [TestCase(
+        @"d4~ \grace e8 d4", "2 seconds: on 50, on 52, off 52, off 50; waits for 0.8875, 1, 2")]
+    public void TiesOfGraceNotesHoldThemOn(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TremoloOfAGraceNoteStrikesItAgainAndAgain()
+    {
+        Assert.That(
+            Play(@"\grace e8:16 fis4"),
+            Is.EqualTo(
+                "1 seconds: on 52, off 52, on 52, off 52, on 54, off 54;"
+                    + " waits for 0.05625, 0.1125, 1"));
     }
 }

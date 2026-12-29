@@ -324,4 +324,21 @@ public class LineDrawingTest : DrawingTest
             Count("3 tie", CMajor, "4/4", @"r2. d2\repeatTie\laissezVibrer r2."),
             Is.EqualTo("3 tie"));
     }
+
+    // A curve after each head, with half a space for each step, and room before what comes next
+    [TestCase(@"d4\bendAfter -4 r r2", "quarter stem down", "quarter rest", "0.4 by -2 clear")]
+    [TestCase(@"d4\bendAfter 3 r r2", "quarter stem down", "quarter rest", "0.4 by 1.5 clear")]
+    [TestCase(@"d8\bendAfter 3 r r4 r2", "eighth stem down", "eighth rest", "0.4 by 1.5 clear")]
+    [TestCase(@"d4.\bendAfter -4 r8 r2", "dot", "eighth rest", "0.4 by -2 clear")]
+    [TestCase(
+        @"<d a>2\bendAfter -4 r", "half head", "half rest", "0.4 by -2 clear, 0.4 by -2 clear")]
+    // A curve up starts after the flag, and one down next to the head
+    [TestCase(@"c8\bendAfter 4 r r4 r2", "eighth stem up", "eighth rest", "0.4 by 2 clear")]
+    // Only at the end of a note that a barline cuts
+    [TestCase(@"r2. d2\bendAfter -4 r8 r r2", "quarter stem down", "eighth rest", "3.78 by -2 clear")]
+    public void FallsAndRisesHaveRoomOfTheirOwn(
+        string notes, string name, string next, string expected)
+    {
+        Assert.That(Draw(new BendReader(name, next), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
 }

@@ -242,4 +242,198 @@ public class GraceDrawingTest : DrawingTest
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
+
+    // Dynamics are as large as at other notes, and under the middle of the small head
+    [TestCase(@"\grace d8\p e4 r r2", "p", "under all")]
+    [TestCase(@"\appoggiatura d8\p e4 r r2", "p", "under all")]
+    [TestCase(@"\afterGrace e4 { d16\p e } r4 r2", "p", "under all")]
+    [TestCase(@"\grace d8_""a"" e4 r r2", "letter a", "under all")]
+    public void SignsUnderSmallNotes(string notes, string name, string expected)
+    {
+        Assert.That(Draw(new UnderReader(name), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace d8^\p e4 r r2", "p", "over all")]
+    [TestCase(@"\dynamicUp \grace d8\p e4 r r2", "p", "over all")]
+    [TestCase(@"\grace d8^""a""\fermata e4 r r2", "letter a", "over all")]
+    [TestCase(@"\afterGrace e4 { d16 e^""a"" } r4 r2", "letter a", "over all")]
+    public void SignsOverSmallNotes(string notes, string name, string expected)
+    {
+        Assert.That(Draw(new OverReader(name), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // From left to right, as the notes they belong to are
+    [TestCase(@"r4 \grace d8\p e4\f r2", "p", "f")]
+    [TestCase(@"r4 \afterGrace e4\p { d16 e\f } r2", "p", "f")]
+    [TestCase(@"r4 \grace { d16\p e\f } e4 r2", "p", "f")]
+    public void DynamicsOfSmallNotesAreAtTheirPlace(string notes, string first, string second)
+    {
+        Assert.That(
+            Draw(new LeftReader(first, second), CMajor, "4/4", notes), Is.EqualTo("farther left"));
+    }
+
+    [TestCase(@"d4\< \grace e8\f d4 r2")]
+    [TestCase(@"\afterGrace d2\< { e16\f } r2")]
+    public void HairpinEndsAtTheDynamicOfASmallNote(string notes)
+    {
+        Assert.That(
+            Draw(new HairpinBeforeReader("f"), CMajor, "4/4", notes),
+            Is.EqualTo("1 hairpin, before f"));
+    }
+
+    // Every wedge has room, also between two notes that are close together
+    [TestCase(@"\grace d8\< e4\f r r2", "1 hairpin, before f")]
+    [TestCase(@"\grace { d16\p\< e } d4\f r r2", "1 hairpin, before f")]
+    [TestCase(@"\afterGrace d2 { e16\< } d4\f r", "1 hairpin, before f")]
+    [TestCase(@"\grace { d16\< e\> d\! } d4 r r\f r", "2 hairpin, before f")]
+    public void HairpinsStartAtSmallNotes(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new HairpinBeforeReader("f"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // They go less far past the small heads, and each has its own room
+    [TestCase(@"\grace <c e g>8\arpeggio c'4 r r2", "2.7 high")]
+    [TestCase(@"<c e g>4\arpeggio r r2", "3 high")]
+    [TestCase(@"\grace d8\arpeggio c'4 r r2", "1.4 high")]
+    [TestCase(@"\grace { <c e>16\arpeggio <d fis>\arpeggio } c'4 r r2", "1.7 high, 1.7 high")]
+    [TestCase(@"\afterGrace c'2 { <c e>16\arpeggio } r2", "1.7 high")]
+    [TestCase(
+        @"<< { \grace <d f>8\arpeggio c'2 } \\ { \grace <c e>8\arpeggio c2 } >> r2",
+        "1.7 high, 1.7 high")]
+    public void ArpeggiosOfSmallNotes(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new SmallArpeggioReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace d8\bachschleifer c'4 r r2", "eighth flag up")]
+    [TestCase(@"\grace dis8\bachschleifer c'4 r r2", "sharp")]
+    public void ASlideIsInFrontOfItsSmallNote(string notes, string next)
+    {
+        Assert.That(
+            Draw(new LeftReader("schleifer", next), CMajor, "4/4", notes),
+            Is.EqualTo("farther left"));
+    }
+
+    [TestCase(@"\grace e'8^( e'4) r r2", "above all 1")]
+    [TestCase(@"\grace e'8_( e'4) r r2", "below all 1")]
+    [TestCase(@"\grace { c16^( d } e4) r r2", "above all 2")]
+    [TestCase(@"\grace c8^( e'4) r r2", "above all 1")]
+    [TestCase(@"\afterGrace e'4 { d'16^( e') } r r2", "above all 1")]
+    [TestCase(@"<< { \grace f8_( e4) } \\ { s4 } >> s2.", "below all 1")]
+    [TestCase(@"<< { s4 } \\ { \grace f8^( e4) } >> s2.", "above all 1")]
+    public void SlursOfGraceNotesOnTheSideThatTheMusicSays(string notes, string expected)
+    {
+        Assert.That(Draw(new SlurReader("head"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // It curves out far enough to go around the small heads, which are over its start
+    [TestCase(@"\appoggiatura <c e g>8 c'4 r r2")]
+    [TestCase(@"\appoggiatura c8 g'4 r r2")]
+    [TestCase(@"\appoggiatura { c16 g } g'4 r r2")]
+    [TestCase(@"\appoggiatura g'8 c4 r r2")]
+    public void SteepSlursGoAroundTheHeads(string notes)
+    {
+        Assert.That(
+            Draw(new SlurAroundHeadsReader(), CMajor, "4/4", notes), Is.EqualTo("around all"));
+    }
+
+    [TestCase(@"\grace { c'16( d') } c'4 r r2", "1 slur, over 2 small and 0 others")]
+    [TestCase(@"\grace { c'16 d'( } c'4) r r2", "1 slur, over 1 small and 1 others")]
+    [TestCase(@"c'4( \grace { c'16 d') } c'4 r2", "1 slur, over 2 small and 1 others")]
+    [TestCase(@"\grace { c'16( d' } c'4 d') r2", "1 slur, over 2 small and 2 others")]
+    [TestCase(@"c'4( \grace { c'16 d' } c'4) r2", "1 slur, over 2 small and 2 others")]
+    [TestCase(@"\grace { c'16( d' } c'4) r r2", "1 slur, over 2 small and 1 others")]
+    public void SlursFromAndToAnyGraceNote(string notes, string expected)
+    {
+        Assert.That(Draw(new SlurredHeadsReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace { e'16( e') } e'4 r r2", "below all 1")]
+    [TestCase(@"\grace { e'16^( e') } e'4 r r2", "above all 1")]
+    [TestCase(@"<< { \grace { e'16( e') } e'4 } \\ { s4 } >> s2.", "above all 1")]
+    [TestCase(@"<< { s4 } \\ { \grace { e16( e) } e4 } >> s2.", "below all 1")]
+    public void SidesOfSlursWithinGraceNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new SlurReader("head"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Below when all stems go up, and above otherwise
+    [TestCase(@"\grace { c'16\( d'\) } c'4 r r2", "1 slur, over 2 small and 0 others, below")]
+    [TestCase(@"\grace { c'16\( d' } c4\) r r2", "1 slur, over 2 small and 1 others, below")]
+    [TestCase(@"\grace { c'16\( d' } c'4 d'\) r2", "1 slur, over 2 small and 2 others, above")]
+    [TestCase(@"\grace { c'16_\( d' } c'4 d'\) r2", "1 slur, over 2 small and 2 others, below")]
+    [TestCase(@"c'4\( \grace { c'16 d'\) } c'4 r2", "1 slur, over 2 small and 1 others, above")]
+    public void PhrasesFromAndToAnyGraceNote(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new SlurredHeadsReader(true), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The longer one is farther away from the notes
+    [TestCase(@"\grace { c'16^\(^( d') } c'4\) r r2", "over 1")]
+    [TestCase(@"\grace { c'16^\( d'^( e')\) } c'4 r r2", "over 1")]
+    public void PhrasesGoAroundSlursOfGraceNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new SlurAroundReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Away from the stems, or on the side that the music says
+    [TestCase(@"\grace c8~ c4 r r2", "down")]
+    [TestCase(@"\grace d'8~ d'4 r r2", "up")]
+    [TestCase(@"\grace { d'16~ d' } d'4 r r2", "down")]
+    [TestCase(@"\tieDown \grace d'8~ d'4 r r2", "down")]
+    [TestCase(@"\tieUp \grace c8~ c4 r r2", "up")]
+    [TestCase(@"\grace <d f>8~ <d f>4 r r2", "down, up")]
+    [TestCase(@"\afterGrace d4 { c16~ } c4 r2", "down")]
+    [TestCase(@"d'4~ \grace e'8 d'4 r2", "up")]
+    [TestCase(@"<< { \grace d8~ d4 } \\ { s4 } >> s2.", "up")]
+    [TestCase(@"<< { s4 } \\ { \grace d'8~ d'4 } >> s2.", "down")]
+    public void TiesOfSmallNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Each one goes from the first of its notes to the second
+    [TestCase(@"\grace d8~ d4 r r2")]
+    [TestCase(@"\grace d'8~ d'4 r r2")]
+    [TestCase(@"\grace <d f>8~ <d f>4 r r2")]
+    public void TiesOfSmallNotesGoToTheNextNote(string notes)
+    {
+        Assert.That(Draw(new SmallTieReader(), CMajor, "4/4", notes), Is.EqualTo("between"));
+    }
+
+    // A tie carries the accidental on
+    [TestCase(@"\grace cis8~ cis4 r r2", "1 sharp")]
+    [TestCase(@"\grace { cis16~ cis } d4 r r2", "1 sharp")]
+    [TestCase(@"d2. \afterGrace d4 { cis16~ } cis1", "1 sharp")]
+    [TestCase(@"\grace c8:32 d4 r r2", "1 tremolo 2")]
+    [TestCase(@"\grace c4:32 d4 r r2", "1 tremolo 3")]
+    [TestCase(@"\grace { c16:32 d:32 } e4 r r2", "2 tremolo 1")]
+    public void SignsOfTiedAndTremoloSmallNotes_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\grace d8\glissando f4 r r2", "2 steps up, clear")]
+    [TestCase(@"\grace d8\glissando fis4 r r2", "2 steps up, clear")]
+    [TestCase(@"\grace d8.\glissando c4 r r2", "1 steps down, clear")]
+    [TestCase(@"\grace { d16\glissando g } c4 r r2", "3 steps up, clear")]
+    [TestCase(@"d4\glissando \grace g8 c4 r2", "3 steps up, clear")]
+    [TestCase(@"d4\glissando \grace gis8 c4 r2", "3 steps up, clear")]
+    [TestCase(@"\afterGrace d4\glissando { g16 } c4 r2", "3 steps up, clear")]
+    [TestCase(@"\afterGrace d4 { g16\glissando } c4 r2", "4 steps down, clear")]
+    public void GlissandosFromAndToSmallNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new SlideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // One for each note that both chords have, and one after another
+    [TestCase(@"\grace <c e>8\glissando <g b>4 r r2", "2 slide")]
+    [TestCase(@"c4\glissando \grace { d16\glissando e\glissando } g4 r2", "3 slide")]
+    public void GlissandosFromAndToSmallNotes_Count(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
 }

@@ -37,6 +37,28 @@ public class PageDrawingTest : DrawingTest
         Assert.That(DrawScore(new WordsReader(), staves, header), Is.EqualTo(expected));
     }
 
+    // All words of a heading, from the top down, and those under the music
+    [TestCase(
+        @"\header { dedication = ""Ada"" title = ""Bo"" subtitle = ""Cy"" subsubtitle = ""Di"" }",
+        "Ada over the middle, Bo over the middle, Cy over the middle, Di over the middle")]
+    [TestCase(
+        @"\header { poet = ""Ed"" instrument = ""Fa"" composer = ""Gu"" meter = ""Hy"" arranger ="
+            + @" ""Ib"" piece = ""Jo"" opus = ""Ka"" }",
+        "Ed from the left end, Fa over the middle, Gu up to the right end, Hy from the left end,"
+            + " Ib up to the right end, Jo from the left end, Ka up to the right end")]
+    [TestCase(
+        @"\header { tagline = ""Lu"" title = ""Bo"" copyright = ""My"" }",
+        "Bo over the middle, My over the middle, Lu over the middle")]
+    // Without room for both, the one at the right goes on after the end of the music
+    [TestCase(
+        @"\header { poet = ""Annabellavonunduzu"" composer = ""Carolinabella"" }",
+        "Annabellavonunduzu from the left end, Carolinabella somewhere")]
+    public void WordsAroundTheMusic(string header, string expected)
+    {
+        string staff = @"\new Staff { c'1 d' }";
+        Assert.That(DrawScore(new WordsReader(), staff, header), Is.EqualTo(expected));
+    }
+
     private const string Violin = @"\with { instrumentName = ""Violin"" shortInstrumentName ="
         + @" ""Vln"" } ";
 
@@ -56,6 +78,21 @@ public class PageDrawingTest : DrawingTest
             + @" >>",
         "Violin at 2, Piano at -2.5",
         Description = "names of all")]
+    [TestCase(
+        @"\new ChoirStaff " + Piano + @"<< \new Staff { c'1 } \new Staff { c'1 } >>",
+        "Piano at -2.5",
+        Description = "name of a group")]
+    // As high as each other, so one is in front of the other
+    [TestCase(
+        @"\new StaffGroup " + Violin + @"<< \new PianoStaff " + Piano + @"<< \new Staff { c'1 }"
+            + @" \new Staff { c'1 } >> >>",
+        "Violin at -2.5, Piano at -2.5",
+        Description = "name of a group and its piano")]
+    // The number is over the end of the bracket, not at -5.78
+    [TestCase(
+        @"\new StaffGroup << \new Staff { c'1 \break d' } \new Staff { c'1 d' } >>",
+        "2 at -14.18",
+        Description = "bar number over a bracket")]
     public void NamesOfStaves(string staves, string expected)
     {
         Assert.That(DrawScore(new WordsReader(), staves), Is.EqualTo(expected));
@@ -119,6 +156,10 @@ public class PageDrawingTest : DrawingTest
         @"\new Staff { c'1 \break c' } \new Staff { c'1 c' }",
         "2 at -14.78",
         Description = "one bar number for all staves")]
+    [TestCase(
+        @"\new Staff { c'1 \compressMMRests R1*3 \break c'1 }",
+        "5 at -5.78",
+        Description = "bar numbers after many bars in one")]
     public void PartialBarLaterOnHasANumber(string staves, string expected)
     {
         Assert.That(DrawScore(new WordsReader(), staves), Is.EqualTo(expected));
@@ -205,6 +246,43 @@ public class PageDrawingTest : DrawingTest
         Assert.That(
             DrawPage(new PageNumberReader(), 2, @"\new Staff { d1 \pageBreak d1 \pageBreak d1 }"),
             Is.EqualTo("3 at the right"));
+    }
+
+    private const string Foot = @"\header { instrument = ""Viola"" copyright = ""Me"" tagline ="
+        + @" ""End"" }";
+
+    // The copyright is on the first page, the tagline on the last one, whose music ends before the
+    // page does, and the instrument on all
+    [TestCase(0, "Viola over the middle, Me over the middle")]
+    [TestCase(1, "2 from the left end, Viola over the middle, 2 at 5.22")]
+    [TestCase(2, "Viola somewhere, 3 somewhere, 3 at 5.22, End somewhere")]
+    public void WordsAtTheFootOfPages(int page, string expected)
+    {
+        string staff = @"\new Staff { d1 \pageBreak d1 \pageBreak d1 }";
+        Assert.That(DrawPage(new WordsReader(), page, staff, Foot), Is.EqualTo(expected));
+    }
+
+    // They stand at the bottom margin
+    [TestCase(0, "3.36")]
+    [TestCase(2, "3.36")]
+    public void WordsAtTheFootStandAtTheMargin(int page, string expected)
+    {
+        string staff = @"\new Staff { d1 \pageBreak d1 \pageBreak d1 }";
+        Assert.That(DrawPage(new FootReader(), page, staff, Foot), Is.EqualTo(expected));
+    }
+
+    private const string TwoLines = @"\new Staff { \clef bass d1 \break d1 }";
+
+    // Under four lines of words, there is only room for both lines of music without them
+    [TestCase(0, "", "2 lines, -49 and 0 from the margin")]
+    [TestCase(0, @"tagline = ""End""", "1 lines, 0 from the margin")]
+    [TestCase(1, @"tagline = ""End""", "1 lines, -49 from the margin")]
+    [TestCase(0, @"copyright = ""Me""", "1 lines, 0 from the margin")]
+    public void WordsAtTheFootNeedRoom(int page, string foot, string expected)
+    {
+        string header = Header.Replace(
+            "}", @"subtitle = ""Old"" dedication = ""Ada"" " + foot + " }");
+        Assert.That(DrawPage(new PageReader(), page, TwoLines, header), Is.EqualTo(expected));
     }
 
     [Test]

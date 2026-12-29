@@ -16,6 +16,10 @@ public class VoiceDrawingTest : DrawingTest
     [TestCase(@"<< { r4 } \\ { c, } >> r4 r2", "quarter rest: 8 4")]
     [TestCase(@"<< { f4 } \\ { r } >> r4 r2", "quarter rest: 0 4")]
     [TestCase(@"<< { r4 } \\ { r } >> r4 r2", "quarter rest: 8 0 4")]
+    // One as high as a note stays there
+    [TestCase(@"<< { e4\rest } \\ { c, } >> r4 r2", "quarter rest: 5 4")]
+    [TestCase(@"<< { f4 } \\ { d\rest } >> r4 r2", "quarter rest: 4 4")]
+    [TestCase(@"<< { d4\rest } \\ { r } >> r4 r2", "quarter rest: 4 0 4")]
     public void OfTwoVoicesOnOneStaffTheFirstOneHasStemsUp_StepQuarterRest(
         string notes, string expected)
     {

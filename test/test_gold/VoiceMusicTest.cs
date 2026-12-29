@@ -25,6 +25,16 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo("c8 d8[ with (d4.) e8 f8] g8[ a8 b8 c8]"));
     }
 
+    // A \repeat percent plays all voices again, or only the one that it is in
+    [TestCase(
+        @"\repeat percent 2 { << { d2 } \\ { a,2 } >> }", "d2 with (a,2) d2 with (a,2)")]
+    [TestCase(@"<< { \repeat percent 2 { d2 } } \\ { a,1 } >>", "d2 with (a,1) d2")]
+    [TestCase(@"<< { d1 } \\ { \repeat percent 2 { a,2 } } >>", "d1 with (a,2 a,2)")]
+    public void PercentRepeatPlaysItsVoicesAgain(string notes, string expected)
+    {
+        Assert.That(Unfold(notes), Is.EqualTo(expected));
+    }
+
     [TestCase("c4 d2", "c4 d2")]
     [TestCase(
         @"c4\p << { d8 e } \\ { g4 } >> <a b>2\sustainOn",

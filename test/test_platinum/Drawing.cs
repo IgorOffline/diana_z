@@ -81,6 +81,24 @@ public class Arpeggio
     }
 }
 
+/// <summary>An arrow, a bracket or a parenthesis in front of a chord: its first point, and its
+/// second one or the one it is bent by</summary>
+public class ArpeggioShape
+{
+    public readonly double FromX;
+    public readonly double FromY;
+    public readonly double ToX;
+    public readonly double ToY;
+
+    public ArpeggioShape(double fromX, double fromY, double toX, double toY)
+    {
+        FromX = fromX;
+        FromY = fromY;
+        ToX = toX;
+        ToY = toY;
+    }
+}
+
 /// <summary>A straight line from one note to the next</summary>
 public class Slide
 {
@@ -105,9 +123,11 @@ public class Hairpin
     public readonly double ToX;
     public readonly double FromOpen;
     public readonly double ToOpen;
+    public readonly double Y;
 
-    public Hairpin(double fromX, double toX, double fromOpen, double toOpen)
+    public Hairpin(double fromX, double toX, double fromOpen, double toOpen, double y)
     {
+        Y = y;
         FromX = fromX;
         ToX = toX;
         FromOpen = fromOpen;
@@ -125,6 +145,7 @@ public class Drawing
     static readonly Regex viewBoxSides = new Regex(@"viewBox=""(\S+) \S+ (\S+) ");
     // The first group is how far a system on a page is moved to the right
     const string SystemStart = @"<g transform=""(?:translate\((\S+) 0\)|scale)";
+    static readonly Regex viewBoxHeight = new Regex(@"viewBox=""\S+ \S+ \S+ ([^""]+)""");
     static readonly Regex viewBox = new Regex(@"viewBox=""\S+ (\S+) ");
     static readonly Regex slurPath =
         new Regex(@"<path d=""M (\S+) (\S+) C \S+ (\S+) \S+ (\S+) (\S+) (\S+) C ");
@@ -133,8 +154,32 @@ public class Drawing
     // Each wave has two curves
     static readonly Regex wavePath = new Regex(
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+)(?: Q \S+ \S+ \S+ ([^"" ]+))+""");
+    static readonly Regex roundPath = new Regex(
+        @"<path fill=""currentColor"" [^>]*d=""M (\S+) (\S+) Q \S+ (\S+) (\S+) (\S+) ");
+    static readonly Regex bracketPath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L (\S+) \S+ L \S+ (\S+) L \S+ [^"" ]+""");
+    // The outline of the x of a half or whole note, which has twelve corners
+    static readonly Regex crossPath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M (\S+) \S+(?: L \S+ \S+){11} Z""");
+    // One outline, or two of them for a hollow one
+    static readonly Regex slashPath = new Regex(
+        @"<path fill-rule=""evenodd"" d=""M (\S+) (\S+) L \S+ \S+ L (\S+) (\S+) [^Z]*Z( M [^Z]*Z)?""/>");
     static readonly Regex slidePath = new Regex(
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L (\S+) ([^"" ]+)""");
+    static readonly Regex bendPath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) C \S+ \S+ \S+ \S+ (\S+) ([^"" ]+)""/>");
+    static readonly Regex circle = new Regex(
+        @"<circle fill=""none"" [^>]*cx=""(\S+)"" cy=""(\S+)"" r=""([^""]+)""/>");
+    // A filled sign that starts with its dots: a fermata or a signum congruentiae
+    static readonly Regex dottedPath = new Regex(
+        @"<path d=""((?:M (\S+) (\S+) A [^MZ]+Z )+)(M [^""]+)""/>");
+    // The U of a heel, the V of a toe, and the ring of a thumb
+    static readonly Regex cupPath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L \S+ (\S+) C \S+ \S+ \S+ \S+ (\S+) \S+ L ");
+    static readonly Regex pointPath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L \S+ (\S+) L (\S+) [^"" ]+""/>");
+    static readonly Regex ringPath = new Regex(
+        @"<path fill-rule=""evenodd"" d=""M (\S+) (\S+) A \S+ \S+ 0 1 0 (\S+) ");
     static readonly Regex beamPath = new Regex(@"<path d=""M (\S+) (\S+) L (\S+) ");
 
     static readonly Regex box = new Regex(@"<rect x=""(\S+)"" [^>]*width=""(\S+)"" height=""(\S+)""");
@@ -156,8 +201,24 @@ public class Drawing
     /// <summary>The right ends of the brackets with an 8, 15 or 22</summary>
     public readonly List<double> OctaveHooks = new List<double>();
     public readonly List<Arpeggio> Arpeggios = new List<Arpeggio>();
+    /// <summary>Of each arrow, its tip and the end of its right side</summary>
+    public readonly List<ArpeggioShape> Arrows = new List<ArpeggioShape>();
+    public readonly List<ArpeggioShape> Brackets = new List<ArpeggioShape>();
+    public readonly List<ArpeggioShape> Parentheses = new List<ArpeggioShape>();
+    /// <summary>The middles of the x of half and whole notes, which the font does not have</summary>
+    /// <summary>The slashes that are the heads of notes, from their lower left to their upper right
+    /// end</summary>
+    public readonly List<Slide> Slashes = new List<Slide>();
+    public readonly List<Slide> HollowSlashes = new List<Slide>();
+    public readonly List<double> HollowCrosses = new List<double>();
     public readonly List<Slide> Slides = new List<Slide>();
     public readonly List<Hairpin> Hairpins = new List<Hairpin>();
+    /// <summary>How high the short lines through heads and at rests are, which are 500 long
+    /// </summary>
+    public readonly List<double> LedgerLines = new List<double>();
+    /// <summary>Where the middle of each thick line of a rest for many bars is, and how high
+    /// </summary>
+    public readonly List<double[]> RestLines = new List<double[]>();
 
     /// <summary>How long each dash after a word such as cresc. is, and where they start</summary>
     public const double DashLength = 0.6 * StaffSpace;
@@ -169,7 +230,17 @@ public class Drawing
     /// <summary>The hyphens of lyrics, 0.12 staff spaces thick, and their lines under held notes,
     /// 0.08 thick: where each starts and ends, from left to right, and the SVG's height</summary>
     public readonly List<double[]> Hyphens = new List<double[]>();
+    /// <summary>Those of the = in a tempo, and of the - in a range of them</summary>
+    public readonly List<double[]> TempoLines = new List<double[]>();
+    /// <summary>The curves after notes that fall or rise</summary>
+    public readonly List<Slide> Bends = new List<Slide>();
     public readonly List<double[]> HeldLines = new List<double[]>();
+    /// <summary>The signs for feet and thumbs, such as "U" or "upside-down V"</summary>
+    public readonly List<KeyValuePair<string, double[]>> DrawnSigns =
+        new List<KeyValuePair<string, double[]>>();
+    /// <summary>Around the numbers of strings: the middle of each, how high it is, and its radius
+    /// </summary>
+    public readonly List<double[]> Circles = new List<double[]>();
 
     /// <summary>The upper edge of the picture; the SVG measures down, and the glyphs up</summary>
     public readonly double Top;
@@ -177,6 +248,8 @@ public class Drawing
     /// <summary>Where the music of a page ends when it fills its line: as far from the edge as
     /// where it starts</summary>
     public readonly double RightMargin;
+    /// <summary>How high the bottom of the page is</summary>
+    public readonly double Bottom;
 
     public readonly List<double> LineEnds = new List<double>();
 
@@ -196,10 +269,29 @@ public class Drawing
     public readonly List<double> BeamStarts = new List<double>();
     public readonly List<double> BeamEnds = new List<double>();
 
+    void AddSigns(string name, MatchCollection matches)
+    {
+        foreach (Match match in matches)
+        {
+            double end = Number(match, 2);
+            double tip = Number(match, 3);
+            AddSign(
+                tip < end ? name : "upside-down " + name, (Number(match, 1) + Number(match, 4)) / 2,
+                (end + tip) / 2);
+        }
+    }
+
+    /// <summary>With the place of its middle</summary>
+    void AddSign(string name, double x, double y)
+    {
+        DrawnSigns.Add(new KeyValuePair<string, double[]>(name, new double[] { x, y }));
+    }
+
     public Drawing(string svg)
     {
         if (svg == "") return;
         Top = -Number(viewBox.Match(svg), 1);
+        Bottom = Top - Number(viewBoxHeight.Match(svg), 1);
         Match sides = viewBoxSides.Match(svg);
         RightMargin = Number(sides, 2) + 2 * Number(sides, 1);
         foreach (Match system in Regex.Matches(svg, SystemStart + @"(?:(?!<g ).)*"))
@@ -218,6 +310,25 @@ public class Drawing
             glyphs.Add(new Glyph(match.Groups[4].Value, Number(match, 1), Number(match, 2),
                 scale));
         }
+        AddSigns("U", cupPath.Matches(svg));
+        AddSigns("V", pointPath.Matches(svg));
+        foreach (Match match in dottedPath.Matches(svg))
+        {
+            int dots = match.Groups[2].Captures.Count;
+            int curves = match.Groups[4].Value.Split('C').Length - 1;
+            string name = "very short fermata";
+            if (curves == 2) name = dots == 1 ? "Henze short fermata" : "Henze long fermata";
+            if (curves > 2) name = "signum";
+            AddSign(name, Number(match, 2), Number(match, 3));
+        }
+        foreach (Match match in ringPath.Matches(svg))
+        {
+            AddSign("thumb", (Number(match, 1) + Number(match, 3)) / 2, Number(match, 2));
+        }
+        foreach (Match match in circle.Matches(svg))
+        {
+            Circles.Add(new double[] { Number(match, 1), Number(match, 2), Number(match, 3) });
+        }
         foreach (Match match in tiePath.Matches(svg))
         {
             Ties.Add(new Tie(Number(match, 1), Number(match, 4), Number(match, 2),
@@ -231,11 +342,46 @@ public class Drawing
             };
             Slurs.Add(new Slur(Number(match, 1), Number(match, 5), heights));
         }
+        foreach (Match match in fullBox.Matches(svg))
+        {
+            if (Math.Abs(Number(match, 4) - 0.66 * StaffSpace) < 1)
+            {
+                double middle = Number(match, 1) + Number(match, 3) / 2;
+                RestLines.Add(new double[] { middle, Number(match, 2) + Number(match, 4) / 2 });
+            }
+            bool isThin = Number(match, 4) < 50;
+            if (isThin && Math.Abs(Number(match, 3) - 500) < 1)
+            {
+                LedgerLines.Add(Number(match, 2) + Number(match, 4) / 2);
+            }
+        }
         foreach (Match match in hairpinPath.Matches(svg))
         {
             double fromOpen = Number(match, 2) - Number(match, 5);
             double toOpen = Number(match, 4) - Number(match, 6);
-            Hairpins.Add(new Hairpin(Number(match, 1), Number(match, 3), fromOpen, toOpen));
+            double middle = (Number(match, 2) + Number(match, 5)) / 2;
+            Hairpins.Add(
+                new Hairpin(Number(match, 1), Number(match, 3), fromOpen, toOpen, middle));
+        }
+        foreach (Match match in roundPath.Matches(svg))
+        {
+            ArpeggioShape shape = new ArpeggioShape(
+                Number(match, 1), Number(match, 2), Number(match, 4), Number(match, 5));
+            // The two ends of a parenthesis are one above the other
+            bool isArrow = Math.Abs(shape.ToX - shape.FromX) > 1;
+            (isArrow ? Arrows : Parentheses).Add(shape);
+        }
+        foreach (Match match in slashPath.Matches(svg))
+        {
+            Slide slash = new Slide(
+                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4));
+            (match.Groups[5].Success ? HollowSlashes : Slashes).Add(slash);
+        }
+        foreach (Match match in crossPath.Matches(svg)) HollowCrosses.Add(Number(match, 1));
+        foreach (Match match in bracketPath.Matches(svg))
+        {
+            Brackets.Add(new ArpeggioShape(
+                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
         }
         foreach (Match match in wavePath.Matches(svg))
         {
@@ -248,6 +394,11 @@ public class Drawing
             Slides.Add(new Slide(
                 Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
         }
+        foreach (Match match in bendPath.Matches(svg))
+        {
+            Bends.Add(new Slide(
+                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
+        }
         foreach (Match match in pedalLine.Matches(svg)) PedalLines.Add(Number(match, 1));
         foreach (Match match in fullBox.Matches(svg))
         {
@@ -256,6 +407,7 @@ public class Drawing
             if (width < height) continue;
             double[] line = { Number(match, 1), Number(match, 1) + width, Number(match, 2) };
             if (Math.Abs(height - 0.12 * StaffSpace) < 0.01) Hyphens.Add(line);
+            if (Math.Abs(height - 0.13 * StaffSpace) < 0.01) TempoLines.Add(line);
             if (Math.Abs(height - 0.08 * StaffSpace) < 0.01) HeldLines.Add(line);
         }
         foreach (Match match in box.Matches(svg))
@@ -338,6 +490,12 @@ public class Drawing
         if (thing == "octave hook") return OctaveHooks.Count;
         if (thing == "pedal line") return PedalLines.Count;
         if (thing == "arpeggio") return Arpeggios.Count;
+        if (thing == "hollow cross") return HollowCrosses.Count;
+        if (thing == "slash head") return Slashes.Count;
+        if (thing == "hollow slash head") return HollowSlashes.Count;
+        if (thing == "arrow") return Arrows.Count;
+        if (thing == "bracket") return Brackets.Count;
+        if (thing == "parenthesis") return Parentheses.Count;
         if (thing == "slide") return Slides.Count;
         if (thing == "slur") return Slurs.Count;
         if (thing == "beam") return Beams.Count;
@@ -349,10 +507,18 @@ public class Drawing
     /// <summary>The code points of the music font</summary>
     static string Code(string name)
     {
+        if (name.StartsWith("time ")) return "E08" + name[5];
+        if (name.StartsWith("small ") && name.Length == 7) return "E88" + name[6];
+        if (name.StartsWith("rest sign ")) return "E4E" + name[10];
         if (name.StartsWith("letter ")) return ((int)name[7]).ToString("X");
         switch (name)
         {
+            case "percent": return "E500";
+            case "double percent": return "E501";
+            case "slash": return "E504";
             case "brace": return "E000";
+            case "bracket top": return "E003";
+            case "bracket bottom": return "E004";
             case "G clef": return "E050";
             case "C clef": return "E05C";
             case "F clef": return "E062";
@@ -369,6 +535,9 @@ public class Drawing
             case "common time": return "E08A";
             case "cut time": return "E08B";
             case "head": return "E0A4";
+            case "cross": return "E0A9";
+            case "diamond": return "E0D9";
+            case "whole diamond": return "E0D8";
             case "double whole head": return "E0A0";
             case "whole head": return "E0A2";
             case "half head": return "E0A3";
@@ -403,6 +572,7 @@ public class Drawing
             case "natural flat": return "E267";
             case "natural sharp": return "E268";
             case "whole rest": return "E4E3";
+            case "half rest": return "E4E4";
             case "quarter rest": return "E4E5";
             case "eighth rest": return "E4E6";
             case "sixteenth rest": return "E4E7";
@@ -419,12 +589,6 @@ public class Drawing
             case "tuplet 1": return "E881";
             case "tuplet 5": return "E885";
             case "tuplet 7": return "E887";
-            case "small 0": return "E880";
-            case "small 1": return "E881";
-            case "small 2": return "E882";
-            case "small 3": return "E883";
-            case "small 4": return "E884";
-            case "small 9": return "E889";
             case "tempo quarter": return "ECA5";
             case "tempo whole": return "ECA2";
             case "tempo sixteenth": return "ECA9";
@@ -466,6 +630,10 @@ public class Drawing
             case "finger 2": return "ED12";
             case "finger 3": return "ED13";
             case "finger 4": return "ED14";
+            case "finger 5": return "ED15";
+            case "square coda": return "E049";
+            case "finger 6": return "ED24";
+            case "finger 9": return "ED27";
             case "up bow": return "E612";
             case "8": return "E510";
             case "15": return "E514";
@@ -473,7 +641,9 @@ public class Drawing
             case "breath": return "E4CE";
             case "caesura": return "E4D1";
             case "repeat dot": return "E044";
+            case "schleifer": return "E587";
             case "p": return "E520";
+            case "f": return "E522";
             case "mf": return "E52D";
             case "sfz": return "E539";
             case "fff": return "E530";

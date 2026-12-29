@@ -22,6 +22,23 @@ public class BeamDrawingTest : DrawingTest
             Is.EqualTo("1 beam, 2 head, 1 eighth stem down"));
     }
 
+    // The beam stays away from a rest in its usual place, but not from one as high as a note
+    [TestCase(@"c'8[ c\rest c'] r c'8[ c''\rest c'] r", "2 beams, equally high")]
+    [TestCase(@"c,8[ d\rest c,] r c,8[ c,,\rest c,] r", "2 beams, equally high")]
+    [TestCase(@"c,8[ r c,] r c,8[ d\rest c,] r", "2 beams, not equally high")]
+    public void BeamsDoNotMoveForRestsAsHighAsNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new BeamHeightReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The groups are only for the beams: the time signature itself has none of their numbers
+    [TestCase("2,2,3 7/8", "3 beam, 0 eighth stem down, 0 digit 2, 0 digit 3, 1 digit 8")]
+    [TestCase("7/8", "0 beam, 7 eighth stem down, 0 digit 2, 0 digit 3, 1 digit 8")]
+    public void GroupsOfBeatsHaveABeamEach(string meter, string expected)
+    {
+        Assert.That(Count(expected, CMajor, meter, "d8 d d d d d d"), Is.EqualTo(expected));
+    }
+
     [TestCase("d16 d16 d16 d16", "2 beam")]
     [TestCase("d8. d16", "2 beam")]
     public void SixteenthsGetASecondBeam(string notes, string expected)
@@ -47,6 +64,11 @@ public class BeamDrawingTest : DrawingTest
     [TestCase("d16[ r d d] r4 r2", "2 beam, 3 head, 1 sixteenth rest")]
     [TestCase("d16[ r8 d16] r4 r2", "3 beam, 2 head, 1 eighth rest")]
     [TestCase(@"d8\noBeam d r4 r2", "0 beam, 2 eighth stem down")]
+    [TestCase(
+        @"f4( << { \voiceOne f) } \new Voice { \voiceTwo c } >> \oneVoice f2",
+        "1 quarter stem up, 2 quarter stem down, 1 half stem down, 1 slur")]
+    [TestCase(@"\autoBeamOff d8 d d[ d] \autoBeamOn d d r4", "2 beam, 2 eighth stem down")]
+    [TestCase(@"\autoBeamOff \grace { d8 e } d8 d r4 r2", "0 beam, 2 eighth stem down")]
     public void BeamSetByHandGoesOverTheRestsUnderIt(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -265,6 +287,35 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new BracketReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // The side that the music says at its first note, whatever the stems do
+    [TestCase(Triplet + "f8 f f } r2.", "below")]
+    [TestCase(@"\tupletUp " + Triplet + "f8 f f } r2.", "above")]
+    [TestCase(@"\tupletUp " + Triplet + @"f4 \tupletDown f f } r2", "above")]
+    [TestCase(Triplet + @"f4 \tupletUp f f } r2", "below")]
+    [TestCase(@"\tupletDown " + Triplet + "g,8 g, g, } r2.", "below")]
+    [TestCase(@"\tupletDown \tupletNeutral " + Triplet + "g,8 g, g, } r2.", "above")]
+    [TestCase(@"\tupletDown " + Triplet + "r4 g, g, } r2", "below")]
+    [TestCase(@"\tupletDown << { " + Triplet + @"f8 f f } } \\ { g,4 } >> r2.", "above")]
+    [TestCase(@"<< { \tupletDown " + Triplet + @"f8 f f } } \\ { s4 } >> r2.", "below")]
+    public void SideOfATupletByHand(string notes, string expected)
+    {
+        Assert.That(Draw(new TripletReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // One inside another has a side of its own
+    [TestCase(
+        @"\tupletDown \tuplet 3/2 { g,4 \tupletUp \tuplet 5/4 { g,16 g, g, g, g, } g,4 } r2",
+        "over")]
+    [TestCase(
+        @"\tupletUp \tuplet 3/2 { g,4 \tupletDown \tuplet 5/4 { g,16 g, g, g, g, } g,4 } r2",
+        "under")]
+    public void SideOfATupletInsideAnotherByHand(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new HeightReader("tuplet 5", "triplet"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
+    }
+
     // Other tuplets have their own number, of one digit or two, above or below the notes as well
     [TestCase(@"\tuplet 5/4 { d8 d d d d } r2", "1 tuplet 5, 0 triplet, 1 beam")]
     [TestCase(@"\tuplet 7/4 { d16 d d d d d d } r2.", "1 tuplet 7, 2 beam")]
@@ -302,6 +353,29 @@ public class BeamDrawingTest : DrawingTest
     public void Tremolos(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Two notes with a tremolo between them are each as long as both, and have beams together
+    [TestCase(@"\repeat tremolo 4 { f16 a } r2", "2 half head, 2 beam, 0 tremolo 2")]
+    [TestCase(@"\repeat tremolo 2 { f16 a } r2.", "2 head, 2 beam, 0 tremolo 2")]
+    [TestCase(@"\repeat tremolo 16 { f32 a }", "2 whole head, 3 beam, 0 head")]
+    [TestCase(@"\repeat tremolo 6 { f32 a } r8 r2", "2 head, 2 dot, 3 beam")]
+    [TestCase(@"d8 d \repeat tremolo 2 { f16 a } d8 d r4", "6 head, 4 beam")]
+    public void TremoloBetweenTwoNotesHasBeams(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Those of half notes touch the stems, and those of shorter ones do not, or only as many as the
+    // notes have anyway; those of whole notes are between the heads
+    [TestCase(@"\repeat tremolo 4 { f16 a } r2", "half head", "at the stem, at the stem")]
+    [TestCase(@"\repeat tremolo 2 { f16 a } r2.", "head", "apart, apart")]
+    [TestCase(@"\repeat tremolo 2 { f32 a } r8 r2.", "head", "at the stem, apart, apart")]
+    [TestCase(@"\repeat tremolo 8 { f16 a }", "whole head", "after the head, after the head")]
+    public void BeamsOfATremoloMayTouchTheStems(string notes, string head, string expected)
+    {
+        Assert.That(
+            Draw(new TremoloBeamReader(head), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     [Test]

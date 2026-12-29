@@ -219,6 +219,43 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(Draw(new SharpReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // One as high as a note, in the bass clef: G2 is on the bottom line. Whole rests hang a space
+    // higher; long rests away from the lines of the staff have short ones of their own
+    [TestCase("quarter rest", @"d4\rest a\rest c\rest c,\rest", "4 8 3 -4")]
+    [TestCase("whole rest", @"d1\rest g,\rest", "6 2")]
+    [TestCase("whole rest", @"c1\rest b\rest", "5 11 with lines at 5 11")]
+    [TestCase("half rest", @"d2\rest f\rest e\rest c'\rest", "4 6 5 10 with lines at 5 10")]
+    [TestCase("quarter rest", @"\clef treble b'4\rest \ottava 1 b''\rest r2", "4 4")]
+    [TestCase("quarter rest", @"\transpose c d { c4\rest r r2 }", "4 4")]
+    public void RestsAsHighAsNotes(string rest, string notes, string expected)
+    {
+        Assert.That(
+            Draw(new RestHeightReader(rest), CMajor, "4/4", notes),
+            Is.EqualTo(rest + ": " + expected));
+    }
+
+    // Two lines around it, unless the staff has one of them
+    [TestCase(@"d\breve\rest", "4")]
+    [TestCase(@"c\breve\rest", "3 with lines at 3 5")]
+    [TestCase(@"a\breve\rest", "8")]
+    [TestCase(@"c'\breve\rest", "10 with lines at 10 12")]
+    public void DoubleWholeRestsAsHighAsNotes(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new RestHeightReader("double whole rest"), CMajor, "4/2", notes),
+            Is.EqualTo("double whole rest: " + expected));
+    }
+
+    // The dot is in a space, next to a rest that is in one
+    [TestCase(@"d4.\rest r8 r2", "dot: 5")]
+    [TestCase(@"c4.\rest r8 r2", "dot: 3")]
+    [TestCase(@"c1.\rest", "dot: 3")]
+    public void DotsOfRestsAsHighAsNotes(string notes, string expected)
+    {
+        string meter = notes.StartsWith("c1") ? "6/4" : "4/4";
+        Assert.That(Draw(new StepReader("dot"), CMajor, meter, notes), Is.EqualTo(expected));
+    }
+
     // Where an s is there is no rest, only what else is at it; a cut one has none either
     [TestCase("d'4 s8 s8 d'4 s4 s1", "0 whole rest, 0 eighth rest, 2 quarter stem down")]
     [TestCase(@"s1\p", "0 whole rest, 2 barline")]
@@ -250,6 +287,86 @@ public class NoteDrawingTest : DrawingTest
         string upper, string lower, string expected)
     {
         Assert.That(Draw(new BarRestReader(), CMajor, "4/4", upper, lower), Is.EqualTo(expected));
+    }
+
+    // Small ones, close to all that they have inside: accidentals and dots too
+    [TestCase(
+        @"\parenthesize d2 r", "half stem down", "half stem down", "0.2 before, 0.2 after, 0 over")]
+    [TestCase(@"\parenthesize dis2 r", "sharp", "half stem down", "0.2 before, 0.2 after, 0 over")]
+    [TestCase(@"\parenthesize d2. r4", "half stem down", "dot", "0.2 before, 0.2 after, 0 over")]
+    [TestCase(
+        @"\parenthesize <d f>2 r", "half head", "half head", "0.2 before, 0.2 after, 0.5 over")]
+    [TestCase(
+        @"<\parenthesize d f \parenthesize a>2 r", "half head", "half head", "0.2 before, 0.2 after, 0 over; 0.2 before, 0.2 after, 2 over")]
+    [TestCase(
+        @"\parenthesize r4 r r2", "quarter rest", "quarter rest", "0.2 before, 0.2 after, 0.5 over")]
+    [TestCase(@"\grace \parenthesize d8 d1", "head", "head", "0.14 before, 0.14 after, 0 over")]
+    [TestCase(
+        @"<< { \parenthesize fis'2 r } \\ { d2 r } >>", "sharp", "half stem up", "0.2 before, 0.2 after, 0 over")]
+    public void ParenthesesAreAroundTheirNote(
+        string notes, string first, string last, string expected)
+    {
+        Assert.That(
+            Draw(new ParenthesesReader(first, last), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Those next to them move away
+    [TestCase("d4 d d d", "2.7 spaces")]
+    [TestCase(@"\parenthesize dis4 \parenthesize disis d d", "5.7 spaces")]
+    public void ParenthesesMoveNotesApart(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new DistanceReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Many bars in one, with their number: up to ten in signs that add up to it
+    [TestCase("R1*2 c1 R1", "W | W | - | W")]
+    [TestCase(@"\compressMMRests { R1 R1*2 R1*3 R1*4 }", "W | 2D | 3DW | 4L")]
+    [TestCase(@"\compressMMRests { R1*7 R1*10 R1*11 R1*120 }", "7LDW | 10MD | 11= | 120=")]
+    [TestCase(@"\compressEmptyMeasures R1*2 \expandEmptyMeasures R1*2", "2D | W | W")]
+    // The signs of both voices, but one number
+    [TestCase(@"\compressMMRests { << { R1*2 } \\ { R1*2 } >> c1 }", "2D | -")]
+    [TestCase(@"\compressMMRests { << { R1*2 } \\ { c1 c } >> c1 }", "W | W | -")]
+    [TestCase(@"\repeat volta 2 { \compressMMRests R1*2 } c1", "2D | -")]
+    public void ManyBarsOfRestInOne(string notes, string expected)
+    {
+        Assert.That(Draw(new ManyRestReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Each bar counts as much as the sign for one of them
+    [TestCase(@"\time 3/4 \compressMMRests { R2.*5 c2. }", "5LW | -")]
+    [TestCase(@"\time 4/2 \compressMMRests { R1*2 R1*4 R1*10 }", "D | 2L | 5MD")]
+    public void ManyBarsOfRestInOtherMeters(string notes, string expected)
+    {
+        string staff = @"\new Staff { " + notes + " }";
+        Assert.That(DrawScore(new ManyRestReader(), staff), Is.EqualTo(expected));
+    }
+
+    // Only where all staves rest, up to what any of them has next
+    [TestCase(@"\compressMMRests R1*3 c1", "R1*3 c1", "3DW | -")]
+    [TestCase("R1*3 c1", @"\compressMMRests R1*3 c1", "3DW | -")]
+    [TestCase(@"\compressMMRests R1*3 c1", "c1 R1*2 c1", "W | 2D | -")]
+    [TestCase(@"\compressMMRests R1*3 c1", "R1*2 c1 c", "2D | W | -")]
+    [TestCase(@"\compressMMRests R1*4", "R1 R1*3", "W | 3DW")]
+    [TestCase(@"\compressMMRests R1*4", @"R1*2 \bar ""||"" R1*2", "2D | 2D")]
+    [TestCase(@"\compressMMRests R1*3 c1", "R1*2", "2D | W | -")]
+    [TestCase(@"\compressMMRests R1*3", "c4 c c c c1 c", "W | W | W")]
+    public void ManyBarsOfRestInTwoStaves(string upper, string lower, string expected)
+    {
+        Assert.That(
+            Draw(new ManyRestReader(), CMajor, "4/4", upper, lower), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ManyBarsOfRestHaveTheirMarksOverTheNumber()
+    {
+        Assert.That(
+            Draw(
+                new HeightReader("fermata", "time 3"),
+                CMajor,
+                "4/4",
+                @"\compressMMRests R1*3\fermata"),
+            Is.EqualTo("over"));
     }
 
     // What starts with its bar is at the start of it
@@ -290,5 +407,85 @@ public class NoteDrawingTest : DrawingTest
         Assert.That(
             Draw(new OverReader("fermata"), CMajor, "4/4", @"R1\fermata"),
             Is.EqualTo("over all"));
+    }
+
+    // Heads of other shapes have stems and flags of their own, as no glyph has them all
+    [TestCase(@"\xNotesOn c4 d8 r r2", "2 cross, 1 eighth flag down, 0 quarter stem up")]
+    [TestCase(@"\xNotesOn c2 d4. e8", "1 hollow cross, 2 cross, 1 dot, 0 half stem up")]
+    [TestCase(@"\xNotesOn c1", "1 hollow cross, 0 cross, 0 whole")]
+    [TestCase(@"\harmonicsOn c4 r d2", "2 diamond, 0 half stem up")]
+    [TestCase(@"\harmonicsOn c1", "1 whole diamond, 0 whole")]
+    [TestCase(@"<c g\harmonic>4 c\harmonic c2", "1 head, 2 diamond, 1 half stem up")]
+    [TestCase(@"\xNotesOn c8 d e <f a> r2", "5 cross, 1 beam, 0 head")]
+    // The head of each piece of a note that is cut at a barline is the same
+    [TestCase(@"\xNotesOn r2. c2", "2 cross, 1 tie")]
+    [TestCase(@"\xNotesOn \grace d8 c4 r2.", "2 cross, 1 eighth flag up")]
+    public void HeadsOfOtherShapes(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Two voices share a head only if it has the same shape in both
+    [TestCase(@"\xNotesOn e4", "1 quarter stem up, 1 cross", "beside")]
+    [TestCase(@"\harmonicsOn e4", "1 quarter stem up, 1 diamond", "beside")]
+    [TestCase(@"\xNotesOn e4", "2 cross", "same place")]
+    public void HeadsOfTwoVoicesOnOneLine(string lower, string count, string expected)
+    {
+        string upper = count == "2 cross" ? @"\xNotesOn e4" : "e4";
+        string notes = "<< { " + upper + @" } \\ { " + lower + " } >> r2.";
+        Assert.That(Count(count, CMajor, "4/4", notes), Is.EqualTo(count));
+        Assert.That(Draw(new TwoHeadsReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Heads, stems, flags, dots, accidentals, ledger lines and rests are gone, but not what is at
+    // the notes
+    [TestCase(@"\hideNotes d4 r8 cis8 d4. e8", "0 quarter stem down, 0 eighth rest, 0 dot, 0 sharp")]
+    [TestCase(@"\hideNotes <c e>4 d4:16 r2", "0 head, 0 half rest")]
+    [TestCase(@"d4 \hideNotes d \unHideNotes d d", "3 quarter stem down")]
+    [TestCase(@"\hideNotes d4\p d\fermata d2~ d1", "1 p, 1 fermata, 1 tie, 0 half stem down")]
+    [TestCase(@"\hideNotes \grace e8 d4 r2.", "0 eighth flag up, 0 head")]
+    // Each piece of a note that is cut at a barline is hidden, but not the tie
+    [TestCase(@"r2. \hideNotes d2 \unHideNotes r2.", "1 tie, 0 quarter stem down")]
+    // A rest for a whole bar is still there
+    [TestCase(@"\hideNotes R1", "1 whole rest")]
+    // The beam stays while one of its notes can be seen
+    [TestCase(@"d8 \hideNotes e f \unHideNotes e r2", "2 head, 1 beam")]
+    [TestCase(@"\hideNotes d8 e \unHideNotes f e r2", "2 head, 1 beam")]
+    [TestCase(@"\hideNotes d8 e f e r2", "0 head, 0 beam")]
+    public void HiddenNotesAreNotDrawn(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // The last note is as far from the first one when those between them are hidden
+    [TestCase(@"g4 cis8 <d a> r4 g", "2675")]
+    [TestCase(@"g4 \hideNotes cis8 <d a> r4 \unHideNotes g", "2675")]
+    public void HiddenNotesTakeTheirRoom(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new NoteRoomReader("quarter stem down"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
+    }
+
+    // Slashes are hollow from a half on, and have no accidentals
+    [TestCase(@"\improvisationOn d4 d8 r d2", "2 slash head, 1 hollow slash head, 0 head, 0 dot")]
+    [TestCase(@"\improvisationOn cis1", "1 hollow slash head, 0 whole, 0 sharp")]
+    [TestCase(@"\improvisationOn <d fis>4 d8 d r2", "4 slash head, 1 beam, 0 sharp")]
+    [TestCase(@"\improvisationOn r2. d2", "2 slash head, 1 tie")]
+    [TestCase(@"\improvisationOn \grace d8 d4 r2.", "2 slash head, 1 eighth flag up")]
+    // The next note has its own accidental, as nobody saw that of the slash
+    [TestCase(@"\improvisationOn cis4 \improvisationOff cis cis r", "1 slash head, 1 sharp")]
+    [TestCase(@"\improvisationOn cis4 \improvisationOff c r2", "1 slash head, 0 natural")]
+    public void SlashesForARhythm(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // They are twice as high as other heads
+    [TestCase(@"\improvisationOn e4-. d d2", "staccato above", "2 high, staccato above over it")]
+    [TestCase(@"\improvisationOn a4-> d d2", "accent above", "2 high, accent above over it")]
+    public void SlashesHaveRoomForSigns(string notes, string sign, string expected)
+    {
+        Assert.That(Draw(new SlashReader(sign), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 }

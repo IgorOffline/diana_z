@@ -329,7 +329,7 @@ public class LunaVoiceTest : LunaTranslatorTest
         @"1:27: a note has at most one fermata, and this one has \fermata already")]
     [TestCase(
         @"<< { \grace c'8\trill c'4 } \\ { e4 } >> r2.",
-        @"1:26: a grace note cannot have a \trill, only a ( or beams like d16[ e]")]
+        "{C4 Eighth Trill} C4 Quarter with {E3 Quarter}, - Half.")]
     public void FermatasOrnamentsBowStrokesAndFingersInSeveralVoices(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
