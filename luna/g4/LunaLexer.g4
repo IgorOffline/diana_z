@@ -41,6 +41,12 @@ FIXED       : '\\fixed' ;
 TRANSPOSE   : '\\transpose' ;
 NEW         : '\\new' ;
 STAFF       : 'Staff' ;
+// \new DrumStaff \drummode { bd4 sn hh cymc }, or \drums { bd4 sn hh cymc }: a staff for drums,
+// which have names instead of pitches
+DRUM_STAFF  : 'DrumStaff' ;
+DRUM_VOICE  : 'DrumVoice' ;  // One of several voices on such a staff
+DRUM_MODE   : '\\drummode' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
+DRUMS       : '\\drums' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
 // \new Staff \with { instrumentName = "Violin" } { ... }
 WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
 // \new Staff { c'4 d } \addlyrics { Hel -- lo }: the words that are sung, one syllable a note
@@ -76,7 +82,7 @@ FINE        : '\\fine' ;  // Where the music ends, the last time it gets there
 IN_PASSES   : '\\volta' ;
 CLEF        : '\\clef' ;
 CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
-            | 'baritone' | 'varbaritone' | 'bass' | 'subbass' ;
+            | 'baritone' | 'varbaritone' | 'bass' | 'subbass' | 'percussion' | 'varpercussion' ;
 OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave lower, under an 8
 // \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on; \dynamicUp has
 // p, \< and so on over the staff, as in songs with their words under it, and \tupletUp the numbers
@@ -151,6 +157,18 @@ STRING          : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
 UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuses it
 // d, fis (sharp), bes (flat), fisis and beses (double); es and as are short for ees and aes
 NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ;
+// The drums and cymbals of a drum set, each with a short name and a long one; DrumReader.java says
+// what they are, and refuses them outside of \drummode
+DRUM_NAME   : 'bda' | 'acousticbassdrum' | 'bd' | 'bassdrum' | 'ss' | 'sidestick'
+            | 'sna' | 'acousticsnare' | 'sn' | 'snare' | 'sne' | 'electricsnare' | 'hc' | 'handclap'
+            | 'tomfl' | 'lowfloortom' | 'tomfh' | 'highfloortom' | 'toml' | 'lowtom'
+            | 'tomml' | 'lowmidtom' | 'tommh' | 'himidtom' | 'tomh' | 'hightom'
+            | 'hhc' | 'closedhihat' | 'hh' | 'hihat' | 'hho' | 'openhihat' | 'hhho' | 'halfopenhihat'
+            | 'hhp' | 'pedalhihat' | 'hhs' | 'splashhihat'
+            | 'cymca' | 'crashcymbala' | 'cymc' | 'crashcymbal' | 'cymcb' | 'crashcymbalb'
+            | 'cymra' | 'ridecymbala' | 'cymr' | 'ridecymbal' | 'cymrb' | 'ridecymbalb'
+            | 'rb' | 'ridebell' | 'cymch' | 'chinesecymbal' | 'cyms' | 'splashcymbal'
+            | 'cb' | 'cowbell' | 'vibs' | 'vibraslap' ;
 REST        : 'r' ;
 PLACED_REST : '\\rest' ;  // a'4\rest is a rest at the height of that note
 SAME_CHORD  : 'q' ;  // <c e g>4 q8 has the same chord twice

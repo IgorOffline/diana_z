@@ -119,6 +119,12 @@ final class ItemReader {
 
   private boolean isInAfterGrace = false;
 
+  /** Whether names are those of drums here, in a \drummode { } */
+  private boolean isInDrumMode = false;
+
+  /** The staff that is read now; null in a music block, which may be for any kind of staff */
+  private LunaParser.StaffContext staff = null;
+
   /** Every music block of the file by its name, for the places that use it, such as \melody */
   private final Map<String, LunaParser.MusicContext> music;
 
@@ -128,6 +134,8 @@ final class ItemReader {
 
   /** What is in a staff after its settings */
   List<Item> items(LunaParser.StaffContext ctx) {
+    staff = ctx;
+    isInDrumMode = ctx.DRUMS() != null;
     // Each staff starts without a length, note or chord to repeat, even after another staff
     duration = null;
     lastChord = null;
@@ -152,9 +160,12 @@ final class ItemReader {
         items.add(Item.startWords(start.startWords()));
       }
     }
-    if (ctx.voice().isEmpty()) {
+    if (ctx.drumMode() != null) {
+      items.addAll(drumMode(ctx.drumMode()));
+    } else if (ctx.voice().isEmpty()) {
       items.addAll(items(ctx.event(), ctx.named()));
     } else if (ctx.voice().size() == 1) {
+      checkVoiceKind(ctx.voice(0));
       items.addAll(items(ctx.voice(0).body()));
     } else {
       items.addAll(newVoices(ctx.voice()));
@@ -162,10 +173,35 @@ final class ItemReader {
     return items;
   }
 
+  /** \drummode { bd4 sn }, where only the names are read in another way than around it */
+  private List<Item> drumMode(LunaParser.DrumModeContext ctx) {
+    boolean wasInDrumMode = isInDrumMode;
+    isInDrumMode = true;
+    List<Item> items = items(ctx.event());
+    isInDrumMode = wasInDrumMode;
+    return items;
+  }
+
+  /** Drums are only in a \new DrumVoice, and other notes only in a \new Voice */
+  private void checkVoiceKind(LunaParser.VoiceContext ctx) {
+    if (staff == null) {
+      return;
+    }
+    boolean isForDrums = StaffReader.isForDrums(staff);
+    if (isForDrums != (ctx.kind.getType() == LunaLexer.DRUM_VOICE)) {
+      throw CompileError.at(
+          ctx.kind,
+          isForDrums
+              ? "a voice on a drum staff is a \\new DrumVoice, not a \\new Voice"
+              : "a \\new DrumVoice is only for a \\new DrumStaff: here it is a \\new Voice");
+    }
+  }
+
   /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
   private List<Item> newVoices(List<LunaParser.VoiceContext> written) {
     List<List<Item>> voices = new ArrayList<List<Item>>();
     for (LunaParser.VoiceContext ctx : written) {
+      checkVoiceKind(ctx);
       addNumbered(ctx.body(), ctx, voices);
     }
     return together(voices);
@@ -203,6 +239,7 @@ final class ItemReader {
     List<List<Item>> voices = new ArrayList<List<Item>>();
     addNumbered(ctx.body(0), ctx.body(0), voices);
     for (LunaParser.VoiceContext voice : ctx.voice()) {
+      checkVoiceKind(voice);
       addNumbered(voice.body(), voice, voices);
     }
     List<Item> items = together(voices);
@@ -262,6 +299,8 @@ final class ItemReader {
         items.addAll(after(event.after()));
       } else if (event.compressed() != null) {
         items.addAll(compressed(event.compressed()));
+      } else if (event.drumMode() != null) {
+        items.addAll(drumMode(event.drumMode()));
       } else if (event.emptyBars() != null) {
         isCompressed = event.emptyBars().getText().startsWith("\\compress");
       } else if (event.repeat() != null) {
@@ -371,6 +410,8 @@ final class ItemReader {
     int timesAround = times;
     int partsAround = parts;
     boolean wasMultiplied = isMultiplied;
+    boolean wasInDrumMode = isInDrumMode;
+    isInDrumMode = false;
     duration = null;
     dots = 0;
     times = 1;
@@ -384,6 +425,7 @@ final class ItemReader {
     times = timesAround;
     parts = partsAround;
     isMultiplied = wasMultiplied;
+    isInDrumMode = wasInDrumMode;
     return items;
   }
 
@@ -965,6 +1007,7 @@ final class ItemReader {
    * (F3) when none is given
    */
   private List<Item> relative(LunaParser.RelativeContext ctx) {
+    checkNotForDrums(ctx);
     Pitch start = ctx.pitch() == null ? RELATIVE_DEFAULT_START : SymbolReader.absolute(ctx.pitch());
     // A \transpose in it is not \relative, and does not go by a \fixed around it either
     return items(ctx.body(), start.steps(), SymbolReader.OCTAVE_WITHOUT_MARKS);
@@ -972,11 +1015,13 @@ final class ItemReader {
 
   /** \fixed c' { ... }: only the octave of this pitch counts, so fis' would do the same */
   private List<Item> fixed(LunaParser.FixedContext ctx) {
+    checkNotForDrums(ctx);
     return items(ctx.body(), null, SymbolReader.absolute(ctx.pitch()).octave);
   }
 
   /** \transpose c d { c4 e } -> D3 and F#3 */
   private List<Item> transpose(LunaParser.TransposeContext ctx) {
+    checkNotForDrums(ctx);
     Interval around = transposed;
     transposed =
         around.plus(
@@ -1017,6 +1062,9 @@ final class ItemReader {
     }
     if (body.compressed() != null) {
       return compressed(body.compressed());
+    }
+    if (body.drumMode() != null) {
+      return drumMode(body.drumMode());
     }
     return items(body.event(), body.named());
   }
@@ -1203,6 +1251,7 @@ final class ItemReader {
    * the last note written in it
    */
   private Item pitchedTrill(LunaParser.PitchedTrillContext ctx) {
+    checkNotForDrums(ctx);
     lastInChord = null;
     Item item;
     if (ctx.parenthesized() != null) {
@@ -1266,8 +1315,14 @@ final class ItemReader {
   private Item note(LunaParser.NoteContext ctx) {
     List<Pitch> pitches = new ArrayList<Pitch>();
     pitches.add(pitch(ctx.pitch()));
+    if (DrumReader.areDrums(pitches)) {
+      DrumReader.checkShown(ctx.shown());
+    }
     Length length = length(ctx.noteLength(), ctx.pitch(), ctx.pitch().getText());
     if (!ctx.mark().isEmpty() && ctx.mark(0).PLACED_REST() != null) {
+      if (DrumReader.areDrums(pitches)) {
+        DrumReader.checkMarks(pitches, ctx.mark());
+      }
       return placedRest(ctx, pitches.get(0), length);
     }
     Item item = note(pitches, length, ctx.mark());
@@ -1325,6 +1380,9 @@ final class ItemReader {
       Pitch pitch = pitch(one);
       if (LineCheck.isIn(pitches, pitch)) {
         throw CompileError.at(one, pitch + " is already in this chord");
+      }
+      if (pitch.drum != null) {
+        DrumReader.checkPlace(one, pitches, pitch);
       }
       if (note.finger().size() > 1) {
         throw CompileError.at(
@@ -1405,6 +1463,11 @@ final class ItemReader {
     lastInChord = previous;
     previous = first;
     lastChord = pitches;
+    if (DrumReader.areDrums(pitches)) {
+      for (LunaParser.ChordNoteContext note : ctx.chordNote()) {
+        DrumReader.checkChordNote(note, pitches);
+      }
+    }
     refuseNoteMarks(ctx.mark());
     Length length = length(ctx.noteLength(), ctx, "<" + String.join(" ", written) + ">");
     Item item = note(pitches, length, ctx.mark());
@@ -1544,6 +1607,9 @@ final class ItemReader {
       if (isInGrace && !isForGraceNotes(mark)) {
         throw noGraceMark(mark.start, mark.getText());
       }
+    }
+    if (DrumReader.areDrums(pitches)) {
+      DrumReader.checkMarks(pitches, ctx);
     }
     lastNotes = pitches;
     MarkTokenGroup tokens = MarkReader.marksAfter(ctx, "note");
@@ -1735,9 +1801,13 @@ final class ItemReader {
 
   /**
    * fis' -> F#4, or inside \relative the F# nearest the note before it, and an octave up; then
-   * moved by the \transpose around it
+   * moved by the \transpose around it; or sn -> the snare, which nothing around it moves
    */
   Pitch pitch(LunaParser.PitchContext ctx) {
+    checkName(ctx);
+    if (DrumReader.isDrum(ctx)) {
+      return DrumReader.drum(ctx);
+    }
     int octave;
     if (previous == null) {
       octave = octaveWithoutMarks + SymbolReader.marks(ctx.octave());
@@ -1751,6 +1821,28 @@ final class ItemReader {
       octave = Math.floorDiv(previous, 7);
     }
     return transposed(SymbolReader.pitch(ctx, octave), ctx.NOTE_NAME().getSymbol());
+  }
+
+  /** The names of drums are only in a \drummode, on a drum staff, and there are no others */
+  private void checkName(LunaParser.PitchContext ctx) {
+    boolean isDrum = DrumReader.isDrum(ctx);
+    boolean isForDrums = staff != null && StaffReader.isForDrums(staff);
+    if (!isDrum && (isInDrumMode || isForDrums)) {
+      throw CompileError.at(
+          ctx,
+          ctx.getText() + LunaError.DRUM_NAMES + (isInDrumMode ? "" : ", in a \\drummode { }"));
+    }
+    if (isDrum && !isInDrumMode) {
+      throw CompileError.at(
+          ctx,
+          ctx.getText()
+              + " is the name of a drum, which needs a \\drummode, as in \\new DrumStaff"
+              + " \\drummode { bd4 sn }");
+    }
+    if (isDrum && staff != null && !isForDrums) {
+      throw CompileError.at(
+          ctx, "drums need a staff of their own, as in \\new DrumStaff \\drummode { bd4 sn }");
+    }
   }
 
   /** The pitch written there, moved by every \transpose around it */
@@ -1830,8 +1922,17 @@ final class ItemReader {
     return Item.tempo(new TempoMark(tempo, ctx.start));
   }
 
+  /** Refuses what needs a pitch after it, as a \drummode has none */
+  private void checkNotForDrums(ParserRuleContext ctx) {
+    if (isInDrumMode) {
+      throw CompileError.at(
+          ctx, "a \\drummode has no pitches, so it cannot have a " + ctx.start.getText());
+    }
+  }
+
   /** \key d \major inside \transpose c d -> E major */
   private KeyMark transposedKey(LunaParser.KeySignatureContext ctx) {
+    checkNotForDrums(ctx);
     Key key = SymbolReader.key(ctx);
     Pitch tonic = new Pitch(key.letter, key.accidental, 0);
     Pitch moved = transposed(tonic, ctx.NOTE_NAME().getSymbol());

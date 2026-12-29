@@ -234,8 +234,9 @@ public class RustMusic {
   /**
    * Event::note(Pitch::new(Letter::F, Accidental::Sharp, 4), Length::new(Duration::Quarter, 1)), or
    * a rest or skip; Event::chord(vec![Pitch::new(...), ...], Length::new(...)) for more than one
-   * pitch; .at_pitch(Pitch::new(...)) for a rest that is as high as a note; Event::bar_rest(Time {
-   * ... }) for a whole bar; Event::again(Again { ... }) for the sign of a \repeat percent; then its
+   * pitch; Event::drum(Drum::Snare, ...) or Event::drums(vec![...], ...) for drums;
+   * .at_pitch(Pitch::new(...)) for a rest that is as high as a note; Event::bar_rest(Time { ... })
+   * for a whole bar; Event::again(Again { ... }) for the sign of a \repeat percent; then its
    * changes and marks
    */
   private String event(Event event) {
@@ -281,7 +282,10 @@ public class RustMusic {
     }
     String all = String.join(", ", pitches);
     boolean isChord = pitches.size() > 1;
-    return (isChord ? "Event::chord(vec![" + all + "]" : "Event::note(" + all)
+    boolean areDrums = DrumReader.areDrums(note.pitches);
+    String one = areDrums ? "Event::drum(" : "Event::note(";
+    String several = areDrums ? "Event::drums(vec![" : "Event::chord(vec![";
+    return (isChord ? several + all + "]" : one + all)
         + ", "
         + length(note.length)
         + ")"
@@ -641,7 +645,12 @@ public class RustMusic {
     return rust;
   }
 
+  /** Pitch::new(Letter::F, Accidental::Sharp, 4), or Drum::Snare */
   private String pitch(Pitch pitch) {
+    if (pitch.drum != null) {
+      imports.add("Drum");
+      return "Drum::" + pitch.drum;
+    }
     imports.addAll(Arrays.asList("Accidental", "Letter", "Pitch"));
     return "Pitch::new(Letter::"
         + pitch.letter

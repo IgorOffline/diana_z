@@ -121,6 +121,9 @@ final class LineCheck {
       one.add(item.pitches().get(tied.get(i)));
       checkTie(item.marks.noteTies.get(i), one, after);
     }
+    if (DrumReader.areDrums(item.pitches())) {
+      DrumReader.checkTies(item, after);
+    }
   }
 
   /** A ~ that holds these pitches on into `after`, which must have one of them at least */
@@ -135,7 +138,9 @@ final class LineCheck {
               + show(pitches)
               + " to "
               + show(after.pitches())
-              + ": a tie needs the same pitch on both sides");
+              + ": a tie needs the same "
+              + (DrumReader.areDrums(pitches) ? "drum" : "pitch")
+              + " on both sides");
     }
     if (after.marks.openTieBefore != null) {
       throw tiedAlready(after.marks.openTieBefore, "from", "to the one before");

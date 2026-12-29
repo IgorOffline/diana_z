@@ -3,8 +3,10 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import luna.Music.Block;
 import luna.Music.ChangeGroup;
@@ -37,6 +39,8 @@ public class MusicReader {
 
   /** Defaults for a staff that does not say otherwise */
   private static final Clef DEFAULT_CLEF = new Clef("TREBLE", 0);
+
+  private static final Clef DRUM_CLEF = new Clef("PERCUSSION", 0);
 
   private static final Key DEFAULT_KEY = new Key("C", "Natural", "Major");
 
@@ -150,7 +154,10 @@ public class MusicReader {
     List<Staff> staves = new ArrayList<Staff>();
     for (int i = 0; i < settings.size(); i++) {
       StaffSetup staff = settings.get(i);
-      Clef clef = staff.clef == null ? DEFAULT_CLEF : SymbolReader.clef(staff.clef);
+      Clef clef = staff.isForDrums ? DRUM_CLEF : DEFAULT_CLEF;
+      if (staff.clef != null) {
+        clef = SymbolReader.clef(staff.clef);
+      }
       Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
       List<Event> events = events(music.get(i), bars, staff);
       LyricsReader.add(written.get(i), parts.lyricsLines.get(i), events);
@@ -185,12 +192,17 @@ public class MusicReader {
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
   private static void nameStaves(List<LunaParser.StaffContext> written, List<StaffSetup> settings) {
     Map<String, Integer> places = new HashMap<String, Integer>();
+    Set<String> drumStaves = new HashSet<String>();
     for (int i = 0; i < written.size(); i++) {
       settings.get(i).index = i;
       settings.get(i).places = places;
+      settings.get(i).drumStaves = drumStaves;
       Token name = written.get(i).name;
       if (name == null) {
         continue;
+      }
+      if (settings.get(i).isForDrums) {
+        drumStaves.add(name.getText());
       }
       Integer before = places.put(name.getText(), i);
       if (before != null) {
@@ -208,6 +220,7 @@ public class MusicReader {
   /** \clef bass \key d \major \time 7/4 \partial 4, in any order and each at most once */
   private static StaffSetup settings(LunaParser.StaffContext ctx) {
     StaffSetup settings = new StaffSetup();
+    settings.isForDrums = StaffReader.isForDrums(ctx);
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
       LunaParser.SettingContext setting = start.setting();
@@ -243,6 +256,9 @@ public class MusicReader {
     BarCheck.checkBars(items, bars, bars.start);
     items = BarCheck.withBars(items, bars, bars.start);
     checkTempos(items);
+    if (settings.isForDrums) {
+      StaffCheck.checkDrumStaff(items, settings);
+    }
     StaffCheck.checkStaffChanges(items, settings.index, settings);
     StaffCheck.checkKeysAndClefs(items, settings);
     StaffCheck.checkOttavas(items);

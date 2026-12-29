@@ -12,7 +12,7 @@ event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | ba
           | timeStyle | accidentalStyle | cadenza | rehearsalMark | jumpSign | startWords | endWords
           | skipLength | voices | staffChange | direction | named
           | pickup | fine | inPasses | voiceNumber | oneVoice | compressed | emptyBars
-          | parenthesized | pitchedTrill | crossed | hidden | after ;
+          | parenthesized | pitchedTrill | crossed | hidden | after | drumMode ;
 // \parenthesize c4; around a chord there is one pair for all of its notes
 parenthesized : PARENTHESIZE ( crossed | hidden | note | sameNote | chord | sameChord | rest ) ;
 // \pitchedTrill c4\startTrillSpan es d\stopTrillSpan: a trill with an es up to the d; a second note
@@ -49,7 +49,8 @@ chordSign : ( OVER | UNDER )? ( DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_WORD
           | PEDAL_DOWN | PEDAL_UP | tremolo | text | SLUR_LABEL ;
 finger    : FINGER | THUMB ;
 shown     : SHOWN | SHOWN_IN_PARENTHESES ;  // cis'!4 or cis'?4
-pitch     : NOTE_NAME octave* ;  // fis'
+// fis', or sn in \drummode, where a ' gets a clear error
+pitch     : ( NOTE_NAME | DRUM_NAME ) octave* ;
 length    : duration=( NUMBER | BREVE | LONGA ) DOT* ;  // 4, 4., 4.., \breve or \longa
 // c4*2/3 is written as a quarter, but lasts two thirds of one
 noteLength : length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;
@@ -134,13 +135,16 @@ pianoStaff : NEW ( PIANO_STAFF | GRAND_STAFF ) with? SIM_START staff+ SIM_END ;
 staffGroup : NEW kind=( STAFF_GROUP | CHOIR_STAFF ) with? SIM_START scorePart+ SIM_END ;
 // With a name, such as \new Staff = "left" { ... }, notes of other staves can go to it
 // It may have one \new Voice in its braces, or several between << and >>
-staff     : NEW STAFF ( EQUALS name=STRING )? with?
-            ( named | voice
+// \new DrumStaff is the same for drums, whose names are in a \drummode { }; so is \drums { bd4 sn }
+staff     : ( NEW kind=( STAFF | DRUM_STAFF ) ( EQUALS name=STRING )? with?
+            ( named | voice | drumMode
             | MUSIC_LBRACE staffStart* ( voice | event* ) RBRACE
-            | SIM_START staffStart* voice+ SIM_END ) lyrics* ;
+            | SIM_START staffStart* voice+ SIM_END )
+          | DRUMS event* RBRACE ) lyrics* ;
 staffStart : setting | tempo | timeStyle | accidentalStyle | rehearsalMark | startWords ;
 // \new Voice = "alto" { \voiceTwo e'4 f' }, whose name is for its lyrics
-voice     : NEW VOICE ( EQUALS name=STRING )? body ;
+// On a drum staff each is a \new DrumVoice, and the other one gets a clear error
+voice     : NEW kind=( VOICE | DRUM_VOICE ) ( EQUALS name=STRING )? body ;
 voiceNumber : VOICE_NUMBER ;  // Only at the start of one of several \new Voice
 // \new Lyrics \lyricsto "alto" { la la }, right after the staff with that voice
 lyricsLine : NEW LYRICS LYRICS_TO syllable* RBRACE ;
@@ -168,7 +172,10 @@ fixed     : FIXED pitch body ;
 // \transpose c d { ... }: everything, keys too, goes up or down as far as it is from c to d
 transpose : TRANSPOSE from=pitch to=pitch body ;
 // \transpose c d \relative { ... } needs no braces of its own
-body      : MUSIC_LBRACE event* RBRACE | relative | fixed | transpose | named | compressed ;
+body      : MUSIC_LBRACE event* RBRACE | relative | fixed | transpose | named | compressed
+          | drumMode ;
+// \drummode { bd4 sn <hh bd> }: here names are those of drums, and pitches get a clear error
+drumMode  : DRUM_MODE event* RBRACE ;
 // \compressMMRests { R1*8 c1 }, or \compressMMRests R1*8
 compressed : COMPRESS ( body | barRest ) ;
 emptyBars : EMPTY_BARS ;

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import luna.Music.Clef;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
@@ -35,7 +36,50 @@ final class StaffCheck {
               + change.name.getText()
               + " { }");
     }
+    if (settings.isForDrums || settings.drumStaves.contains(change.name.getText())) {
+      throw CompileError.at(change, "a voice cannot go to or from a \\new DrumStaff");
+    }
     return place;
+  }
+
+  /** Drums have a clef of their own, and nothing that is only for pitches */
+  static void checkDrumStaff(List<Item> items, StaffSetup settings) {
+    if (settings.key != null) {
+      throw onDrumStaff(settings.key.ctx);
+    }
+    if (settings.clef != null) {
+      checkDrumClef(settings.clef);
+    }
+    checkDrumStaff(items);
+  }
+
+  private static void checkDrumStaff(List<Item> items) {
+    for (Item item : items) {
+      if (item.key != null) {
+        throw onDrumStaff(item.key.ctx);
+      }
+      if (item.ottava != null) {
+        throw onDrumStaff(item.ottava);
+      }
+      if (item.clef != null) {
+        checkDrumClef(item.clef);
+      }
+      for (List<Item> voice : item.otherVoices) {
+        checkDrumStaff(voice);
+      }
+    }
+  }
+
+  private static CompileError onDrumStaff(ParserRuleContext sign) {
+    return CompileError.at(
+        sign, "a drum staff has no pitches, so it cannot have a " + sign.start.getText());
+  }
+
+  private static void checkDrumClef(LunaParser.ClefContext ctx) {
+    Clef clef = SymbolReader.clef(ctx);
+    if (!clef.name.startsWith("PERCUSSION") || clef.octaves != 0) {
+      throw CompileError.at(ctx, "a drum staff has only a \\clef percussion or varpercussion");
+    }
   }
 
   /**

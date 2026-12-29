@@ -87,10 +87,30 @@ public final class Music {
 
     public final int octave;
 
+    /** A diana_music Drum such as Snare, which is written at this pitch; null for other notes */
+    public final String drum;
+
+    /** Its name as it is written, such as sn; null for other notes */
+    private final String drumName;
+
     public Pitch(String letter, String accidental, int octave) {
+      this(letter, accidental, octave, null, null);
+    }
+
+    private Pitch(String letter, String accidental, int octave, String drum, String drumName) {
       this.letter = letter;
       this.accidental = accidental;
       this.octave = octave;
+      this.drum = drum;
+      this.drumName = drumName;
+    }
+
+    /** The drum of this name, so many steps over the middle line, where C4 is */
+    static Pitch ofDrum(String name, String drum, int place) {
+      int steps = 4 * 7 + place;
+      int letter = Math.floorMod(steps, 7);
+      return new Pitch(
+          LETTERS.substring(letter, letter + 1), "Natural", Math.floorDiv(steps, 7), drum, name);
     }
 
     /** How many letters it is above C0: C4 is 28, and so are C#4 and Cb4 */
@@ -122,15 +142,17 @@ public final class Music {
     }
 
     boolean isSame(Pitch other) {
-      return letter.equals(other.letter)
+      boolean isSameDrum = drum == null ? other.drum == null : drum.equals(other.drum);
+      return isSameDrum
+          && letter.equals(other.letter)
           && accidental.equals(other.accidental)
           && octave == other.octave;
     }
 
-    /** D3, F#3, Bb3: as error messages show it */
+    /** D3, F#3, Bb3, or sn: as error messages show it */
     @Override
     public String toString() {
-      return letter + SIGNS.get(accidental) + octave;
+      return drumName != null ? drumName : letter + SIGNS.get(accidental) + octave;
     }
   }
 
