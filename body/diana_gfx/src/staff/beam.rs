@@ -97,7 +97,7 @@ pub(super) fn beam_group(
     for note in notes {
         let end = beam.stem_end(note);
         ends.push(end);
-        if !note.has_stem {
+        if !note.has_stem || note.omits_stem {
             continue;
         }
         canvas.hide(note.is_hidden);
@@ -117,7 +117,7 @@ pub(super) fn beam_group(
     }
     beam.draw(canvas, first.stem_x, last.stem_x + stem, 0);
 
-    for level in 1..Duration::HundredTwentyEighth.beams() {
+    for level in 1..Duration::TwoHundredFiftySixth.beams() {
         inner_beams(canvas, &beam, notes, level);
     }
     canvas.hide(false);
@@ -319,6 +319,8 @@ pub(super) struct BeamedNote {
     pub(super) joined_beams: u32,
     /// Not so for a rest or a whole note
     pub(super) has_stem: bool,
+    /// It would have one, and the beam is where that would end
+    pub(super) omits_stem: bool,
     pub(super) tremolo_lines: u32,
     pub(super) points_back: bool,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn

@@ -4,7 +4,7 @@
 
 use diana_music::{Dynamic, Event, Grace, Hairpin};
 
-use crate::articulation::extra_velocity;
+use crate::articulation::{extra_velocity, own_articulations};
 
 const MAX_VELOCITY: u8 = 127;
 /// Before the first dynamic
@@ -111,7 +111,7 @@ pub(crate) fn velocities(events: &[Event]) -> Vec<Struck> {
 
 /// How loud the staff is where one of several voices has its first dynamic or hairpin
 fn loudness_before_own(voice: &[Timed], staff: &[Ramp]) -> f64 {
-    for each in voice {
+    for each in with_small_marks(voice) {
         if each.event.dynamic().is_some() || each.event.hairpin().is_some() {
             return loudness_at(&[], started(staff, each.position, true), each.position);
         }
@@ -216,6 +216,13 @@ fn note_velocity(loudness: f64, event: &Event) -> u8 {
     (velocity(loudness) + extra_velocity(event.articulations())).min(MAX_VELOCITY)
 }
 
+/// How hard this note of `event` is struck, whose notes are struck as hard as `velocity` without
+/// articulations of their own
+pub(crate) fn own_velocity(event: &Event, note_number: u8, velocity: u8) -> u8 {
+    let own = own_articulations(event, note_number);
+    (velocity + extra_velocity(&own)).min(MAX_VELOCITY)
+}
+
 /// `small_level` is how loud a dynamic at the grace notes right before it makes it, if there is any
 fn struck(each: Timed, small_level: Option<f64>, own: &[Ramp], staff: &[Ramp]) -> Struck {
     let position = each.position;
@@ -271,7 +278,7 @@ fn ramps(events: &[Timed], start: f64) -> Vec<Ramp> {
     // The hairpins since the last dynamic: how far they go depends on the next one
     let mut waiting: Vec<Span> = Vec::new();
     let mut open: Option<(u32, Hairpin)> = None;
-    for Timed { position, event } in with_grace_notes(events) {
+    for Timed { position, event } in with_small_marks(events) {
         if let Some((from, hairpin)) = open
             && event.ends_hairpin()
         {
@@ -301,13 +308,20 @@ fn ramps(events: &[Timed], start: f64) -> Vec<Ramp> {
     ramps
 }
 
-/// These events, with the grace notes before and after each, which take no time here
-fn with_grace_notes<'a>(events: &[Timed<'a>]) -> Vec<Timed<'a>> {
+/// These events, with the grace notes before and after each, which take no time here, and with the
+/// dynamics and hairpins that come while it goes on
+fn with_small_marks<'a>(events: &[Timed<'a>]) -> Vec<Timed<'a>> {
     let mut all: Vec<Timed> = Vec::new();
     for &each in events {
         let end = each.position + each.event.ticks();
         add_grace_notes(&mut all, each.event.grace(), each.position);
         all.push(each);
+        for later in each.event.laters() {
+            all.push(Timed {
+                position: each.position + later.ticks,
+                event: &later.marks,
+            });
+        }
         add_grace_notes(&mut all, each.event.after_grace(), end);
     }
     all

@@ -3,7 +3,8 @@
 use std::slice;
 
 use diana_music::{
-    Event, HeadShape, Pedal, Pitch, ShownAccidental, Side, SyllableEnd, Technique, TremoloPlace,
+    Event, HeadShape, Omission, Pedal, Pitch, ShownAccidental, Side, SyllableEnd, Technique,
+    TremoloPlace,
 };
 
 use super::accidental::AccidentalMemory;
@@ -16,13 +17,15 @@ use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
 use super::line::{LineGroup, Reading, staff_position};
 use super::lyrics::{HYPHEN_ROOM, WORD_GAP};
-use super::note::{DOT_ADVANCE, DOT_GAP, OPEN_TIE_ROOM, Spot, dot_positions, rest_position};
+use super::note::{OPEN_TIE_ROOM, Spot, dot_positions, rest_position};
 use super::other_pedal::{PedalMove, PedalReach};
 use super::outer_mark::fermata_reach;
 use super::pedal::pedal_glyphs;
 use super::placed::{PlacedEvent, has_stems_up};
 use super::pluck::PluckGroup;
+use super::size::scale_of;
 use super::slide::SLIDE_ROOM;
+use super::trill_head::{TrillHead, trill_sign};
 use super::voice::lower_voice_dots;
 use crate::{Engraver, smufl};
 
@@ -52,6 +55,10 @@ pub(super) struct Layout {
     pub(super) dots_left: f32,
     /// The letters after its heads for the fingers that pluck them
     pub(super) plucks: PluckGroup,
+    /// How far its heads reach to the right, with their dots, parentheses and flag
+    pub(super) heads_end: f32,
+    /// The second note of a trill that starts here; None without one
+    pub(super) trill_head: Option<TrillHead>,
     /// How far its heads and accidentals reach to the left of its column
     pub(super) reach: f32,
     /// None when no grace notes are in front of it, or until these have their places
@@ -80,6 +87,8 @@ pub(super) struct Layout {
 pub(super) struct Head {
     pub(super) pitch: Pitch,
     pub(super) shape: HeadShape,
+    /// Its place is empty, but its stem and ledger lines are there
+    pub(super) is_hidden: bool,
     pub(super) position: i32,
     /// From its column: 0, unless the head is on the other side of the stem,
     /// because the one next to it is only a step away
@@ -89,6 +98,8 @@ pub(super) struct Head {
 pub(super) struct Sign {
     pub(super) glyph: char,
     pub(super) has_parentheses: bool,
+    /// Smaller than 1 in front of a small note
+    pub(super) scale: f32,
     pub(super) position: i32,
     /// From its column, so below 0; with parentheses it is where the left one starts
     pub(super) x: f32,
@@ -112,7 +123,9 @@ impl Engraver {
                 lines.middle_position(),
             ),
         };
+        let scale = scale_of(&placed.event);
         let head = self.head_width(&placed.event)?;
+        let before = written.clone();
         let (heads, signs, mut room) = self.heads_and_signs(
             lines,
             &placed.event,
@@ -121,10 +134,11 @@ impl Engraver {
             &placed.tied_in,
             written,
         )?;
+        let trill = trill_sign(&placed.event, reading, &before, written);
         let reach = room;
-        room += schleifer_room(&placed.event) * lines.space;
+        room += scale * schleifer_room(&placed.event) * lines.space;
         if let Some(shape) = placed.event.arpeggio() {
-            room += arpeggio_room(shape) * lines.space;
+            room += scale * arpeggio_room(shape) * lines.space;
         }
         // The second half of a tie from the line before goes in front of the accidentals too
         let has_half_tie = written.starts_line() && !placed.tied_in.is_empty();
@@ -144,13 +158,13 @@ impl Engraver {
         };
         if let Some(dynamic) = placed.event.dynamic() {
             let bounds = self.outline(smufl::dynamic(dynamic))?.bounds;
-            let width = bounds.x_max - bounds.x_min;
+            let width = scale * (bounds.x_max - bounds.x_min);
             room = room.max((width - over) / 2.0);
             marks_end = (width + over) / 2.0;
         }
         let mut word_end: Option<f32> = None;
         if let Some(hairpin) = HairpinStyle::of(&placed.event) {
-            let end = marks_end + self.hairpin_room(lines, hairpin)?;
+            let end = marks_end + self.hairpin_room(lines, hairpin, scale)?;
             match hairpin {
                 HairpinStyle::Wedge(_) => marks_end = end,
                 HairpinStyle::Word(_) => word_end = Some(end),
@@ -190,38 +204,39 @@ impl Engraver {
             heads_end = heads_end.max(each.x + head);
         }
         let mut letters_start = heads_end;
-        let dots_end = self.dots_end(lines, placed.event.length(), heads_end);
+        let dots_end = self.dots_end(lines, &placed.event, heads_end);
         for pair in self.parentheses(lines, &placed.event, (&heads, &signs), over, dots_end)? {
             letters_start = letters_start.max(pair.end);
         }
         letters_start = letters_start.max(dots_end.unwrap_or(0.0));
-        if placed.beam.is_none()
-            && stem_up
-            && let Some(flag) = smufl::flag(placed.event.length().duration, stem_up)
-        {
-            letters_start = letters_start.max(head + self.width(flag)?);
+        let flag_width = self.flag_width(&placed, stem_up)?;
+        if stem_up && flag_width > 0.0 {
+            letters_start = letters_start.max(head + flag_width);
         }
         let plucks = self.plucks(lines, &placed.event, &heads, letters_start)?;
-        marks_end = marks_end.max(plucks.end);
+        let mut signs_end = plucks.end;
+        let mut trill_head: Option<TrillHead> = None;
+        if let Some((position, glyph)) = trill {
+            let from = letters_start.max(plucks.end);
+            let trill = self.trill_head(lines, position, glyph, from, scale)?;
+            signs_end = trill.end();
+            trill_head = Some(trill);
+        }
+        marks_end = marks_end.max(signs_end);
         if has_line_after(&placed.event) {
             let mut end = head;
             for each in &heads {
                 end = end.max(each.x + head);
             }
-            let dots = placed.event.length().dots;
-            if dots > 0 {
-                end += (DOT_GAP + f32::from(dots - 1) * DOT_ADVANCE) * lines.space;
-                end += self.width(smufl::AUGMENTATION_DOT)?;
-            }
+            end = self.dots_end(lines, &placed.event, end).unwrap_or(end);
             // A curve up starts after a flag that hangs down at its height
             if placed.event.bend_after().is_some_and(|steps| steps > 0)
-                && placed.beam.is_none()
                 && stem_up
-                && let Some(flag) = smufl::flag(placed.event.length().duration, stem_up)
+                && flag_width > 0.0
             {
-                end = end.max(head + self.width(flag)?);
+                end = end.max(head + flag_width);
             }
-            end = end.max(plucks.end);
+            end = end.max(signs_end);
             let room = if placed.event.slides() {
                 SLIDE_ROOM.max(OPEN_TIE_ROOM)
             } else if placed.event.bend_after().is_some() {
@@ -236,11 +251,11 @@ impl Engraver {
                 continue;
             }
             // So that those of fast notes can stand side by side
-            marks_end = marks_end.max(self.technique_width(lines, technique)?);
+            marks_end = marks_end.max(scale * self.technique_width(lines, technique)?);
         }
         if let Some(fermata) = placed.event.fermata() {
             // As much as another one after it needs, so that the two can stand side by side
-            marks_end = marks_end.max(2.0 * fermata_reach(fermata) * lines.space);
+            marks_end = marks_end.max(2.0 * scale * fermata_reach(fermata) * lines.space);
         }
         let mut lyrics_right = 0.0_f32;
         if !placed.event.held_verses().is_empty() {
@@ -269,7 +284,7 @@ impl Engraver {
             dots_left = dots_left.max(each.x + head);
         }
         let widest = if heads.is_empty() { over } else { dots_left };
-        let dots_end = self.dots_end(lines, placed.event.length(), widest);
+        let dots_end = self.dots_end(lines, &placed.event, widest);
         for pair in self.parentheses(lines, &placed.event, (&heads, &signs), over, dots_end)? {
             marks_end = marks_end.max(pair.end);
         }
@@ -283,6 +298,8 @@ impl Engraver {
             },
             dots_left,
             plucks,
+            heads_end: letters_start,
+            trill_head,
             front_gap: 0.0,
             reach,
             placed,
@@ -298,6 +315,18 @@ impl Engraver {
             verse_numbers,
             lyrics_right,
         })
+    }
+
+    /// How wide its flag is; 0 without one
+    fn flag_width(&self, placed: &PlacedEvent, stem_up: bool) -> Option<f32> {
+        let event = &placed.event;
+        if placed.beam.is_some() || event.omits(Omission::Flag) {
+            return Some(0.0);
+        }
+        match smufl::flag(event.length().duration, stem_up) {
+            Some(flag) => Some(scale_of(event) * self.width(flag)?),
+            None => Some(0.0),
+        }
     }
 
     /// The heads of the event on its stem, the accidentals in front of them, and how far these
@@ -341,10 +370,15 @@ impl Engraver {
             let is_tied_in = tied_in.contains(&pitch);
             seen.push(pitch);
             if let Some(sign) = written.next(pitch, is_tied_in, shown.is_some()) {
+                let has_parentheses =
+                    sign.has_parentheses || shown.is_some_and(|shown| shown.has_parentheses);
+                if event.omits(Omission::Accidental) && !has_parentheses {
+                    continue;
+                }
                 signs.push(Sign {
                     glyph: sign.glyph,
-                    has_parentheses: sign.has_parentheses
-                        || shown.is_some_and(|shown| shown.has_parentheses),
+                    has_parentheses,
+                    scale: scale_of(event),
                     position: staff_position(reading, pitch),
                     x: 0.0,
                 });
@@ -401,7 +435,7 @@ impl Engraver {
             width += self.width(smufl::LEFT_PARENTHESIS)? + self.width(smufl::RIGHT_PARENTHESIS)?;
             width += 2.0 * PARENTHESIS_GAP * lines.space;
         }
-        Some(width)
+        Some(sign.scale * width)
     }
 
     /// Draws an accidental, with its parentheses if it has them, for a head whose column is at `at`
@@ -414,6 +448,7 @@ impl Engraver {
         scale: f32,
     ) -> Option<()> {
         let mut x = at.x + scale * sign.x;
+        let scale = scale * sign.scale;
         let y = lines.y(at.staff, sign.position);
         let gap = PARENTHESIS_GAP * lines.space;
         if sign.has_parentheses {
@@ -454,6 +489,7 @@ fn heads(
         heads.push(Head {
             pitch,
             shape: event.head_shape(pitch),
+            is_hidden: event.hides_head(pitch),
             position: staff_position(reading, pitch),
             x: 0.0,
         });

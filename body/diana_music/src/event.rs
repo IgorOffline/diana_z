@@ -3,10 +3,25 @@ mod piece;
 
 use crate::{
     AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName,
-    Clef, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign,
-    Key, Length, Mark, NoteFinger, NotePluck, NoteString, Pedal, Pitch, ShownAccidental, Side,
-    Sign, Syllable, Technique, Tempo, TextPart, Time, TremoloPlace, VerseNumber,
+    Clef, CurveStyle, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape,
+    JumpSign, Key, Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck, NoteString,
+    NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable, Technique, Tempo,
+    TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
 };
+
+/// Where a slur starts or ends
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct SlurPoint {
+    /// Slur, Phrase, or one with a label
+    sign: Sign,
+    /// The note of a chord that it is at, by its place, as in `<c( e>4 d)`; None when it is at the
+    /// whole chord
+    note: Option<usize>,
+}
+
+fn find(points: &[SlurPoint], sign: Sign) -> Option<SlurPoint> {
+    points.iter().find(|point| point.sign == sign).copied()
+}
 
 /// One thing a musician plays: a note, a chord or a rest, with its length
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -52,23 +67,36 @@ pub struct Event {
     words_after: Option<String>,
     jump_after: Option<String>,
     is_tied: bool,
+    /// The notes of a chord with a tie of their own, by their places, as in `<c~ e>`; with
+    /// `is_tied` all of them are tied anyway
+    tied_notes: Vec<usize>,
     slides: bool,
     heads: HeadShape,
     is_hidden: bool,
+    /// Which of its notes have a head that is not drawn, by their places in `pitches`
+    hidden_heads: Vec<usize>,
+    hides_rest: bool,
+    size: i8,
+    omissions: Vec<Omission>,
     /// The notes of a chord with the head of a harmonic, whatever the others have
     harmonics: Vec<usize>,
+    /// Which of its notes have an x as their head, by their places in `pitches`
+    crosses: Vec<usize>,
     arpeggio: Option<Arpeggio>,
     bend_after: Option<i8>,
     has_open_tie_after: bool,
     has_open_tie_before: bool,
+    /// The notes of a chord with open ties of their own, by their places, as in
+    /// `<c\laissezVibrer e>`
+    open_notes_after: Vec<usize>,
+    open_notes_before: Vec<usize>,
     starts_beam: bool,
     ends_beam: bool,
     has_no_beam: bool,
-    starts_slur: bool,
-    ends_slur: bool,
-    starts_phrase: bool,
-    ends_phrase: bool,
+    slur_starts: Vec<SlurPoint>,
+    slur_ends: Vec<SlurPoint>,
     starts_trill_line: bool,
+    trill_note: Option<TrillNote>,
     ends_trill_line: bool,
     words_with_line: Option<String>,
     ends_words_line: bool,
@@ -76,6 +104,8 @@ pub struct Event {
     hairpin: Option<Hairpin>,
     hairpin_word: Option<HairpinWord>,
     has_hairpin_end: bool,
+    /// The dynamics and hairpins that come while it goes on, in order
+    laters: Vec<Later>,
     lifted_pedals: Vec<Pedal>,
     pressed_pedals: Vec<Pedal>,
     fermata: Option<Fermata>,
@@ -94,11 +124,16 @@ pub struct Event {
     held_verses: Vec<usize>,
     chord_name: Option<ChordName>,
     techniques: Vec<Technique>,
+    /// Those of `techniques` that are for one note of a chord
+    note_techniques: Vec<NoteTechnique>,
     tremolo: Option<Duration>,
     tremolo_place: Option<TremoloPlace>,
     articulations: Vec<Articulation>,
+    note_articulations: Vec<NoteArticulation>,
     /// Only for signs that are not where they always are
     sides: Vec<(Sign, Side)>,
+    /// Only for slurs, phrasing slurs and ties that are not solid
+    curve_styles: Vec<(Sign, CurveStyle)>,
 }
 
 impl Event {
@@ -149,22 +184,29 @@ impl Event {
             words_after: None,
             jump_after: None,
             is_tied: false,
+            tied_notes: Vec::new(),
             slides: false,
             heads: HeadShape::Normal,
             is_hidden: false,
+            hidden_heads: Vec::new(),
+            hides_rest: false,
+            size: 0,
+            omissions: Vec::new(),
             harmonics: Vec::new(),
+            crosses: Vec::new(),
             arpeggio: None,
             bend_after: None,
             has_open_tie_after: false,
             has_open_tie_before: false,
+            open_notes_after: Vec::new(),
+            open_notes_before: Vec::new(),
             starts_beam: false,
             ends_beam: false,
             has_no_beam: false,
-            starts_slur: false,
-            ends_slur: false,
-            starts_phrase: false,
-            ends_phrase: false,
+            slur_starts: Vec::new(),
+            slur_ends: Vec::new(),
             starts_trill_line: false,
+            trill_note: None,
             ends_trill_line: false,
             words_with_line: None,
             ends_words_line: false,
@@ -172,6 +214,7 @@ impl Event {
             hairpin: None,
             hairpin_word: None,
             has_hairpin_end: false,
+            laters: Vec::new(),
             lifted_pedals: Vec::new(),
             pressed_pedals: Vec::new(),
             fermata: None,
@@ -190,10 +233,13 @@ impl Event {
             held_verses: Vec::new(),
             chord_name: None,
             techniques: Vec::new(),
+            note_techniques: Vec::new(),
             tremolo: None,
             tremolo_place: None,
             articulations: Vec::new(),
+            note_articulations: Vec::new(),
             sides: Vec::new(),
+            curve_styles: Vec::new(),
         }
     }
 
@@ -436,6 +482,36 @@ impl Event {
         self.is_hidden
     }
 
+    /// Whether the head of its note of this pitch is not drawn; it takes the same room, and its
+    /// stem, dots, accidental and ledger lines are still drawn
+    pub fn hides_head(&self, pitch: Pitch) -> bool {
+        self.is_among(&self.hidden_heads, pitch)
+    }
+
+    /// The same for a rest: only its dots are drawn
+    pub fn hides_rest(&self) -> bool {
+        self.hides_rest
+    }
+
+    /// How much larger or smaller than others its heads or its rest and its signs are, in steps of
+    /// which six are twice as large: -2 for a tiny one; stems, beams, slurs and ties stay as they
+    /// are
+    pub fn size(&self) -> i8 {
+        self.size
+    }
+
+    pub fn omits(&self, omission: Omission) -> bool {
+        self.omissions.contains(&omission)
+    }
+
+    /// How many dots are drawn after it: those of its length, unless they are left out
+    pub fn shown_dots(&self) -> u8 {
+        if self.omits(Omission::Dots) {
+            return 0;
+        }
+        self.length.dots
+    }
+
     pub fn is_skip(&self) -> bool {
         self.is_skip
     }
@@ -445,8 +521,19 @@ impl Event {
         self.pitches.is_empty()
     }
 
+    /// Whether all of its notes are tied, as in `<c e>~`; see also [`Event::ties`]
     pub fn is_tied(&self) -> bool {
         self.is_tied
+    }
+
+    /// Whether a tie starts at it: at all of its notes, or only at some of a chord
+    pub fn has_tie(&self) -> bool {
+        self.is_tied || !self.tied_notes.is_empty()
+    }
+
+    /// Whether a tie starts at its note of this pitch
+    pub fn ties(&self, pitch: Pitch) -> bool {
+        self.is_tied || self.is_among(&self.tied_notes, pitch)
     }
 
     /// How many steps of the staff a curve after it rises, or falls when below 0, as in jazz; it is
@@ -455,12 +542,33 @@ impl Event {
         self.bend_after
     }
 
+    /// Whether an open tie is after it: after all of its notes, or only some of a chord
     pub fn has_open_tie_after(&self) -> bool {
-        self.has_open_tie_after
+        self.has_open_tie_after || !self.open_notes_after.is_empty()
     }
 
     pub fn has_open_tie_before(&self) -> bool {
-        self.has_open_tie_before
+        self.has_open_tie_before || !self.open_notes_before.is_empty()
+    }
+
+    /// Whether an open tie is after its note of this pitch
+    pub fn rings_on(&self, pitch: Pitch) -> bool {
+        self.has_open_tie_after || self.is_among(&self.open_notes_after, pitch)
+    }
+
+    /// Whether an open tie is before its note of this pitch
+    pub fn comes_from_nothing(&self, pitch: Pitch) -> bool {
+        self.has_open_tie_before || self.is_among(&self.open_notes_before, pitch)
+    }
+
+    /// Whether one of the notes at these places in the chord has this pitch
+    fn is_among(&self, notes: &[usize], pitch: Pitch) -> bool {
+        for &note in notes {
+            if self.pitches.get(note) == Some(&pitch) {
+                return true;
+            }
+        }
+        false
     }
 
     /// The head of this one of its pitches
@@ -469,6 +577,9 @@ impl Event {
             if self.pitches().get(note) == Some(&pitch) {
                 return HeadShape::Diamond;
             }
+        }
+        if self.is_among(&self.crosses, pitch) {
+            return HeadShape::Cross;
         }
         self.heads
     }
@@ -498,25 +609,43 @@ impl Event {
         self.has_no_beam
     }
 
-    pub fn starts_slur(&self) -> bool {
-        self.starts_slur
+    /// Which slurs start here: Slur, Phrase, or those with labels
+    pub fn slur_starts(&self) -> Vec<Sign> {
+        let mut signs: Vec<Sign> = Vec::new();
+        for point in &self.slur_starts {
+            signs.push(point.sign);
+        }
+        signs
     }
 
-    pub fn ends_slur(&self) -> bool {
-        self.ends_slur
+    pub fn slur_ends(&self) -> Vec<Sign> {
+        let mut signs: Vec<Sign> = Vec::new();
+        for point in &self.slur_ends {
+            signs.push(point.sign);
+        }
+        signs
     }
 
-    /// The same for a longer slur, around others
-    pub fn starts_phrase(&self) -> bool {
-        self.starts_phrase
+    /// The note of the chord that this slur starts at; None when that is at the whole chord
+    pub fn slur_start_pitch(&self, sign: Sign) -> Option<Pitch> {
+        self.pitch_at(find(&self.slur_starts, sign)?.note)
     }
 
-    pub fn ends_phrase(&self) -> bool {
-        self.ends_phrase
+    pub fn slur_end_pitch(&self, sign: Sign) -> Option<Pitch> {
+        self.pitch_at(find(&self.slur_ends, sign)?.note)
+    }
+
+    fn pitch_at(&self, note: Option<usize>) -> Option<Pitch> {
+        self.pitches.get(note?).copied()
     }
 
     pub fn starts_trill_line(&self) -> bool {
         self.starts_trill_line
+    }
+
+    /// The second note of the trill that starts here; None when it is the next one of the scale
+    pub fn trill_note(&self) -> Option<TrillNote> {
+        self.trill_note
     }
 
     pub fn ends_trill_line(&self) -> bool {
@@ -549,6 +678,11 @@ impl Event {
     /// Whether a hairpin that is still open ends here: a dynamic and the next hairpin end it too
     pub fn ends_hairpin(&self) -> bool {
         self.has_hairpin_end || self.dynamic.is_some() || self.hairpin.is_some()
+    }
+
+    /// The dynamics and hairpins that come while it goes on, in order
+    pub fn laters(&self) -> &[Later] {
+        &self.laters
     }
 
     pub fn presses_pedal(&self, pedal: Pedal) -> bool {
@@ -633,6 +767,16 @@ impl Event {
         &self.techniques
     }
 
+    /// The note of a chord that has this sign, as in `<c\trill e>`; None when it is for all of them
+    pub fn technique_pitch(&self, technique: Technique) -> Option<Pitch> {
+        for each in &self.note_techniques {
+            if each.technique == technique {
+                return self.pitches.get(each.note).copied();
+            }
+        }
+        None
+    }
+
     /// The side that this sign has to be on; None when it is where such signs always are
     pub fn side(&self, sign: Sign) -> Option<Side> {
         for &(each, side) in &self.sides {
@@ -641,6 +785,17 @@ impl Event {
             }
         }
         None
+    }
+
+    /// How the slur or phrasing slur that starts here is drawn, or its ties to the next event; for
+    /// grace notes with a slur to their main note, the first one has the style of that slur
+    pub fn curve_style(&self, sign: Sign) -> CurveStyle {
+        for &(each, style) in &self.curve_styles {
+            if each == sign {
+                return style;
+            }
+        }
+        CurveStyle::Solid
     }
 
     /// The same as an event of one of several voices, so that a dynamic of it is only for that one
@@ -675,7 +830,13 @@ impl Event {
         }
     }
 
+    /// Those of all its notes together
     pub fn articulations(&self) -> &[Articulation] {
         &self.articulations
+    }
+
+    /// Those that only one note of a chord has, as in `<c-. e>`
+    pub fn note_articulations(&self) -> &[NoteArticulation] {
+        &self.note_articulations
     }
 }

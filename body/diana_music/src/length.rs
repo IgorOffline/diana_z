@@ -1,10 +1,14 @@
 use crate::Duration;
 
 /// How long a note or rest lasts: its duration and up to two dots, and whether it is in a tuplet
+/// or lasts longer or shorter than it is written
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Length {
     pub duration: Duration,
     pub dots: u8,
+    /// It lasts `times / parts` of what is written: 2 and 3 for two thirds, and mostly 1 and 1
+    pub times: u32,
+    pub parts: u32,
     pub tuplet: Option<Tuplet>,
     pub inner_tuplet: Option<Tuplet>,
 }
@@ -45,9 +49,24 @@ impl Length {
         Length {
             duration,
             dots,
+            times: 1,
+            parts: 1,
             tuplet: None,
             inner_tuplet: None,
         }
+    }
+
+    /// Written the same, but `times / parts` as long
+    pub const fn multiplied(self, times: u32, parts: u32) -> Length {
+        Length {
+            times,
+            parts,
+            ..self
+        }
+    }
+
+    pub const fn is_multiplied(self) -> bool {
+        self.times != self.parts
     }
 
     /// The same length in a tuplet that goes on after it: `notes` such lengths last as long as
@@ -117,6 +136,7 @@ impl Length {
             total += base >> dot;
             dot += 1;
         }
+        total = total * self.times / self.parts;
         if let Some(inner) = self.inner_tuplet {
             total = total * inner.normal / inner.notes;
         }

@@ -5,6 +5,7 @@ use diana_music::{Event, Side, Sign};
 use super::System;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
+use super::size::scale_of;
 use super::text::text;
 use crate::Engraver;
 
@@ -29,6 +30,8 @@ const BEFORE_END: f32 = 0.4;
 pub(super) struct WordsLine {
     words: String,
     side: Side,
+    /// Smaller than 1 at a small note
+    scale: f32,
 }
 
 impl WordsLine {
@@ -36,6 +39,7 @@ impl WordsLine {
         event.words_with_line().map(|words| WordsLine {
             words: words.to_string(),
             side: event.side(Sign::WordsLine).unwrap_or(Side::Above),
+            scale: scale_of(event),
         })
     }
 }
@@ -116,7 +120,15 @@ impl Engraver {
         let space = system.lines.space;
         let font = self.fonts.italic_text.as_ref();
         let line = &part.open.line;
-        let size = text(&mut Canvas::new(), font, &line.words, part.left, 0.0, space)?;
+        let letters = line.scale * space;
+        let size = text(
+            &mut Canvas::new(),
+            font,
+            &line.words,
+            part.left,
+            0.0,
+            letters,
+        )?;
         let right = part.right.max(size.right);
         let ascent = size.high.max(ASCENT * space);
         let descent = (-size.low).max(DESCENT * space);
@@ -133,7 +145,7 @@ impl Engraver {
                 edge - CLEARANCE * space - ascent
             }
         };
-        text(canvas, font, &line.words, part.left, base, space)?;
+        text(canvas, font, &line.words, part.left, base, letters)?;
         let from = size.right + WORDS_GAP * space;
         let dash = DASH * space;
         if part.right >= from + dash {

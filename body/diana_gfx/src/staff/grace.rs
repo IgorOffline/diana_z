@@ -5,12 +5,12 @@ use diana_music::{BeamGroup, Event, HeadShape, Length, Pitch, Side, Technique};
 
 use super::System;
 use super::accidental::AccidentalMemory;
-use super::arpeggio::{arpeggio, arpeggio_room, front_gaps, schleifer_room};
+use super::arpeggio::{arpeggio, arpeggio_room, front_gaps, schleifer_heads, schleifer_room};
 use super::articulation::{ArticulationRow, HEAD_EDGE, articulations_on, is_small};
 use super::beam::{BeamedNote, STEM_THICKNESS, beam_group, extra_stem, own_stem_length};
 use super::canvas::{Canvas, Curve};
 use super::dynamic::HairpinStyle;
-use super::event_box::{ChangeBox, SmallNote, SmallSign};
+use super::event_box::{ChangeBox, SlurHeads, SmallNote, SmallSign};
 use super::head::{HeadColumn, half_head, stem_from_head, stem_length_from_head};
 use super::layout::{Head, Layout, Sign};
 use super::line::{LineGroup, Reading};
@@ -22,7 +22,6 @@ use super::parentheses::Parentheses;
 use super::placed::{PlacedEvent, with_signs_on};
 use super::pluck::PluckGroup;
 use super::slide::{SLIDE_ROOM, SlideEnd, slides};
-use super::slur::SlurKind;
 use crate::smufl::{AUGMENTATION_DOT, grace_slash};
 use crate::{Engraver, smufl};
 
@@ -127,6 +126,7 @@ impl GraceLayout {
         for note in &self.notes {
             let left = x + note.x;
             signs.push(SmallSign {
+                scale: 1.0,
                 left,
                 center: left + SCALE * note.head_width / 2.0,
                 right: left + SCALE * note.head_width,
@@ -229,7 +229,7 @@ impl Engraver {
                 let mut line_end = self.small_hairpin_end(lines, event, small_head, next)?;
                 // Ties between chords are beside the heads
                 let is_chord = |event: &Event| event.pitches().len() > 1;
-                if event.is_tied() && (is_chord(event) || next.is_some_and(is_chord)) {
+                if event.has_tie() && (is_chord(event) || next.is_some_and(is_chord)) {
                     let mut right = 0.0_f32;
                     for head in &heads {
                         right = right.max(SCALE * (head.x + head_width));
@@ -273,7 +273,8 @@ impl Engraver {
         let low = lines.y(at.staff, note.heads[0].position);
         let mut reach: Option<(f32, f32)> = None;
         if note.event.techniques().contains(&Technique::Schleifer) {
-            let (left, top) = self.schleifer(canvas, lines, &note.heads, front, SCALE)?;
+            let heads = schleifer_heads(&note.event, &note.heads);
+            let (left, top) = self.schleifer(canvas, lines, heads, front, SCALE)?;
             front.x = left;
             reach = Some((low - SCALE * lines.space, top));
         }
@@ -363,7 +364,7 @@ impl Engraver {
         for head in heads {
             end = end.max(head.x + head_width);
         }
-        let dots_end = self.dots_end(lines, event.length(), end);
+        let dots_end = self.dots_end(lines, event, end);
         for pair in self.parentheses(lines, event, (heads, signs), head_width, dots_end)? {
             end = end.max(pair.end);
         }
@@ -379,7 +380,7 @@ impl Engraver {
 
     fn grace_parentheses(&self, lines: LineGroup, note: &GraceNote) -> Option<Vec<Parentheses>> {
         let inside = (note.heads.as_slice(), note.signs.as_slice());
-        let dots_end = self.dots_end(lines, note.length, heads_right(note));
+        let dots_end = self.dots_end(lines, &note.event, heads_right(note));
         self.parentheses(lines, &note.event, inside, note.head_width, dots_end)
     }
 
@@ -458,7 +459,7 @@ impl Engraver {
         let usual = layout.placed.side.unwrap_or(Side::Below);
         let side = grace.notes[0]
             .event
-            .side(SlurKind::Slur.sign())
+            .side(diana_music::Sign::Slur)
             .unwrap_or(usual);
         let reach = if side == stems {
             self.grace_marks(canvas, lines, grace, at, &mut room)?;
@@ -606,6 +607,14 @@ impl Engraver {
             notes.push(SmallNote {
                 room,
                 event: note.event.clone(),
+                slur_heads: SlurHeads::of(
+                    lines,
+                    &note.event,
+                    &note.heads,
+                    Spot { x, staff: at.staff },
+                    note.head_width,
+                    SCALE,
+                ),
             });
         }
         for beam in &grace.beams {
@@ -652,14 +661,15 @@ impl Engraver {
             duration: note.length.duration,
             stem_up,
             widest: note.head_width,
-            x: at.x,
             scale: SCALE,
         };
         for each in &note.heads {
             let x = at.x + SCALE * each.x;
             ledger_lines(canvas, lines, x, at.staff, each.position, head, SCALE);
             let y = lines.y(at.staff, each.position);
-            self.head(canvas, &column, each, y)?;
+            canvas.hide(note.event.is_hidden() || each.is_hidden);
+            self.head(canvas, &column, each, (x, y))?;
+            canvas.hide(note.event.is_hidden());
         }
         if note.length.dots > 0 {
             let from = at.x + SCALE * (heads_right(note) + DOT_GAP * lines.space);
@@ -713,6 +723,7 @@ impl Engraver {
             beams: note.length.duration.beams(),
             joined_beams: note.length.duration.beams(),
             has_stem: true,
+            omits_stem: false,
             tremolo_lines: note.event.tremolo_lines(),
             points_back: grace.points_back(index),
             event_box: 0,
@@ -809,7 +820,11 @@ impl Engraver {
             to_y: toward * to_y,
             height: toward * height,
         };
-        canvas.slur(&curve, space);
+        canvas.slur(
+            &curve,
+            space,
+            grace.notes[0].event.curve_style(diana_music::Sign::Slur),
+        );
         Some(toward * (from_y.max(to_y) + height))
     }
 
@@ -859,7 +874,11 @@ impl Engraver {
             to_y: toward * to_y,
             height: toward * height,
         };
-        canvas.slur(&curve, space);
+        canvas.slur(
+            &curve,
+            space,
+            grace.notes[0].event.curve_style(diana_music::Sign::Slur),
+        );
         Some(toward * (from_y.max(to_y) + height))
     }
 }

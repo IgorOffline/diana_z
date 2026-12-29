@@ -8,6 +8,7 @@ use super::layout::Layout;
 use super::line::LineGroup;
 use super::note::{Spot, rest_glyph};
 use super::part::{Part, Voice};
+use super::size::{rest_scale, scale_of};
 use super::system::System;
 use crate::{Engraver, smufl};
 
@@ -82,14 +83,14 @@ impl Engraver {
     /// How wide a rest for one bar or more is, at least
     pub(super) fn bar_rest_width(&self, lines: LineGroup, rest: &Event) -> Option<f32> {
         let Some(time) = rest.fills_bar_of().filter(|_| rest.bar_count() > 1) else {
-            return self.width(rest_glyph(rest));
+            return Some(rest_scale(rest) * self.width(rest_glyph(rest))?);
         };
         if rest.bar_count() > MOST_BARS_IN_SIGNS {
             return Some(LEAST_LINE * lines.space);
         }
         let mut width = -SIGN_GAP * lines.space;
         for sign in smufl::bar_rests(time, rest.bar_count()) {
-            width += self.width(sign)? + SIGN_GAP * lines.space;
+            width += scale_of(rest) * self.width(sign)? + SIGN_GAP * lines.space;
         }
         Some(width)
     }
@@ -135,6 +136,7 @@ impl Engraver {
     ) -> Option<EventBox> {
         let space = lines.space;
         let rest = &layout.placed.event;
+        let scale = scale_of(rest);
         let mut rest_box = EventBox::new(lines, layout, at, width);
         let y = lines.y(at.staff, lines.middle_position() + layout.rest_position);
         if rest.bar_count() > MOST_BARS_IN_SIGNS {
@@ -151,8 +153,8 @@ impl Engraver {
                 // A whole rest hangs from the line over the others
                 let is_whole = sign == smufl::staff_rest(Duration::Whole);
                 let sign_y = if is_whole { y + space } else { y };
-                x += canvas.glyph(self, sign, x, sign_y)? + SIGN_GAP * space;
-                rest_box.include(sign_y + self.outline(sign)?.bounds.y_max);
+                x += canvas.scaled_glyph(self, sign, x, sign_y, scale)? + SIGN_GAP * space;
+                rest_box.include(sign_y + scale * self.outline(sign)?.bounds.y_max);
             }
         }
         // Another voice of the staff has the same number
@@ -165,17 +167,16 @@ impl Engraver {
         let mut high = 0.0_f32;
         for &digit in &digits {
             let bounds = self.outline(digit)?.bounds;
-            digits_width += self.width(digit)?;
-            low = low.min(bounds.y_min);
-            high = high.max(bounds.y_max);
+            digits_width += scale * self.width(digit)?;
+            low = low.min(scale * bounds.y_min);
+            high = high.max(scale * bounds.y_max);
         }
         let under = rest_box.high.max(at.staff + lines.height());
         let base = under + NUMBER_CLEARANCE * space - low;
         let mut x = at.x + (width - digits_width) / 2.0;
         rest_box.left = rest_box.left.min(x);
         for digit in digits {
-            canvas.glyph(self, digit, x, base)?;
-            x += self.width(digit)?;
+            x += canvas.scaled_glyph(self, digit, x, base, scale)?;
         }
         rest_box.right = rest_box.right.max(x);
         rest_box.include(base + high);

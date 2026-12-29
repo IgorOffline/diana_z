@@ -12,6 +12,8 @@ use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign, has_line_after};
 use super::line::LineGroup;
 use super::note::rest_glyph;
 use super::placed::PlacedEvent;
+use super::size::rest_scale;
+use super::trill_head::has_same_line;
 use crate::{Engraver, smufl};
 
 /// From the middle of the nearest head of another voice to a rest, at least, in staff positions
@@ -98,6 +100,10 @@ impl Engraver {
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
         let before = written.clone();
+        let mut all: Vec<Pitch> = Vec::new();
+        for placed in placed.iter().flatten() {
+            all.extend(placed.event.pitches());
+        }
         let mut pitches: Vec<Pitch> = Vec::new();
         let mut layouts: Vec<Option<Layout>> = Vec::new();
         for placed in placed {
@@ -107,8 +113,14 @@ impl Engraver {
             };
             let mut own = before.clone();
             layouts.push(Some(self.layout(lines, (*placed).clone(), &mut own)?));
-            written.add_voice(&own, placed.event.pitches(), &pitches);
-            pitches.extend(placed.event.pitches());
+            let mut notes: Vec<Pitch> = placed.event.pitches().to_vec();
+            if let Some(trill) = placed.event.trill_note()
+                && !has_same_line(&all, trill.pitch)
+            {
+                notes.push(trill.pitch);
+            }
+            written.add_voice(&own, &notes, &pitches);
+            pitches.extend(notes);
         }
         self.make_room(lines, &mut layouts)?;
         Some(layouts)
@@ -140,6 +152,7 @@ impl Engraver {
         self.stand_aside(&mut notes)?;
         place_dots(&mut notes);
         self.place_shared_plucks(lines, &mut notes)?;
+        self.place_shared_trill_heads(lines, &mut notes)?;
         self.place_shared_signs(lines, &mut notes)?;
         let mut fronts: Vec<(&[Head], &Event)> = Vec::new();
         for note in &notes {
@@ -210,7 +223,7 @@ impl Engraver {
             -bounds.y_min
         } else {
             bounds.y_max
-        };
+        } * rest_scale(&rest.placed.event);
         let mut least = f32::NEG_INFINITY;
         for note in notes {
             let event = &note.placed.event;
@@ -242,10 +255,12 @@ impl Engraver {
                 }
                 let own = self.outline(rest_glyph(&rests[index].placed.event))?.bounds;
                 let other = self.outline(rest_glyph(&rests[inner].placed.event))?.bounds;
+                let own_scale = rest_scale(&rests[index].placed.event);
+                let other_scale = rest_scale(&rests[inner].placed.event);
                 let height = if rests[index].placed.side == Some(Side::Above) {
-                    other.y_max - own.y_min
+                    other_scale * other.y_max - own_scale * own.y_min
                 } else {
-                    own.y_max - other.y_min
+                    own_scale * own.y_max - other_scale * other.y_min
                 };
                 let away = 2 * (height / lines.space).ceil() as i32;
                 let toward = rests[index].rest_position.signum();
@@ -538,7 +553,7 @@ pub(super) fn lower_voice_dots(heads: &[Head]) -> Vec<i32> {
 /// The staff positions of its heads, from the lowest to the highest; none without dots
 fn dotted_heads(layout: &Layout) -> Vec<i32> {
     let mut positions: Vec<i32> = Vec::new();
-    if layout.placed.event.length().dots > 0 {
+    if layout.placed.event.shown_dots() > 0 {
         for head in &layout.heads {
             positions.push(head.position);
         }

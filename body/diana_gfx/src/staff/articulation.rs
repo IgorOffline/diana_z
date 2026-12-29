@@ -7,6 +7,7 @@ use super::head::beyond_head;
 use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
+use super::size::scale_of;
 use crate::{Engraver, smufl};
 
 /// In staff positions, which are half a staff space: from the middle of a head to its edge
@@ -33,13 +34,13 @@ impl Engraver {
     ) -> Option<Option<f32>> {
         let event = &layout.placed.event;
         let signs = articulations_on(event, layout.stem_up, side);
-        let has_tie = event.is_tied() || !layout.placed.tied_in.is_empty();
+        let has_tie = event.has_tie() || !layout.placed.tied_in.is_empty();
         let row = ArticulationRow {
             signs: &signs,
             heads: &layout.heads,
             head_edge: if has_tie { TIED_EDGE } else { HEAD_EDGE },
             x: at.x + head / 2.0,
-            scale: 1.0,
+            scale: scale_of(event),
         };
         self.articulation_row(canvas, lines, at.staff, &row, side)
     }
@@ -106,7 +107,7 @@ pub(super) struct ArticulationRow<'a> {
     pub(super) head_edge: f32,
     /// Where their middles are
     pub(super) x: f32,
-    /// Smaller than 1 for grace notes
+    /// Smaller than 1 for grace notes and other small ones
     pub(super) scale: f32,
 }
 
@@ -116,14 +117,19 @@ fn space_from(position: f32) -> f32 {
     ((position - 1.0) / 2.0).ceil() * 2.0 + 1.0
 }
 
-/// Those of the event on this side, from the head away; where the music does not say it, they are
-/// where the stem is not
+/// Those of the event and of single notes in its chord on this side, from the head away; where the
+/// music does not say it, they are where the stem is not
 pub(super) fn articulations_on(event: &Event, stem_up: bool, side: Side) -> Vec<Articulation> {
     let usual = if stem_up { Side::Below } else { Side::Above };
     let mut here: Vec<Articulation> = Vec::new();
     for &each in event.articulations() {
         if event.side(Sign::Articulation(each)).unwrap_or(usual) == side {
             here.push(each);
+        }
+    }
+    for (index, each) in event.note_articulations().iter().enumerate() {
+        if event.side(Sign::NoteArticulation(index)).unwrap_or(usual) == side {
+            here.push(each.articulation);
         }
     }
     from_head(&here)
@@ -134,12 +140,15 @@ pub(super) fn is_small(articulation: Articulation) -> bool {
 }
 
 /// In the order they are drawn, from the head away:
-/// a staccato, a tenuto, and then the others as they are written
+/// the staccatos, the tenutos, and then the others as they are written; notes of one chord may each
+/// have the same one
 fn from_head(articulations: &[Articulation]) -> Vec<Articulation> {
     let mut ordered: Vec<Articulation> = Vec::new();
     for small in [Articulation::Staccato, Articulation::Tenuto] {
-        if articulations.contains(&small) {
-            ordered.push(small);
+        for &articulation in articulations {
+            if articulation == small {
+                ordered.push(small);
+            }
         }
     }
     for &articulation in articulations {

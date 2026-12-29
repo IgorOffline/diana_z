@@ -5,7 +5,7 @@ use diana_music::{Side, Tuplet};
 
 use super::System;
 use super::canvas::Canvas;
-use super::event_box::{EventBox, is_across};
+use super::event_box::{ChangeBox, EventBox, is_across};
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: how far the ends of the bracket point to the notes,
@@ -75,13 +75,22 @@ impl Engraver {
             high = high.max(note.high).max(staff + lines.height());
         }
         let is_across = is_across(notes);
-        let digits = smufl::small_digits(number);
+        let has_number = !notes[0].omits_tuplet_number;
+        let has_bracket = !notes[0].omits_tuplet_bracket && !has_own_beam(notes);
+        if !has_number && !has_bracket {
+            return Some(());
+        }
+        let scale = notes[0].scale;
+        let mut digits: Vec<char> = Vec::new();
+        if has_number {
+            digits = smufl::small_digits(number);
+        }
         let mut width = -DIGIT_GAP * space;
         let mut half_digit = 0.0_f32;
         for &digit in &digits {
             let bounds = self.outline(digit)?.bounds;
-            width += bounds.x_max - bounds.x_min + DIGIT_GAP * space;
-            half_digit = half_digit.max((bounds.y_max - bounds.y_min) / 2.0);
+            width += scale * (bounds.x_max - bounds.x_min) + DIGIT_GAP * space;
+            half_digit = half_digit.max(scale * (bounds.y_max - bounds.y_min) / 2.0);
         }
         let away = CLEARANCE * space + half_digit.max(HOOK * space);
         let mut y = if above { high + away } else { low - away };
@@ -95,9 +104,9 @@ impl Engraver {
         let mut digit_x = middle - width / 2.0;
         for digit in digits {
             let bounds = self.outline(digit)?.bounds;
-            let digit_y = y - (bounds.y_min + bounds.y_max) / 2.0;
-            canvas.glyph(self, digit, digit_x - bounds.x_min, digit_y)?;
-            digit_x += bounds.x_max - bounds.x_min + DIGIT_GAP * space;
+            let digit_y = y - scale * (bounds.y_min + bounds.y_max) / 2.0;
+            canvas.scaled_glyph(self, digit, digit_x - scale * bounds.x_min, digit_y, scale)?;
+            digit_x += scale * (bounds.x_max - bounds.x_min) + DIGIT_GAP * space;
         }
         for note in notes.iter_mut() {
             if is_across {
@@ -108,13 +117,27 @@ impl Engraver {
             } else {
                 y - half_digit
             });
+            for sign in &note.signs_later {
+                if sign.center < right {
+                    note.room_later.push(ChangeBox {
+                        left: sign.center - space,
+                        right: sign.center + space,
+                        low: y - half_digit,
+                        high: y + half_digit,
+                    });
+                }
+            }
         }
-        if has_own_beam(notes) {
+        if !has_bracket {
             return Some(());
         }
 
         let thickness = BRACKET_THICKNESS * space;
-        let half_gap = width / 2.0 + NUMBER_GAP * space;
+        let half_gap = if has_number {
+            width / 2.0 + NUMBER_GAP * space
+        } else {
+            0.0
+        };
         if middle - half_gap <= left {
             return Some(());
         }

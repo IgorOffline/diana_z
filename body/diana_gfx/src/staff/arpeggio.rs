@@ -96,6 +96,18 @@ pub(super) fn schleifer_room(event: &Event) -> f32 {
     }
 }
 
+/// The heads from the one that a slide goes up to: that of its own note, or the lowest one
+pub(super) fn schleifer_heads<'a>(event: &Event, heads: &'a [Head]) -> &'a [Head] {
+    if let Some(pitch) = event.technique_pitch(Technique::Schleifer) {
+        for (index, head) in heads.iter().enumerate() {
+            if head.pitch == pitch {
+                return &heads[index..];
+            }
+        }
+    }
+    heads
+}
+
 /// How much farther to the left the arpeggio or the open ties in front of each of these notes and
 /// chords are, which stand together, so that they do not touch those of the ones before it; in
 /// staff spaces

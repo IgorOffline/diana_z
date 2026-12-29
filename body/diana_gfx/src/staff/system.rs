@@ -141,6 +141,11 @@ pub(super) fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
                 if has_more && end < bar.end.min(system.music_end) {
                     starts.insert(end);
                 }
+                for later in placed.event.laters() {
+                    if start + later.ticks < bar.end {
+                        starts.insert(start + later.ticks);
+                    }
+                }
             }
         }
     }
