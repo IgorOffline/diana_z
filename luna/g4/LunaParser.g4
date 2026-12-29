@@ -12,54 +12,90 @@ event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | ba
           | timeStyle | accidentalStyle | cadenza | rehearsalMark | jumpSign | startWords | endWords
           | skipLength | voices | staffChange | direction | named
           | pickup | fine | inPasses | voiceNumber | oneVoice | compressed | emptyBars
-          | parenthesized ;
+          | parenthesized | pitchedTrill | crossed | hidden | after ;
 // \parenthesize c4; around a chord there is one pair for all of its notes
-parenthesized : PARENTHESIZE ( note | sameNote | chord | sameChord | rest ) ;
+parenthesized : PARENTHESIZE ( crossed | hidden | note | sameNote | chord | sameChord | rest ) ;
+// \pitchedTrill c4\startTrillSpan es d\stopTrillSpan: a trill with an es up to the d; a second note
+// with more than a pitch gets a clear error, and so does none at all
+// \xNote c4, or \xNote { c4 d }; \xNotesOn and the like, or several voices, in it get a clear error
+crossed : CROSS
+          ( parenthesized | pitchedTrill | hidden | note | sameNote | chord | sameChord | tuplet
+          | body ) ;
+// \hide c4 or \hide r4; an \xNote { } after it gets a clear error
+hidden    : HIDE_HEAD ( parenthesized | pitchedTrill | crossed | note | sameNote | chord | sameChord
+          | rest ) ;
+pitchedTrill : PITCHED_TRILL ( parenthesized | hidden | note | sameNote | chord | sameChord )
+               trillNote? ;
+trillNote : note | chord ;
 // A missing length repeats the one before it, so a staff or music block starts with a length
-note      : pitch shown* length? mark* ;
-sameNote  : length mark* ;  // c4 8. 16: the last note or chord again, with this length
-chord     : CHORD_START chordNote+ CHORD_END length? mark* ;  // <c e g>4
-sameChord : SAME_CHORD length? mark* ;  // The notes of the last <...>, with marks of its own
+note      : pitch shown* noteLength? mark* ;
+sameNote  : noteLength mark* ;  // c4 8. 16: the last note or chord again, with this length
+chord     : CHORD_START chordNote+ CHORD_END noteLength? mark* ;  // <c e g>4
+sameChord : SAME_CHORD noteLength? mark* ;  // The notes of the last <...>, with marks of its own
 // <c-1 e-3 g!-5>4: each note may have a finger and a ! or ? of its own, a string
-// such as \5, a \rightHandFinger 1, a \harmonic, and a \parenthesize in front of it
-chordNote : PARENTHESIZE? pitch shown* ( finger | STRING_NUMBER | PLUCK | HARMONIC )* ;
+// such as \5, a \rightHandFinger 1, a \harmonic, a ~ that ties only that note, as in <c~ e>4 <c f>,
+// a \laissezVibrer or \repeatTie for only that note,
+// signs for only that note, as in <c-. e\trill>4, and a \parenthesize, an \xNote and a \hide in
+// front of it, in any order; two of the same get a clear error
+chordNote : ( PARENTHESIZE | CROSS | HIDE_HEAD )* pitch shown*
+            ( finger | STRING_NUMBER | PLUCK | HARMONIC | TIE | OPEN_TIE_AFTER | OPEN_TIE_BEFORE
+            | slurSign | noteSign | chordSign )* ;
+// -. or ^\staccato; a \fermata or \downbow is for the whole chord also when it is after one note,
+// but a slur as in <c( e>4 <d) f> goes from that note to that note
+noteSign  : ( OVER | UNDER )? ( articulation | FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE ) ;
+// These can only be after the chord, and get a clear error here
+chordSign : ( OVER | UNDER )? ( DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_WORD | TRILL_START )
+          | HAIRPIN_END | TRILL_END | GLISSANDO | BEND | ARPEGGIO | BEAM_START | BEAM_END | NO_BEAM
+          | PEDAL_DOWN | PEDAL_UP | tremolo | text | SLUR_LABEL ;
 finger    : FINGER | THUMB ;
 shown     : SHOWN | SHOWN_IN_PARENTHESES ;  // cis'!4 or cis'?4
 pitch     : NOTE_NAME octave* ;  // fis'
-length    : duration=( NUMBER | BREVE ) DOT* ;  // 4, 4., 4.. or \breve
+length    : duration=( NUMBER | BREVE | LONGA ) DOT* ;  // 4, 4., 4.., \breve or \longa
+// c4*2/3 is written as a quarter, but lasts two thirds of one
+noteLength : length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;
 octave    : OCTAVE_UP | OCTAVE_DOWN ;
 // r4\p; slurs, ties and the other signs for notes get a clear error
-rest      : REST length? mark* ;
+rest      : REST noteLength? mark* ;
 // s4\p, s1*4 for four of them in a row, or s1*3/4; not even the rest is drawn
 skipRest  : SKIP_REST ( length ( MULTIPLY factor=( NUMBER | FRACTION ) )? )? mark* ;
-skipLength : SKIP_LENGTH length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;  // \skip 1*3/4
+// \skip 1*3/4, or \skip c4, where only the length of the note counts; its signs get a clear error
+skipLength : SKIP_LENGTH ( length ( MULTIPLY factor=( NUMBER | FRACTION ) )?
+           | note | chord | sameChord | rest | skipRest ) ;
 // R1*4: a rest for one or more whole bars, however long they are
 barRest   : BAR_REST ( length ( MULTIPLY factor=( NUMBER | FRACTION ) )? )? mark* ;
 // After the length, in any order
-mark      : TIE | BEND | OPEN_TIE_AFTER | OPEN_TIE_BEFORE | GLISSANDO | ARPEGGIO | HARMONIC | SLUR_START
-          | SLUR_END | DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_END | BEAM_START | BEAM_END
+mark      : slurSign | TIE | BEND | OPEN_TIE_AFTER | OPEN_TIE_BEFORE | GLISSANDO | ARPEGGIO
+          | HARMONIC | DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_END | BEAM_START | BEAM_END
           | NO_BEAM | FERMATA | DOWN_BOW | UP_BOW | FINGER | THUMB | STRING_NUMBER | PLUCK
-          | TECHNIQUE | articulation | text | sided | tremolo | HAIRPIN_WORD | PEDAL_DOWN | PEDAL_UP | PHRASE_START | PHRASE_END
+          | TECHNIQUE | articulation | text | sided | tremolo | HAIRPIN_WORD | PEDAL_DOWN | PEDAL_UP
           | TRILL_START | TRILL_END | wordsWithLine | LINE_END
+          | SLUR_LABEL  // Only in front of a slur, and else it gets a clear error
           | PLACED_REST ;  // Only right after a note and its length, and else it gets a clear error
 // c4\tweak bound-details.left.text "rit." \startTextSpan; with only one of the two it gets a clear
 // error
 wordsWithLine : LINE_WORDS STRING LINE_START? | LINE_START ;
+// c4( d) or c4\( d\), over the notes in c4^( d); overlapping ones need labels, as in
+// c4\=1( d\=2( e\=1) f\=2), where a ^ is before or after the label
+slurSign  : ( SLUR_LABEL ( OVER | UNDER )? | ( OVER | UNDER ) SLUR_LABEL? )?
+            ( SLUR_START | PHRASE_START )
+          | SLUR_LABEL? ( SLUR_END | PHRASE_END ) ;
 tremolo   : TREMOLO each=NUMBER? ;  // c4:16; without a number it gets a clear error
 articulation : STACCATO | STACCATISSIMO | TENUTO | PORTATO | ACCENT | MARCATO ;
 text      : ( OVER | UNDER ) ( STRING | markup ) ;  // c4^"pizz." or c4_"dolce"
 // c4^\markup \bold "solo", or c4^\markup { poco \italic { a poco } }
 markup    : MARKUP_WORDS | MARKUP_START markupPart* RBRACE ;
 markupPart : MARKUP_COMMAND* ( STRING | MARKUP_WORD | MARKUP_LBRACE markupPart* RBRACE ) ;
-// c4^( has its slur over the notes, c4^\p its dynamic, and c4_\fermata the sign under it
-sided     : side=( OVER | UNDER ) ( SLUR_START | FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
-          | articulation | PHRASE_START | TRILL_START | wordsWithLine | DYNAMIC | CRESCENDO
+// c4^\p has its dynamic over the notes, and c4_\fermata the sign under it
+sided     : side=( OVER | UNDER ) ( FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
+          | articulation | TRILL_START | wordsWithLine | DYNAMIC | CRESCENDO
           | DECRESCENDO | HAIRPIN_WORD ) ;
 barCheck  : BAR_CHECK ;
 // \ottava 1, \ottava -2, or \ottava 0 to write the notes as they sound again
 cadenza   : CADENZA ;  // \cadenzaOn, outside of several voices
 ottava    : OTTAVA octaves=( NUMBER | FINGER ) ;
-direction : DIRECTION | AUTO_BEAM | ARPEGGIO_SHAPE | HEAD_SHAPE | HIDE ;  // \stemUp, also inside a beam
+// \stemUp, also inside a beam
+direction : DIRECTION | CURVE_STYLE | AUTO_BEAM | ARPEGGIO_SHAPE | HEAD_SHAPE | HIDE | SIZE
+          | OMIT ;
 lineBreak : BREAK | PAGE_BREAK ;
 // \breathe or \caesura, after a note or rest; one with marks gets a clear error
 breath    : kind=( BREATHE | CAESURA ) mark* ;
@@ -91,7 +127,8 @@ scorePart : staff | pianoStaff | staffGroup | chordNames | lyricsLine ;
 chordNames : ( NEW CHORD_NAMES CHORD_MODE | CHORDS ) chordEvent* RBRACE ;
 chordEvent : pitch length? kind=CHORD_KIND? bass=CHORD_BASS? | REST length? | SKIP_REST length?
            | BAR_CHECK ;
-pianoStaff : NEW ( PIANO_STAFF | GRAND_STAFF ) with? SIM_START staff+ SIM_END ;  // joined by a brace
+// Staves joined by a brace
+pianoStaff : NEW ( PIANO_STAFF | GRAND_STAFF ) with? SIM_START staff+ SIM_END ;
 // \new ChoirStaff << \new Staff { ... } \new Staff { ... } >>, joined by a bracket; one inside
 // another gets a clear error
 staffGroup : NEW kind=( STAFF_GROUP | CHOIR_STAFF ) with? SIM_START scorePart+ SIM_END ;
@@ -154,11 +191,20 @@ ending    : MUSIC_LBRACE event* RBRACE | named ;
 // \tuplet 3/2 { c8 d e }: three notes in the time of two; \tuplet 5/4 has five in that of four
 // \tuplet 3/2 4 { c8 d e f g a } starts a new one every quarter
 // Another tuplet may be inside, and several voices too
-tuplet    : TUPLET FRACTION span=length? ( MUSIC_LBRACE event* RBRACE | named ) ;
+// \times 2/3 { c8 d e } is the same triplet, but a length after its fraction gets a clear error
+tuplet    : ( TUPLET | TIMES ) FRACTION span=length? ( MUSIC_LBRACE event* RBRACE | named ) ;
 // \grace d8 c4
 grace     : GRACE graceNotes ;
 // \afterGrace c2 { d16 e }; a rest, a length alone or a fraction in front of them gets a clear
 // error
-afterGrace : AFTER_GRACE FRACTION? ( parenthesized | note | sameNote | chord | sameChord | rest | skipRest
-          | barRest ) graceNotes ;
-graceNotes : parenthesized | note | sameNote | chord | sameChord | MUSIC_LBRACE event* RBRACE | named ;
+// \after 8 \f c4, or \after 8 \< \after 4. \! c2; one without a length, with no sign or several of
+// them, or in front of anything but one note, chord or rest gets a clear error
+after     : AFTER noteLength? mark*
+            ( after | afterGrace | crossed | hidden | parenthesized | pitchedTrill | note | sameNote
+            | chord | sameChord | rest | skipRest | barRest | body | tuplet | grace | repeat
+            | voices ) ;
+afterGrace : AFTER_GRACE FRACTION?
+            ( after | crossed | hidden | parenthesized | pitchedTrill | note | sameNote | chord
+            | sameChord | rest | skipRest | barRest ) graceNotes ;
+graceNotes : crossed | hidden | parenthesized | pitchedTrill | note | sameNote | chord | sameChord
+           | MUSIC_LBRACE event* RBRACE | named ;

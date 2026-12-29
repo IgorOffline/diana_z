@@ -84,6 +84,10 @@ OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave low
 DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner'
               | 'dynamic' | 'tuplet' )
               ( 'Up' | 'Down' | 'Neutral' ) ;
+// How the slurs, ties or phrasing slurs that start from here on are drawn: \slurHalfDashed has the
+// first half in dashes, and \slurHalfSolid the second one
+CURVE_STYLE : '\\' ( 'slur' | 'tie' | 'phrasingSlur' )
+              ( 'Solid' | 'Dashed' | 'Dotted' | 'HalfDashed' | 'HalfSolid' ) ;
 // From \autoBeamOff on only [ and ] make beams, as in songs, where each syllable has its own flag
 AUTO_BEAM   : '\\autoBeam' ( 'Off' | 'On' ) ;
 // How each \arpeggio from here on is drawn: with an arrow, or as a bracket or parenthesis instead
@@ -92,6 +96,19 @@ ARPEGGIO_SHAPE : '\\arpeggio' ( 'ArrowUp' | 'ArrowDown' | 'Bracket' | 'Parenthes
 // \harmonicsOn on they are diamonds; \deadNotesOn is the same as \xNotesOn, for muted strings;
 // from \improvisationOn on they are slashes without accidentals, for a rhythm to improvise on
 HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' ) ;
+// \xNote c4 is an x for one note, chord or { }, and in <\xNote c e>4 for one note of a chord;
+// \deadNote is the same
+CROSS       : '\\xNote' | '\\deadNote' ;
+// \hide c4 has an empty place for its head, but its stem and all else, and in <\hide c e>4 only one
+// note of a chord has that
+HIDE_HEAD   : '\\hide' ;
+// From \tiny on notes and rests and their signs are smaller, up to a \normalsize; after a \once
+// only at the next note or rest
+SIZE        : ( '\\once' [ \t\r\n]+ )?
+              '\\' ( 'teeny' | 'tiny' | 'small' | 'normalsize' | 'large' | 'huge' ) ;
+// From \omit Stem on notes have no stems, up to an \undo \omit Stem; HandDirection.java refuses the
+// names of other signs
+OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )? '\\omit' [ \t\r\n]+ [a-zA-Z.]+ ;
 // From \hideNotes on notes sound but are not drawn, as in an exercise that asks for them
 HIDE        : '\\hideNotes' | '\\unHideNotes' ;
 // After the >> of << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>: only one voice again
@@ -109,11 +126,14 @@ DEFAULT_TIMES : '\\defaultTimeSignature' ;
 // it gets a clear error
 ACCIDENTAL_STYLE : '\\accidentalStyle' [ \t\r\n]+ ( [a-zA-Z.-]+ | '"' [a-zA-Z.-]+ '"' ) ;
 TUPLET      : '\\tuplet' ;
+TIMES       : '\\times' ;  // \times 2/3 { c8 d e } is \tuplet 3/2 { c8 d e }
 // Small notes before the beat of the next one: \grace alone, \slashedGrace with a line through the
 // flag, \appoggiatura with a slur, and \acciaccatura with both
 GRACE       : '\\' ( 'grace' | 'slashedGrace' | 'acciaccatura' | 'appoggiatura' ) ;
 // Small notes at the end of a note, such as after its trill: \afterGrace c2\trill { b,16 c } d2
 AFTER_GRACE : '\\afterGrace' ;
+// \after 8 \f c4: the dynamic or hairpin comes an eighth after the start of the note
+AFTER       : '\\after' ;
 FRACTION    : [0-9]+ '/' [0-9]+ ;  // 4/4 or 3/2, without spaces
 PARTIAL     : '\\partial' ;  // \partial 4: a barline comes a quarter later
 TEMPO       : '\\tempo' ;  // \tempo 4 = 90: from here on there are 90 quarters in a minute
@@ -134,14 +154,14 @@ NOTE_NAME   : [a-g] ( 'isis' | 'is' | 'eses' | 'es' )? | [ae] ( 'ses' | 's' ) ;
 REST        : 'r' ;
 PLACED_REST : '\\rest' ;  // a'4\rest is a rest at the height of that note
 SAME_CHORD  : 'q' ;  // <c e g>4 q8 has the same chord twice
-SKIP_LENGTH : '\\skip' ;  // \skip 4 is s4, but a note without a length does not repeat this one
+SKIP_LENGTH : '\\skip' ;  // \skip 4 is s4, but it is no length to repeat; that of \skip c4 is
 SKIP_REST   : 's' ;  // s4 lasts as long as r4, but no rest is drawn
 BAR_REST    : 'R' ;  // R1 is a rest for a whole bar of 4/4, and R2. for one of 3/4
 // \compressMMRests { R1*4 } has one bar for all four, with a 4 over it, wherever all staves rest;
 // from \compressEmptyMeasures on every R does
 COMPRESS    : '\\compressMMRests' ;
 EMPTY_BARS  : '\\compressEmptyMeasures' | '\\expandEmptyMeasures' ;
-MULTIPLY    : '*' ;  // R1*4 rests for four such bars, and R1*5/4 for one of 5/4
+MULTIPLY    : '*' ;  // R1*4 rests for four such bars, and c4*2/3 is a shorter quarter
 SHOWN       : '!' ;  // c!4 has its accidental in any case, here a natural
 SHOWN_IN_PARENTHESES : '?' ;  // The same in parentheses
 OCTAVE_UP   : '\'' ;
@@ -159,6 +179,9 @@ SLUR_START  : '(' ;  // c4( d e) joins the three notes with a slur
 SLUR_END    : ')' ;
 PHRASE_START : '\\(' ;  // c4\( d( e) f\) joins them all with a longer slur, around the others
 PHRASE_END  : '\\)' ;
+// c4\=1( d\=2( e\=1) f\=2): with labels, slurs of one voice can overlap; one without a number, or
+// with a name, gets a clear error
+SLUR_LABEL  : '\\=' ( [ \t\r\n]* ( [0-9]+ | '"' ~["\r\n]* '"' | [a-zA-Z]+ ) )? ;
 TRILL_START : '\\startTrillSpan' ;  // c4\startTrillSpan d e\stopTrillSpan: a trill up to the e
 TRILL_END   : '\\stopTrillSpan' ;
 // c4\tweak bound-details.left.text "rit." \startTextSpan d e\stopTextSpan: rit. - - - over them
@@ -179,7 +202,8 @@ NO_BEAM     : '\\noBeam' ;  // c8\noBeam keeps its flag
 DYNAMIC     : '\\' ( 'ppppp' | 'pppp' | 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
             | 'ffff' | 'fffff' | 'sf' | 'sfz' | 'fz' | 'rfz' | 'fp' | 'sfp' ) ;
 BREVE       : '\\breve' ;  // c\breve lasts as long as two whole notes
-NUMBER      : [0-9]+ ;  // a duration (1 2 4 8 16 32 64 128), a repeat count, or beats a minute
+LONGA       : '\\longa' ;  // and c\longa as long as four
+NUMBER      : [0-9]+ ;  // a duration (1 2 4 to 256), a repeat count, or beats a minute
 BAR_CHECK   : '|' ;
 CHORD_START : '<' ;  // <c e g>4 is three notes at the same time
 CHORD_END   : '>' ;
@@ -227,6 +251,7 @@ MARKUP_WORDS  : '\\markup' MARKUP_STYLES ( '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"
 MARKUP_START  : '\\markup' MARKUP_STYLES '{' -> pushMode(MARKUP_MODE) ;
 fragment MARKUP_STYLES : ( [ \t\r\n]* '\\' [a-zA-Z\-]+ )* [ \t\r\n]* ;
 // \parenthesize c4, for a note that may be left out or is hardly heard
+PITCHED_TRILL : '\\pitchedTrill' ;  // \pitchedTrill c4\startTrillSpan es d\stopTrillSpan
 PARENTHESIZE  : '\\parenthesize' ;
 // \melody or \slow_part: the notes of music melody { ... } and music slow_part { ... }, defined
 // before it; LunaError.java refuses a name without such music
@@ -306,6 +331,7 @@ CHORD_REST      : 'r' -> type(REST) ;
 CHORD_SKIP      : 's' -> type(SKIP_REST) ;
 CHORD_NUMBER    : [0-9]+ -> type(NUMBER) ;
 CHORD_BREVE     : '\\breve' -> type(BREVE) ;
+CHORD_LONGA     : '\\longa' -> type(LONGA) ;
 CHORD_DOT       : '.' -> type(DOT) ;
 CHORD_UP        : '\'' -> type(OCTAVE_UP) ;
 CHORD_DOWN      : ',' -> type(OCTAVE_DOWN) ;
