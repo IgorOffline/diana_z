@@ -21,6 +21,9 @@ final class LineCheck {
   static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
       Item item = items.get(i);
+      if (item.smallNotes != null) {
+        checkSmallTies(items, i);
+      }
       Token tie = item.marks.tie;
       if (tie == null) {
         continue;
@@ -30,29 +33,63 @@ final class LineCheck {
             item.marks.openTieAfter,
             "a \\laissezVibrer is a tie to nothing, but this note is tied to the next one already");
       }
-      int next = nextEvent(items, i);
-      if (next == items.size()) {
-        throw CompileError.at(tie, "this ~ ties to nothing: a note of the same pitch must follow");
+      checkTie(item, noteAfter(items, i, tie));
+    }
+  }
+
+  /**
+   * The same for the grace notes of the item at this index: the last one is tied to what follows
+   */
+  private static void checkSmallTies(List<Item> items, int index) {
+    List<Item> notes = items.get(index).smallNotes;
+    for (int i = 0; i < notes.size(); i++) {
+      Token tie = notes.get(i).marks.tie;
+      if (tie == null) {
+        continue;
       }
-      checkNoVoicesEdge(items.subList(i, next), tie);
-      Item after = items.get(next);
-      if (after.pitches().isEmpty()) {
-        throw CompileError.at(tie, "this ~ ties to a rest: a note of the same pitch must follow");
+      if (i + 1 < notes.size()) {
+        checkTie(notes.get(i), notes.get(i + 1));
+        continue;
       }
-      if (!haveOneTogether(item.pitches(), after.pitches())) {
-        throw CompileError.at(
-            tie,
-            "this ~ ties "
-                + show(item.pitches())
-                + " to "
-                + show(after.pitches())
-                + ": a tie needs the same pitch on both sides");
+      Item after = noteAfter(items, index, tie);
+      for (Item between : items.subList(index + 1, nextEvent(items, index))) {
+        if (between.grace != null) {
+          throw CompileError.at(
+              tie, "a ~ from one group of grace notes to another is not supported");
+        }
       }
-      if (after.marks.openTieBefore != null) {
-        throw CompileError.at(
-            after.marks.openTieBefore,
-            "a \\repeatTie is a tie from nothing, but this note is tied to the one before already");
-      }
+      checkTie(notes.get(i), after);
+    }
+  }
+
+  /** The note or rest that this ~ of the item at this index goes to */
+  private static Item noteAfter(List<Item> items, int index, Token tie) {
+    int next = nextEvent(items, index);
+    if (next == items.size()) {
+      throw CompileError.at(tie, "this ~ ties to nothing: a note of the same pitch must follow");
+    }
+    checkNoVoicesEdge(items.subList(index, next), tie);
+    return items.get(next);
+  }
+
+  private static void checkTie(Item item, Item after) {
+    Token tie = item.marks.tie;
+    if (after.pitches().isEmpty()) {
+      throw CompileError.at(tie, "this ~ ties to a rest: a note of the same pitch must follow");
+    }
+    if (!haveOneTogether(item.pitches(), after.pitches())) {
+      throw CompileError.at(
+          tie,
+          "this ~ ties "
+              + show(item.pitches())
+              + " to "
+              + show(after.pitches())
+              + ": a tie needs the same pitch on both sides");
+    }
+    if (after.marks.openTieBefore != null) {
+      throw CompileError.at(
+          after.marks.openTieBefore,
+          "a \\repeatTie is a tie from nothing, but this note is tied to the one before already");
     }
   }
 
@@ -79,8 +116,9 @@ final class LineCheck {
     return next;
   }
 
-  /** A \glissando goes to the note or chord right after it, with no grace notes in between */
-  static void checkSlides(List<Item> items) {
+  /** A \glissando goes to the note or chord right after it, which may be a grace note */
+  static void checkSlides(List<Item> written) {
+    List<Item> items = withSmallNotes(written);
     for (int i = 0; i < items.size(); i++) {
       Token slide = items.get(i).marks.slide;
       if (slide == null) {
@@ -93,11 +131,6 @@ final class LineCheck {
       checkNoVoicesEdge(items.subList(i, next), slide);
       if (!(items.get(next).event instanceof Note)) {
         throw CompileError.at(slide, "this \\glissando slides to a rest: a note must follow");
-      }
-      for (Item between : items.subList(i, next)) {
-        if (between.grace != null || between.afterGrace != null) {
-          throw CompileError.at(slide, "a \\glissando to grace notes is not supported");
-        }
       }
     }
   }
@@ -127,12 +160,12 @@ final class LineCheck {
   }
 
   /**
-   * Every ( needs a ) on a later note of the same voice, before the next (; the small notes of an
-   * \afterGrace can have them too
+   * Every ( needs a ) on a later note of the same voice, before the next (; grace notes can have
+   * them too, and one from the first of these to the note they belong to becomes a slur of theirs
    */
   static void checkSlurs(List<Item> items) {
     Token open = null;
-    Token graceSlur = null;
+    GraceMark before = null;
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : withSmallNotes(items)) {
@@ -142,14 +175,11 @@ final class LineCheck {
           throw acrossVoicesEdge(open);
         }
       }
-      if (item.event != null && graceSlur != null && item.marks.slurEnd == null) {
-        throw CompileError.at(
-            graceSlur,
-            "this slur must end at the note after the grace notes, like \\grace d8( c4)");
+      if (item.grace != null) {
+        before = item.grace;
       }
-      if (item.event != null) {
-        graceSlur = null;
-      }
+      boolean isAfterGraces =
+          before != null && item.event != null && !before.grace.notes.contains(item.event);
       // Whichever is written first: a note ends the slur before it, and then starts its own
       if (item.marks.slurEnd != null) {
         if (open == null) {
@@ -158,6 +188,10 @@ final class LineCheck {
         }
         if (isInVoices != isOpenInVoices) {
           throw acrossVoicesEdge(item.marks.slurEnd);
+        }
+        if (isAfterGraces && open == before.slurStart) {
+          before.grace.isSlurred = true;
+          before.grace.notes.get(0).marks.startsSlur = false;
         }
         open = null;
       }
@@ -168,13 +202,8 @@ final class LineCheck {
         open = item.marks.slurStart;
         isOpenInVoices = isInVoices;
       }
-      if (item.grace != null && item.grace.slurStart != null) {
-        if (open != null) {
-          throw slurInside(item.grace.slurStart, open);
-        }
-        open = item.grace.slurStart;
-        isOpenInVoices = isInVoices;
-        graceSlur = open;
+      if (isAfterGraces) {
+        before = null;
       }
     }
     if (open != null) {
@@ -182,7 +211,7 @@ final class LineCheck {
     }
   }
 
-  /** The same items, with the small notes of each \afterGrace after it */
+  /** The same items, with the small notes of each \grace or \afterGrace after it */
   private static List<Item> withSmallNotes(List<Item> items) {
     List<Item> all = new ArrayList<Item>();
     for (Item item : items) {
@@ -201,7 +230,7 @@ final class LineCheck {
       Token open = null;
       boolean isInVoices = false;
       boolean isOpenInVoices = false;
-      for (Item item : items) {
+      for (Item item : withSmallNotes(items)) {
         if (item.isOuterEdge()) {
           isInVoices = !item.otherVoices.isEmpty();
           if (open != null && isOpenInVoices) {
@@ -282,7 +311,7 @@ final class LineCheck {
     int start = from;
     int position = from;
     for (Item item : items) {
-      if (open != null && item.isOuterEdge()) {
+      if (open != null && (item.isOuterEdge() || item.isSameVoice && !item.isCut)) {
         throw CompileError.at(open, "a beam cannot go into or out of the voices of a << >>");
       }
       if (open != null && item.lineBreak != null) {
@@ -329,9 +358,10 @@ final class LineCheck {
     }
   }
 
-  /** Whether it has a flag or a beam, or as a rest a hook */
+  /** Whether it has a flag or a beam, or as a rest a hook; a \repeat tremolo has its own beams */
   static boolean isShort(Event event) {
-    return Music.TICKS.get(event.length.duration) < SymbolReader.TICKS_PER_QUARTER;
+    boolean isTremolo = event.marks.tremoloPlace != null;
+    return !isTremolo && Music.TICKS.get(event.length.duration) < SymbolReader.TICKS_PER_QUARTER;
   }
 
   /**
@@ -343,7 +373,7 @@ final class LineCheck {
     Token open = null;
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
-    for (Item item : items) {
+    for (Item item : withSmallNotes(items)) {
       MarkTokenGroup marks = item.marks;
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();

@@ -1,7 +1,7 @@
 //! The lyrics under a staff: a line of syllables for each verse, with a hyphen between two of one
 //! word, and a line under the notes that a syllable is held for
 
-use diana_music::SyllableEnd;
+use diana_music::{Event, SyllableEnd};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, lowest};
@@ -23,10 +23,12 @@ const HYPHEN_LENGTH: f32 = 0.6;
 const HYPHEN_HEIGHT: f32 = 0.5;
 /// Between a syllable and a hyphen or a line after it
 const GAP: f32 = 0.25;
+/// Between the number of a verse and its syllable
+const NUMBER_GAP: f32 = 1.0;
 const HYPHEN_THICKNESS: f32 = 0.12;
 const LINE_THICKNESS: f32 = 0.08;
 
-/// A syllable where it is drawn
+/// A syllable where it is drawn, from the number in front of it if it has one
 struct Drawn {
     left: f32,
     right: f32,
@@ -42,6 +44,34 @@ impl Engraver {
         Some(text(&mut Canvas::new(), font, words, 0.0, 0.0, lines.space)?.right)
     }
 
+    /// How far the numbers of verses reach to the left of this event, whose head or rest is as wide
+    /// as `head`; None without any
+    pub(super) fn verse_numbers_reach(
+        &self,
+        lines: LineGroup,
+        event: &Event,
+        head: f32,
+    ) -> Option<Option<f32>> {
+        let mut reach: Option<f32> = None;
+        for number in event.verse_numbers() {
+            let mut own = self.verse_number_width(lines, &number.text)?;
+            for syllable in event.syllables() {
+                if syllable.verse == number.verse {
+                    own += (self.syllable_width(lines, &syllable.text)? - head) / 2.0;
+                }
+            }
+            reach = Some(reach.map_or(own, |other| other.max(own)));
+        }
+        Some(reach)
+    }
+
+    /// With the gap after it
+    fn verse_number_width(&self, lines: LineGroup, number: &str) -> Option<f32> {
+        let font = self.fonts.bold_text.as_ref();
+        let size = text(&mut Canvas::new(), font, number, 0.0, 0.0, lines.space)?;
+        Some(size.right + NUMBER_GAP * lines.space)
+    }
+
     /// Draws the lyrics of the staff whose bottom line is at `staff`, under all that is there in
     /// this system up to `end`, and adds their room to `room`
     pub(super) fn lyrics(
@@ -54,11 +84,10 @@ impl Engraver {
         end: f32,
     ) -> Option<()> {
         let space = lines.space;
-        let Some(main) = part.voices.first() else {
-            return Some(());
-        };
-        let events = &main.boxes;
-        let verses = verse_count(events);
+        let mut verses = 0;
+        for voice in &part.voices {
+            verses = verses.max(verse_count(&voice.boxes));
+        }
         if verses == 0 {
             return Some(());
         }
@@ -70,16 +99,31 @@ impl Engraver {
         let font = self.fonts.text.as_ref();
         for verse in 0..verses {
             let base = top - (ASCENT + verse as f32 * VERSE_HEIGHT) * space;
+            // Each verse is sung by one voice
+            let Some(voice) = part.voices.iter().find(|each| sings(&each.boxes, verse)) else {
+                continue;
+            };
+            let events = &voice.boxes;
             let mut drawn: Vec<Drawn> = Vec::new();
             for (index, event) in events.iter().enumerate() {
-                let Some(syllable) = event.syllables.iter().find(|each| each.verse == verse) else {
+                let syllable = event.syllables.iter().find(|each| each.verse == verse);
+                let mut left = event.head_left;
+                if let Some(syllable) = syllable {
+                    let width = self.syllable_width(lines, &syllable.text)?;
+                    left = (event.head_left + event.head_right - width) / 2.0;
+                }
+                let mut front = left;
+                if let Some(number) = event.verse_numbers.iter().find(|each| each.verse == verse) {
+                    front -= self.verse_number_width(lines, &number.text)?;
+                    let bold = self.fonts.bold_text.as_ref();
+                    text(canvas, bold, &number.text, front, base, space)?;
+                }
+                let Some(syllable) = syllable else {
                     continue;
                 };
-                let width = self.syllable_width(lines, &syllable.text)?;
-                let left = (event.head_left + event.head_right - width) / 2.0;
                 let size = text(canvas, font, &syllable.text, left, base, space)?;
                 drawn.push(Drawn {
-                    left,
+                    left: front,
                     right: size.right,
                     end: syllable.end,
                     held_to: held_to(event, &events[index + 1..], verse, end),
@@ -152,12 +196,27 @@ impl Engraver {
     }
 }
 
-/// How many verses these events have syllables of
+/// Whether these events have a syllable or the number of this verse, or hold a syllable on
+fn sings(events: &[EventBox], verse: usize) -> bool {
+    for event in events {
+        let has_syllable = event.syllables.iter().any(|each| each.verse == verse);
+        let has_number = event.verse_numbers.iter().any(|each| each.verse == verse);
+        if has_syllable || has_number || event.held_verses.contains(&verse) {
+            return true;
+        }
+    }
+    false
+}
+
+/// How many verses these events have syllables or numbers of
 fn verse_count(events: &[EventBox]) -> usize {
     let mut count = 0;
     for event in events {
         for syllable in &event.syllables {
             count = count.max(syllable.verse + 1);
+        }
+        for number in &event.verse_numbers {
+            count = count.max(number.verse + 1);
         }
         for &verse in &event.held_verses {
             count = count.max(verse + 1);

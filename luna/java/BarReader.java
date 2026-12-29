@@ -10,7 +10,7 @@ import luna.Music.Time;
 
 /** Works out the bars of all staves together, from every \time, \partial and \cadenzaOn in them */
 final class BarReader {
-  private static final Time DEFAULT_TIME = new Time(4, "4");
+  private static final Time DEFAULT_TIME = new Time(4, "4", new ArrayList<Integer>());
 
   /**
    * Adds a \partial before all notes and rests to the settings; every other one needs a note or
@@ -94,9 +94,9 @@ final class BarReader {
         throw CompileError.at(
             staff.time,
             "\\time "
-                + time
+                + time.written()
                 + " after \\time "
-                + SymbolReader.time(shared)
+                + SymbolReader.time(shared).written()
                 + " in another staff: all staves of a score share one");
       }
       shared = staff.time;

@@ -1,3 +1,5 @@
+//! The windows of the body, drawn with zgui
+
 mod corner;
 mod key;
 mod program_view;

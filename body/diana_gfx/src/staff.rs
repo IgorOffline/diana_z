@@ -1,17 +1,23 @@
 mod accidental;
 mod after_grace;
+mod again;
 mod arpeggio;
 mod articulation;
+mod bar_rest;
 mod barline;
 mod beam;
+mod bend;
 mod breath;
 mod cadenza;
 mod canvas;
 mod chord_name;
+mod drawn_sign;
 mod dynamic;
 mod ending;
 mod event_box;
 mod grace;
+mod group;
+mod head;
 mod heading;
 mod jump;
 mod layout;
@@ -23,9 +29,11 @@ mod other_pedal;
 mod ottava;
 mod outer_mark;
 mod page;
+mod parentheses;
 mod part;
 mod pedal;
 mod placed;
+mod pluck;
 mod repeat;
 mod signature;
 mod slide;
@@ -45,24 +53,26 @@ use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
 use accidental::AccidentalMemory;
-use barline::{final_barline, own_barlines, staff_groups};
+use bar_rest::join_rests;
+use barline::{final_barline, own_barlines};
 use cadenza::bar_parts;
 use canvas::Canvas;
 use chord_name::with_chord_names;
 use dynamic::SystemEnd;
 use ending::{Edge, endings};
 use event_box::{ChangeBox, EventBox};
-use heading::{NameColumn, count_bars};
+use group::GroupMap;
+use heading::{NameColumn, count_bars, foot_words};
 use layout::Layout;
 use line::LineGroup;
-use note::{Spot, rest_glyph};
+use note::Spot;
 use other_pedal::PedalEndPair;
 use outer_mark::MarkChoice;
 use page::Page;
 pub use page::Paper;
 use part::{
-    Part, Voice, are_keys_drawable, are_on_staves, line_breaks, most_other_voices, note_barlines,
-    numeric_times, page_breaks, room_of_staves,
+    Part, Voice, accidental_styles, are_keys_drawable, are_on_staves, line_breaks,
+    most_other_voices, note_barlines, numeric_times, page_breaks, room_of_staves,
 };
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
@@ -139,8 +149,7 @@ impl Engraver {
     /// has as many systems as fit on it, or fewer where the music asks for a new page, and at least
     /// one
     ///
-    /// The title and the composer are on the first page, and all others have their number at the
-    /// top
+    /// The title and the like are on the first page, and all others have their number at the top
     ///
     /// None also when the margins leave no room on the page
     pub fn pages(&self, rastral: &Rastral, score: &Score, paper: Paper) -> Option<Vec<Staff>> {
@@ -158,7 +167,7 @@ impl Engraver {
                 return None;
             }
         }
-        let groups = staff_groups(score)?;
+        let groups = GroupMap::of(score)?;
         let space = self.staff_space();
         let mm_per_unit = rastral.staff_height_mm / ((rastral.line_count - 1) as f32 * space);
         let lines = LineGroup {
@@ -218,6 +227,7 @@ impl Engraver {
                 written: None,
                 word_end: 0.0,
                 pedal_end: 0.0,
+                lyrics_end: 0.0,
                 is_sostenuto_down: false,
                 over: 0.0,
                 under: 0.0,
@@ -230,6 +240,7 @@ impl Engraver {
         let page_breaks = page_breaks(&parts);
         let whole_bars = meter.bars(total);
         let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
+        let bars = join_rests(&mut parts, bars);
         let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
         for bar in &bars {
             if meter.bar_at(bar.start).start != bar.start {
@@ -249,6 +260,7 @@ impl Engraver {
         let repeat_signs = repeat_signs(&parts, meter.start());
         let endings = endings(&parts);
         let numeric_times = numeric_times(&parts);
+        let accidental_styles = accidental_styles(&parts);
 
         let names = NameColumn::of(score);
         let mut sheets: Vec<Staff> = Vec::new();
@@ -289,6 +301,7 @@ impl Engraver {
                 repeat_signs: repeat_signs.clone(),
                 barlines: barlines.clone(),
                 numeric_times: numeric_times.clone(),
+                accidental_styles: accidental_styles.clone(),
                 endings: endings.clone(),
                 is_last: end_bar == bars.len(),
                 is_trial: true,
@@ -307,7 +320,12 @@ impl Engraver {
                 && last_staff.is_some()
             {
                 let height = canvas.top() - (last.y - last.under);
-                if height > page.height || page_breaks.contains(&system.bars[0].start) {
+                let foot = foot_words(&score.heading, sheets.is_empty(), system.is_last);
+                let foot_height = self.foot_height(&foot, space)?;
+                if height + foot_height > page.height || page_breaks.contains(&system.bars[0].start)
+                {
+                    let foot = foot_words(&score.heading, sheets.is_empty(), false);
+                    self.page_foot(&mut canvas, page, &foot, space)?;
                     sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
                     page_start = system.start - meter.start();
                     canvas = Canvas::new();
@@ -319,16 +337,17 @@ impl Engraver {
             let mut drawn = Canvas::new();
             self.system(&mut drawn, &system, &mut parts)?;
             self.bar_number(&mut drawn, &system)?;
-            let left = self.braces(&mut drawn, &system)?;
+            let left = self.group_signs(&mut drawn, &system)?;
             self.names(&mut drawn, &system, &names, left)?;
             canvas.add(drawn, indent);
             if let Some(page) = &page
                 && last_staff.is_none()
             {
                 if sheets.is_empty() {
-                    self.heading(&mut canvas, score, space, page.width)?;
+                    self.heading(&mut canvas, &score.heading, space, page.width)?;
                 } else {
-                    self.page_number(&mut canvas, sheets.len() + 1, space, page.width)?;
+                    let number = sheets.len() + 1;
+                    self.page_number(&mut canvas, number, &score.heading, space, page.width)?;
                 }
             }
             last_staff = Some(last);
@@ -337,11 +356,15 @@ impl Engraver {
             index += 1;
         }
 
+        let foot = foot_words(&score.heading, sheets.is_empty(), true);
         if let Some(page) = &page {
+            self.page_foot(&mut canvas, page, &foot, space)?;
             sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
         } else {
             let right = canvas.right();
-            self.heading(&mut canvas, score, space, right)?;
+            let bottom = canvas.bottom();
+            self.heading(&mut canvas, &score.heading, space, right)?;
+            self.foot(&mut canvas, &foot, bottom, space, right)?;
             sheets.push(Staff {
                 svg: canvas.svg(),
                 width_px: canvas.width() * mm_per_unit * self.px_per_mm,
@@ -363,6 +386,7 @@ impl Engraver {
             part.key = part.key_at(system.start).unwrap_or(part.key);
             part.word_end = 0.0;
             part.pedal_end = 0.0;
+            part.lyrics_end = 0.0;
         }
         // How far the clef of each staff reaches over and under it; taken now, as the clefs may
         // change in this system before the over and under of the parts are set
@@ -399,6 +423,7 @@ impl Engraver {
         for (index, &bar) in system.bars.iter().enumerate() {
             x = self.bar(canvas, system, parts, bar, x, &mut places)?;
             end = self.barline(canvas, system, bar, index == system.bars.len() - 1, x)?;
+            self.two_bar_signs(canvas, system, parts, bar, (x + end) / 2.0)?;
             let edge = Edge {
                 left: x,
                 right: end,
@@ -669,11 +694,17 @@ impl Engraver {
             let before = part.written.take();
             let has_new_key = part.key_at(bar.start).is_some();
             written.push(match before {
-                Some(before) if system.bars_go_on.contains(&bar.start) && !has_new_key => before,
+                Some(mut before) if !has_new_key => {
+                    if !system.bars_go_on.contains(&bar.start) {
+                        before.next_bar();
+                    }
+                    before
+                }
                 _ => AccidentalMemory::new(part.key),
             });
         }
 
+        let mut has_many_rests = false;
         // The rests that fill the bar: they are drawn when its width is known
         let mut bar_rests: Vec<BarRest> = Vec::new();
         let mut bar_left = x;
@@ -723,8 +754,9 @@ impl Engraver {
                 .or_insert(Edge { left: x, right: x });
             let mut room = 0.0_f32;
             let mut layouts: Vec<Vec<Option<Layout>>> = Vec::new();
-            for written in &mut written {
+            for (staff, written) in written.iter_mut().enumerate() {
                 written.set_line_start(start == system.start);
+                written.set_style(system.accidental_style(staff, start));
             }
             for part in parts.iter() {
                 layouts.push(self.part_layouts(system.lines, part, start, &mut written)?);
@@ -736,6 +768,10 @@ impl Engraver {
                     // The sign of the middle pedal starts after the last one
                     if let Some(reach) = &layout.sostenuto {
                         room = room.max(part.pedal_end + reach.left - x);
+                    }
+                    // The number of a verse too, which may be under a clef
+                    if let Some(front) = layout.verse_numbers {
+                        room = room.max(part.lyrics_end + front - x);
                     }
                 }
             }
@@ -758,12 +794,20 @@ impl Engraver {
                     };
                     if let Some(word_end) = layout.word_end {
                         part.word_end = x + word_end;
+                    } else if let Some(grace) = &layout.grace {
+                        let signs = grace.small_signs(x + layout.x);
+                        if let Some(word_end) = self.small_word_end(system.lines, &signs)? {
+                            part.word_end = word_end;
+                        }
                     }
                     if let Some(reach) = &layout.sostenuto {
                         part.pedal_end = x + reach.right;
                     }
-                    if layout.placed.event.fills_bar_of().is_some() {
-                        advance = advance.max(self.width(rest_glyph(&layout.placed.event))?);
+                    part.lyrics_end = part.lyrics_end.max(x + layout.lyrics_right);
+                    if layout.placed.event.fills_bar() {
+                        has_many_rests |= layout.placed.event.bar_count() > 1;
+                        advance =
+                            advance.max(self.bar_rest_width(system.lines, &layout.placed.event)?);
                         marks_end = marks_end.max(layout.marks_end);
                         bar_rests.push(BarRest {
                             part: index_of_part,
@@ -776,10 +820,19 @@ impl Engraver {
                         x: x + layout.x,
                         staff: system.staves[layout.placed.staff],
                     };
-                    if let Some(grace) = self.grace(canvas, system.lines, &layout, at)? {
-                        graces.push((layout.placed.staff, grace));
+                    let slide = voice.slide.clone();
+                    let grace = self.grace(canvas, system, &layout, at, slide)?;
+                    if let Some(grace) = &grace {
+                        voice.ties.extend(&grace.ties);
+                        voice.slide = grace.slide.clone();
                     }
                     let width = self.event(canvas, system, &layout, at, voice)?;
+                    if let Some(grace) = grace {
+                        graces.push((layout.placed.staff, grace.around));
+                        if let Some(event) = voice.boxes.last_mut() {
+                            event.grace_notes = grace.notes;
+                        }
+                    }
                     advance = advance.max(layout.x + width);
                     marks_end = marks_end.max(layout.x + layout.marks_end);
                 }
@@ -820,6 +873,9 @@ impl Engraver {
             )?;
         }
         for (part, mut written) in parts.iter_mut().zip(written) {
+            if has_many_rests {
+                written.forget_notes();
+            }
             if part.clef_at(bar.end) != part.clef {
                 written.change_clef();
             }

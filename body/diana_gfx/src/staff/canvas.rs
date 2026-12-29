@@ -50,20 +50,45 @@ pub(super) struct Wedge {
 /// and the box around all of them
 pub(super) struct Canvas {
     paths: Vec<String>,
+    is_hiding: bool,
     min_x: f32,
     min_y: f32,
     max_x: f32,
     max_y: f32,
 }
 
+/// The corners of the right half of a hollow x from its middle, from the top to the bottom, each as
+/// a part of its width
+const HALF_CROSS: [(f32, f32); 6] = [
+    (0.0, 0.15),
+    (0.27, 0.37),
+    (0.47, 0.22),
+    (0.2, 0.0),
+    (0.47, -0.22),
+    (0.27, -0.37),
+];
+const CROSS_EDGE: f32 = 0.06;
+
 impl Canvas {
     pub(super) fn new() -> Canvas {
         Canvas {
             paths: Vec::new(),
+            is_hiding: false,
             min_x: f32::INFINITY,
             min_y: f32::INFINITY,
             max_x: f32::NEG_INFINITY,
             max_y: f32::NEG_INFINITY,
+        }
+    }
+
+    /// What is drawn while `is_hiding` takes its room, but cannot be seen
+    pub(super) fn hide(&mut self, is_hiding: bool) {
+        self.is_hiding = is_hiding;
+    }
+
+    fn draw(&mut self, path: String) {
+        if !self.is_hiding {
+            self.paths.push(path);
         }
     }
 
@@ -85,7 +110,7 @@ impl Canvas {
         let outline = engraver.outline(character)?;
         let path = outline.svg_path;
         let bounds = outline.bounds;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path transform="translate({x} {y})" d="{path}"/>"#
         ));
         self.include(x + bounds.x_min, y + bounds.y_min);
@@ -111,7 +136,7 @@ impl Canvas {
     pub(super) fn outline(&mut self, outline: &Outline, x: f32, y: f32, scale: f32) {
         let path = &outline.svg_path;
         let bounds = outline.bounds;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path transform="translate({x} {y}) scale({scale})" d="{path}"/>"#
         ));
         self.include(x + scale * bounds.x_min, y + scale * bounds.y_min);
@@ -119,7 +144,7 @@ impl Canvas {
     }
 
     pub(super) fn rect(&mut self, x: f32, y: f32, width: f32, height: f32) {
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<rect x="{x}" y="{y}" width="{width}" height="{height}"/>"#
         ));
         self.include(x, y);
@@ -138,7 +163,7 @@ impl Canvas {
         let middle = (from_x + to_x) / 2.0;
         let outer = y + 2.0 * height;
         let inner = outer - up * 2.0 * TIE_THICKNESS * space;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path d="M {from_x} {y} Q {middle} {outer} {to_x} {y} Q {middle} {inner} {from_x} {y} Z"/>"#
         ));
         self.include(from_x, y);
@@ -162,7 +187,7 @@ impl Canvas {
         let outer = height * 4.0 / 3.0;
         let inner =
             outer - height.signum() * SLUR_THICKNESS * space * curve.steepness() * 4.0 / 3.0;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path d="M {from_x} {from_y} C {first_x} {} {second_x} {} {to_x} {to_y} C {second_x} {} {first_x} {} {from_x} {from_y} Z"/>"#,
             first_y + outer,
             second_y + outer,
@@ -186,7 +211,7 @@ impl Canvas {
         } = *wedge;
         let from = from_open / 2.0;
         let to = to_open / 2.0;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {} L {to_x} {} M {from_x} {} L {to_x} {}"/>"#,
             y + from,
             y + to,
@@ -204,8 +229,24 @@ impl Canvas {
         (to_x, to_y): (f32, f32),
         thickness: f32,
     ) {
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {from_y} L {to_x} {to_y}"/>"#
+        ));
+        self.include(from_x, from_y);
+        self.include(to_x, to_y);
+    }
+
+    /// A curve that starts out level, and gets steeper toward its end
+    pub(super) fn bend(
+        &mut self,
+        (from_x, from_y): (f32, f32),
+        (to_x, to_y): (f32, f32),
+        thickness: f32,
+    ) {
+        let level_x = from_x + (to_x - from_x) / 3.0;
+        let steep_y = from_y + 0.66 * (to_y - from_y);
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {from_y} C {level_x} {from_y} {to_x} {steep_y} {to_x} {to_y}"/>"#
         ));
         self.include(from_x, from_y);
         self.include(to_x, to_y);
@@ -228,11 +269,163 @@ impl Canvas {
             let y = from_y + index as f32 * half;
             path += &format!(" Q {} {} {x} {}", x + side, y + half / 2.0, y + half);
         }
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="{path}"/>"#
         ));
         self.include(x - width / 2.0, from_y);
         self.include(x + width / 2.0, to_y);
+    }
+
+    /// A filled shape with this path, whose edge is drawn too, with round corners
+    pub(super) fn round_shape(&mut self, points: &[(f32, f32)], path: &str, thickness: f32) {
+        self.draw(format!(
+            r#"<path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="{thickness}" d="{path}"/>"#
+        ));
+        for &(x, y) in points {
+            self.include(x, y);
+        }
+    }
+
+    /// The outline of an x that is `width` wide, whose left end is at `x` and whose middle at `y`
+    pub(super) fn hollow_cross(&mut self, (x, y): (f32, f32), width: f32) {
+        let middle = x + width / 2.0;
+        let mut path = String::new();
+        for (index, (right, up)) in HALF_CROSS.iter().enumerate() {
+            let start = if index == 0 { "M" } else { " L" };
+            path += &format!("{start} {} {}", middle + right * width, y + up * width);
+        }
+        // The left half is the same from the bottom to the top
+        for (right, up) in HALF_CROSS {
+            path += &format!(" L {} {}", middle - right * width, y - up * width);
+        }
+        let thickness = CROSS_EDGE * width;
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="{thickness}" d="{path} Z"/>"#
+        ));
+        self.include(x, y - 0.4 * width);
+        self.include(x + width, y + 0.4 * width);
+    }
+
+    /// A slanting bar from its lower left end at `x` to its upper right one, with its middle at the
+    /// height `y`; its level edges are `edge` wide, and it is hollow with sides that are not None
+    pub(super) fn slash(
+        &mut self,
+        (x, y): (f32, f32),
+        (width, height): (f32, f32),
+        edge: f32,
+        sides: Option<f32>,
+    ) {
+        let slant = width - edge;
+        let (low, high) = (y - height / 2.0, y + height / 2.0);
+        let mut path = format!(
+            "M {x} {low} L {} {low} L {} {high} L {} {high} Z",
+            x + edge,
+            x + width,
+            x + slant
+        );
+        if let Some(side) = sides {
+            // How far the slanting sides move for each step up
+            let lean = slant / height;
+            let (low, high) = (low + side, high - side);
+            let left = x + side * (1.0 + lean);
+            let right = left + edge - 2.0 * side;
+            let rise = (high - low) * lean;
+            path += &format!(
+                " M {left} {low} L {right} {low} L {} {high} L {} {high} Z",
+                right + rise,
+                left + rise
+            );
+        }
+        self.draw(format!(r#"<path fill-rule="evenodd" d="{path}"/>"#));
+        self.include(x, low);
+        self.include(x + width, high);
+    }
+
+    pub(super) fn circle(&mut self, (x, y): (f32, f32), radius: f32, thickness: f32) {
+        self.draw(format!(
+            r#"<circle fill="none" stroke="currentColor" stroke-width="{thickness}" cx="{x}" cy="{y}" r="{radius}"/>"#
+        ));
+        let edge = radius + thickness / 2.0;
+        self.include(x - edge, y - edge);
+        self.include(x + edge, y + edge);
+    }
+
+    /// A U whose round end is at the height `low`; it is upside down when that is over `high`
+    pub(super) fn cup(&mut self, (left, right): (f32, f32), low: f32, high: f32, thickness: f32) {
+        let middle = (low + high) / 2.0;
+        // The ends of a curve pull it three quarters of the way
+        let pull = middle + (low - middle) * 4.0 / 3.0;
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {left} {high} L {left} {middle} C {left} {pull} {right} {pull} {right} {middle} L {right} {high}"/>"#
+        ));
+        self.include_line((left, low.min(high)), (right, low.max(high)), thickness);
+    }
+
+    /// A V whose tip is at the height `low`; it is upside down when that is over `high`
+    pub(super) fn point(&mut self, (left, right): (f32, f32), low: f32, high: f32, thickness: f32) {
+        let middle = (left + right) / 2.0;
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {left} {high} L {middle} {low} L {right} {high}"/>"#
+        ));
+        self.include_line((left, low.min(high)), (right, low.max(high)), thickness);
+    }
+
+    /// A filled shape, which is between these two corners
+    pub(super) fn shape(&mut self, path: &str, corners: [(f32, f32); 2]) {
+        self.draw(format!(r#"<path d="{path}"/>"#));
+        for (x, y) in corners {
+            self.include(x, y);
+        }
+    }
+
+    /// A ring that is higher than wide, with thicker sides, on an upright line `stem` high
+    pub(super) fn ring_on_stem(
+        &mut self,
+        (left, bottom): (f32, f32),
+        (right, top): (f32, f32),
+        stem: f32,
+        thickness: f32,
+    ) {
+        let x = (left + right) / 2.0;
+        let y = (bottom + stem + top) / 2.0;
+        let (width, height) = ((right - left) / 2.0, top - y);
+        let mut path = String::new();
+        for (width, height) in [
+            (width, height),
+            (width - 1.7 * thickness, height - thickness),
+        ] {
+            let (from, to) = (x - width, x + width);
+            path += &format!(
+                "M {from} {y} A {width} {height} 0 1 0 {to} {y} A {width} {height} 0 1 0 {from} {y} Z "
+            );
+        }
+        self.draw(format!(
+            r#"<path fill-rule="evenodd" d="{}"/>"#,
+            path.trim_end()
+        ));
+        self.slide((x, bottom), (x, bottom + stem), 1.5 * thickness);
+        self.include(left, bottom);
+        self.include(right, top);
+    }
+
+    fn include_line(&mut self, (left, low): (f32, f32), (right, high): (f32, f32), thickness: f32) {
+        let half = thickness / 2.0;
+        self.include(left - half, low - half);
+        self.include(right + half, high + half);
+    }
+
+    /// A square bracket that is open to the right
+    pub(super) fn bracket(
+        &mut self,
+        (left, right): (f32, f32),
+        (low, high): (f32, f32),
+        thickness: f32,
+    ) {
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {right} {low} L {left} {low} L {left} {high} L {right} {high}"/>"#
+        ));
+        self.include(left, low);
+        self.include(right, high);
     }
 
     /// A beam: a band from (from_x, from_y) to (to_x, to_y), `thickness` thick below that edge,
@@ -240,7 +433,7 @@ impl Canvas {
     pub(super) fn beam(&mut self, from_x: f32, from_y: f32, to_x: f32, to_y: f32, thickness: f32) {
         let inner_from = from_y - thickness;
         let inner_to = to_y - thickness;
-        self.paths.push(format!(
+        self.draw(format!(
             r#"<path d="M {from_x} {from_y} L {to_x} {to_y} L {to_x} {inner_to} L {from_x} {inner_from} Z"/>"#
         ));
         self.include(from_x, from_y);
@@ -257,6 +450,10 @@ impl Canvas {
         self.max_y
     }
 
+    pub(super) fn bottom(&self) -> f32 {
+        self.min_y
+    }
+
     pub(super) fn width(&self) -> f32 {
         self.max_x - self.min_x
     }
@@ -271,7 +468,7 @@ impl Canvas {
             self.paths.extend(other.paths);
         } else {
             let paths = other.paths.concat();
-            self.paths.push(format!(
+            self.draw(format!(
                 r#"<g transform="translate({right} 0)">{paths}</g>"#
             ));
         }

@@ -2,7 +2,7 @@
 //!
 //! Loudness is counted as MIDI does, in velocities up to 127, but with fractions
 
-use diana_music::{Dynamic, Event, Hairpin};
+use diana_music::{Dynamic, Event, Grace, Hairpin};
 
 use crate::articulation::extra_velocity;
 
@@ -18,8 +18,8 @@ const SOFTEST: f64 = 0.1 * 127.0;
 const HAIRPIN_STEP: f64 = 0.225 * 127.0;
 /// A sudden dynamic such as sfz is at least this much louder than what is before it
 const SUDDEN_STEP: f64 = HAIRPIN_STEP;
-/// When a hairpin and its opposite lead from one loudness to another, how far they go past the
-/// farther one of the two at least
+/// When a hairpin and its opposite lead from one loudness to another, how far past the farther of
+/// the two they go, at least
 const PAST_BOTH_ENDS: f64 = 0.063 * 127.0;
 
 /// One hairpin, from tick to tick
@@ -50,10 +50,13 @@ impl Ramp {
 /// How hard an event is struck, and the grace notes around it
 pub(crate) struct Struck {
     pub(crate) velocity: u8,
-    /// A dynamic of the event itself does not hold for them yet
-    pub(crate) grace_velocity: u8,
-    /// For what is played at its end, before the next event
-    pub(crate) end_velocity: u8,
+    /// How loud it is before the event, for its grace notes: its own dynamic does not hold yet
+    pub(crate) before: f64,
+    /// The same for what is played at its end, before the next event
+    pub(crate) at_end: f64,
+    /// How loud it is where the event starts, and where what follows it does
+    pub(crate) level: f64,
+    pub(crate) next_level: f64,
 }
 
 /// An event, and the tick it starts at
@@ -91,8 +94,15 @@ pub(crate) fn velocities(events: &[Event]) -> Vec<Struck> {
         } else {
             Vec::new()
         };
-        for &each in group {
-            velocities.push(struck(each, &own, &staff));
+        for (offset, &each) in group.iter().enumerate() {
+            let index = first + offset;
+            let before = if index == 0 {
+                None
+            } else {
+                timed[index - 1].event.after_grace()
+            };
+            let small_level = last_level(each.event.grace()).or(last_level(before));
+            velocities.push(struck(each, small_level, &own, &staff));
         }
         first = index;
     }
@@ -109,7 +119,105 @@ fn loudness_before_own(voice: &[Timed], staff: &[Ramp]) -> f64 {
     DEFAULT
 }
 
-fn struck(each: Timed, own: &[Ramp], staff: &[Ramp]) -> Struck {
+/// How hard each of these grace notes is struck, when it is as loud as `before` in front of them
+/// and as `after` at the event that follows them
+pub(crate) fn grace_velocities(notes: &[Event], before: f64, after: f64) -> Vec<u8> {
+    let mut velocities: Vec<u8> = Vec::new();
+    let mut loudness = before;
+    let mut open: Option<SmallHairpin> = None;
+    let mut position = 0;
+    for (index, note) in notes.iter().enumerate() {
+        if let Some(hairpin) = &open {
+            loudness = hairpin.ramp.at(position);
+            if hairpin.end == index {
+                open = None;
+            }
+        }
+        let is_sudden = note.dynamic().is_some_and(Dynamic::is_sudden);
+        let own = if is_sudden {
+            Some(sudden(loudness))
+        } else {
+            None
+        };
+        if let Some(next) = note.dynamic().and_then(loudness_from) {
+            loudness = next;
+        }
+        velocities.push(note_velocity(own.unwrap_or(loudness), note));
+        if note.hairpin().is_some() {
+            open = small_hairpin(notes, index, position, loudness, after);
+        }
+        position += note.ticks();
+    }
+    velocities
+}
+
+/// A hairpin that starts at a grace note
+struct SmallHairpin {
+    /// In the written time of the grace notes
+    ramp: Ramp,
+    /// The grace note where it ends, or how many there are when it goes on after them
+    end: usize,
+}
+
+/// The one that starts at the note at `index`, which is at the tick `from` and as loud as `start`;
+/// None without one
+fn small_hairpin(
+    notes: &[Event],
+    index: usize,
+    from: u32,
+    start: f64,
+    after: f64,
+) -> Option<SmallHairpin> {
+    let hairpin = notes[index].hairpin()?;
+    let mut end = index + 1;
+    let mut to = from + notes[index].ticks();
+    while end < notes.len() && !notes[end].ends_hairpin() {
+        to += notes[end].ticks();
+        end += 1;
+    }
+    // Nothing else changes how loud it is until the event after them
+    let is_last = notes[end..]
+        .iter()
+        .all(|note| note.dynamic().is_none() && note.hairpin().is_none());
+    let mut target = if is_last { Some(after) } else { None };
+    if let Some(note) = notes.get(end)
+        && let Some(level) = note.dynamic().and_then(loudness_from)
+    {
+        target = Some(level);
+    }
+    let goes_on = end == notes.len() && after == start;
+    let end_level = match target {
+        Some(target) if goes_on || leads_to(hairpin, start, target) => target,
+        _ => turning_point(hairpin, start, start),
+    };
+    let ramp = Ramp {
+        from,
+        to,
+        start,
+        end: end_level,
+    };
+    Some(SmallHairpin { ramp, end })
+}
+
+/// How loud the last dynamic of these grace notes makes what follows; None without any
+fn last_level(grace: Option<&Grace>) -> Option<f64> {
+    let mut last: Option<f64> = None;
+    for note in &grace?.notes {
+        last = note.dynamic().and_then(loudness_from).or(last);
+    }
+    last
+}
+
+fn sudden(before: f64) -> f64 {
+    (before + SUDDEN_STEP).clamp(FORTE, LOUDEST)
+}
+
+fn note_velocity(loudness: f64, event: &Event) -> u8 {
+    (velocity(loudness) + extra_velocity(event.articulations())).min(MAX_VELOCITY)
+}
+
+/// `small_level` is how loud a dynamic at the grace notes right before it makes it, if there is any
+fn struck(each: Timed, small_level: Option<f64>, own: &[Ramp], staff: &[Ramp]) -> Struck {
     let position = each.position;
     let before = loudness_at(
         started(own, position, false),
@@ -118,21 +226,21 @@ fn struck(each: Timed, own: &[Ramp], staff: &[Ramp]) -> Struck {
     );
     let end = position + each.event.ticks();
     let at_end = loudness_at(started(own, end, false), started(staff, end, false), end);
+    let level_at =
+        |tick: u32| loudness_at(started(own, tick, true), started(staff, tick, true), tick);
+    let level = level_at(position);
     let is_sudden = each.event.dynamic().is_some_and(Dynamic::is_sudden);
     let loudness = if is_sudden {
-        (before + SUDDEN_STEP).clamp(FORTE, LOUDEST)
+        sudden(small_level.unwrap_or(before))
     } else {
-        loudness_at(
-            started(own, position, true),
-            started(staff, position, true),
-            position,
-        )
+        level
     };
     Struck {
-        velocity: (velocity(loudness) + extra_velocity(each.event.articulations()))
-            .min(MAX_VELOCITY),
-        grace_velocity: velocity(before),
-        end_velocity: velocity(at_end),
+        velocity: note_velocity(loudness, each.event),
+        before,
+        at_end,
+        level,
+        next_level: level_at(end),
     }
 }
 
@@ -163,7 +271,7 @@ fn ramps(events: &[Timed], start: f64) -> Vec<Ramp> {
     // The hairpins since the last dynamic: how far they go depends on the next one
     let mut waiting: Vec<Span> = Vec::new();
     let mut open: Option<(u32, Hairpin)> = None;
-    for &Timed { position, event } in events {
+    for Timed { position, event } in with_grace_notes(events) {
         if let Some((from, hairpin)) = open
             && event.ends_hairpin()
         {
@@ -191,6 +299,26 @@ fn ramps(events: &[Timed], start: f64) -> Vec<Ramp> {
     }
     ramps.extend(between_dynamics(&waiting, loudness, None));
     ramps
+}
+
+/// These events, with the grace notes before and after each, which take no time here
+fn with_grace_notes<'a>(events: &[Timed<'a>]) -> Vec<Timed<'a>> {
+    let mut all: Vec<Timed> = Vec::new();
+    for &each in events {
+        let end = each.position + each.event.ticks();
+        add_grace_notes(&mut all, each.event.grace(), each.position);
+        all.push(each);
+        add_grace_notes(&mut all, each.event.after_grace(), end);
+    }
+    all
+}
+
+fn add_grace_notes<'a>(all: &mut Vec<Timed<'a>>, grace: Option<&'a Grace>, position: u32) {
+    if let Some(grace) = grace {
+        for event in &grace.notes {
+            all.push(Timed { position, event });
+        }
+    }
 }
 
 /// How loud it is from this dynamic on; None when it stays as it was before
@@ -281,11 +409,14 @@ fn spread(spans: &[Span], start: f64, end: f64) -> Vec<Ramp> {
     for span in spans {
         total += span.to - span.from;
     }
+    // Those between grace notes take no time, and share it equally
+    let least = if total == 0 { 1 } else { 0 };
+    total += least * spans.len() as u32;
     let mut ramps: Vec<Ramp> = Vec::new();
     let mut done = 0;
     let mut loudness = start;
     for span in spans {
-        done += span.to - span.from;
+        done += span.to - span.from + least;
         let next = start + (end - start) * f64::from(done) / f64::from(total);
         ramps.push(Ramp {
             from: span.from,

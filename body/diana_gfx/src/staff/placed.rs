@@ -211,11 +211,16 @@ impl Placed {
         let phrases = slur_sides(run, &roles, middle, SlurKind::Phrase);
         let mut position = run.start;
         for (index, event) in run.events.iter().enumerate() {
-            let tied_in = if index == 0 {
-                Vec::new()
-            } else {
-                run.events[index - 1].held_into(event)
-            };
+            let mut tied_in: Vec<Pitch> = Vec::new();
+            let mut small_notes = event.grace();
+            if index > 0 {
+                let before = &run.events[index - 1];
+                tied_in.extend(before.held_into(event));
+                small_notes = small_notes.or(before.after_grace());
+            }
+            if let Some(last) = small_notes.and_then(|grace| grace.notes.last()) {
+                tied_in.extend(last.held_into(event));
+            }
             let placed = PlacedEvent {
                 event: event.clone(),
                 staff: run.staves[index],
@@ -241,20 +246,25 @@ impl Placed {
 /// The same event of one of several voices, with its stem, slur, ties and all signs on the side of
 /// that voice, unless the music says where they are; so are the fingers of a chord, which would be
 /// on both sides of it otherwise, in the way of the other voices
-fn with_signs_on(event: &Event, side: Side) -> Event {
+pub(super) fn with_signs_on(event: &Event, side: Side) -> Event {
     let mut signs = vec![Sign::Stem, Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
     signs.extend([Sign::Phrase, Sign::TrillLine]);
     for &articulation in event.articulations() {
         signs.push(Sign::Articulation(articulation));
     }
     for &technique in event.techniques() {
-        signs.push(Sign::Technique(technique));
+        if technique.own_side().is_none() {
+            signs.push(Sign::Technique(technique));
+        }
     }
     for index in 0..event.fingers().len() {
         signs.push(Sign::Finger(index));
     }
     for finger in event.note_fingers() {
         signs.push(Sign::NoteFinger(finger.note));
+    }
+    for string in event.note_strings() {
+        signs.push(Sign::NoteString(string.note));
     }
     let mut event = event.clone();
     for sign in signs {
@@ -455,6 +465,9 @@ fn slur_sides(
     let mut start: Option<usize> = None;
     let mut side = Side::Below;
     for (index, event) in part.iter().enumerate() {
+        if kind.ends_at_one_of(event.grace()) {
+            start = None;
+        }
         let stem_up = run.stem_up(index, roles[index], middle);
         let own_side = if event.is_rest() || stem_up {
             Side::Below
@@ -475,10 +488,8 @@ fn slur_sides(
             side = own_side;
             sides[index] = Some(event.side(kind.sign()).unwrap_or(side));
         }
-        // One that starts at a small note is always on the side of its voice, or below
-        if let Some(grace) = event.after_grace()
-            && grace.notes.iter().any(|note| kind.ends(note))
-        {
+        // One that starts at a small note has its side from there
+        if kind.ends_at_one_of(event.after_grace()) {
             start = None;
         }
     }

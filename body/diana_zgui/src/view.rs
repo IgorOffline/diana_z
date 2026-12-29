@@ -9,6 +9,7 @@ use crate::window::pixels;
 /// How large the note is, before the scale
 const NOTE_PX: f32 = 400.0;
 
+/// One note or rest at a time, with a rectangle in each corner that shows another one
 pub(crate) fn picker_view(
     picker: &SymbolPicker,
     window: WindowSize,

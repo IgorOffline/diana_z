@@ -32,6 +32,8 @@ final class Item {
 
   LunaParser.TimeStyleContext timeStyle;
 
+  LunaParser.AccidentalStyleContext accidentalStyle;
+
   Token cadenza;
 
   LunaParser.PickupContext pickup;
@@ -77,6 +79,9 @@ final class Item {
   /** Where several voices start, or where they end */
   boolean isVoicesEdge;
 
+  /** Whether the first voice there is the same as before and after them, up to a \oneVoice */
+  boolean isSameVoice;
+
   /** Whether the same voices go on on the other side of that edge, which is at a repeat sign */
   boolean isCut;
 
@@ -85,6 +90,9 @@ final class Item {
 
   /** Whether a \stemUp, for example, is only there because it was before a repeat sign */
   boolean goesOn;
+
+  /** The \voiceOne at the start of a \new Voice, or null */
+  Token voiceNumber;
 
   /** The \repeat volta that starts here, or null */
   LunaParser.RepeatContext repeatStart;
@@ -142,6 +150,12 @@ final class Item {
   static Item timeStyle(LunaParser.TimeStyleContext timeStyle) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.timeStyle = timeStyle;
+    return item;
+  }
+
+  static Item accidentalStyle(LunaParser.AccidentalStyleContext style) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.accidentalStyle = style;
     return item;
   }
 
@@ -211,6 +225,12 @@ final class Item {
     return item;
   }
 
+  static Item voiceNumber(Token number) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.voiceNumber = number;
+    return item;
+  }
+
   static Item direction(Token direction) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.direction = direction;
@@ -227,7 +247,7 @@ final class Item {
   }
 
   boolean isOuterEdge() {
-    return isVoicesEdge && !isCut;
+    return isVoicesEdge && !isCut && !isSameVoice;
   }
 
   boolean isRepeat() {
@@ -261,9 +281,10 @@ final class Item {
     return item;
   }
 
-  static Item grace(GraceMark grace) {
+  static Item grace(GraceMark grace, List<Item> smallNotes) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.grace = grace;
+    item.smallNotes = smallNotes;
     return item;
   }
 

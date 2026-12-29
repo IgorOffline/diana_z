@@ -17,6 +17,8 @@ import luna.Music.Length;
 import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.NoteFinger;
+import luna.Music.NotePluck;
+import luna.Music.NoteString;
 import luna.Music.Pitch;
 import luna.Music.Rest;
 import luna.Music.ShownAccidental;
@@ -82,6 +84,9 @@ final class ItemReader {
 
   private int tupletsAround = 0;
 
+  /** Whether each R from here on is one bar, however many it rests for */
+  private boolean isCompressed = false;
+
   /** How many repeats the music that is read now is in, and how many << >> of voices */
   private int repeatsAround = 0;
 
@@ -92,6 +97,12 @@ final class ItemReader {
       new HashSet<LunaParser.InPassesContext>();
 
   private boolean isInGrace = false;
+
+  /** The marks of the last <...>, as a q has the same parentheses */
+  private MarkGroup lastChordMarks;
+
+  /** Whether one of several \new Voice is read now */
+  private boolean isInNewVoice = false;
 
   private boolean isInAfterGrace = false;
 
@@ -113,19 +124,76 @@ final class ItemReader {
 
     // These may also be before, between or after the settings
     List<Item> items = new ArrayList<Item>();
-    for (LunaParser.TimeStyleContext timeStyle : ctx.timeStyle()) {
-      items.add(Item.timeStyle(timeStyle));
+    for (LunaParser.StaffStartContext start : ctx.staffStart()) {
+      if (start.timeStyle() != null) {
+        items.add(Item.timeStyle(start.timeStyle()));
+      } else if (start.accidentalStyle() != null) {
+        items.add(Item.accidentalStyle(start.accidentalStyle()));
+      } else if (start.tempo() != null) {
+        items.add(tempo(start.tempo()));
+      } else if (start.rehearsalMark() != null) {
+        items.add(Item.rehearsalMark(start.rehearsalMark()));
+      } else if (start.startWords() != null) {
+        items.add(Item.startWords(start.startWords()));
+      }
     }
-    for (LunaParser.TempoContext tempo : ctx.tempo()) {
-      items.add(tempo(tempo));
+    if (ctx.voice().isEmpty()) {
+      items.addAll(items(ctx.event(), ctx.named()));
+    } else if (ctx.voice().size() == 1) {
+      items.addAll(items(ctx.voice(0).body()));
+    } else {
+      items.addAll(newVoices(ctx.voice()));
     }
-    for (LunaParser.RehearsalMarkContext mark : ctx.rehearsalMark()) {
-      items.add(Item.rehearsalMark(mark));
+    return items;
+  }
+
+  /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
+  private List<Item> newVoices(List<LunaParser.VoiceContext> written) {
+    List<List<Item>> voices = new ArrayList<List<Item>>();
+    for (LunaParser.VoiceContext ctx : written) {
+      addNumbered(ctx.body(), ctx, voices);
     }
-    for (LunaParser.StartWordsContext words : ctx.startWords()) {
-      items.add(Item.startWords(words));
+    return together(voices);
+  }
+
+  /** Reads one more voice, which starts with its \voiceOne, \voiceTwo and so on */
+  private void addNumbered(
+      LunaParser.BodyContext body, ParserRuleContext ctx, List<List<Item>> voices) {
+    if (voices.size() == MAX_VOICES) {
+      throw CompileError.at(ctx, "a staff can have only four voices at the same time");
     }
-    items.addAll(items(ctx.event(), ctx.named()));
+    isInNewVoice = true;
+    List<Item> voice = nextVoice(body, voices);
+    isInNewVoice = false;
+    VoiceReader.takeNumber(voice, ctx, voices.size());
+    voices.add(voice);
+  }
+
+  /**
+   * << { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f } >>, where the first voice is the one from
+   * before; or with \new Voice for the first one too, and then it is another one
+   */
+  private List<Item> passingVoices(LunaParser.VoicesContext ctx) {
+    for (LunaParser.VoiceContext voice : ctx.voice()) {
+      if (voice.name != null) {
+        throw CompileError.at(
+            voice.name,
+            "only a \\new Voice that lasts as long as its staff can have a name, for its lyrics:"
+                + " leave this one out");
+      }
+    }
+    if (ctx.body().isEmpty()) {
+      return newVoices(ctx.voice());
+    }
+    List<List<Item>> voices = new ArrayList<List<Item>>();
+    addNumbered(ctx.body(0), ctx.body(0), voices);
+    for (LunaParser.VoiceContext voice : ctx.voice()) {
+      addNumbered(voice.body(), voice, voices);
+    }
+    List<Item> items = together(voices);
+    for (Item item : items) {
+      item.isSameVoice = item.isVoicesEdge;
+    }
     return items;
   }
 
@@ -148,6 +216,7 @@ final class ItemReader {
 
   /** Every event in the order it is written, with what \repeat unfold repeats written out */
   List<Item> items(List<LunaParser.EventContext> events) {
+    VoiceReader.checkOneVoice(events);
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.EventContext event : events) {
       if (event.note() != null) {
@@ -167,6 +236,12 @@ final class ItemReader {
         items.addAll(skips(SymbolReader.written(skip.length()), skip.factor, new MarkTokenGroup()));
       } else if (event.barRest() != null) {
         items.add(barRest(event.barRest()));
+      } else if (event.parenthesized() != null) {
+        items.add(parenthesized(event.parenthesized()));
+      } else if (event.compressed() != null) {
+        items.addAll(compressed(event.compressed()));
+      } else if (event.emptyBars() != null) {
+        isCompressed = event.emptyBars().getText().startsWith("\\compress");
       } else if (event.repeat() != null) {
         items.addAll(repeat(event.repeat()));
       } else if (event.endings() != null) {
@@ -195,6 +270,8 @@ final class ItemReader {
         items.add(Item.ottava(event.ottava()));
       } else if (event.timeStyle() != null) {
         items.add(Item.timeStyle(event.timeStyle()));
+      } else if (event.accidentalStyle() != null) {
+        items.add(Item.accidentalStyle(event.accidentalStyle()));
       } else if (event.cadenza() != null) {
         items.add(Item.cadenza(event.cadenza().start));
       } else if (event.lineBreak() != null) {
@@ -219,6 +296,11 @@ final class ItemReader {
         items.add(Item.clef(event.clef()));
       } else if (event.staffChange() != null) {
         items.add(Item.staffChange(event.staffChange()));
+      } else if (event.voiceNumber() != null) {
+        if (!isInNewVoice) {
+          throw VoiceReader.notAtStart(event.start);
+        }
+        items.add(Item.voiceNumber(event.start));
       } else if (event.direction() != null) {
         items.add(Item.direction(event.direction().start));
       } else if (event.timeSignature() != null) {
@@ -290,6 +372,12 @@ final class ItemReader {
     if (RepeatReader.hasSigns(ctx)) {
       return volta(ctx);
     }
+    if (RepeatReader.isTremolo(ctx)) {
+      return tremolo(ctx);
+    }
+    if (RepeatReader.isPercent(ctx)) {
+      return percent(ctx);
+    }
     int times = RepeatReader.passes(ctx);
     LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
     repeatsAround++;
@@ -310,6 +398,50 @@ final class ItemReader {
       }
     }
     return all;
+  }
+
+  /** \repeat tremolo 4 { c16 e } -> the two notes, each written as a half note */
+  private List<Item> tremolo(LunaParser.RepeatContext ctx) {
+    if (isInGrace) {
+      throw CompileError.at(ctx, "grace notes cannot have a \\repeat tremolo");
+    }
+    if (tupletsAround > 0) {
+      throw CompileError.at(ctx, "\\repeat tremolo inside \\tuplet is not supported");
+    }
+    LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    if (alternative != null) {
+      throw CompileError.at(alternative, "a \\repeat tremolo has no \\alternative");
+    }
+    List<Item> items = new ArrayList<Item>();
+    if (ctx.note() != null) {
+      items.add(note(ctx.note()));
+    } else if (ctx.chord() != null) {
+      items.add(chord(ctx.chord()));
+    } else {
+      items = items(ctx.event(), ctx.named());
+    }
+    return TremoloReader.tremolo(ctx, items);
+  }
+
+  /** \repeat percent 3 { d e } -> d e, and then a sign for each pass after the first one */
+  private List<Item> percent(LunaParser.RepeatContext ctx) {
+    int passes = RepeatReader.passes(ctx);
+    if (tupletsAround > 0) {
+      throw CompileError.at(ctx, "\\repeat percent inside \\tuplet is not supported");
+    }
+    LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    if (alternative != null) {
+      throw CompileError.at(alternative, "a \\repeat percent has no \\alternative");
+    }
+    repeatsAround++;
+    List<Item> items = items(ctx.event(), ctx.named());
+    repeatsAround--;
+    PercentReader.check(ctx, items);
+    Item sign = PercentReader.sign(ctx, items);
+    for (int pass = 2; pass <= passes; pass++) {
+      items.add(sign);
+    }
+    return items;
   }
 
   private List<List<Item>> endingItems(LunaParser.EndingsContext ctx) {
@@ -493,6 +625,9 @@ final class ItemReader {
    * their start; they are read one voice after the other, so a length or octave carries over
    */
   private List<Item> voices(LunaParser.VoicesContext ctx) {
+    if (!ctx.voice().isEmpty()) {
+      return passingVoices(ctx);
+    }
     if (ctx.body().size() < 2 || ctx.body().size() > MAX_VOICES) {
       throw CompileError.at(
           ctx,
@@ -501,19 +636,29 @@ final class ItemReader {
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
     for (LunaParser.BodyContext body : ctx.body()) {
-      voicesAround++;
-      voices.add(voice(body));
-      voicesAround--;
-      int ticks = Item.ticks(voices.get(0));
-      int otherTicks = Item.ticks(voices.get(voices.size() - 1));
-      if (ticks != otherTicks) {
-        throw CompileError.at(
-            body,
-            "all voices must be equally long, but this one is "
-                + (otherTicks < ticks ? "shorter" : "longer")
-                + " than the first: fill the shorter one with rests, or with s for silence");
-      }
+      voices.add(nextVoice(body, voices));
     }
+    return together(voices);
+  }
+
+  /** A voice that is as long as the first of those before it, if there are any */
+  private List<Item> nextVoice(LunaParser.BodyContext body, List<List<Item>> before) {
+    voicesAround++;
+    List<Item> voice = voice(body);
+    voicesAround--;
+    int ticks = before.isEmpty() ? Item.ticks(voice) : Item.ticks(before.get(0));
+    int otherTicks = Item.ticks(voice);
+    if (ticks != otherTicks) {
+      throw CompileError.at(
+          body,
+          "all voices must be equally long, but this one is "
+              + (otherTicks < ticks ? "shorter" : "longer")
+              + " than the first: fill the shorter one with rests, or with s for silence");
+    }
+    return voice;
+  }
+
+  private static List<Item> together(List<List<Item>> voices) {
     int repeated = VoiceReader.voiceWithRepeats(voices);
     return repeated < 0 ? VoiceReader.together(voices) : VoiceReader.cutAtRepeats(voices, repeated);
   }
@@ -558,23 +703,20 @@ final class ItemReader {
     String name = kind.getText();
     List<Item> items = graceNotes(kind, ctx.graceNotes());
     RepeatReader.checkGraceRepeats(items);
-    Token slurStart = items.get(0).marks.slurStart;
     List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {
-      if (item.marks.slurStart != null && item != items.get(0)) {
-        throw CompileError.at(
-            item.marks.slurStart, "only the first grace note can start a slur: it goes over all");
-      }
-      item.event.marks.startsSlur = false;
       notes.add(item.event);
     }
     boolean isSlashed = name.equals("\\slashedGrace") || name.equals("\\acciaccatura");
     boolean hasSlur = name.equals("\\acciaccatura") || name.equals("\\appoggiatura");
-    if (hasSlur && slurStart != null) {
-      throw CompileError.at(slurStart, name + " has a slur already: leave out this (");
+    for (Item item : items) {
+      Token slur = item.marks.slurEnd != null ? item.marks.slurEnd : item.marks.slurStart;
+      if (hasSlur && slur != null) {
+        throw CompileError.at(slur, name + " has a slur already: leave out this " + slur.getText());
+      }
     }
-    Grace grace = new Grace(notes, isSlashed, hasSlur || slurStart != null);
-    return Item.grace(new GraceMark(grace, kind, slurStart));
+    Grace grace = new Grace(notes, isSlashed, hasSlur);
+    return Item.grace(new GraceMark(grace, kind, items.get(0).marks.slurStart), items);
   }
 
   /** The notes and chords after a \grace, for example, of which there is at least one */
@@ -582,7 +724,9 @@ final class ItemReader {
     boolean wasInGrace = isInGrace;
     isInGrace = true;
     List<Item> items = new ArrayList<Item>();
-    if (ctx.note() != null) {
+    if (ctx.parenthesized() != null) {
+      items.add(parenthesized(ctx.parenthesized()));
+    } else if (ctx.note() != null) {
       items.add(note(ctx.note()));
     } else if (ctx.sameNote() != null) {
       items.add(sameNote(ctx.sameNote()));
@@ -627,7 +771,9 @@ final class ItemReader {
               + " length alone can only be inside the { }");
     }
     Item main;
-    if (ctx.note() != null) {
+    if (ctx.parenthesized() != null) {
+      main = parenthesized(ctx.parenthesized());
+    } else if (ctx.note() != null) {
       main = note(ctx.note());
     } else if (ctx.chord() != null) {
       main = chord(ctx.chord());
@@ -638,6 +784,9 @@ final class ItemReader {
           kind,
           "an \\afterGrace starts with the note or chord that its small notes belong to, like"
               + " \\afterGrace c2 { d16 e }");
+    }
+    if (!(main.event instanceof Note)) {
+      throw CompileError.at(kind, "an \\afterGrace starts with a note or chord, not a rest");
     }
     isInAfterGrace = true;
     List<Item> items = graceNotes(kind, ctx.graceNotes());
@@ -705,7 +854,48 @@ final class ItemReader {
     if (body.transpose() != null) {
       return transpose(body.transpose());
     }
+    if (body.compressed() != null) {
+      return compressed(body.compressed());
+    }
     return items(body.event(), body.named());
+  }
+
+  /** \compressMMRests { R1*4 c1 } */
+  private List<Item> compressed(LunaParser.CompressedContext ctx) {
+    boolean wasCompressed = isCompressed;
+    isCompressed = true;
+    List<Item> items = new ArrayList<Item>();
+    if (ctx.barRest() != null) {
+      items.add(barRest(ctx.barRest()));
+    } else {
+      items.addAll(items(ctx.body()));
+    }
+    isCompressed = wasCompressed;
+    return items;
+  }
+
+  /** \parenthesize c4 -> the same note, in parentheses */
+  private Item parenthesized(LunaParser.ParenthesizedContext ctx) {
+    Item item;
+    if (ctx.note() != null) {
+      item = note(ctx.note());
+    } else if (ctx.sameNote() != null) {
+      item = sameNote(ctx.sameNote());
+    } else if (ctx.chord() != null) {
+      item = chord(ctx.chord());
+    } else if (ctx.sameChord() != null) {
+      item = sameChord(ctx.sameChord());
+    } else {
+      item = rest(ctx.rest());
+    }
+    item.event.marks.isInParentheses = true;
+    return item;
+  }
+
+  /** Gives a q, or a length alone after a chord, the parentheses of that chord */
+  private void addLastParentheses(Item item) {
+    item.event.marks.isInParentheses = lastChordMarks.isInParentheses;
+    item.event.marks.notesInParentheses.addAll(lastChordMarks.notesInParentheses);
   }
 
   /** fis'4. -> F#4, a dotted quarter */
@@ -713,9 +903,25 @@ final class ItemReader {
     List<Pitch> pitches = new ArrayList<Pitch>();
     pitches.add(pitch(ctx.pitch()));
     Length length = length(ctx.length(), ctx.pitch(), ctx.pitch().getText());
+    if (!ctx.mark().isEmpty() && ctx.mark(0).PLACED_REST() != null) {
+      return placedRest(ctx, pitches.get(0), length);
+    }
     Item item = note(pitches, length, ctx.mark());
     addShown(item.event.marks.shownAccidentals, 0, ctx.shown());
     return item;
+  }
+
+  /** a'4\rest\p -> a quarter rest as high as that A, with the same marks as other rests */
+  private Item placedRest(LunaParser.NoteContext ctx, Pitch pitch, Length length) {
+    if (isInGrace) {
+      throw noGraceMark(ctx.mark(0).start, ctx.mark(0).getText());
+    }
+    if (!ctx.shown().isEmpty()) {
+      throw CompileError.at(
+          ctx.shown(0), "a rest has no accidental, so leave out this " + ctx.shown(0).getText());
+    }
+    MarkTokenGroup tokens = MarkReader.marksAfterRest(ctx.mark().subList(1, ctx.mark().size()));
+    return Item.event(new Rest(length, pitch, MarkReader.marks(tokens)), tokens);
   }
 
   /** The ! or ? after a note, of which there is at most one */
@@ -738,27 +944,57 @@ final class ItemReader {
     List<String> written = new ArrayList<String>();
     Integer first = null;
     List<NoteFinger> fingers = new ArrayList<NoteFinger>();
+    List<NoteString> strings = new ArrayList<NoteString>();
+    List<NotePluck> plucks = new ArrayList<NotePluck>();
     List<SignSide> sides = new ArrayList<SignSide>();
     List<ShownAccidental> shown = new ArrayList<ShownAccidental>();
+    List<Integer> harmonics = new ArrayList<Integer>();
+    List<Integer> inParentheses = new ArrayList<Integer>();
     for (LunaParser.ChordNoteContext note : ctx.chordNote()) {
       LunaParser.PitchContext one = note.pitch();
       Pitch pitch = pitch(one);
       if (LineCheck.isIn(pitches, pitch)) {
         throw CompileError.at(one, pitch + " is already in this chord");
       }
-      if (note.FINGER().size() > 1) {
+      if (note.finger().size() > 1) {
         throw CompileError.at(
-            note.FINGER(1).getSymbol(),
+            note.finger(1).start,
             "a note in a chord has at most one finger: write more after the chord, like <c"
                 + " e>4-1-3");
       }
-      if (!note.FINGER().isEmpty()) {
-        if (isInGrace) {
-          throw noGraceMark(note.FINGER(0).getSymbol(), note.FINGER(0).getText());
-        }
-        Token finger = note.FINGER(0).getSymbol();
+      if (!note.finger().isEmpty()) {
+        Token finger = note.finger(0).start;
         MarkReader.addSide(sides, "NoteFinger(" + pitches.size() + ")", MarkReader.isAbove(finger));
         fingers.add(new NoteFinger(pitches.size(), MarkReader.finger(finger)));
+      }
+      if (note.STRING_NUMBER().size() > 1) {
+        throw CompileError.at(
+            note.STRING_NUMBER(1).getSymbol(), "a note in a chord has at most one string");
+      }
+      if (!note.STRING_NUMBER().isEmpty()) {
+        Token string = note.STRING_NUMBER(0).getSymbol();
+        MarkReader.addString(strings, sides, pitches.size(), string);
+      }
+      if (note.PLUCK().size() > 1) {
+        throw CompileError.at(
+            note.PLUCK(1).getSymbol(), "a note in a chord has at most one \\rightHandFinger");
+      }
+      if (!note.PLUCK().isEmpty()) {
+        Token pluck = note.PLUCK(0).getSymbol();
+        MarkReader.addPluck(plucks, sides, pitches.size(), pluck);
+      }
+      if (note.HARMONIC().size() > 1) {
+        throw CompileError.at(
+            note.HARMONIC(1).getSymbol(), "a note in a chord has at most one \\harmonic");
+      }
+      if (!note.HARMONIC().isEmpty()) {
+        if (isInGrace) {
+          throw noGraceMark(note.HARMONIC(0).getSymbol(), note.HARMONIC(0).getText());
+        }
+        harmonics.add(pitches.size());
+      }
+      if (note.PARENTHESIZE() != null) {
+        inParentheses.add(pitches.size());
       }
       addShown(shown, pitches.size(), note.shown());
       pitches.add(pitch);
@@ -769,10 +1005,16 @@ final class ItemReader {
     }
     previous = first;
     lastChord = pitches;
+    refuseNoteMarks(ctx.mark());
     Length length = length(ctx.length(), ctx, "<" + String.join(" ", written) + ">");
     Item item = note(pitches, length, ctx.mark());
     item.isChord = true;
+    lastChordMarks = item.event.marks;
+    item.event.marks.notesInParentheses.addAll(inParentheses);
+    item.event.marks.harmonics.addAll(harmonics);
     item.event.marks.noteFingers.addAll(fingers);
+    item.event.marks.noteStrings.addAll(strings);
+    item.event.marks.notePlucks.addAll(plucks);
     item.event.marks.shownAccidentals.addAll(shown);
     item.event.marks.sides.addAll(sides);
     return item;
@@ -792,7 +1034,14 @@ final class ItemReader {
           "a length alone repeats the last note or chord, as in c4 8, but there is none before it");
     }
     Length length = length(ctx.length(), ctx, ctx.getText());
+    if (lastNotes.size() > 1) {
+      refuseNoteMarks(ctx.mark());
+    }
+    boolean isChord = lastNotes.size() > 1;
     Item item = note(new ArrayList<Pitch>(lastNotes), length, ctx.mark());
+    if (isChord) {
+      addLastParentheses(item);
+    }
     item.repeat = ctx.start;
     return item;
   }
@@ -804,15 +1053,40 @@ final class ItemReader {
           ctx, "a q repeats the last chord, as in <c e g>4 q, but there is none before it");
     }
     Length length = length(ctx.length(), ctx, ctx.SAME_CHORD().getText());
+    refuseNoteMarks(ctx.mark());
     Item item = note(new ArrayList<Pitch>(lastChord), length, ctx.mark());
+    addLastParentheses(item);
     item.isChord = true;
     item.repeat = ctx.start;
     return item;
   }
 
+  private static void refuseNoteMarks(List<LunaParser.MarkContext> marks) {
+    for (LunaParser.MarkContext mark : marks) {
+      if (mark.HARMONIC() != null) {
+        throw CompileError.at(
+            mark,
+            "in a chord a \\harmonic is for one note, so write it after that one, as in <c"
+                + " f\\harmonic>4");
+      }
+      if (mark.PLUCK() != null) {
+        throw CompileError.at(
+            mark,
+            "in a chord a \\rightHandFinger is for one note, so write it after that one, as in"
+                + " <c\\rightHandFinger 1 e>4");
+      }
+      if (mark.STRING_NUMBER() != null) {
+        throw CompileError.at(
+            mark,
+            "in a chord a string is for one note, so write it after that one, as in <c\\5"
+                + " e\\4>4");
+      }
+    }
+  }
+
   private Item note(List<Pitch> pitches, Length length, List<LunaParser.MarkContext> ctx) {
     for (LunaParser.MarkContext mark : ctx) {
-      if (isInGrace && (mark.sided() != null || !isForGraceNotes(mark.start))) {
+      if (isInGrace && !isForGraceNotes(mark)) {
         throw noGraceMark(mark.start, mark.getText());
       }
     }
@@ -821,20 +1095,51 @@ final class ItemReader {
     MarkGroup marks = MarkReader.marks(tokens);
     for (LunaParser.MarkContext mark : ctx) {
       if (mark.tremolo() != null) {
+        if (isInGrace && length.ticks() >= Music.TICKS.get("Whole")) {
+          throw CompileError.at(
+              mark.tremolo(), "a grace note needs a stem for a tremolo, like \\grace d8:32 e4");
+        }
         marks.tremolo = MarkReader.tremolo(mark.tremolo(), length);
       }
     }
     return Item.event(new Note(pitches, length, marks), tokens);
   }
 
-  private boolean isForGraceNotes(Token mark) {
-    switch (mark.getType()) {
-      case LunaLexer.SLUR_END:
-        return isInAfterGrace;
+  private boolean isForGraceNotes(LunaParser.MarkContext mark) {
+    if (mark.text() != null || mark.tremolo() != null) {
+      return true;
+    }
+    Token sign = mark.sided() == null ? mark.start : mark.sided().stop;
+    switch (sign.getType()) {
       case LunaLexer.SLUR_START:
+      case LunaLexer.SLUR_END:
+      case LunaLexer.TIE:
+      case LunaLexer.GLISSANDO:
+      case LunaLexer.PHRASE_START:
+      case LunaLexer.PHRASE_END:
       case LunaLexer.BEAM_START:
       case LunaLexer.BEAM_END:
       case LunaLexer.NO_BEAM:
+      case LunaLexer.FINGER:
+      case LunaLexer.THUMB:
+      case LunaLexer.STRING_NUMBER:
+      case LunaLexer.PLUCK:
+      case LunaLexer.STACCATO:
+      case LunaLexer.STACCATISSIMO:
+      case LunaLexer.TENUTO:
+      case LunaLexer.PORTATO:
+      case LunaLexer.ACCENT:
+      case LunaLexer.MARCATO:
+      case LunaLexer.FERMATA:
+      case LunaLexer.DOWN_BOW:
+      case LunaLexer.UP_BOW:
+      case LunaLexer.DYNAMIC:
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
+      case LunaLexer.HAIRPIN_END:
+      case LunaLexer.TECHNIQUE:
+      case LunaLexer.ARPEGGIO:
         return true;
       default:
         return false;
@@ -842,22 +1147,19 @@ final class ItemReader {
   }
 
   private CompileError noGraceMark(Token mark, String text) {
-    if (isInAfterGrace) {
-      return CompileError.at(
-          mark,
-          "a small note of an \\afterGrace cannot have a "
-              + text
-              + ", only slurs like d16( e) or beams like d16[ e]");
-    }
     return CompileError.at(
-        mark, "a grace note cannot have a " + text + ", only a ( or beams like d16[ e]");
+        mark,
+        (isInAfterGrace ? "a small note of an \\afterGrace" : "a grace note")
+            + " cannot have a "
+            + text
+            + ", only signs like d16-. or d16\\p, slurs like d16( e) or beams like d16[ e]");
   }
 
   /** r4 -> a quarter rest; r4\p -> the same, and what follows it is soft */
   private Item rest(LunaParser.RestContext ctx) {
     Length length = length(ctx.length(), ctx, ctx.REST().getText());
     MarkTokenGroup tokens = MarkReader.marksAfterRest(ctx.mark());
-    return Item.event(new Rest(length, MarkReader.marks(tokens)), tokens);
+    return Item.event(new Rest(length, null, MarkReader.marks(tokens)), tokens);
   }
 
   /** s1*4\p -> four silent whole notes without a rest, the first of which has the \p */
@@ -895,7 +1197,7 @@ final class ItemReader {
     return skips;
   }
 
-  /** R1*4 -> a rest as long as four whole ones; {@link #withOneRestPerBar} finds its bars */
+  /** R1*4 -> a rest as long as four whole ones; BarCheck finds its bars */
   private Item barRest(LunaParser.BarRestContext ctx) {
     Token rest = ctx.BAR_REST().getSymbol();
     if (tupletsAround > 0) {
@@ -911,7 +1213,7 @@ final class ItemReader {
     }
     MarkTokenGroup tokens = MarkReader.marksAfterRest(ctx.mark());
     tokens.barRest = rest;
-    return Item.event(new BarRest(ticks, null, MarkReader.marks(tokens)), tokens);
+    return Item.event(new BarRest(ticks, isCompressed, MarkReader.marks(tokens)), tokens);
   }
 
   /**
@@ -990,7 +1292,7 @@ final class ItemReader {
     lastTempoWords = ctx.speed() == null ? ctx.words : null;
     String words = ctx.words == null ? null : SymbolReader.words(ctx.words);
     Tempo tempo =
-        ctx.speed() == null ? new Tempo(words, null, 0) : SymbolReader.tempo(words, ctx.speed());
+        ctx.speed() == null ? new Tempo(words, null, 0, 0) : SymbolReader.tempo(words, ctx.speed());
     return Item.tempo(new TempoMark(tempo, ctx.start));
   }
 

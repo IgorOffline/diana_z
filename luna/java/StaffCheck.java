@@ -17,6 +17,9 @@ final class StaffCheck {
     if (item.key != null) {
       return item.key.ctx;
     }
+    if (item.accidentalStyle != null) {
+      return item.accidentalStyle;
+    }
     return item.clef != null ? item.clef : item.ottava;
   }
 
@@ -55,7 +58,7 @@ final class StaffCheck {
           checkStaffChanges(voice, staff, settings);
         }
         around = staff;
-      } else if (item.isVoicesEdge) {
+      } else if (item.isVoicesEdge && !item.isSameVoice) {
         if (change != null) {
           throw nothingFollows(change);
         }
@@ -221,14 +224,16 @@ final class StaffCheck {
     }
   }
 
-  /** A note or rest must follow a \numericTimeSignature or \defaultTimeSignature */
-  static void checkTimeStyles(List<Item> items) {
-    LunaParser.TimeStyleContext last = null;
+  /** A note or rest must follow a \numericTimeSignature, an \accidentalStyle and so on */
+  static void checkStyles(List<Item> items) {
+    ParserRuleContext last = null;
     for (Item item : items) {
       if (item.event != null) {
         last = null;
       } else if (item.timeStyle != null) {
         last = item.timeStyle;
+      } else if (item.accidentalStyle != null) {
+        last = item.accidentalStyle;
       }
     }
     if (last != null) {

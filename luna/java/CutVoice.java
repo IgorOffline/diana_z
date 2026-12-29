@@ -42,7 +42,7 @@ final class CutVoice {
       }
       Item item = items.get(next);
       if (item.direction != null) {
-        goingOn.put(item.direction.getText().replaceAll("(Up|Down|Neutral)$", ""), item);
+        goingOn.put(HandDirection.kind(item.direction), item);
       } else if (item.staffChange != null) {
         goingOn.put("\\change", item);
       }
@@ -80,8 +80,9 @@ final class CutVoice {
     MarkTokenGroup tokens = new MarkTokenGroup();
     if (item.event instanceof BarRest) {
       tokens.barRest = item.marks.barRest;
-      items.add(next, Item.event(new BarRest(left, null, new MarkGroup()), tokens));
-      items.add(next, Item.event(new BarRest(ticks, null, item.event.marks), item.marks));
+      boolean isCompressed = ((BarRest) item.event).isCompressed;
+      items.add(next, Item.event(new BarRest(left, isCompressed, new MarkGroup()), tokens));
+      items.add(next, Item.event(new BarRest(ticks, isCompressed, item.event.marks), item.marks));
       return;
     }
     boolean canBeWritten = ticks % SymbolReader.TICKS_PER_128TH == 0 && item.tuplet == null;

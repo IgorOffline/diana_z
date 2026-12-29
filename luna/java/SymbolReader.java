@@ -20,6 +20,10 @@ final class SymbolReader {
 
   private static final int MAX_FACTOR = 9999;
   private static final int MAX_BEATS = 64;
+
+  /** How the notes of these are beamed is a fixed custom */
+  private static final List<String> OWN_BEAMS = Arrays.asList("4/4", "3/4", "3/8", "2/8");
+
   private static final int MAX_DOTS = 2;
 
   /** The fewest beats a minute that any \tempo may have */
@@ -169,10 +173,15 @@ final class SymbolReader {
     if (words.trim().isEmpty()) {
       throw CompileError.at(string, "there are no words between these quotes, as in \"Allegro\"");
     }
+    return drawable(words, string);
+  }
+
+  /** The same words, which are in this token, when the font has all of their letters */
+  static String drawable(String words, Token token) {
     for (int character : words.codePoints().toArray()) {
       if (!isDrawable(character)) {
         throw CompileError.at(
-            string,
+            token,
             "words cannot have a "
                 + CompileError.show(new String(Character.toChars(character)))
                 + ": only letters, digits and punctuation can be drawn");
@@ -203,14 +212,39 @@ final class SymbolReader {
     // How many of these beats a minute are as fast as those quarters, rounded up
     int slowest = (MIN_QUARTERS_PER_MINUTE * TICKS_PER_QUARTER + beat.ticks() - 1) / beat.ticks();
     int least = Math.max(MIN_PER_MINUTE, slowest);
-    String text = ctx.perMinute.getText();
+    int perMinute = perMinute(ctx.perMinute, ctx.perMinute.getText(), least);
+    if (ctx.fastest == null) {
+      return new Tempo(words, beat, perMinute, perMinute);
+    }
+    String text = ctx.fastest.getText();
+    if (ctx.fastest.getType() == LunaLexer.FINGER) {
+      if (!text.startsWith("-")) {
+        throw CompileError.at(
+            ctx.fastest,
+            "a range of tempos has a - between its numbers, as in \\tempo 4 = 72 - 80");
+      }
+      text = text.substring(1);
+    }
+    int fastest = perMinute(ctx.fastest, text, least);
+    if (fastest <= perMinute) {
+      throw CompileError.at(
+          ctx.fastest,
+          "a range of tempos goes from the slowest to the fastest, as in \\tempo 4 = 72 - 80, but "
+              + text
+              + " is not faster than "
+              + perMinute);
+    }
+    return new Tempo(words, beat, perMinute, fastest);
+  }
+
+  private static int perMinute(Token token, String text, int least) {
     int perMinute = text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
     if (perMinute < least || perMinute > MAX_PER_MINUTE) {
       throw CompileError.at(
-          ctx.perMinute,
+          token,
           "a tempo needs " + least + " to " + MAX_PER_MINUTE + " beats a minute, not " + text);
     }
-    return new Tempo(words, beat, perMinute);
+    return perMinute;
   }
 
   /** \ottava -1 -> -1 */
@@ -302,6 +336,10 @@ final class SymbolReader {
   }
 
   static Time time(LunaParser.TimeSignatureContext ctx) {
+    if (ctx.FRACTION() == null) {
+      throw CompileError.at(
+          ctx, "a \\time with groups of beats needs a fraction after them, as in \\time 2,2,3 7/8");
+    }
     Token fraction = ctx.FRACTION().getSymbol();
     String[] parts = fraction.getText().split("/");
     int beats = parts[0].length() > 2 ? Integer.MAX_VALUE : Integer.parseInt(parts[0]);
@@ -313,7 +351,44 @@ final class SymbolReader {
       throw CompileError.at(
           fraction, "\\time " + fraction.getText() + ": the beat must be 1, 2, 4, 8, 16, 32 or 64");
     }
-    return new Time(beats, parts[1]);
+    List<Integer> groups = new ArrayList<Integer>();
+    int sum = 0;
+    for (Token group : ctx.groups) {
+      String text = group.getText();
+      int size = text.length() > 2 ? Integer.MAX_VALUE : Integer.parseInt(text);
+      if (size < 1 || size > MAX_BEATS) {
+        throw CompileError.at(group, "a group has 1 to " + MAX_BEATS + " beats, not " + text);
+      }
+      groups.add(size);
+      sum += size;
+    }
+    Time time = new Time(beats, parts[1], groups);
+    if (!groups.isEmpty()) {
+      checkGroups(ctx, time, sum);
+    }
+    return time;
+  }
+
+  private static void checkGroups(LunaParser.TimeSignatureContext ctx, Time time, int sum) {
+    if (OWN_BEAMS.contains(time.toString())) {
+      throw CompileError.at(
+          ctx.groups.get(0),
+          time
+              + " always has the same beams, so it has no groups: write \\time "
+              + time
+              + (time.toString().equals("4/4") ? ", or 8/8 as in \\time 3,3,2 8/8" : ""));
+    }
+    if (sum != time.beats) {
+      throw CompileError.at(
+          ctx.groups.get(0),
+          "\\time "
+              + time.written()
+              + ": the groups must have "
+              + time.beats
+              + (time.beats == 1 ? " beat" : " beats")
+              + " in all, not "
+              + sum);
+    }
   }
 
   /** fis -> F */
@@ -324,5 +399,24 @@ final class SymbolReader {
   /** fis -> Sharp, bes -> Flat, d -> Natural */
   private static String accidental(Token name) {
     return Music.ACCIDENTALS.get(name.getText().substring(1));
+  }
+
+  /** \accidentalStyle modern-cautionary -> ModernCautionary */
+  static String accidentalStyle(LunaParser.AccidentalStyleContext ctx) {
+    String text = ctx.getText().replace("\"", "");
+    String name = text.replaceFirst("\\\\accidentalStyle\\s+", "").replaceFirst("^Staff\\.", "");
+    if (name.equals("default")) {
+      return "Default";
+    } else if (name.equals("modern")) {
+      return "Modern";
+    } else if (name.equals("modern-cautionary")) {
+      return "ModernCautionary";
+    } else if (name.equals("forget")) {
+      return "Forget";
+    } else if (name.equals("dodecaphonic")) {
+      return "Dodecaphonic";
+    }
+    throw CompileError.at(
+        ctx, "there is no accidental style " + name + ": " + LunaError.ACCIDENTAL_STYLES);
   }
 }

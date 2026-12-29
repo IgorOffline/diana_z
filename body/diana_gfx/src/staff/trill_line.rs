@@ -91,7 +91,7 @@ impl Engraver {
         room: &[ChangeBox],
     ) -> Option<ChangeBox> {
         let space = system.lines.space;
-        let trill = smufl::technique(Technique::Trill);
+        let trill = smufl::technique(Technique::Trill)?;
         let bounds = self.outline(trill)?.bounds;
         let width = bounds.x_max - bounds.x_min;
         let left = part.center - width / 2.0;

@@ -14,11 +14,13 @@ pub struct FontGroup {
     pub bold_text: Box<dyn GlyphSource>,
     /// Those of a word in place of a hairpin, such as cresc.
     pub italic_text: Box<dyn GlyphSource>,
+    pub bold_italic_text: Box<dyn GlyphSource>,
 }
 
 /// How long an inch is
 const MM_PER_INCH: f32 = 25.4;
 
+/// Draws music with these fonts, at this size on screen
 pub struct Engraver {
     pub(crate) fonts: FontGroup,
     /// How large what is drawn is on screen
@@ -67,7 +69,7 @@ impl Engraver {
     }
 
     pub(crate) fn staff_space(&self) -> f32 {
-        self.fonts.music.units_per_em() / 4.0
+        self.fonts.music.units_per_em() / smufl::EM_SPACES
     }
 }
 

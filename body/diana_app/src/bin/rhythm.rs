@@ -3,17 +3,18 @@
 use diana_app::show_and_play;
 use diana_env_logger::EnvLogger;
 use diana_music::{
-    Accidental, Clef, Duration, Event, InstrumentName, Key, Letter, Mode, Score, Staff, Time,
+    Accidental, Clef, Duration, Event, Heading, InstrumentName, Key, Letter, Mode, Score, Staff,
+    Time,
 };
 use luna_generated::rhythm::dotted_and_tied;
 
 fn main() -> Result<(), String> {
     EnvLogger::install();
     let score = Score {
-        title: None,
-        composer: None,
+        heading: Heading::default(),
         staves: vec![bass_staff(dotted_and_tied())],
         pianos: Vec::new(),
+        groups: Vec::new(),
         chord_lines: Vec::new(),
     };
     show_and_play(&score, &["rhythm"])
@@ -33,6 +34,7 @@ fn bass_staff(events: Vec<Event>) -> Staff {
         time: Time {
             beats: 4,
             beat: Duration::Quarter,
+            groups: &[],
         },
         pickup: None,
         events,

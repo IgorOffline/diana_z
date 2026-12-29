@@ -24,6 +24,9 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " varbaritone, bass or subbass, or one of them with _8, ^8, _15 or ^15 between quotes,"
           + " like \\clef \"treble_8\"";
 
+  static final String ACCIDENTAL_STYLES =
+      "write \\accidentalStyle default, modern, modern-cautionary, forget or dodecaphonic";
+
   /** What comes after something that music cannot have */
   static final String NOT_IN_MUSIC =
       " is not allowed in music: write notes like d4 fis8. bes'2~, accidentals to show in any case"
@@ -33,22 +36,25 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " or d4->, fermatas like d4\\fermata or d4\\longfermata, bow strokes like d4\\downbow"
           + " or d4\\upbow, ornaments like d4\\trill or d4\\startTrillSpan e\\stopTrillSpan,"
           + " tremolos like d4:16, pedals like d4\\sustainOn e\\sustainOff or d4\\unaCorda"
-          + " e\\treCorde, fingers like d4-1 or <c-1 e-3>4, words like d4^\"pizz.\" or"
-          + " d4_\"dolce\", or with a line like d4\\tweak bound-details.left.text \"rit.\""
-          + " \\startTextSpan e\\stopTextSpan, chords like <c e g>4 or <c e g>4\\arpeggio, q for"
-          + " the last chord again, 8 for the last note or chord again, rests like r4 or R1, s4 or"
-          + " \\skip 4 for silence without a rest, bar checks |, barlines like \\bar \"||\","
-          + " \\breathe, \\caesura, \\break, \\pageBreak, \\tempo \"Allegro\" 4 = 90,"
-          + " \\mark \\default,"
-          + " \\segnoMark \\default, \\codaMark \\default, \\textMark \"Trio\", \\textEndMark"
-          + " \"Fine\", \\key d \\major, \\clef bass, \\ottava 1, directions like \\stemUp,"
-          + " \\slurDown or \\tieNeutral, \\time 3/4, \\partial 4, \\numericTimeSignature,"
-          + " \\cadenzaOn, \\repeat unfold 2 { }, \\repeat volta 2 { } \\alternative { { } { } },"
-          + " \\repeat segno 2 { c d \\volta 2 \\fine \\volta 1 { e } }, \\fine, \\section,"
-          + " \\sectionLabel \"Trio\","
-          + " \\tuplet 3/2 { }, \\grace d8 c4, \\afterGrace c2 { d16 e }, << { c'4 } \\\\ { e4 }"
-          + " >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\","
-          + " or \\melody for what is in music melody { }, and close with }";
+          + " e\\treCorde, fingers like d4-1 or <c-1 e-3>4, strings like d4\\4"
+          + " or <c\\5 e\\4>4, words like d4^\"pizz.\", d4_\"dolce\""
+          + " or d4^\\markup \\italic \"dolce\", or with a line like d4\\tweak"
+          + " bound-details.left.text \"rit.\" \\startTextSpan e\\stopTextSpan, chords like <c e"
+          + " g>4 or <c e g>4\\arpeggio, q for the last chord again, 8 for the last note or chord"
+          + " again, rests like r4, R1 or a'4\\rest, s4 or \\skip 4 for silence without a rest, bar"
+          + " checks |, barlines like \\bar \"||\", \\breathe, \\caesura, \\break, \\pageBreak,"
+          + " \\tempo \"Allegro\" 4 = 90, \\mark \\default, \\segnoMark \\default, \\codaMark"
+          + " \\default, \\textMark \"Trio\", \\textEndMark \"Fine\", \\key d \\major, \\clef bass,"
+          + " \\ottava 1, directions like \\stemUp, \\slurDown or \\tieNeutral, \\autoBeamOff,"
+          + " \\arpeggioArrowDown, \\xNotesOn, \\harmonicsOff, \\improvisationOn, \\hideNotes,"
+          + " \\time 3/4, \\time 2,2,3 7/8, \\partial 4, \\numericTimeSignature,"
+          + " \\accidentalStyle modern, \\cadenzaOn,"
+          + " \\repeat unfold 2 { }, \\repeat volta 2 { } \\alternative { { } { } }, \\repeat"
+          + " percent 2 { }, \\repeat tremolo 4 { c16 e }, \\repeat segno 2 { c d \\volta 2 \\fine"
+          + " \\volta 1 { e } }, \\fine, \\section, \\sectionLabel \"Trio\", \\tuplet 3/2 { },"
+          + " \\grace d8 c4, \\afterGrace c2 { d16 e }, << { c'4 } \\\\ { e4 } >>, \\relative { },"
+          + " \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\", or \\melody for what"
+          + " is in music melody { }, and close with }";
 
   /**
    * Stops at the first word that Luna does not know, or at a comment that never ends, before the
@@ -60,15 +66,54 @@ public final class LunaError implements CompileError.LexerErrorWording {
     Token side = null;
     Token before = null;
     boolean isAfterStaffEquals = false;
+    boolean isAfterVoiceEquals = false;
     NameIndex names = new NameIndex(tokens.getTokens());
     boolean isAfterTonic = false;
     // How many braces and << are open, and how many were where the last \new Staff is
     int depth = 0;
     int staffDepth = -1;
+    boolean isAfterVerseNumber = false;
+    // After the 72 of 4 = 72 - 80, and after its -
+    boolean isAfterSpeed = false;
+    boolean isAfterRangeDash = false;
+    boolean isAfterParenthesize = false;
     for (Token token : tokens.getTokens()) {
+      if (isAfterVerseNumber && token.getType() != LunaLexer.STRING) {
+        throw CompileError.at(
+            token, "the number of a verse is between quotes, as in \\set stanza = \"1.\"");
+      }
+      if (isAfterParenthesize && !canBeInParentheses(token)) {
+        throw CompileError.at(
+            token,
+            "a \\parenthesize goes in front of a note, chord or rest, as in \\parenthesize c4, or"
+                + " of one note in a chord, as in <c \\parenthesize e>4");
+      }
+      isAfterParenthesize = token.getType() == LunaLexer.PARENTHESIZE;
+      isAfterVerseNumber = token.getType() == LunaLexer.VERSE_NUMBER;
+      if (token.getText().equals("\\bendAfter")) {
+        throw CompileError.at(
+            token,
+            "a \\bendAfter needs how far it goes, in steps of the staff: c4\\bendAfter -4 falls and"
+                + " c4\\bendAfter 4 rises");
+      }
+      if (token.getText().equals("\\rightHandFinger")) {
+        throw CompileError.at(
+            token,
+            "a \\rightHandFinger needs its number, 1 to 5 for p, i, m, a and x, like"
+                + " c4\\rightHandFinger 1");
+      }
+      if (token.getText().equals("\\accidentalStyle")) {
+        throw CompileError.at(token, "a \\accidentalStyle needs its name: " + ACCIDENTAL_STYLES);
+      }
       if (token.getText().equals("\\addlyrics")) {
         throw CompileError.at(
             token, "\\addlyrics has its syllables in braces, as in \\addlyrics { Hel -- lo }");
+      }
+      if (token.getText().equals("\\lyricsto")) {
+        throw CompileError.at(
+            token,
+            "\\lyricsto has the name of a voice in quotes, and then syllables in braces, as in"
+                + " \\new Lyrics \\lyricsto \"alto\" { Hel -- lo }");
       }
       if (token.getText().equals("\\chordmode") || token.getText().equals("\\chords")) {
         throw CompileError.at(
@@ -106,7 +151,19 @@ public final class LunaError implements CompileError.LexerErrorWording {
       }
       boolean isAfterKey = before != null && before.getType() == LunaLexer.KEY;
       isAfterTonic = isAfterKey && token.getType() == LunaLexer.NOTE_NAME;
+      if (token.getType() == LunaLexer.MUSIC_NAME && token.getText().equals("\\markup")) {
+        throw CompileError.at(
+            token, "a \\markup needs words after it, as in c4^\\markup \\italic \"dolce\"");
+      }
       names.check(token);
+      boolean isMarkup =
+          token.getType() == LunaLexer.MARKUP_WORDS || token.getType() == LunaLexer.MARKUP_START;
+      if (isMarkup && side == null) {
+        throw CompileError.at(
+            token,
+            "a \\markup is only for words over or under a note, right after a ^ or _, as in"
+                + " c4^\\markup \\italic \"dolce\"");
+      }
       if (side != null && !canHaveSide(token)) {
         String sign = side.getText();
         throw CompileError.at(
@@ -128,12 +185,25 @@ public final class LunaError implements CompileError.LexerErrorWording {
       checkShown(before, token);
       boolean isEquals = token.getType() == LunaLexer.EQUALS;
       boolean isStaffName = isAfterStaffEquals;
+      boolean isVoiceName = isAfterVoiceEquals;
+      isAfterVoiceEquals = isEquals && before != null && before.getType() == LunaLexer.VOICE;
       isAfterStaffEquals = isEquals && before != null && before.getType() == LunaLexer.STAFF;
       boolean isAfterNew = before != null && before.getType() == LunaLexer.NEW;
       boolean isAfterEquals = before != null && before.getType() == LunaLexer.EQUALS;
       boolean isAfterChordNames = before != null && before.getType() == LunaLexer.CHORD_NAMES;
+      if (isAfterRangeDash && token.getType() != LunaLexer.NUMBER) {
+        throw CompileError.at(
+            token, "a range of tempos goes from one number to another, as in \\tempo 4 = 72 - 80");
+      }
+      isAfterRangeDash = isAfterSpeed && token.getText().equals("-");
+      isAfterSpeed =
+          token.getType() == LunaLexer.NUMBER
+              && before != null
+              && before.getType() == LunaLexer.EQUALS;
       before = token;
-      boolean isSide = token.getType() == LunaLexer.OVER || token.getType() == LunaLexer.UNDER;
+      boolean isSide =
+          !isAfterRangeDash
+              && (token.getType() == LunaLexer.OVER || token.getType() == LunaLexer.UNDER);
       side = isSide ? token : null;
       if (token.getType() == LunaLexer.WORD && isAfterNew) {
         throw CompileError.at(
@@ -141,7 +211,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
             "\\new "
                 + token.getText()
                 + " is not supported: use \\new Staff { }, \\new PianoStaff << >> with the"
-                + " staves of a piano, or \\new ChordNames \\chordmode { } over a staff");
+                + " staves of a piano, \\new ChoirStaff << >> or \\new StaffGroup << >> with"
+                + " those of singers or other players, or \\new ChordNames \\chordmode { } over a"
+                + " staff");
+      }
+      if (isVoiceName && token.getType() != LunaLexer.STRING) {
+        throw CompileError.at(
+            token, "the name of a voice is between quotes, as in \\new Voice = \"alto\"");
       }
       if (isStaffName && token.getType() != LunaLexer.STRING) {
         throw CompileError.at(
@@ -175,8 +251,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
       if (token.getType() == LunaLexer.LYRICS_OTHER) {
         throw CompileError.at(
             token,
-            "lyrics have only syllables, --, __ and _: commands and braces are not supported"
-                + " there, and a number needs quotes, as in \"3\"");
+            "lyrics have only syllables, --, __, _ and \\set stanza = \"1.\": other commands and"
+                + " braces are not supported there, and a number needs quotes, as in \"3\"");
       }
       if (token.getType() == LunaLexer.UNCLOSED_STRING) {
         throw CompileError.at(token, "these words never end: close them with \" on the same line");
@@ -185,6 +261,16 @@ public final class LunaError implements CompileError.LexerErrorWording {
         throw CompileError.at(token, "this %{ comment never ends: close it with %}");
       }
     }
+  }
+
+  private static boolean canBeInParentheses(Token token) {
+    int type = token.getType();
+    return type == LunaLexer.NOTE_NAME
+        || type == LunaLexer.NUMBER
+        || type == LunaLexer.BREVE
+        || type == LunaLexer.CHORD_START
+        || type == LunaLexer.SAME_CHORD
+        || type == LunaLexer.REST;
   }
 
   private static boolean canBeClef(Token token) {
@@ -202,7 +288,9 @@ public final class LunaError implements CompileError.LexerErrorWording {
       case LunaLexer.SIM_START:
       case LunaLexer.HEADER:
       case LunaLexer.WITH:
+      case LunaLexer.MARKUP_START:
       case LunaLexer.ADD_LYRICS:
+      case LunaLexer.LYRICS_TO:
       case LunaLexer.CHORD_MODE:
       case LunaLexer.CHORDS:
         return 1;
@@ -336,6 +424,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
   private static boolean canHaveSide(Token token) {
     switch (token.getType()) {
       case LunaLexer.STRING:
+      case LunaLexer.MARKUP_WORDS:
+      case LunaLexer.MARKUP_START:
       case LunaLexer.UNCLOSED_STRING:
       case LunaLexer.SLUR_START:
       case LunaLexer.PHRASE_START:
@@ -347,6 +437,10 @@ public final class LunaError implements CompileError.LexerErrorWording {
       case LunaLexer.DOWN_BOW:
       case LunaLexer.UP_BOW:
       case LunaLexer.TECHNIQUE:
+      case LunaLexer.DYNAMIC:
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
         return true;
       case LunaLexer.STACCATO:
       case LunaLexer.STACCATISSIMO:

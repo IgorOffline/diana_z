@@ -16,7 +16,7 @@ final class RepeatReader {
 
   /** How many times a \repeat is played; with volta or segno, once would be no repeat at all */
   static int passes(LunaParser.RepeatContext ctx) {
-    boolean isVolta = hasSigns(ctx);
+    boolean isVolta = hasSigns(ctx) || isTremolo(ctx);
     int least = isVolta ? 2 : 1;
     String text = ctx.times.getText();
     int times = text.length() > 4 ? Integer.MAX_VALUE : Integer.parseInt(text);
@@ -35,6 +35,14 @@ final class RepeatReader {
 
   static boolean isSegno(LunaParser.RepeatContext ctx) {
     return ctx.kind.getType() == LunaLexer.SEGNO_REPEAT;
+  }
+
+  static boolean isTremolo(LunaParser.RepeatContext ctx) {
+    return ctx.kind.getType() == LunaLexer.TREMOLO_REPEAT;
+  }
+
+  static boolean isPercent(LunaParser.RepeatContext ctx) {
+    return ctx.kind.getType() == LunaLexer.PERCENT;
   }
 
   /**

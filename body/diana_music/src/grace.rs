@@ -8,12 +8,17 @@ pub struct Grace {
     pub notes: Vec<Event>,
     /// With a line through the flag, if it has one
     pub is_slashed: bool,
-    /// With a slur from the first of them to the note they belong to; those at its end have the
-    /// starts and ends of slurs themselves
+    /// With a slur from the first of them to the note they belong to; the notes have the starts and
+    /// ends of all other slurs themselves
     pub is_slurred: bool,
 }
 
 impl Grace {
+    /// Whether a hairpin that is still open ends at one of its notes
+    pub fn ends_hairpin(&self) -> bool {
+        self.notes.iter().any(Event::ends_hairpin)
+    }
+
     /// Which of its notes are beamed together: all neighbors that are short enough, unless they
     /// say themselves where a beam starts and ends
     pub fn beams(&self) -> Vec<BeamGroup> {

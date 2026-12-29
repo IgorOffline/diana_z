@@ -52,7 +52,7 @@ impl Engraver {
     }
 
     /// The number goes where the stems of most of the notes go, outside of the staves; at a beam
-    /// between two staves it is next to that
+    /// between two staves it is next to that; the music may also say that it is over or under them
     fn tuplet(
         &self,
         canvas: &mut Canvas,
@@ -62,7 +62,11 @@ impl Engraver {
     ) -> Option<()> {
         let lines = system.lines;
         let space = lines.space;
-        let above = is_above(notes);
+        let own_side = notes[0].tuplet_side;
+        let above = match own_side {
+            Some(side) => side == Side::Above,
+            None => is_above(notes),
+        };
         let mut low = f32::INFINITY;
         let mut high = f32::NEG_INFINITY;
         for note in notes.iter() {
@@ -81,7 +85,7 @@ impl Engraver {
         }
         let away = CLEARANCE * space + half_digit.max(HOOK * space);
         let mut y = if above { high + away } else { low - away };
-        if is_between_staves(notes) {
+        if own_side.is_none() && is_between_staves(notes) {
             y = beside_beam(notes, CLEARANCE * space + half_digit);
         }
 

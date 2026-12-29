@@ -1,0 +1,79 @@
+//! Which notes a slide plays: half steps from the notes of one event to those of the next
+//!
+//! They are at the end of the event's time, so that its own notes are heard first and the next ones
+//! still start on time
+
+use diana_music::Event;
+
+/// How long each of these notes is, in seconds, when there is time enough
+const HALF_STEP: f64 = 0.05;
+/// In a shorter time some of them are left out, so that none is shorter than this
+const SHORTEST_STEP: f64 = 0.02;
+/// How much of the event's time they take at most
+const MOST_TAKEN: f64 = 0.5;
+
+/// From this tick on these notes sound, as MIDI note numbers
+pub(crate) struct SlideStep {
+    pub(crate) at: f64,
+    pub(crate) numbers: Vec<u8>,
+}
+
+/// The steps from `event`, which sounds from one tick to another, to `next`, where a second has so
+/// many ticks; none when it does not slide
+///
+/// The first note goes to the first one there, and so on, as the lines are drawn; those that a tie
+/// holds on, `held`, stay
+pub(crate) fn slide_steps(
+    event: &Event,
+    next: Option<&Event>,
+    held: &[u8],
+    (from, to): (f64, f64),
+    ticks_per_second: f64,
+) -> Vec<SlideStep> {
+    let mut steps: Vec<SlideStep> = Vec::new();
+    let Some(next) = next else {
+        return steps;
+    };
+    if !event.slides() {
+        return steps;
+    }
+    let mut starts: Vec<i32> = Vec::new();
+    let mut ways: Vec<i32> = Vec::new();
+    let mut longest = 0;
+    for (index, pitch) in event.pitches().iter().enumerate() {
+        let start = pitch.midi_note_number();
+        let mut way = 0;
+        if let Some(end) = next.pitches().get(index)
+            && !held.contains(&start)
+        {
+            way = i32::from(end.midi_note_number()) - i32::from(start);
+        }
+        starts.push(i32::from(start));
+        ways.push(way);
+        longest = longest.max(way.abs());
+    }
+
+    // The last half step is the next note itself
+    let most_time = MOST_TAKEN * (to - from);
+    let most_steps = (most_time / (SHORTEST_STEP * ticks_per_second)) as i32;
+    let count = (longest - 1).min(most_steps);
+    if count < 1 {
+        return steps;
+    }
+    let length = (HALF_STEP * ticks_per_second).min(most_time / f64::from(count));
+    for step in 1..=count {
+        let part = f64::from(step) / f64::from(count + 1);
+        let mut numbers: Vec<u8> = Vec::new();
+        for (index, start) in starts.iter().enumerate() {
+            let number = (start + (part * f64::from(ways[index])).round() as i32) as u8;
+            if !numbers.contains(&number) {
+                numbers.push(number);
+            }
+        }
+        steps.push(SlideStep {
+            at: to - length * f64::from(count + 1 - step),
+            numbers,
+        });
+    }
+    steps
+}

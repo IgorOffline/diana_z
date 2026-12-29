@@ -1,9 +1,18 @@
+//! The glyphs of the music font, by the code points that SMuFL gives them
+
 use diana_music::{
-    Articulation, Bow, BreathMark, Duration, Dynamic, Fermata, Symbol, Technique, Time,
+    Articulation, Bow, BreathMark, Duration, Dynamic, Fermata, HeadShape, Symbol, Technique, Time,
 };
 
+/// The signs that play again what was before them: a bar, two bars, or a part of a bar
+pub const REPEAT_BAR: char = '\u{E500}';
+pub const REPEAT_TWO_BARS: char = '\u{E501}';
+pub const REPEAT_SLASH: char = '\u{E504}';
 /// In front of the staves of a piano, and as high as they are
 pub const BRACE: char = '\u{E000}';
+/// The ends of the bracket in front of a group of staves
+pub const BRACKET_TOP: char = '\u{E003}';
+pub const BRACKET_BOTTOM: char = '\u{E004}';
 pub const G_CLEF: char = '\u{E050}';
 pub const C_CLEF: char = '\u{E05C}';
 pub const F_CLEF: char = '\u{E062}';
@@ -78,6 +87,10 @@ const NOTEHEAD_DOUBLE_WHOLE: char = '\u{E0A0}';
 const NOTEHEAD_WHOLE: char = '\u{E0A2}';
 const NOTEHEAD_HALF: char = '\u{E0A3}';
 const NOTEHEAD_BLACK: char = '\u{E0A4}';
+const NOTEHEAD_CROSS: char = '\u{E0A9}';
+const NOTEHEAD_DIAMOND_DOUBLE_WHOLE: char = '\u{E0D7}';
+const NOTEHEAD_DIAMOND_WHOLE: char = '\u{E0D8}';
+const NOTEHEAD_DIAMOND: char = '\u{E0D9}';
 
 /// What hangs from the end of a chord's stem; a single note's glyph has its own
 const EIGHTH_FLAG_UP: char = '\u{E240}';
@@ -120,6 +133,7 @@ const THIRTY_SECOND_REST: char = '\u{E4E8}';
 const SIXTY_FOURTH_REST: char = '\u{E4E9}';
 const HUNDRED_TWENTY_EIGHTH_REST: char = '\u{E4EA}';
 
+/// A note or rest shown on its own, as in the picker
 pub const fn code_point(symbol: Symbol) -> char {
     match symbol {
         Symbol::Note(Duration::DoubleWhole) => DOUBLE_WHOLE,
@@ -143,41 +157,61 @@ pub const fn code_point(symbol: Symbol) -> char {
     }
 }
 
-/// fingering0 to fingering5
-const FINGERS: [char; 6] = [
-    '\u{ED10}', '\u{ED11}', '\u{ED12}', '\u{ED13}', '\u{ED14}', '\u{ED15}',
+/// fingering0 to fingering9, also for the numbers of strings
+const FINGERS: [char; 10] = [
+    '\u{ED10}', '\u{ED11}', '\u{ED12}', '\u{ED13}', '\u{ED14}', '\u{ED15}', '\u{ED24}', '\u{ED25}',
+    '\u{ED26}', '\u{ED27}',
 ];
 
+/// The digit of a finger, or of the number of a string: 0 to 9
 pub const fn finger(number: u8) -> char {
     FINGERS[number as usize]
 }
 
-/// Over a note or under it, whichever way its stem goes
-pub const fn technique(technique: Technique) -> char {
+/// Over a note or under it, whichever way its stem goes; None for those that the font does not
+/// have, which staff/drawn_sign.rs draws itself
+pub const fn technique(technique: Technique) -> Option<char> {
     match technique {
-        Technique::Trill => '\u{E566}',
-        Technique::ShortTrill => '\u{E56C}',
-        Technique::Mordent => '\u{E56D}',
-        Technique::Turn => '\u{E567}',
-        Technique::InvertedTurn => '\u{E568}',
-        Technique::LongerTrill => '\u{E56E}',
-        Technique::TrillAndMordent => '\u{E5BD}',
-        Technique::TrillFromBelow => '\u{E5B5}',
-        Technique::TrillFromAbove => '\u{E5C6}',
-        Technique::TrillThenUp => '\u{E5BB}',
-        Technique::TrillThenDown => '\u{E5C8}',
-        Technique::TrillAfterLongNote => '\u{E5B2}',
-        Technique::MordentFromBelow => '\u{E5B8}',
-        Technique::MordentFromAbove => '\u{E5C7}',
-        Technique::SlashedTurn => '\u{E569}',
-        Technique::HaydnTurn => '\u{E56F}',
-        Technique::Harmonic => '\u{E614}',
-        Technique::Open => '\u{E5E7}',
-        Technique::LeftHandPizzicato => '\u{E5E5}',
-        Technique::SnapPizzicato => '\u{E631}',
+        Technique::Trill => Some('\u{E566}'),
+        Technique::ShortTrill => Some('\u{E56C}'),
+        Technique::Mordent => Some('\u{E56D}'),
+        Technique::Turn => Some('\u{E567}'),
+        Technique::InvertedTurn => Some('\u{E568}'),
+        Technique::LongerTrill => Some('\u{E56E}'),
+        Technique::TrillAndMordent => Some('\u{E5BD}'),
+        Technique::TrillFromBelow => Some('\u{E5B5}'),
+        Technique::TrillFromAbove => Some('\u{E5C6}'),
+        Technique::TrillThenUp => Some('\u{E5BB}'),
+        Technique::TrillThenDown => Some('\u{E5C8}'),
+        Technique::TrillAfterLongNote => Some('\u{E5B2}'),
+        Technique::MordentFromBelow => Some('\u{E5B8}'),
+        Technique::MordentFromAbove => Some('\u{E5C7}'),
+        Technique::SlashedTurn => Some('\u{E569}'),
+        Technique::HaydnTurn => Some('\u{E56F}'),
+        Technique::Harmonic => Some('\u{E614}'),
+        Technique::Open => Some('\u{E5E7}'),
+        Technique::LeftHandPizzicato => Some('\u{E5E5}'),
+        Technique::SnapPizzicato => Some('\u{E631}'),
+        Technique::Segno => Some('\u{E047}'),
+        Technique::Coda => Some('\u{E048}'),
+        Technique::SquareCoda => Some('\u{E049}'),
+        Technique::HalfOpen
+        | Technique::Espressivo
+        | Technique::Heel
+        | Technique::Toe
+        | Technique::LeftHeel
+        | Technique::LeftToe
+        | Technique::RightHeel
+        | Technique::RightToe
+        | Technique::UpsideDownHeel
+        | Technique::UpsideDownToe
+        | Technique::RoundHeel
+        | Technique::SignumCongruentiae => None,
+        Technique::Schleifer => Some('\u{E587}'),
     }
 }
 
+/// The sign of a bow stroke over a note, or the one turned upside down under it
 pub const fn bow(bow: Bow, above: bool) -> char {
     match (bow, above) {
         (Bow::Down, true) => '\u{E610}',
@@ -198,8 +232,10 @@ pub const fn ottava(octaves: i32) -> Option<char> {
     }
 }
 
+/// One wave of the line after the tr of a trill
 pub const TRILL_WAVE: char = '\u{EAA4}';
 
+/// A comma, or the two strokes of a caesura
 pub const fn breath_mark(breath: BreathMark) -> char {
     match breath {
         BreathMark::Comma => '\u{E4CE}',
@@ -207,8 +243,9 @@ pub const fn breath_mark(breath: BreathMark) -> char {
     }
 }
 
-pub const fn fermata(fermata: Fermata, above: bool) -> char {
-    match (fermata, above) {
+/// None for those that the font has no glyph for
+pub const fn fermata(fermata: Fermata, above: bool) -> Option<char> {
+    Some(match (fermata, above) {
         (Fermata::Normal, true) => '\u{E4C0}',
         (Fermata::Normal, false) => '\u{E4C1}',
         (Fermata::Short, true) => '\u{E4C4}',
@@ -217,9 +254,11 @@ pub const fn fermata(fermata: Fermata, above: bool) -> char {
         (Fermata::Long, false) => '\u{E4C7}',
         (Fermata::VeryLong, true) => '\u{E4C8}',
         (Fermata::VeryLong, false) => '\u{E4C9}',
-    }
+        (Fermata::VeryShort | Fermata::HenzeShort | Fermata::HenzeLong, _) => return None,
+    })
 }
 
+/// An articulation over a note, or the one for under it
 pub const fn articulation(articulation: Articulation, above: bool) -> char {
     match (articulation, above) {
         (Articulation::Accent, true) => '\u{E4A0}',
@@ -261,6 +300,51 @@ pub const fn dynamic(dynamic: Dynamic) -> char {
     }
 }
 
+/// How many staff spaces the em of a music font is
+pub const EM_SPACES: f32 = 4.0;
+
+/// The glyphs of a dynamic such as sfz: one for all of it if there is such a one, or else one for
+/// each letter; None for a letter that dynamics do not have
+pub fn dynamic_letters(words: &str) -> Option<String> {
+    let whole = match words {
+        "ppppp" => Some(Dynamic::Ppppp),
+        "pppp" => Some(Dynamic::Pppp),
+        "ppp" => Some(Dynamic::Ppp),
+        "pp" => Some(Dynamic::Pp),
+        "mp" => Some(Dynamic::Mp),
+        "mf" => Some(Dynamic::Mf),
+        "ff" => Some(Dynamic::Ff),
+        "fff" => Some(Dynamic::Fff),
+        "ffff" => Some(Dynamic::Ffff),
+        "fffff" => Some(Dynamic::Fffff),
+        "sf" => Some(Dynamic::Sf),
+        "sfz" => Some(Dynamic::Sfz),
+        "fz" => Some(Dynamic::Fz),
+        "rfz" => Some(Dynamic::Rfz),
+        "fp" => Some(Dynamic::Fp),
+        "sfp" => Some(Dynamic::Sfp),
+        _ => None,
+    };
+    if let Some(whole) = whole {
+        return Some(dynamic(whole).to_string());
+    }
+    let mut letters = String::new();
+    for letter in words.chars() {
+        letters.push(match letter {
+            'p' => '\u{E520}',
+            'm' => '\u{E521}',
+            'f' => '\u{E522}',
+            'r' => '\u{E523}',
+            's' => '\u{E524}',
+            'z' => '\u{E525}',
+            'n' => '\u{E526}',
+            _ => return None,
+        });
+    }
+    Some(letters)
+}
+
+/// A single note on the staff, as one glyph with its head, its stem and its flag
 pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
     if stem_up {
         return code_point(Symbol::Note(duration));
@@ -278,6 +362,23 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
     }
 }
 
+/// The bare head of a note in this shape, as for [`notehead`]; the font has no hollow x for longer
+/// notes, but `Canvas::hollow_cross` draws one that is as large as this, and no slashes at all
+pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<char> {
+    let glyph = match shape {
+        HeadShape::Normal => notehead(duration),
+        HeadShape::Cross => NOTEHEAD_CROSS,
+        HeadShape::Diamond => match duration {
+            Duration::DoubleWhole => NOTEHEAD_DIAMOND_DOUBLE_WHOLE,
+            Duration::Whole => NOTEHEAD_DIAMOND_WHOLE,
+            _ => NOTEHEAD_DIAMOND,
+        },
+        HeadShape::Slash => return None,
+    };
+    Some(glyph)
+}
+
+/// The bare head of a note, without a stem: beamed notes and chords are drawn with it
 pub const fn notehead(duration: Duration) -> char {
     match duration {
         Duration::DoubleWhole => NOTEHEAD_DOUBLE_WHOLE,
@@ -304,6 +405,7 @@ pub const fn flag(duration: Duration, stem_up: bool) -> Option<char> {
     }
 }
 
+/// A rest on the staff, without the ledger line of the picker's whole and half rests
 pub const fn staff_rest(duration: Duration) -> char {
     match duration {
         Duration::DoubleWhole => DOUBLE_WHOLE_REST,
@@ -326,6 +428,30 @@ pub const fn bar_rest(time: Time) -> char {
         4..=7 => LONGA_REST,
         _ => MAXIMA_REST,
     }
+}
+
+/// The rests for so many bars, next to each other: as few as add up to that
+pub fn bar_rests(time: Time, count: u32) -> Vec<char> {
+    let whole_rests = match bar_rest(time) {
+        MAXIMA_REST => 8,
+        LONGA_REST => 4,
+        DOUBLE_WHOLE_REST => 2,
+        _ => 1,
+    };
+    let mut left = whole_rests * count;
+    let mut rests: Vec<char> = Vec::new();
+    for (rest, length) in [
+        (MAXIMA_REST, 8),
+        (LONGA_REST, 4),
+        (DOUBLE_WHOLE_REST, 2),
+        (STAFF_WHOLE_REST, 1),
+    ] {
+        while left >= length {
+            rests.push(rest);
+            left -= length;
+        }
+    }
+    rests
 }
 
 /// The note of a tempo mark; Leland does not have those of a 64th and a 128th, so Luna

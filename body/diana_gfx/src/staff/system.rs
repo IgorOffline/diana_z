@@ -2,16 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{Bar, Barline, Time, TimeChange};
+use diana_music::{AccidentalStyle, Bar, Barline, Time, TimeChange};
 
-use super::barline::StaffGroup;
 use super::ending::EndingSpan;
+use super::group::GroupMap;
 use super::line::LineGroup;
 use super::part::Part;
 use super::repeat::RepeatSign;
 
 pub(super) const STAFF_DISTANCE: f32 = 9.0;
-const PIANO_DISTANCE: f32 = 10.5;
+/// Between staves that nothing joins, after a piano or group and before one inside a group
+const GROUP_DISTANCE: f32 = 10.5;
 const SYSTEM_DISTANCE: f32 = 11.0;
 /// At least this much between what is under one staff and what is over the next
 const STAFF_CLEARANCE: f32 = 0.8;
@@ -24,7 +25,7 @@ pub(super) struct System {
     pub(super) lines: LineGroup,
     /// The height of each staff's bottom line, from the top staff down
     pub(super) staves: Vec<f32>,
-    pub(super) groups: Vec<StaffGroup>,
+    pub(super) groups: GroupMap,
     pub(super) bars: Vec<Bar>,
     /// The tick that its music starts at, which is later than the start of its first bar when
     /// that bar is a pickup
@@ -36,6 +37,8 @@ pub(super) struct System {
     pub(super) new_times: Vec<TimeChange>,
     /// Whether time signatures are only numbers, by the ticks from which on that holds
     pub(super) numeric_times: BTreeMap<u32, bool>,
+    /// The same for which notes have accidentals, for every staff
+    pub(super) accidental_styles: Vec<BTreeMap<u32, AccidentalStyle>>,
     /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
     pub(super) bars_go_on: BTreeSet<u32>,
     /// The repeat signs of the whole score, by their ticks
@@ -48,15 +51,6 @@ pub(super) struct System {
     pub(super) is_trial: bool,
     /// How many times as much room as usual its notes have after them, to fill a page
     pub(super) stretch: f32,
-}
-
-pub(super) fn ends_piano(groups: &[StaffGroup], staff: usize) -> bool {
-    for group in groups {
-        if group.is_piano && group.last == staff {
-            return true;
-        }
-    }
-    false
 }
 
 impl System {
@@ -76,8 +70,8 @@ impl System {
         for (staff, part) in parts.iter().enumerate() {
             let distance = if staff == 0 {
                 SYSTEM_DISTANCE
-            } else if ends_piano(&self.groups, staff - 1) {
-                PIANO_DISTANCE
+            } else if self.groups.are_apart(staff - 1, staff) {
+                GROUP_DISTANCE
             } else {
                 STAFF_DISTANCE
             };
@@ -102,6 +96,13 @@ impl System {
             }
         }
         None
+    }
+
+    pub(super) fn accidental_style(&self, staff: usize, tick: u32) -> AccidentalStyle {
+        match self.accidental_styles[staff].range(..=tick).next_back() {
+            Some((_, &style)) => style,
+            None => AccidentalStyle::Default,
+        }
     }
 
     /// Whether a time signature at this tick is only numbers, not a C

@@ -2,9 +2,10 @@ mod addition;
 mod piece;
 
 use crate::{
-    Articulation, Barline, Bow, BreathMark, ChordName, Clef, Duration, Dynamic, Ending, Fermata,
-    Grace, Hairpin, HairpinWord, JumpSign, Key, Length, Mark, NoteFinger, Pedal, Pitch,
-    ShownAccidental, Side, Sign, Syllable, Technique, Tempo, Time,
+    AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName,
+    Clef, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign,
+    Key, Length, Mark, NoteFinger, NotePluck, NoteString, Pedal, Pitch, ShownAccidental, Side,
+    Sign, Syllable, Technique, Tempo, TextPart, Time, TremoloPlace, VerseNumber,
 };
 
 /// One thing a musician plays: a note, a chord or a rest, with its length
@@ -14,6 +15,10 @@ pub struct Event {
     pitches: Vec<Pitch>,
     length: Length,
     bar_rest: Option<Time>,
+    bar_count: u32,
+    rest_goes_on: Option<bool>,
+    rest_pitch: Option<Pitch>,
+    again: Option<Again>,
     is_skip: bool,
     tempo: Option<Tempo>,
     tempo_words: Option<String>,
@@ -24,6 +29,7 @@ pub struct Event {
     staff: Option<usize>,
     time: Option<Time>,
     numeric_times: Option<bool>,
+    accidental_style: Option<AccidentalStyle>,
     ottava: Option<i32>,
     grace: Option<Grace>,
     other_voices: Vec<Vec<Event>>,
@@ -47,7 +53,12 @@ pub struct Event {
     jump_after: Option<String>,
     is_tied: bool,
     slides: bool,
-    has_arpeggio: bool,
+    heads: HeadShape,
+    is_hidden: bool,
+    /// The notes of a chord with the head of a harmonic, whatever the others have
+    harmonics: Vec<usize>,
+    arpeggio: Option<Arpeggio>,
+    bend_after: Option<i8>,
     has_open_tie_after: bool,
     has_open_tie_before: bool,
     starts_beam: bool,
@@ -71,14 +82,20 @@ pub struct Event {
     bow: Option<Bow>,
     fingers: Vec<u8>,
     note_fingers: Vec<NoteFinger>,
+    note_strings: Vec<NoteString>,
+    note_plucks: Vec<NotePluck>,
     shown_accidentals: Vec<ShownAccidental>,
-    texts_over: Vec<String>,
-    texts_under: Vec<String>,
+    is_in_parentheses: bool,
+    notes_in_parentheses: Vec<usize>,
+    texts_over: Vec<Vec<TextPart>>,
+    texts_under: Vec<Vec<TextPart>>,
     syllables: Vec<Syllable>,
+    verse_numbers: Vec<VerseNumber>,
     held_verses: Vec<usize>,
     chord_name: Option<ChordName>,
     techniques: Vec<Technique>,
     tremolo: Option<Duration>,
+    tremolo_place: Option<TremoloPlace>,
     articulations: Vec<Articulation>,
     /// Only for signs that are not where they always are
     sides: Vec<(Sign, Side)>,
@@ -95,6 +112,10 @@ impl Event {
             pitches,
             length,
             bar_rest: None,
+            bar_count: 1,
+            rest_goes_on: None,
+            rest_pitch: None,
+            again: None,
             is_skip: false,
             tempo: None,
             tempo_words: None,
@@ -105,6 +126,7 @@ impl Event {
             staff: None,
             time: None,
             numeric_times: None,
+            accidental_style: None,
             ottava: None,
             grace: None,
             other_voices: Vec::new(),
@@ -128,7 +150,11 @@ impl Event {
             jump_after: None,
             is_tied: false,
             slides: false,
-            has_arpeggio: false,
+            heads: HeadShape::Normal,
+            is_hidden: false,
+            harmonics: Vec::new(),
+            arpeggio: None,
+            bend_after: None,
             has_open_tie_after: false,
             has_open_tie_before: false,
             starts_beam: false,
@@ -152,14 +178,20 @@ impl Event {
             bow: None,
             fingers: Vec::new(),
             note_fingers: Vec::new(),
+            note_strings: Vec::new(),
+            note_plucks: Vec::new(),
             shown_accidentals: Vec::new(),
+            is_in_parentheses: false,
+            notes_in_parentheses: Vec::new(),
             texts_over: Vec::new(),
             texts_under: Vec::new(),
             syllables: Vec::new(),
+            verse_numbers: Vec::new(),
             held_verses: Vec::new(),
             chord_name: None,
             techniques: Vec::new(),
             tremolo: None,
+            tremolo_place: None,
             articulations: Vec::new(),
             sides: Vec::new(),
         }
@@ -183,19 +215,33 @@ impl Event {
         rest
     }
 
+    /// A sign that plays the music right before it again, which has no notes itself
+    pub fn again(again: Again) -> Event {
+        let mut event = Event::rest(Length::new(Duration::Whole, 0));
+        // The one over two bars is drawn with their barline
+        event.is_skip = matches!(again.sign, AgainSign::TwoBars | AgainSign::TwoBarsEnd);
+        event.again = Some(again);
+        event
+    }
+
     pub fn pitches(&self) -> &[Pitch] {
         &self.pitches
     }
 
-    /// How it is written: a rest that fills its bar is a whole one, however long it lasts
+    /// How it is written: a rest that fills its bar is a whole one, however long it lasts, and the
+    /// two notes of a tremolo are each as long as both of them last
     pub fn length(&self) -> Length {
         self.length
     }
 
     /// How long it lasts, in the ticks of [`Duration::ticks`]
     pub fn ticks(&self) -> u32 {
+        if let Some(again) = self.again {
+            return again.ticks;
+        }
         match self.bar_rest {
-            Some(time) => time.bar_ticks(),
+            Some(time) => time.bar_ticks() * self.bar_count,
+            None if self.tremolo_place.is_some() => self.length.ticks() / 2,
             None => self.length.ticks(),
         }
     }
@@ -302,6 +348,11 @@ impl Event {
         self.is_fine
     }
 
+    /// Which notes of its staff have accidentals from here on; None when it stays as before
+    pub fn accidental_style(&self) -> Option<AccidentalStyle> {
+        self.accidental_style
+    }
+
     /// Whether time signatures are only numbers from here on; None when it stays as before
     pub fn numeric_times(&self) -> Option<bool> {
         self.numeric_times
@@ -353,6 +404,38 @@ impl Event {
         self.bar_rest
     }
 
+    /// For how many bars it rests, in one bar with their number over it; 1 for anything else
+    pub fn bar_count(&self) -> u32 {
+        self.bar_count
+    }
+
+    /// For a rest that is a later bar of the same rest as the one before, whether that asks for one
+    /// bar with a number in place of all of them; None for anything else
+    pub fn rest_goes_on(&self) -> Option<bool> {
+        self.rest_goes_on
+    }
+
+    /// The note that this rest is as high as; None when it has its usual place
+    pub fn rest_pitch(&self) -> Option<Pitch> {
+        self.rest_pitch
+    }
+
+    /// Whether it is a rest or a sign for a whole bar, which is in the middle of it
+    pub fn fills_bar(&self) -> bool {
+        self.bar_rest.is_some() || self.again.is_some_and(|again| again.sign.fills_bar())
+    }
+
+    /// The sign that it is; None for a note, chord or rest
+    pub fn again_sign(&self) -> Option<Again> {
+        self.again
+    }
+
+    /// Whether it is not drawn itself, but takes the same room and sounds the same, and the ties,
+    /// slurs and marks at it are still drawn
+    pub fn is_hidden(&self) -> bool {
+        self.is_hidden
+    }
+
     pub fn is_skip(&self) -> bool {
         self.is_skip
     }
@@ -366,6 +449,12 @@ impl Event {
         self.is_tied
     }
 
+    /// How many steps of the staff a curve after it rises, or falls when below 0, as in jazz; it is
+    /// only drawn: when played the note stays as it is
+    pub fn bend_after(&self) -> Option<i8> {
+        self.bend_after
+    }
+
     pub fn has_open_tie_after(&self) -> bool {
         self.has_open_tie_after
     }
@@ -374,8 +463,18 @@ impl Event {
         self.has_open_tie_before
     }
 
-    pub fn has_arpeggio(&self) -> bool {
-        self.has_arpeggio
+    /// The head of this one of its pitches
+    pub fn head_shape(&self, pitch: Pitch) -> HeadShape {
+        for &note in &self.harmonics {
+            if self.pitches().get(note) == Some(&pitch) {
+                return HeadShape::Diamond;
+            }
+        }
+        self.heads
+    }
+
+    pub fn arpeggio(&self) -> Option<Arpeggio> {
+        self.arpeggio
     }
 
     /// Whether it slides on to the next note or chord: its first pitch to the first one there, and
@@ -478,22 +577,46 @@ impl Event {
         &self.note_fingers
     }
 
+    pub fn note_strings(&self) -> &[NoteString] {
+        &self.note_strings
+    }
+
+    pub fn note_plucks(&self) -> &[NotePluck] {
+        &self.note_plucks
+    }
+
+    /// Whether one pair of parentheses is around all of it, as it may be left out or hardly be
+    /// heard; it is only drawn: when played it sounds the same
+    pub fn is_in_parentheses(&self) -> bool {
+        self.is_in_parentheses
+    }
+
+    /// The places in [`Event::pitches`] of the notes with a pair of parentheses of their own
+    pub fn notes_in_parentheses(&self) -> &[usize] {
+        &self.notes_in_parentheses
+    }
+
     pub fn shown_accidentals(&self) -> &[ShownAccidental] {
         &self.shown_accidentals
     }
 
-    /// The words over it, from the nearest to the farthest
-    pub fn texts_over(&self) -> &[String] {
+    /// The words over it, from the nearest to the farthest, each with its parts of different styles
+    pub fn texts_over(&self) -> &[Vec<TextPart>] {
         &self.texts_over
     }
 
-    pub fn texts_under(&self) -> &[String] {
+    pub fn texts_under(&self) -> &[Vec<TextPart>] {
         &self.texts_under
     }
 
     /// The syllables of lyrics that are sung to it, one for each verse that has one here
     pub fn syllables(&self) -> &[Syllable] {
         &self.syllables
+    }
+
+    /// The numbers of verses in front of its syllables
+    pub fn verse_numbers(&self) -> &[VerseNumber] {
+        &self.verse_numbers
     }
 
     /// The verses whose syllable from a note before is held over this one, under a line
@@ -536,10 +659,17 @@ impl Event {
         self.tremolo
     }
 
+    /// None when it has no tremolo, or one that only strikes it again and again
+    pub fn tremolo_place(&self) -> Option<TremoloPlace> {
+        self.tremolo_place
+    }
+
     /// How many lines through its stem show the tremolo, besides the flags or beams that it has: a
-    /// quarter with a tremolo of sixteenths has 2, and an eighth 1; 0 without a tremolo
+    /// quarter with a tremolo of sixteenths has 2, and an eighth 1; 0 without a
+    /// tremolo, or with one between two notes, which has beams
     pub fn tremolo_lines(&self) -> u32 {
         match self.tremolo {
+            Some(_) if self.tremolo_place.is_some() => 0,
             Some(each) => each.beams().saturating_sub(self.length.duration.beams()),
             None => 0,
         }

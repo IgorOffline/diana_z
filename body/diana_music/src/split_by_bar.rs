@@ -31,7 +31,11 @@ fn split_from(events: &[Event], start: u32, meter: &Meter) -> Vec<Event> {
         }
         event = event.with_other_voices(others);
         let total = event.ticks();
-        if event.length().tuplet.is_some() || event.fills_bar_of().is_some() {
+        if event.length().tuplet.is_some()
+            || event.fills_bar()
+            || event.again_sign().is_some()
+            || event.tremolo_place().is_some()
+        {
             split.push(event);
             position += total;
             continue;

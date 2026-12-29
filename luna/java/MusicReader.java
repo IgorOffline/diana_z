@@ -15,7 +15,6 @@ import luna.Music.InstrumentName;
 import luna.Music.JumpSign;
 import luna.Music.Key;
 import luna.Music.Length;
-import luna.Music.PianoStaff;
 import luna.Music.RehearsalMark;
 import luna.Music.Score;
 import luna.Music.Staff;
@@ -117,37 +116,15 @@ public class MusicReader {
    * the staves first, as they hold for the staves before them too
    */
   public Score score(LunaParser.ScoreContext ctx) {
-    List<LunaParser.StaffContext> written = new ArrayList<LunaParser.StaffContext>();
-    List<PianoStaff> pianos = new ArrayList<PianoStaff>();
-    // Each line of chord names, by the place of the staff after it
-    TreeMap<Integer, LunaParser.ChordNamesContext> chordNames =
-        new TreeMap<Integer, LunaParser.ChordNamesContext>();
-    LunaParser.ChordNamesContext lastChords = null;
-    for (LunaParser.ScorePartContext part : ctx.scorePart()) {
-      if (part.chordNames() != null) {
-        if (lastChords != null) {
-          throw CompileError.at(
-              part, "a staff has one line of chord names at most: join these to the ones before");
-        }
-        lastChords = part.chordNames();
-        chordNames.put(written.size(), lastChords);
-        continue;
-      }
-      lastChords = null;
-      if (part.staff() != null) {
-        written.add(part.staff());
-      } else {
-        int first = written.size();
-        written.addAll(part.pianoStaff().staff());
-        InstrumentName name = HeaderReader.instrumentName(part.pianoStaff().with());
-        pianos.add(new PianoStaff(first, written.size() - 1, name));
-      }
-    }
+    StaffReader parts = new StaffReader();
+    parts.read(ctx.scorePart());
+    List<LunaParser.StaffContext> written = parts.staves;
     List<StaffSetup> settings = new ArrayList<StaffSetup>();
     for (LunaParser.StaffContext staff : written) {
       settings.add(settings(staff));
     }
     nameStaves(written, settings);
+    VoiceReader.checkNames(written);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
     if (BarReader.sharedTime(settings) != null) {
@@ -176,7 +153,7 @@ public class MusicReader {
       Clef clef = staff.clef == null ? DEFAULT_CLEF : SymbolReader.clef(staff.clef);
       Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
       List<Event> events = events(music.get(i), bars, staff);
-      LyricsReader.add(written.get(i).lyrics(), events);
+      LyricsReader.add(written.get(i), parts.lyricsLines.get(i), events);
       InstrumentName name = HeaderReader.instrumentName(written.get(i).with());
       staves.add(new Staff(name, clef, key, BarReader.firstTime(times), pickup, events));
     }
@@ -186,22 +163,23 @@ public class MusicReader {
     checkSameFines();
     numberMarks();
     numberSigns();
-    if (lastChords != null) {
-      throw CompileError.at(
-          lastChords, "chord names go right before the staff that they are over, not after it");
-    }
     List<ChordLine> chordLines = new ArrayList<ChordLine>();
     int staffTicks = 0;
     for (List<Item> items : music) {
       staffTicks = Math.max(staffTicks, Item.ticks(items));
     }
-    for (Map.Entry<Integer, LunaParser.ChordNamesContext> line : chordNames.entrySet()) {
+    for (Map.Entry<Integer, LunaParser.ChordNamesContext> line : parts.chordNames.entrySet()) {
       List<Event> under = staves.get(line.getKey()).events;
       List<Event> chords = ChordReader.events(line.getValue(), bars, staffTicks, under);
       chordLines.add(new ChordLine(line.getKey(), chords));
     }
     return new Score(
-        ctx.name.getText(), HeaderReader.header(ctx.header()), staves, pianos, chordLines);
+        ctx.name.getText(),
+        HeaderReader.header(ctx.header()),
+        staves,
+        parts.pianos,
+        parts.groups,
+        chordLines);
   }
 
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
@@ -231,7 +209,11 @@ public class MusicReader {
   private static StaffSetup settings(LunaParser.StaffContext ctx) {
     StaffSetup settings = new StaffSetup();
     Map<String, Integer> given = new HashMap<String, Integer>();
-    for (LunaParser.SettingContext setting : ctx.setting()) {
+    for (LunaParser.StaffStartContext start : ctx.staffStart()) {
+      LunaParser.SettingContext setting = start.setting();
+      if (setting == null) {
+        continue;
+      }
       String what = setting.start.getText();
       if (given.containsKey(what)) {
         throw CompileError.at(
@@ -259,12 +241,12 @@ public class MusicReader {
    */
   private List<Event> events(List<Item> items, BarCounter bars, StaffSetup settings) {
     BarCheck.checkBars(items, bars, bars.start);
-    items = BarCheck.withOneRestPerBar(items, bars, bars.start);
+    items = BarCheck.withBars(items, bars, bars.start);
     checkTempos(items);
     StaffCheck.checkStaffChanges(items, settings.index, settings);
     StaffCheck.checkKeysAndClefs(items, settings);
     StaffCheck.checkOttavas(items);
-    StaffCheck.checkTimeStyles(items);
+    StaffCheck.checkStyles(items);
     LineCheck.checkGraces(items);
     LineCheck.checkTies(items);
     LineCheck.checkSlides(items);
@@ -317,12 +299,12 @@ public class MusicReader {
         changes.partial = SymbolReader.written(item.pickup.length());
       } else if (item.grace != null) {
         directions.checkBefore(item.grace);
-        changes.grace = item.grace.grace;
+        changes.grace = directions.withLook(item.grace.grace);
         noteGrace(position, changes.mark == null ? null : lastMark, lastSign);
       } else if (!item.otherVoices.isEmpty()) {
-        isInVoices = true;
         staffAround = staff;
-        directions = new HandDirection(true);
+        directions = item.isSameVoice ? around.inVoices() : new HandDirection(true);
+        isInVoices = !item.isSameVoice;
         int start = bars.start + position;
         for (List<Item> voice : item.wholeVoices) {
           checkOtherVoice(voice, bars, start);
@@ -336,8 +318,11 @@ public class MusicReader {
         }
       } else if (item.isVoicesEdge) {
         isInVoices = false;
+        if (item.isSameVoice) {
+          around = directions.afterVoices();
+        }
         directions = around;
-        if (staff != staffAround) {
+        if (staff != staffAround && !item.isSameVoice) {
           staff = staffAround;
           changes.staff = staff;
         }
@@ -405,6 +390,8 @@ public class MusicReader {
         checked.get(checked.size() - 1).changes.endsCadenza = true;
       } else if (item.timeStyle != null) {
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
+      } else if (item.accidentalStyle != null) {
+        changes.accidentalStyle = SymbolReader.accidentalStyle(item.accidentalStyle);
       } else if (item.lineBreak != null) {
         addLineBreak(item.lineBreak, checked);
       } else if (item.jumpSign != null) {
@@ -420,7 +407,7 @@ public class MusicReader {
       } else if (item.breath != null) {
         addBreath(item.breath, checked);
       } else if (item.afterGrace != null) {
-        checked.get(checked.size() - 1).changes.afterGrace = item.afterGrace;
+        checked.get(checked.size() - 1).changes.afterGrace = directions.withLook(item.afterGrace);
       } else if (item.fine != null) {
         addFine(item, checked);
         lastFine = item.fine;
@@ -441,9 +428,10 @@ public class MusicReader {
         if (endsAt != null) {
           throw CompileError.at(endsAt, whyEnds);
         }
-        directions.addTo(item.event, changes.sides);
+        directions.addTo(item.event, changes);
         Event event = item.event.withChanges(changes);
         event.isInVoices = isInVoices;
+        directions.addLook(event);
         checked.add(event);
         changes = new ChangeGroup();
         lastSign = null;
@@ -464,7 +452,7 @@ public class MusicReader {
 
   private static void checkOtherVoice(List<Item> items, BarCounter bars, int start) {
     BarCheck.checkBars(items, bars, start);
-    items = BarCheck.withOneRestPerBar(items, bars, start);
+    items = BarCheck.withBars(items, bars, start);
     LineCheck.checkGraces(items);
     LineCheck.checkBeams(items, bars, start);
     LineCheck.checkTies(items);
@@ -481,7 +469,7 @@ public class MusicReader {
    */
   private List<Event> otherVoice(
       List<Item> items, BarCounter bars, int start, int staff, StaffSetup settings) {
-    items = BarCheck.withOneRestPerBar(items, bars, start);
+    items = BarCheck.withBars(items, bars, start);
     List<Event> events = new ArrayList<Event>();
     ChangeGroup changes = new ChangeGroup();
     if (staff != settings.index) {
@@ -508,9 +496,11 @@ public class MusicReader {
         events.get(events.size() - 1).changes.sign = sharedSign(item.jumpSign, position);
       } else if (item.timeStyle != null) {
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
+      } else if (item.accidentalStyle != null) {
+        changes.accidentalStyle = SymbolReader.accidentalStyle(item.accidentalStyle);
       } else if (item.grace != null) {
         directions.checkBefore(item.grace);
-        changes.grace = item.grace.grace;
+        changes.grace = directions.withLook(item.grace.grace);
         noteGrace(position, lastMark, lastSign);
       } else if (item.staffChange != null) {
         changes.staff = StaffCheck.place(item.staffChange, settings);
@@ -529,12 +519,14 @@ public class MusicReader {
       } else if (item.breath != null) {
         addBreath(item.breath, events);
       } else if (item.afterGrace != null) {
-        events.get(events.size() - 1).changes.afterGrace = item.afterGrace;
+        events.get(events.size() - 1).changes.afterGrace = directions.withLook(item.afterGrace);
       } else if (item.direction != null) {
         directions.change(item.direction, item.goesOn);
       } else if (item.event != null) {
-        directions.addTo(item.event, changes.sides);
-        events.add(item.event.withChanges(changes));
+        directions.addTo(item.event, changes);
+        Event event = item.event.withChanges(changes);
+        directions.addLook(event);
+        events.add(event);
         changes = new ChangeGroup();
         lastMark = null;
         lastSign = null;

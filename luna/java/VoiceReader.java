@@ -2,13 +2,20 @@ package luna;
 
 import compiler.CompileError;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
 
 /** Puts several voices together on one staff, also where a repeat sign cuts them into parts */
 final class VoiceReader {
+  private static final List<String> NUMBERS =
+      Arrays.asList("\\voiceOne", "\\voiceTwo", "\\voiceThree", "\\voiceFour");
+
   /** Voices without repeat signs, as one list: the first voice, with the others where it starts */
   static List<Item> together(List<List<Item>> voices) {
     List<Item> first = voices.get(0);
@@ -31,6 +38,104 @@ final class VoiceReader {
     items.add(Item.voicesEnd());
     items.addAll(changes);
     return items;
+  }
+
+  /** Each \new Voice with a name needs one of its own, so that lyrics are for only one of them */
+  static void checkNames(List<LunaParser.StaffContext> staves) {
+    Map<String, Integer> lines = new HashMap<String, Integer>();
+    for (LunaParser.StaffContext staff : staves) {
+      for (LunaParser.VoiceContext voice : staff.voice()) {
+        if (voice.name == null) {
+          continue;
+        }
+        Integer before = lines.put(voice.name.getText(), voice.start.getLine());
+        if (before != null) {
+          throw CompileError.at(
+              voice.name,
+              "the voice on line "
+                  + before
+                  + " is "
+                  + voice.name.getText()
+                  + " already: each needs a name of its own");
+        }
+      }
+    }
+  }
+
+  /** Takes out the \voiceOne that the first of several \new Voice starts with, and so on */
+  static void takeNumber(List<Item> items, ParserRuleContext ctx, int place) {
+    String expected = NUMBERS.get(place);
+    if (items.isEmpty() || !isNumber(items.get(0), expected)) {
+      throw CompileError.at(
+          ctx,
+          "this is voice "
+              + (place + 1)
+              + " of its staff: start it with "
+              + expected
+              + (ctx instanceof LunaParser.VoiceContext ? ", as in \\new Voice { " : ", as in { ")
+              + expected
+              + " c'4 }");
+    }
+    items.remove(0);
+    for (Item item : items) {
+      if (item.voiceNumber != null) {
+        throw notAtStart(item.voiceNumber);
+      }
+    }
+  }
+
+  private static boolean isNumber(Item item, String expected) {
+    return item.voiceNumber != null && item.voiceNumber.getText().equals(expected);
+  }
+
+  static CompileError notAtStart(Token number) {
+    return CompileError.at(
+        number,
+        "a "
+            + number.getText()
+            + " is only for the start of one of several \\new Voice in a staff, as in \\new Staff"
+            + " << \\new Voice { \\voiceOne c''4 } \\new Voice { \\voiceTwo e'4 } >>");
+  }
+
+  /** << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>, not << { } \\ { } >> */
+  static boolean isSameVoice(LunaParser.EventContext event) {
+    return event.voices() != null
+        && !event.voices().body().isEmpty()
+        && !event.voices().voice().isEmpty();
+  }
+
+  /**
+   * Each \oneVoice is right after voices of which the first one goes on, and they all have one; a |
+   * may be between
+   */
+  static void checkOneVoice(List<LunaParser.EventContext> events) {
+    LunaParser.EventContext open = null;
+    for (LunaParser.EventContext event : events) {
+      if (event.barCheck() != null) {
+        continue;
+      }
+      if (event.oneVoice() == null) {
+        if (open != null) {
+          throw noOneVoice(open);
+        }
+      } else if (open == null) {
+        throw CompileError.at(
+            event,
+            "a \\oneVoice comes right after several voices, as in << { \\voiceOne c''4 } \\new"
+                + " Voice { \\voiceTwo e'4 } >> \\oneVoice");
+      }
+      open = isSameVoice(event) ? event : null;
+    }
+    if (open != null) {
+      throw noOneVoice(open);
+    }
+  }
+
+  private static CompileError noOneVoice(LunaParser.EventContext voices) {
+    return CompileError.at(
+        voices.stop,
+        "write \\oneVoice after this >>, as the voice in the first { } goes on: << { \\voiceOne"
+            + " c''4 } \\new Voice { \\voiceTwo e'4 } >> \\oneVoice");
   }
 
   /**
@@ -241,6 +346,7 @@ final class VoiceReader {
     for (int i = voice.size() - 1; voice.get(i).event == null; i--) {
       Item item = voice.get(i);
       boolean isSignature = item.key != null || item.time != null || item.timeStyle != null;
+      isSignature |= item.accidentalStyle != null;
       boolean isForStaff = isSignature || item.clef != null || item.ottava != null;
       boolean isMark = item.tempo != null || item.rehearsalMark != null || item.startWords != null;
       if (isForStaff || isMark) {
