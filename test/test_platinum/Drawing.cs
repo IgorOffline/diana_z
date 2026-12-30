@@ -185,8 +185,12 @@ public class Drawing
         foreach (Match match in glyphPath.Matches(svg))
         {
             double scale = match.Groups[3].Success ? Number(match, 3) : 1;
-            glyphs.Add(new Glyph(match.Groups[4].Value, Number(match, 1), Number(match, 2),
-                scale));
+            glyphs.Add(new Glyph.Builder()
+                .Code(match.Groups[4].Value)
+                .X(Number(match, 1))
+                .Y(Number(match, 2))
+                .Scale(scale)
+                .Build());
         }
         AddSigns("U", cupPath.Matches(svg));
         AddSigns("V", pointPath.Matches(svg));
@@ -216,16 +220,24 @@ public class Drawing
         }
         foreach (Match match in tiePath.Matches(svg))
         {
-            Ties.Add(new Tie(Number(match, 1), Number(match, 4), Number(match, 2),
-                Number(match, 3)));
+            Ties.Add(new Tie.Builder()
+                .FromX(Number(match, 1))
+                .ToX(Number(match, 4))
+                .Start(Number(match, 2))
+                .Control(Number(match, 3))
+                .Build());
         }
         foreach (Match match in dashedPath.Matches(svg))
         {
             DashedCurve curve = new DashedCurve();
             foreach (Match one in dash.Matches(match.Groups[1].Value))
             {
-                curve.Dashes.Add(new Tie(Number(one, 1), Number(one, 4), Number(one, 2),
-                    Number(one, 3)));
+                curve.Dashes.Add(new Tie.Builder()
+                    .FromX(Number(one, 1))
+                    .ToX(Number(one, 4))
+                    .Start(Number(one, 2))
+                    .Control(Number(one, 3))
+                    .Build());
             }
             DashedCurves.Add(curve);
         }
@@ -235,7 +247,11 @@ public class Drawing
             {
                 Number(match, 2), Number(match, 3), Number(match, 4), Number(match, 6)
             };
-            Slurs.Add(new Slur(Number(match, 1), Number(match, 5), heights));
+            Slurs.Add(new Slur.Builder()
+                .FromX(Number(match, 1))
+                .ToX(Number(match, 5))
+                .Heights(heights)
+                .Build());
         }
         foreach (Match match in fullBox.Matches(svg))
         {
@@ -256,43 +272,73 @@ public class Drawing
             double toOpen = Number(match, 4) - Number(match, 6);
             double middle = (Number(match, 2) + Number(match, 5)) / 2;
             Hairpins.Add(
-                new Hairpin(Number(match, 1), Number(match, 3), fromOpen, toOpen, middle));
+                new Hairpin.Builder()
+                    .FromX(Number(match, 1))
+                    .ToX(Number(match, 3))
+                    .FromOpen(fromOpen)
+                    .ToOpen(toOpen)
+                    .Y(middle)
+                    .Build());
         }
         foreach (Match match in roundPath.Matches(svg))
         {
-            ArpeggioShape shape = new ArpeggioShape(
-                Number(match, 1), Number(match, 2), Number(match, 4), Number(match, 5));
+            ArpeggioShape shape = new ArpeggioShape.Builder()
+                .FromX(Number(match, 1))
+                .FromY(Number(match, 2))
+                .ToX(Number(match, 4))
+                .ToY(Number(match, 5))
+                .Build();
             // The two ends of a parenthesis are one above the other
             bool isArrow = Math.Abs(shape.ToX - shape.FromX) > 1;
             (isArrow ? Arrows : Parentheses).Add(shape);
         }
         foreach (Match match in slashPath.Matches(svg))
         {
-            Slide slash = new Slide(
-                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4));
+            Slide slash = new Slide.Builder()
+                .FromX(Number(match, 1))
+                .FromY(Number(match, 2))
+                .ToX(Number(match, 3))
+                .ToY(Number(match, 4))
+                .Build();
             (match.Groups[5].Success ? HollowSlashes : Slashes).Add(slash);
         }
         foreach (Match match in crossPath.Matches(svg)) HollowCrosses.Add(Number(match, 1));
         foreach (Match match in bracketPath.Matches(svg))
         {
-            Brackets.Add(new ArpeggioShape(
-                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
+            Brackets.Add(new ArpeggioShape.Builder()
+                .FromX(Number(match, 1))
+                .FromY(Number(match, 2))
+                .ToX(Number(match, 3))
+                .ToY(Number(match, 4))
+                .Build());
         }
         foreach (Match match in wavePath.Matches(svg))
         {
             // The last curve ends at the top
-            Arpeggios.Add(new Arpeggio(Number(match, 1), Number(match, 2), Number(match, 3),
-                match.Groups[3].Captures.Count / 2));
+            Arpeggios.Add(new Arpeggio.Builder()
+                .X(Number(match, 1))
+                .Low(Number(match, 2))
+                .High(Number(match, 3))
+                .Waves(match.Groups[3].Captures.Count / 2)
+                .Build());
         }
         foreach (Match match in slidePath.Matches(svg))
         {
-            Slides.Add(new Slide(
-                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
+            Slides.Add(new Slide.Builder()
+                .FromX(Number(match, 1))
+                .FromY(Number(match, 2))
+                .ToX(Number(match, 3))
+                .ToY(Number(match, 4))
+                .Build());
         }
         foreach (Match match in bendPath.Matches(svg))
         {
-            Bends.Add(new Slide(
-                Number(match, 1), Number(match, 2), Number(match, 3), Number(match, 4)));
+            Bends.Add(new Slide.Builder()
+                .FromX(Number(match, 1))
+                .FromY(Number(match, 2))
+                .ToX(Number(match, 3))
+                .ToY(Number(match, 4))
+                .Build());
         }
         foreach (Match match in pedalLine.Matches(svg)) PedalLines.Add(Number(match, 1));
         foreach (Match match in fullBox.Matches(svg))

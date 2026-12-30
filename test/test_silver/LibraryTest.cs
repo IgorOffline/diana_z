@@ -122,7 +122,7 @@ public class LibraryTest
         return users;
     }
 
-    // One of Diana's crates by its name, or null
+    // One of Diana's crates by its name, if there is one
     private static Member? Find(string name)
     {
         foreach (Member member in Cargo.Members)
@@ -138,7 +138,7 @@ public class LibraryTest
         foreach (string name in user.Members)
         {
             Member? other = Find(name);
-            if (other != null && other.IsInterface()
+            if (other is not null && other.IsInterface()
                 && Path.GetDirectoryName(other.Folder) == Path.GetDirectoryName(user.Folder))
             {
                 return true;
@@ -164,7 +164,7 @@ public class LibraryTest
     private static void AddNeeds(string crate, HashSet<string> needs)
     {
         Member? member = Find(crate);
-        if (member == null) throw new Exception("Diana has no crate " + crate);
+        if (member is null) throw new Exception("Diana has no crate " + crate);
         foreach (string need in member.Members)
         {
             if (needs.Add(need)) AddNeeds(need, needs);

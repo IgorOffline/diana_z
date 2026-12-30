@@ -49,7 +49,10 @@ public partial class SignDrawingTest : DrawingTest
     public void OttavaBracketIsOverGraceNotesToo()
     {
         Assert.That(
-            Draw(new LeftReader("8", "head"), CMajor, "4/4", @"d2 \ottava 1 \grace c''4 d''2"),
+            Draw(new LeftReader.Builder()
+                .Name("8")
+                .Other("head")
+                .Build(), CMajor, "4/4", @"d2 \ottava 1 \grace c''4 d''2"),
             Is.EqualTo("same place"));
     }
 
@@ -80,7 +83,10 @@ public partial class SignDrawingTest : DrawingTest
     public void BreathMarkIsBetweenItsNoteAndWhatComesNext_BreathAndNote()
     {
         Assert.That(
-            Draw(new LeftReader("breath", "sharp"), CMajor, "4/4", @"d4 \breathe fis r2"),
+            Draw(new LeftReader.Builder()
+                .Name("breath")
+                .Other("sharp")
+                .Build(), CMajor, "4/4", @"d4 \breathe fis r2"),
             Is.EqualTo("farther left"));
     }
 
@@ -89,7 +95,10 @@ public partial class SignDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("quarter stem down", "breath"), CMajor, "4/4", @"d4 \breathe r4 r2"),
+                new LeftReader.Builder()
+                    .Name("quarter stem down")
+                    .Other("breath")
+                    .Build(), CMajor, "4/4", @"d4 \breathe r4 r2"),
             Is.EqualTo("farther left"));
     }
 
@@ -108,7 +117,10 @@ public partial class SignDrawingTest : DrawingTest
         string notes, string expected)
     {
         Assert.That(
-            Draw(new LeftReader("breath", "small G clef"), CMajor, "4/4", notes),
+            Draw(new LeftReader.Builder()
+                .Name("breath")
+                .Other("small G clef")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 
@@ -154,7 +166,10 @@ public partial class SignDrawingTest : DrawingTest
     public void TwoStrokesOfACaesuraAreInTheSamePlaces_CaesuraAndNote()
     {
         Assert.That(
-            Draw(new LeftReader("caesura", "sharp"), CMajor, "4/4", @"d4 \caesura fis r2"),
+            Draw(new LeftReader.Builder()
+                .Name("caesura")
+                .Other("sharp")
+                .Build(), CMajor, "4/4", @"d4 \caesura fis r2"),
             Is.EqualTo("farther left"));
     }
 
@@ -188,7 +203,7 @@ public partial class SignDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("breath", "caesura"),
+                new LeftReader.Builder().Name("breath").Other("caesura").Build(),
                 CMajor,
                 "4/4",
                 @"<< { f2 \caesura } \\ { d2 \breathe } >> r2"),

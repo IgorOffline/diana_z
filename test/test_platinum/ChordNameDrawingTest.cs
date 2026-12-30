@@ -28,7 +28,7 @@ public class ChordNameDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new ApartReader("letter s", "letter D"),
+                new ApartReader.Builder().First("letter s").Second("letter D").Build(),
                 @"\chords { c4:7sus4 d } \new Staff { c'4 d' e' f' }"),
             Is.EqualTo("apart"));
     }
@@ -56,7 +56,10 @@ public class ChordNameDrawingTest : DrawingTest
     public void RaisedIsSmallerAndHigher(string chords, string name, string root)
     {
         Assert.That(
-            DrawScore(new RaisedReader(name, root), chords + @" \new Staff { c'1 }"),
+            DrawScore(new RaisedReader.Builder()
+                .Name(name)
+                .Other(root)
+                .Build(), chords + @" \new Staff { c'1 }"),
             Is.EqualTo("smaller, higher"));
     }
 
@@ -101,7 +104,10 @@ public class ChordNameDrawingTest : DrawingTest
         "letter b", "letter G", "over")]
     public void LinesOfNamesAreInOrder(string staves, string upper, string lower, string expected)
     {
-        Assert.That(DrawScore(new LineOrderReader(upper, lower), staves), Does.EndWith(expected));
+        Assert.That(DrawScore(new LineOrderReader.Builder()
+            .Upper(upper)
+            .Lower(lower)
+            .Build(), staves), Does.EndWith(expected));
     }
 
     // Do and Re are names too, with their accidentals after them

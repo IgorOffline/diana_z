@@ -1,5 +1,7 @@
 #:property LangVersion=11
 #:property PublishAot=false
+#:property Nullable=enable
+#:property WarningsAsErrors=$(WarningsAsErrors);nullable
 #:property NoWarn=$(NoWarn);CA2266
 #:include ../../test/test_common/Project.cs
 
@@ -207,7 +209,8 @@ static class Core
     {
         try
         {
-            return Process.Start(info)!;
+            return Process.Start(info)
+                ?? throw new InvalidOperationException("could not start " + info.FileName);
         }
         catch (Win32Exception e)
         {
@@ -476,8 +479,9 @@ static class Core
     static void PlayRhythm()
     {
         StreamReader log = StartProgram("rhythm").StandardError;
+        // ReadLine gives no line once the program has closed its log
         string? line = log.ReadLine();
-        while (line != null)
+        while (line is not null)
         {
             Console.Error.WriteLine(line);
             if (line.Contains(": finished all ")) return;

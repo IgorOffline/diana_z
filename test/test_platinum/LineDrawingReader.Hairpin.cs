@@ -227,10 +227,39 @@ class BendReader : IDrawingReader
     readonly string name;
     readonly string next;
 
-    public BendReader(string name, string next)
+    private BendReader(string name, string next)
     {
         this.name = name;
         this.next = next;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? name;
+        string? next;
+
+        public Builder Name(string name)
+        {
+            this.name = name;
+            return this;
+        }
+
+        public Builder Next(string next)
+        {
+            this.next = next;
+            return this;
+        }
+
+        public BendReader Build()
+        {
+            if (name is null || next is null)
+            {
+                throw new InvalidOperationException("a BendReader needs its name and next");
+            }
+            return new BendReader(name, next);
+        }
     }
 
     public string Read(Drawing drawing)

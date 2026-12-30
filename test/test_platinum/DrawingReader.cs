@@ -243,10 +243,39 @@ class LeftReader : IDrawingReader
     readonly string name;
     readonly string other;
 
-    public LeftReader(string name, string other)
+    private LeftReader(string name, string other)
     {
         this.name = name;
         this.other = other;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? name;
+        string? other;
+
+        public Builder Name(string name)
+        {
+            this.name = name;
+            return this;
+        }
+
+        public Builder Other(string other)
+        {
+            this.other = other;
+            return this;
+        }
+
+        public LeftReader Build()
+        {
+            if (name is null || other is null)
+            {
+                throw new InvalidOperationException("a LeftReader needs its name and other");
+            }
+            return new LeftReader(name, other);
+        }
     }
 
     public string Read(Drawing drawing)
@@ -273,10 +302,39 @@ class HeightReader : IDrawingReader
     readonly string name;
     readonly string other;
 
-    public HeightReader(string name, string other)
+    private HeightReader(string name, string other)
     {
         this.name = name;
         this.other = other;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? name;
+        string? other;
+
+        public Builder Name(string name)
+        {
+            this.name = name;
+            return this;
+        }
+
+        public Builder Other(string other)
+        {
+            this.other = other;
+            return this;
+        }
+
+        public HeightReader Build()
+        {
+            if (name is null || other is null)
+            {
+                throw new InvalidOperationException("a HeightReader needs its name and other");
+            }
+            return new HeightReader(name, other);
+        }
     }
 
     public string Read(Drawing drawing)

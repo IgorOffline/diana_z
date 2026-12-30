@@ -49,7 +49,7 @@ public partial class NoteDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("fermata", "time 3"),
+                new HeightReader.Builder().Name("fermata").Other("time 3").Build(),
                 CMajor,
                 "4/4",
                 @"\compressMMRests R1*3\fermata"),
@@ -63,7 +63,10 @@ public partial class NoteDrawingTest
         string lower, string expected)
     {
         Assert.That(
-            Draw(new LeftReader("p", "quarter stem up"), CMajor, "4/4", @"R1\p", lower),
+            Draw(new LeftReader.Builder()
+                .Name("p")
+                .Other("quarter stem up")
+                .Build(), CMajor, "4/4", @"R1\p", lower),
             Is.EqualTo(expected));
     }
 
@@ -72,7 +75,7 @@ public partial class NoteDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "quarter stem up"),
+                new LeftReader.Builder().Name("tempo quarter").Other("quarter stem up").Build(),
                 CMajor,
                 "4/4",
                 @"c1 \tempo 4 = 90 R1",
@@ -84,7 +87,10 @@ public partial class NoteDrawingTest
     public void WhatStartsWithABarOfRestIsAtItsStart_FermataAtR1()
     {
         Assert.That(
-            Draw(new LeftReader("fermata", "whole rest"), CMajor, "4/4", @"R1\fermata", "c4 c c c"),
+            Draw(new LeftReader.Builder()
+                .Name("fermata")
+                .Other("whole rest")
+                .Build(), CMajor, "4/4", @"R1\fermata", "c4 c c c"),
             Is.EqualTo("same place"));
     }
 

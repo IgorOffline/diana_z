@@ -48,7 +48,8 @@ public static class Project
         info.WorkingDirectory = Root;
         info.RedirectStandardOutput = true;
         foreach (string argument in arguments) info.ArgumentList.Add(argument);
-        using (Process process = Process.Start(info)!)
+        using (Process process = Process.Start(info)
+            ?? throw new InvalidOperationException("could not start " + info.FileName))
         {
             string output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
@@ -75,6 +76,7 @@ public static class Project
     // The compiler fills in the path of this file
     static string ThisFolder([CallerFilePath] string file = "")
     {
-        return Path.GetDirectoryName(file)!;
+        return Path.GetDirectoryName(file)
+            ?? throw new InvalidOperationException(file + " has no folder");
     }
 }

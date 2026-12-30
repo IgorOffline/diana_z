@@ -79,10 +79,39 @@ class ApartReader : IDrawingReader
     readonly string first;
     readonly string second;
 
-    public ApartReader(string first, string second)
+    private ApartReader(string first, string second)
     {
         this.first = first;
         this.second = second;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? first;
+        string? second;
+
+        public Builder First(string first)
+        {
+            this.first = first;
+            return this;
+        }
+
+        public Builder Second(string second)
+        {
+            this.second = second;
+            return this;
+        }
+
+        public ApartReader Build()
+        {
+            if (first is null || second is null)
+            {
+                throw new InvalidOperationException("an ApartReader needs its first and second");
+            }
+            return new ApartReader(first, second);
+        }
     }
 
     public string Read(Drawing drawing)

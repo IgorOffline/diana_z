@@ -16,7 +16,10 @@ public partial class VoiceDrawingTest
         string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("letter b", "letter A"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("letter b")
+                .Other("letter A")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 
@@ -298,7 +301,7 @@ public partial class VoiceDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("quarter rest", "triplet"),
+                new HeightReader.Builder().Name("quarter rest").Other("triplet").Build(),
                 CMajor,
                 "4/4",
                 @"<< { s2 } \\ { \tuplet 3/2 { r4 r r } } >> d2"),
@@ -372,7 +375,10 @@ public partial class VoiceDrawingTest
     public void DynamicsOfTheFirstVoiceAreOverThoseOfTheSecondOne_DynamicsOfTwoVoices()
     {
         Assert.That(
-            Draw(new HeightReader("p", "mf"), CMajor, "4/4", @"<< { f4\p } \\ { c,\mf } >> r r2"),
+            Draw(new HeightReader.Builder()
+                .Name("p")
+                .Other("mf")
+                .Build(), CMajor, "4/4", @"<< { f4\p } \\ { c,\mf } >> r r2"),
             Is.EqualTo("over"));
     }
 

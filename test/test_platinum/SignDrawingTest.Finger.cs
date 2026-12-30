@@ -157,7 +157,10 @@ public partial class SignDrawingTest
     public void OtherFingersAreSharedOutAsIfThoseByHandWereNotThere_PUnderAFermata()
     {
         Assert.That(
-            Draw(new HeightReader("p", "fermata below"), CMajor, "4/4", @"c4_\fermata\p r r2"),
+            Draw(new HeightReader.Builder()
+                .Name("p")
+                .Other("fermata below")
+                .Build(), CMajor, "4/4", @"c4_\fermata\p r r2"),
             Is.EqualTo("under"));
     }
 
@@ -400,7 +403,10 @@ public partial class SignDrawingTest
     public void ASlideIsInFrontOfItsNote(string notes, string next)
     {
         Assert.That(
-            Draw(new LeftReader("schleifer", next), CMajor, "4/4", notes),
+            Draw(new LeftReader.Builder()
+                .Name("schleifer")
+                .Other(next)
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo("farther left"));
     }
 

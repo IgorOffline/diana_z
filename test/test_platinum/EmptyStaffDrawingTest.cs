@@ -54,7 +54,10 @@ public class EmptyStaffDrawingTest : DrawingTest
     public void DynamicsAreOverOrUnderTheOnlyStaff(string staves, string expected)
     {
         Assert.That(
-            DrawScore(new HeightReader("p", "G clef"), staves), Is.EqualTo(expected));
+            DrawScore(new HeightReader.Builder()
+                .Name("p")
+                .Other("G clef")
+                .Build(), staves), Is.EqualTo(expected));
     }
 
     // The clefs from top to bottom: a treble, an alto and a bass staff over two lines

@@ -56,7 +56,10 @@ public partial class NoteDrawingTest : DrawingTest
     public void SecondHalfOfATieStartsALineWithItsAccidental_ASharpAtALineStart()
     {
         Assert.That(
-            Draw(new LeftReader("sharp", "whole"), CMajor, "4/4", @"fis1~ \break fis1"),
+            Draw(new LeftReader.Builder()
+                .Name("sharp")
+                .Other("whole")
+                .Build(), CMajor, "4/4", @"fis1~ \break fis1"),
             Is.EqualTo("farther left"));
     }
 
@@ -105,7 +108,10 @@ public partial class NoteDrawingTest : DrawingTest
     public void AccidentalShownOnATiedNote_AParenthesisBefore()
     {
         Assert.That(
-            Draw(new LeftReader("left parenthesis", "natural"), CMajor, "4/4", "c?1"),
+            Draw(new LeftReader.Builder()
+                .Name("left parenthesis")
+                .Other("natural")
+                .Build(), CMajor, "4/4", "c?1"),
             Is.EqualTo("farther left"));
     }
 
@@ -113,7 +119,10 @@ public partial class NoteDrawingTest : DrawingTest
     public void AccidentalShownOnATiedNote_AParenthesisAfter()
     {
         Assert.That(
-            Draw(new LeftReader("right parenthesis", "natural"), CMajor, "4/4", "c?1"),
+            Draw(new LeftReader.Builder()
+                .Name("right parenthesis")
+                .Other("natural")
+                .Build(), CMajor, "4/4", "c?1"),
             Is.EqualTo("farther right"));
     }
 
@@ -121,7 +130,10 @@ public partial class NoteDrawingTest : DrawingTest
     public void AccidentalShownOnATiedNote_AParenthesisAndItsNote()
     {
         Assert.That(
-            Draw(new LeftReader("right parenthesis", "whole"), CMajor, "4/4", "c?1"),
+            Draw(new LeftReader.Builder()
+                .Name("right parenthesis")
+                .Other("whole")
+                .Build(), CMajor, "4/4", "c?1"),
             Is.EqualTo("farther left"));
     }
 
@@ -348,7 +360,10 @@ public partial class NoteDrawingTest : DrawingTest
         string notes, string first, string last, string expected)
     {
         Assert.That(
-            Draw(new ParenthesesReader(first, last), CMajor, "4/4", notes), Is.EqualTo(expected));
+            Draw(new ParenthesesReader.Builder()
+                .First(first)
+                .Last(last)
+                .Build(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // Those next to them move away

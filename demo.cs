@@ -1,5 +1,7 @@
 #:property LangVersion=11
 #:property PublishAot=false
+#:property Nullable=enable
+#:property WarningsAsErrors=$(WarningsAsErrors);nullable
 #:property NoWarn=$(NoWarn);CA2266
 #:include test/test_common/Project.cs
 
@@ -42,7 +44,8 @@ static class Demo
         core.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         core.Environment["DOTNET_NOLOGO"] = "1";
         core.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
-        using (Process process = Process.Start(core)!)
+        using (Process process = Process.Start(core)
+            ?? throw new InvalidOperationException("could not start the core"))
         {
             process.WaitForExit();
             return process.ExitCode;

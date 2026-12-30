@@ -223,10 +223,39 @@ class ParenthesesReader : IDrawingReader
     readonly string first;
     readonly string last;
 
-    public ParenthesesReader(string first, string last)
+    private ParenthesesReader(string first, string last)
     {
         this.first = first;
         this.last = last;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? first;
+        string? last;
+
+        public Builder First(string first)
+        {
+            this.first = first;
+            return this;
+        }
+
+        public Builder Last(string last)
+        {
+            this.last = last;
+            return this;
+        }
+
+        public ParenthesesReader Build()
+        {
+            if (first is null || last is null)
+            {
+                throw new InvalidOperationException("a ParenthesesReader needs its first and last");
+            }
+            return new ParenthesesReader(first, last);
+        }
     }
 
     public string Read(Drawing drawing)

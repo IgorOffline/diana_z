@@ -63,10 +63,11 @@ public abstract class BatchedTest
     private void CollectFrom(ITest test)
     {
         foreach (ITest child in test.Tests) CollectFrom(child);
-        if (test.IsSuite || test.Method == null) return;
+        IMethodInfo? method = test.Method;
+        if (test.IsSuite || method is null) return;
         try
         {
-            test.Method.Invoke(this, test.Arguments);
+            method.Invoke(this, test.Arguments);
         }
         catch (Exception)
         {

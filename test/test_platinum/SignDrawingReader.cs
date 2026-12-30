@@ -454,10 +454,8 @@ class SmallMarkReader : IDrawingReader
         {
             foreach (Glyph glyph in drawing.Glyphs(name))
             {
-                double[]? circle = drawing.Circles.Find(
-                    each => Math.Abs(each[0] - glyph.X - 150 * glyph.Scale) < each[2]
-                        && Math.Abs(each[1] - glyph.Y - 125 * glyph.Scale) < each[2]);
-                bool isSmall = circle != null
+                double[]? circle = CircleAround(drawing, glyph);
+                bool isSmall = circle is not null
                     ? circle[2] < 0.7 * Drawing.StaffSpace : glyph.Scale < 0.8;
                 string place = "beside";
                 bool isOverStem = !isSmall || glyph.Y > stems || isBeamed;
@@ -465,11 +463,23 @@ class SmallMarkReader : IDrawingReader
                 if (glyph.Y + 250 * glyph.Scale <= 0) place = "under";
                 // From left to right, and from the bottom to the top
                 found[glyph.X + glyph.Y / 10000] = (isSmall ? "" : "large ")
-                    + (circle != null ? "string " : "") + name.Substring(name.IndexOf(' ') + 1)
+                    + (circle is not null ? "string " : "") + name.Substring(name.IndexOf(' ') + 1)
                     + " " + place;
             }
         }
         return string.Join(", ", found.Values);
+    }
+
+    // The circle of a string number, around the middle of the glyph, if it has one
+    static double[]? CircleAround(Drawing drawing, Glyph glyph)
+    {
+        foreach (double[] circle in drawing.Circles)
+        {
+            bool isAroundX = Math.Abs(circle[0] - glyph.X - 150 * glyph.Scale) < circle[2];
+            bool isAroundY = Math.Abs(circle[1] - glyph.Y - 125 * glyph.Scale) < circle[2];
+            if (isAroundX && isAroundY) return circle;
+        }
+        return null;
     }
 }
 

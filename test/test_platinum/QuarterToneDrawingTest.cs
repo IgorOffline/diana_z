@@ -41,7 +41,10 @@ public class QuarterToneDrawingTest : DrawingTest
     public void NaturalIsInFrontOfTheOtherSign(string left, string right)
     {
         Assert.That(
-            Draw(new LeftReader(left, right), DMajor, "4/4", "fih4"), Is.EqualTo("farther left"));
+            Draw(new LeftReader.Builder()
+                .Name(left)
+                .Other(right)
+                .Build(), DMajor, "4/4", "fih4"), Is.EqualTo("farther left"));
     }
 
     [TestCase(@"\chords { cih1:m } \new Staff { c'1 }", "1 half sharp")]
