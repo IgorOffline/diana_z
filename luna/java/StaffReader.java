@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Sheet.InstrumentName;
 import luna.Sheet.PianoStaff;
@@ -40,17 +42,17 @@ final class StaffReader {
 
   /** \new DrumStaff \drummode { bd4 sn }, or \drums { bd4 sn } */
   static boolean isForDrums(LunaParser.StaffContext ctx) {
-    return ctx.DRUMS() != null || ctx.kind.getType() == LunaLexer.DRUM_STAFF;
+    return Tree.has(ctx.DRUMS()) || ctx.kind.getType() == LunaLexer.DRUM_STAFF;
   }
 
   /** \new RhythmicStaff { c4 c8 c }, where all notes are on one line */
   static boolean isRhythmic(LunaParser.StaffContext ctx) {
-    return ctx.DRUMS() == null && ctx.kind.getType() == LunaLexer.RHYTHMIC_STAFF;
+    return !Tree.has(ctx.DRUMS()) && ctx.kind.getType() == LunaLexer.RHYTHMIC_STAFF;
   }
 
   /** \new Dynamics { s2\p s2\f }, a row of signs without lines */
   static boolean isDynamics(LunaParser.StaffContext ctx) {
-    return ctx.DRUMS() == null && ctx.kind.getType() == LunaLexer.DYNAMICS;
+    return !Tree.has(ctx.DRUMS()) && ctx.kind.getType() == LunaLexer.DYNAMICS;
   }
 
   /** The diana_music StaffKind */
@@ -58,11 +60,11 @@ final class StaffReader {
     if (isDynamics(ctx)) {
       return "Dynamics";
     }
-    Integer lines = StaffOption.lineCount(ctx);
+    Optional<Integer> lines = StaffOption.lineCount(ctx);
     if (isRhythmic(ctx)) {
-      return "Rhythmic(" + (lines == null ? 1 : lines) + ")";
+      return "Rhythmic(" + lines.orElse(1) + ")";
     }
-    return lines == null ? "Usual" : "Lines(" + lines + ")";
+    return lines.isPresent() ? "Lines(" + lines.get() + ")" : "Usual";
   }
 
   /**
@@ -72,15 +74,16 @@ final class StaffReader {
   String instrument(int staff) {
     LunaParser.StaffContext ctx = staves.get(staff);
     if (isForDrums(ctx)) {
-      LunaParser.FieldContext field = InstrumentReader.field(ctx.with());
-      if (field != null) {
-        throw CompileError.at(field, InstrumentReader.NOT_FOR_DRUMS);
+      Optional<LunaParser.FieldContext> field =
+          InstrumentReader.field(Optional.ofNullable(ctx.with()));
+      if (field.isPresent()) {
+        throw CompileError.at(field.get(), InstrumentReader.NOT_FOR_DRUMS);
       }
       return InstrumentReader.DEFAULT;
     }
-    String own = InstrumentReader.instrument(ctx.with());
-    if (own != null) {
-      return own;
+    Optional<String> own = InstrumentReader.instrument(Optional.ofNullable(ctx.with()));
+    if (own.isPresent()) {
+      return own.get();
     }
     return instruments.containsKey(staff) ? instruments.get(staff) : InstrumentReader.DEFAULT;
   }
@@ -88,10 +91,10 @@ final class StaffReader {
   /** Whether the staff at this place is left out where it is empty, a diana_music WhenEmpty */
   String whenEmpty(int staff) {
     String around = whenEmpty.containsKey(staff) ? whenEmpty.get(staff) : "Kept";
-    return StaffOption.whenEmpty(staves.get(staff).with(), around);
+    return StaffOption.whenEmpty(Optional.ofNullable(staves.get(staff).with()), around);
   }
 
-  private void addWhenEmpty(LunaParser.WithContext with, int first) {
+  private void addWhenEmpty(Optional<LunaParser.WithContext> with, int first) {
     for (int i = first; i < staves.size(); i++) {
       String inner = whenEmpty.containsKey(i) ? whenEmpty.get(i) : "Kept";
       whenEmpty.put(i, StaffOption.whenEmpty(with, inner));
@@ -99,11 +102,11 @@ final class StaffReader {
   }
 
   /** For the staves from the one at this place on, but not for those that have one already */
-  private void addInstrument(LunaParser.WithContext with, int first) {
-    String instrument = InstrumentReader.instrument(with);
+  private void addInstrument(Optional<LunaParser.WithContext> with, int first) {
+    Optional<String> instrument = InstrumentReader.instrument(with);
     for (int i = first; i < staves.size(); i++) {
-      if (instrument != null && !instruments.containsKey(i)) {
-        instruments.put(i, instrument);
+      if (instrument.isPresent() && !instruments.containsKey(i)) {
+        instruments.put(i, instrument.get());
       }
     }
   }
@@ -111,14 +114,14 @@ final class StaffReader {
   /** All parts of a score, or of a group */
   void read(List<LunaParser.ScorePartContext> parts) {
     for (LunaParser.ScorePartContext part : parts) {
-      if (part.chordNames() != null) {
+      if (Tree.has(part.chordNames())) {
         addChords(part.chordNames());
-      } else if (part.lyricsLine() != null) {
+      } else if (Tree.has(part.lyricsLine())) {
         addLyrics(part.lyricsLine());
-      } else if (part.staffGroup() != null) {
+      } else if (Tree.has(part.staffGroup())) {
         addGroup(part.staffGroup());
       } else {
-        if (part.staff() != null) {
+        if (Tree.has(part.staff())) {
           addStaff(part.staff());
         } else {
           addPiano(part.pianoStaff());
@@ -187,52 +190,53 @@ final class StaffReader {
     LyricsLine line;
     if (ctx.kind.getType() == LunaLexer.NEW) {
       line = new LyricsLine(ctx, staves.size(), isAfterChords);
-      LyricsLine before = lyricsLine(ctx.name);
-      if (before != null) {
+      Optional<LyricsLine> before = lyricsLine(ctx.name);
+      if (before.isPresent()) {
         throw CompileError.at(
             ctx.name,
             "the lyrics on line "
-                + before.place.start.getLine()
+                + before.get().place.start.getLine()
                 + " are "
                 + ctx.name.getText()
                 + " already: each needs a name of its own");
       }
       lyricsLines.add(line);
-      if (line.written == null) {
+      if (!line.written.isPresent()) {
         return;
       }
     } else {
       if (!LyricsLine.hasSyllables(ctx)) {
         throw LyricsLine.emptyContext(ctx);
       }
-      line = lyricsLine(ctx.name);
-      if (line == null) {
+      Optional<LyricsLine> found = lyricsLine(ctx.name);
+      if (!found.isPresent()) {
         throw LyricsLine.noLine(ctx);
       }
+      line = found.get();
       line.write(ctx);
     }
-    if (ctx.LYRICS_TO() != null) {
+    if (Tree.has(ctx.LYRICS_TO())) {
       findVoice(line);
     }
   }
 
-  /** The \new Lyrics with this name; null without one */
-  private LyricsLine lyricsLine(Token name) {
+  /** The \new Lyrics with this name; empty without one */
+  private Optional<LyricsLine> lyricsLine(Token name) {
     for (LyricsLine line : lyricsLines) {
       Token other = line.place.name;
-      if (name != null && other != null && other.getText().equals(name.getText())) {
-        return line;
+      if (Tree.has(name) && Tree.has(other) && other.getText().equals(name.getText())) {
+        return Optional.of(line);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** \lyricsto "alto" { -> the voice of that name, which must be in the staff over or under it */
   private void findVoice(LyricsLine line) {
-    Token lyricsTo = line.written.LYRICS_TO().getSymbol();
+    Token lyricsTo = line.written.get().LYRICS_TO().getSymbol();
     String text = lyricsTo.getText();
     String name = text.substring(text.indexOf('"'), text.lastIndexOf('"') + 1);
-    boolean isInPlace = line.written == line.place;
+    boolean isInPlace = line.written.get() == line.place;
     if (isInPlace && (staves.isEmpty() || line.isAfterChords)) {
       throw CompileError.at(line.place, LyricsReader.AFTER_STAFF);
     }
@@ -271,7 +275,7 @@ final class StaffReader {
   private static int voicePlace(LunaParser.StaffContext staff, String name) {
     for (int i = 0; i < staff.voice().size(); i++) {
       Token voice = staff.voice(i).name;
-      if (voice != null && voice.getText().equals(name)) {
+      if (Tree.has(voice) && voice.getText().equals(name)) {
         return i;
       }
     }
@@ -291,9 +295,9 @@ final class StaffReader {
 
   /** Finds the staves of the lyrics without a voice, once all staves are known */
   void placeLyrics() {
-    LyricsLine over = null;
+    Optional<LyricsLine> over = Optional.empty();
     for (LyricsLine line : lyricsLines) {
-      if (line.written == null) {
+      if (!line.written.isPresent()) {
         throw line.noSyllables();
       }
       if (line.voice < 0) {
@@ -320,14 +324,16 @@ final class StaffReader {
             "these lyrics are under the staff before the chord names: write them right after that"
                 + " staff");
       }
-      if (!line.isOver && over != null && over.stavesBefore == line.stavesBefore) {
+      if (!line.isOver && over.isPresent() && over.get().stavesBefore == line.stavesBefore) {
         throw CompileError.at(
             line.place,
             "these lyrics are under the staff before them, but those on line "
-                + over.place.start.getLine()
+                + over.get().place.start.getLine()
                 + " are over the next one: write these first");
       }
-      over = line.isOver ? line : over;
+      if (line.isOver) {
+        over = Optional.of(line);
+      }
     }
   }
 
@@ -336,13 +342,20 @@ final class StaffReader {
     for (LunaParser.StaffContext staff : piano.staff()) {
       addStaff(staff);
     }
-    StaffOption.refuse(piano.with());
-    StaffLook.refuse(piano.with());
-    InstrumentName name = HeaderReader.instrumentName(piano.with());
-    addInstrument(piano.with(), first);
-    addWhenEmpty(piano.with(), first);
-    boolean staysTogether = piano.PIANO_STAFF() != null;
-    pianos.add(new PianoStaff(first, staves.size() - 1, name, staysTogether));
+    Optional<LunaParser.WithContext> with = Optional.ofNullable(piano.with());
+    StaffOption.refuse(with);
+    StaffLook.refuse(with);
+    InstrumentName name = HeaderReader.instrumentName(with);
+    addInstrument(with, first);
+    addWhenEmpty(with, first);
+    boolean staysTogether = Tree.has(piano.PIANO_STAFF());
+    pianos.add(
+        new PianoStaff.Builder()
+            .first(first)
+            .last(staves.size() - 1)
+            .name(name)
+            .staysTogether(staysTogether)
+            .build());
   }
 
   /** The chord names before a group are over its top staff */
@@ -352,11 +365,19 @@ final class StaffReader {
     int place = groups.size();
     read(group.scorePart());
     boolean joinsBarlines = group.kind.getType() == LunaLexer.STAFF_GROUP;
-    StaffOption.refuse(group.with());
-    StaffLook.refuse(group.with());
-    InstrumentName name = HeaderReader.instrumentName(group.with());
-    addInstrument(group.with(), first);
-    addWhenEmpty(group.with(), first);
-    groups.add(place, new StaffGroup(first, staves.size() - 1, name, joinsBarlines));
+    Optional<LunaParser.WithContext> with = Optional.ofNullable(group.with());
+    StaffOption.refuse(with);
+    StaffLook.refuse(with);
+    InstrumentName name = HeaderReader.instrumentName(with);
+    addInstrument(with, first);
+    addWhenEmpty(with, first);
+    groups.add(
+        place,
+        new StaffGroup.Builder()
+            .first(first)
+            .last(staves.size() - 1)
+            .name(name)
+            .joinsBarlines(joinsBarlines)
+            .build());
   }
 }

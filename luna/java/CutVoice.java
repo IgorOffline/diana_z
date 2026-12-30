@@ -47,14 +47,14 @@ final class CutVoice {
       if (item.ticks() > 0) {
         hasOnceSize = false;
       }
-      if (item.direction != null && item.direction.getType() == LunaLexer.SIZE) {
-        hasOnceSize = hasOnceSize || DirectionRule.isOnce(item.direction);
+      if (item.direction.isPresent() && item.direction.get().getType() == LunaLexer.SIZE) {
+        hasOnceSize = hasOnceSize || DirectionRule.isOnce(item.direction.get());
         if (!hasOnceSize) {
-          goingOn.put(DirectionRule.kind(item.direction), item);
+          goingOn.put(DirectionRule.kind(item.direction.get()), item);
         }
-      } else if (item.direction != null && !DirectionRule.isOnce(item.direction)) {
-        goingOn.put(DirectionRule.kind(item.direction), item);
-      } else if (item.staffChange != null) {
+      } else if (item.direction.isPresent() && !DirectionRule.isOnce(item.direction.get())) {
+        goingOn.put(DirectionRule.kind(item.direction.get()), item);
+      } else if (item.staffChange.isPresent()) {
         goingOn.put("\\change", item);
       }
       part.add(item);
@@ -62,11 +62,11 @@ final class CutVoice {
       next++;
     }
     Item last = part.get(part.size() - 1);
-    if (last.tuplet != null && !last.event.length.tuplet.isLast) {
+    if (last.tuplet.isPresent() && !last.event.get().length.tuplet.get().isLast) {
       throw goesOn(repeat);
     }
     int i = next;
-    while (i < items.size() && items.get(i).event == null) {
+    while (i < items.size() && !items.get(i).event.isPresent()) {
       if (items.get(i).isAfterNote()) {
         part.add(items.remove(i));
       } else {
@@ -90,22 +90,23 @@ final class CutVoice {
     int left = item.ticks() - ticks;
     MarkTokenGroup tokens = new MarkTokenGroup();
     tokens.start = item.marks.start;
-    if (item.event instanceof BarRest) {
+    if (item.isBarRest()) {
       tokens.barRest = item.marks.barRest;
-      boolean isCompressed = ((BarRest) item.event).isCompressed;
+      boolean isCompressed = ((BarRest) item.event.get()).isCompressed;
       items.add(next, Item.event(new BarRest(left, isCompressed, new MarkGroup()), tokens));
-      items.add(next, Item.event(new BarRest(ticks, isCompressed, item.event.marks), item.marks));
+      items.add(
+          next, Item.event(new BarRest(ticks, isCompressed, item.event.get().marks), item.marks));
       return;
     }
     boolean isEven =
         ticks % SymbolReader.TICKS_PER_256TH == 0 && left % SymbolReader.TICKS_PER_256TH == 0;
-    if (!(item.event instanceof Skip) || !isEven || item.tuplet != null) {
+    if (!(item.isSkip()) || !isEven || item.tuplet.isPresent()) {
       throw goesOn(repeat);
     }
     List<Length> lengths = SymbolReader.lengths(ticks);
     lengths.addAll(SymbolReader.lengths(left));
     for (int i = 0; i < lengths.size(); i++) {
-      MarkGroup marks = i == 0 ? item.event.marks : new MarkGroup();
+      MarkGroup marks = i == 0 ? item.event.get().marks : new MarkGroup();
       items.add(
           next + i, Item.event(new Skip(lengths.get(i), marks), i == 0 ? item.marks : tokens));
     }

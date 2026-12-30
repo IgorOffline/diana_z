@@ -64,7 +64,8 @@ final class DianaSetting {
     String rust = name.toUpperCase(Locale.ROOT);
     out.append("pub const " + rust + ": " + value.type + " = " + value.rust + ";\n");
     String read = "crate::" + rustModule + "::" + rust;
-    vals.put(name, new DianaVal(name, value.type, read, false));
+    vals.put(
+        name, new DianaVal.Builder().name(name).type(value.type).rust(read).isVar(false).build());
   }
 
   String getOutput() {

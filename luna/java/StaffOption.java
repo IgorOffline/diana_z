@@ -1,6 +1,8 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
+import java.util.Optional;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -17,7 +19,7 @@ final class StaffOption {
 
   /** Whether this is not one of the words of a staff, such as its instrumentName */
   static boolean isOption(LunaParser.FieldContext field) {
-    return field.FIELD_OVERRIDE() != null || field.name.getText().equals(DRUM_STYLE);
+    return Tree.has(field.FIELD_OVERRIDE()) || field.name.getText().equals(DRUM_STYLE);
   }
 
   /** Whether this is a \RemoveEmptyStaves or \RemoveAllEmptyStaves */
@@ -31,17 +33,17 @@ final class StaffOption {
    * staff and a group around it have one each, that for all systems counts, which is the later of
    * them
    */
-  static String whenEmpty(LunaParser.WithContext ctx, String around) {
+  static String whenEmpty(Optional<LunaParser.WithContext> with, String around) {
     String found = around;
-    if (ctx == null) {
+    if (!with.isPresent()) {
       return found;
     }
-    for (LunaParser.FieldContext field : ctx.field()) {
+    for (LunaParser.FieldContext field : with.get().field()) {
       if (!isWhenEmpty(field)) {
         continue;
       }
       String name = field.name.getText();
-      if (field.EQUALS() != null) {
+      if (Tree.has(field.EQUALS())) {
         throw CompileError.at(field, name + " has nothing after it: write it without the =");
       }
       if (name.equals(REMOVE_ALL_EMPTY)) {
@@ -55,18 +57,21 @@ final class StaffOption {
 
   /** A \new Dynamics has no name, no lines and no clef, and does not sound */
   static void checkDynamics(LunaParser.StaffContext staff) {
-    if (staff.with() == null) {
+    if (!Tree.has(staff.with())) {
       return;
     }
-    Token token = staff.with().looks.isEmpty() ? null : staff.with().looks.get(0);
+    Optional<Token> token =
+        staff.with().looks.isEmpty()
+            ? Optional.<Token>empty()
+            : Optional.of(staff.with().looks.get(0));
     for (LunaParser.FieldContext field : staff.with().field()) {
       if (!isWhenEmpty(field)) {
-        token = field.name;
+        token = Optional.ofNullable(field.name);
       }
     }
-    if (token != null) {
+    if (token.isPresent()) {
       throw CompileError.at(
-          token,
+          token.get(),
           "a \\new Dynamics has only \\RemoveEmptyStaves or \\RemoveAllEmptyStaves in its \\with");
     }
   }
@@ -77,11 +82,11 @@ final class StaffOption {
   }
 
   /** Only a staff has these, and not a piano or a group */
-  static void refuse(LunaParser.WithContext ctx) {
-    if (ctx == null) {
+  static void refuse(Optional<LunaParser.WithContext> with) {
+    if (!with.isPresent()) {
       return;
     }
-    for (LunaParser.FieldContext field : ctx.field()) {
+    for (LunaParser.FieldContext field : with.get().field()) {
       if (isOption(field)) {
         throw CompileError.at(
             field, name(field) + " is for a single staff: write it in the \\with of that one");
@@ -94,15 +99,17 @@ final class StaffOption {
    * diana_music DrumStyle; refuses it on other staves
    */
   static String drumStyle(LunaParser.StaffContext staff) {
-    LunaParser.FieldContext field = find(staff, false);
-    if (field == null) {
+    Optional<LunaParser.FieldContext> found = find(staff, false);
+    if (!found.isPresent()) {
       return "Set";
     }
+    LunaParser.FieldContext field = found.get();
     if (!StaffReader.isForDrums(staff)) {
       throw CompileError.at(field, "only a \\new DrumStaff has a " + DRUM_STYLE);
     }
-    String style = field.code == null ? null : DrumReader.style(field.code.getText());
-    if (style == null) {
+    Optional<String> style =
+        Tree.has(field.code) ? DrumReader.style(field.code.getText()) : Optional.<String>empty();
+    if (!style.isPresent()) {
       throw CompileError.at(
           field,
           DRUM_STYLE
@@ -111,18 +118,19 @@ final class StaffOption {
               + " = #timbales-style: there are also #congas-style, #bongos-style, #percussion-style"
               + " and #drums-style");
     }
-    return style;
+    return style.get();
   }
 
   /**
-   * \with { \override StaffSymbol.line-count = #2 } -> 2, and null without one; refuses it where
+   * \with { \override StaffSymbol.line-count = #2 } -> 2, and empty without one; refuses it where
    * the notes have pitches
    */
-  static Integer lineCount(LunaParser.StaffContext staff) {
-    LunaParser.FieldContext field = find(staff, true);
-    if (field == null) {
-      return null;
+  static Optional<Integer> lineCount(LunaParser.StaffContext staff) {
+    Optional<LunaParser.FieldContext> found = find(staff, true);
+    if (!found.isPresent()) {
+      return Optional.empty();
     }
+    LunaParser.FieldContext field = found.get();
     if (!field.name.getText().equals(LINE_COUNT)) {
       throw CompileError.at(
           field,
@@ -136,7 +144,7 @@ final class StaffOption {
       throw CompileError.at(
           field, "only a \\new DrumStaff or a \\new RhythmicStaff can have fewer lines than 5");
     }
-    String count = field.code == null ? "" : field.code.getText().replace("#", "");
+    String count = Tree.has(field.code) ? field.code.getText().replace("#", "") : "";
     if (!count.matches("[1-" + MOST_LINES + "]")) {
       throw CompileError.at(
           field,
@@ -147,23 +155,24 @@ final class StaffOption {
               + LINE_COUNT
               + " = #2");
     }
-    return Integer.valueOf(count);
+    return Optional.of(Integer.valueOf(count));
   }
 
-  /** The only \override of a staff, or its only drumStyleTable; null without one */
-  private static LunaParser.FieldContext find(LunaParser.StaffContext staff, boolean isOverride) {
-    if (staff.with() == null) {
-      return null;
+  /** The only \override of a staff, or its only drumStyleTable; empty without one */
+  private static Optional<LunaParser.FieldContext> find(
+      LunaParser.StaffContext staff, boolean isOverride) {
+    if (!Tree.has(staff.with())) {
+      return Optional.empty();
     }
     for (LunaParser.FieldContext field : staff.with().field()) {
-      if (isOption(field) && (field.FIELD_OVERRIDE() != null) == isOverride) {
-        return field;
+      if (isOption(field) && Tree.has(field.FIELD_OVERRIDE()) == isOverride) {
+        return Optional.of(field);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   private static String name(LunaParser.FieldContext field) {
-    return field.FIELD_OVERRIDE() == null ? field.name.getText() : "an \\override";
+    return !Tree.has(field.FIELD_OVERRIDE()) ? field.name.getText() : "an \\override";
   }
 }

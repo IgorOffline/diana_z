@@ -3,8 +3,8 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Music.Again;
-import luna.Music.BarRest;
 import luna.Timing.Length;
 
 /**
@@ -25,14 +25,16 @@ final class PercentReader {
     }
     boolean isGraceLast = false;
     for (Item item : items) {
-      if (item.repeatStart != null) {
+      if (item.repeatStart.isPresent()) {
         throw CompileError.at(
-            item.repeatStart,
-            "a \\repeat percent has no " + RepeatReader.name(item.repeatStart) + " inside it");
+            item.repeatStart.get(),
+            "a \\repeat percent has no "
+                + RepeatReader.name(item.repeatStart.get())
+                + " inside it");
       }
-      if (item.grace != null) {
+      if (item.grace.isPresent()) {
         isGraceLast = true;
-      } else if (item.event != null) {
+      } else if (item.event.isPresent()) {
         isGraceLast = false;
       }
     }
@@ -48,30 +50,31 @@ final class PercentReader {
   static Item sign(LunaParser.RepeatContext ctx, List<Item> items) {
     int ticks = Item.ticks(items);
     MarkTokenGroup tokens = new MarkTokenGroup();
-    tokens.again = ctx.start;
-    return Item.event(new Again(ticks, ticks, slashes(items)), tokens);
+    tokens.again = Optional.of(ctx.start);
+    return Item.event(
+        new Again.Builder().ticks(ticks).passTicks(ticks).sign(slashes(items)).build(), tokens);
   }
 
   /** One slash for quarters, eighths and what is longer, two for sixteenths, three for 32nds */
   private static String slashes(List<Item> items) {
-    Length first = null;
+    Optional<Length> first = Optional.empty();
     for (Item item : items) {
-      if (item.event == null || item.event instanceof Again || item.event instanceof BarRest) {
+      if (!item.event.isPresent() || item.isAgain() || item.isBarRest()) {
         continue;
       }
-      Length length = item.event.length;
-      if (item.event.marks.tremoloPlace != null) {
-        length = new Length(item.event.marks.tremolo, 0);
+      Length length = item.event.get().length;
+      if (item.event.get().marks.tremoloPlace.isPresent()) {
+        length = new Length(item.event.get().marks.tremolo.get(), 0);
       }
-      if (first == null) {
-        first = length;
-      } else if (!length.isWrittenAs(first)) {
+      if (!first.isPresent()) {
+        first = Optional.of(length);
+      } else if (!length.isWrittenAs(first.get())) {
         return "Mixed";
       }
     }
     int slashes = 1;
-    for (int i = 0; first != null && i < SHORT.length; i++) {
-      if (SHORT[i].equals(first.duration)) {
+    for (int i = 0; first.isPresent() && i < SHORT.length; i++) {
+      if (SHORT[i].equals(first.get().duration)) {
         slashes = i + 2;
       }
     }
@@ -87,18 +90,26 @@ final class PercentReader {
     boolean isFree = bars.hasCadenza(start, end);
     if (!isFree && isBar(start, next, bars)) {
       if (next == end) {
-        signs.add(Item.event(new Again(ticks, ticks, "Bar"), item.marks));
+        signs.add(
+            Item.event(
+                new Again.Builder().ticks(ticks).passTicks(ticks).sign("Bar").build(), item.marks));
         return signs;
       }
       if (next < end && end == next + bars.time(next).barTicks() && isBar(next, end, bars)) {
-        signs.add(Item.event(new Again(next - start, ticks, "TwoBars"), item.marks));
-        signs.add(Item.event(new Again(end - next, ticks, "TwoBarsEnd"), item.marks));
+        signs.add(
+            Item.event(
+                new Again.Builder().ticks(next - start).passTicks(ticks).sign("TwoBars").build(),
+                item.marks));
+        signs.add(
+            Item.event(
+                new Again.Builder().ticks(end - next).passTicks(ticks).sign("TwoBarsEnd").build(),
+                item.marks));
         return signs;
       }
     }
     if (!isFree && !bars.isSameBar(start, end - 1)) {
       throw CompileError.at(
-          item.marks.again,
+          item.marks.again.get(),
           "a \\repeat percent repeats one or two whole bars, or a part of a bar, but a pass of"
               + " this one goes over a barline: use \\repeat unfold for it");
     }

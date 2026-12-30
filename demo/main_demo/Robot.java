@@ -146,7 +146,8 @@ class Robot {
       BufferedImage image = robot.createScreenCapture(screen);
       int width = image.getWidth();
       int height = image.getHeight();
-      int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+      int[] pixels = new int[width * height];
+      image.getRGB(0, 0, width, height, pixels, 0, width);
       for (int i = 0; i < pixels.length; i++) {
         if (allInSight(pixels, width, height, i % width, i / width, rectangles)) {
           return new Point(screen.x + i % width, screen.y + i / width);

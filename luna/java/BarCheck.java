@@ -4,9 +4,9 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
-import luna.Music.Again;
 import luna.Music.BarRest;
 import luna.Sheet.Time;
 import org.antlr.v4.runtime.Token;
@@ -24,9 +24,9 @@ final class BarCheck {
     List<Item> split = new ArrayList<Item>();
     int position = start;
     for (Item item : items) {
-      if (item.event instanceof BarRest) {
+      if (item.isBarRest()) {
         split.addAll(barRests(item, position, bars));
-      } else if (item.event instanceof Again) {
+      } else if (item.isAgain()) {
         split.addAll(PercentReader.signs(item, position, bars));
       } else {
         split.add(item);
@@ -38,7 +38,7 @@ final class BarCheck {
 
   /** R1*2 -> R1 R1, where the first one has its marks */
   private static List<Item> barRests(Item item, int start, BarCounter bars) {
-    BarRest rest = (BarRest) item.event;
+    BarRest rest = (BarRest) item.event.get();
     int end = start + item.ticks();
     List<Item> rests = new ArrayList<Item>();
     int position = start;
@@ -47,7 +47,7 @@ final class BarCheck {
       int next = position + time.barTicks();
       if (bars.hasCadenza(position, next)) {
         throw CompileError.at(
-            item.marks.barRest,
+            item.marks.barRest.get(),
             "an R rests for whole bars, and there are none in a cadenza or right after it: write"
                 + " r or s here");
       }
@@ -59,7 +59,7 @@ final class BarCheck {
               && bars.intoBar(next) == 0;
       if (!isWholeBar || next > end) {
         throw CompileError.at(
-            item.marks.barRest,
+            item.marks.barRest.get(),
             "an R rests for whole bars, like "
                 + (time.barTicks() == SymbolReader.TICKS_PER_WHOLE ? "R1" : "R1*" + time)
                 + " in "
@@ -68,22 +68,22 @@ final class BarCheck {
       }
       boolean isFirst = rests.isEmpty();
       MarkTokenGroup tokens = isFirst ? item.marks : new MarkTokenGroup();
-      MarkGroup marks = isFirst ? item.event.marks : new MarkGroup();
+      MarkGroup marks = isFirst ? item.event.get().marks : new MarkGroup();
       rests.add(Item.event(rest.ofBar(time, isFirst, marks), tokens));
       position = next;
     }
-    if (item.marks.words.start != null) {
+    if (item.marks.words.start.isPresent()) {
       throw CompileError.at(
-          item.marks.words.start,
+          item.marks.words.start.get(),
           "an R cannot have a \\startTextSpan: write it after a note, or after an r or s");
     }
-    if (rests.size() > 1 && item.marks.fermata != null && !rest.isCompressed) {
+    if (rests.size() > 1 && item.marks.fermata.isPresent() && !rest.isCompressed) {
       throw CompileError.at(
-          item.marks.fermata,
+          item.marks.fermata.get(),
           "this R rests for "
               + rests.size()
               + " bars: write the one with the "
-              + item.marks.fermata.getText()
+              + item.marks.fermata.get().getText()
               + " by itself");
     }
     return rests;
@@ -101,26 +101,26 @@ final class BarCheck {
     int at = start;
     for (Item item : items) {
       at += item.ticks();
-      if (item.barline != null) {
+      if (item.barline.isPresent()) {
         barlines.add(at);
       }
     }
     int position = start;
     int tupletStart = -1;
     for (Item item : items) {
-      Token tremolo = item.marks.tremoloRepeat;
-      if (tremolo != null && !bars.isSameBar(position, position + 2 * item.ticks() - 1)) {
+      Optional<Token> tremolo = item.marks.tremoloRepeat;
+      if (tremolo.isPresent() && !bars.isSameBar(position, position + 2 * item.ticks() - 1)) {
         throw CompileError.at(
-            tremolo,
+            tremolo.get(),
             "this \\repeat tremolo crosses a barline: it must stay within one "
                 + bars.time(position)
                 + " bar");
       }
       boolean staysInBar =
           item.ticks() == 0 || bars.isSameBar(position, position + item.ticks() - 1);
-      if (!staysInBar && item.event.length.isMultiplied()) {
+      if (!staysInBar && item.event.get().length.isMultiplied()) {
         throw CompileError.at(
-            item.marks.start,
+            item.marks.start.get(),
             "this lasts longer or shorter than written and crosses a barline: it must stay within"
                 + " one "
                 + bars.time(position)
@@ -128,21 +128,21 @@ final class BarCheck {
       }
       // It is cut at the barline, and each part lasts some number of 256ths
       boolean isUneven = position % SymbolReader.TICKS_PER_256TH != 0;
-      if (!staysInBar && isUneven && item.tuplet == null && item.marks.start != null) {
+      if (!staysInBar && isUneven && !item.tuplet.isPresent() && item.marks.start.isPresent()) {
         throw CompileError.at(
-            item.marks.start,
+            item.marks.start.get(),
             "this crosses a barline, but starts where no note could be as long as its first part:"
                 + " end it there, and go on in the next bar");
       }
-      if (item.tuplet != null && tupletStart < 0) {
+      if (item.tuplet.isPresent() && tupletStart < 0) {
         tupletStart = position;
       }
       position += item.ticks();
-      if (item.tuplet != null && item.event.length.tuplet.isLast) {
+      if (item.tuplet.isPresent() && item.event.get().length.tuplet.get().isLast) {
         int last = position - 1;
         if (!bars.isSameBar(tupletStart, last)) {
           throw CompileError.at(
-              item.tuplet,
+              item.tuplet.get(),
               "this tuplet crosses a barline: it must stay within one "
                   + bars.time(tupletStart)
                   + " bar");
@@ -152,27 +152,30 @@ final class BarCheck {
       int intoBar = bars.intoBar(position);
       Time time = bars.time(position);
       boolean isAfterCadenza = bars.isAfterCadenza(position);
-      if (item.barCheck != null) {
-        checkBar(item.barCheck, position, bars);
+      if (item.barCheck.isPresent()) {
+        checkBar(item.barCheck.get(), position, bars);
       }
-      if (item.jump != null) {
-        checkJump(item.jump.start, position, bars, barlines, tupletStart >= 0);
+      if (item.jump.isPresent()) {
+        checkJump(item.jump.get().start, position, bars, barlines, tupletStart >= 0);
       }
-      if (item.lineBreak != null && position == bars.start) {
+      if (item.lineBreak.isPresent() && position == bars.start) {
         throw CompileError.at(
-            item.lineBreak,
-            "a " + item.lineBreak.getText() + " comes after a bar of music, not at the start");
+            item.lineBreak.get(),
+            "a "
+                + item.lineBreak.get().getText()
+                + " comes after a bar of music, not at the start");
       }
       boolean isAtOwnBarline = intoBar != 0 && barlines.contains(position);
-      if (item.lineBreak != null && (isAfterCadenza || isAtOwnBarline) && tupletStart >= 0) {
+      if (item.lineBreak.isPresent() && (isAfterCadenza || isAtOwnBarline) && tupletStart >= 0) {
         throw CompileError.at(
-            item.lineBreak, "a " + item.lineBreak.getText() + " cannot be inside a tuplet");
+            item.lineBreak.get(),
+            "a " + item.lineBreak.get().getText() + " cannot be inside a tuplet");
       }
-      if (item.lineBreak != null && intoBar != 0 && !isAfterCadenza && !isAtOwnBarline) {
+      if (item.lineBreak.isPresent() && intoBar != 0 && !isAfterCadenza && !isAtOwnBarline) {
         throw CompileError.at(
-            item.lineBreak,
+            item.lineBreak.get(),
             "a "
-                + item.lineBreak.getText()
+                + item.lineBreak.get().getText()
                 + " must be at the end of a bar, or at a barline such as \\bar \"\" inside it:"
                 + " this one comes "
                 + fraction(intoBar, time)

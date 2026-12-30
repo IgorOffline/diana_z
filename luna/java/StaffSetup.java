@@ -3,14 +3,15 @@ package luna;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
-/** What the settings of one staff say; null for what they do not say */
+/** What the settings of one staff say; empty for what they do not say */
 final class StaffSetup {
-  LunaParser.ClefContext clef;
-  KeyMark key;
-  LunaParser.TimeSignatureContext time;
-  LunaParser.PickupContext pickup;
+  Optional<LunaParser.ClefContext> clef = Optional.empty();
+  Optional<KeyMark> key = Optional.empty();
+  Optional<LunaParser.TimeSignatureContext> time = Optional.empty();
+  Optional<LunaParser.PickupContext> pickup = Optional.empty();
 
   int index = 0;
 

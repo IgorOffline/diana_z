@@ -1,12 +1,14 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import luna.Marking.TextPart;
@@ -110,7 +112,7 @@ final class SymbolReader {
       if (mark.start.getType() != octave.get(0).start.getType()) {
         throw CompileError.at(mark, "a note goes up with ' or down with , but not both");
       }
-      marks += mark.OCTAVE_UP() != null ? 1 : -1;
+      marks += Tree.has(mark.OCTAVE_UP()) ? 1 : -1;
     }
     return marks;
   }
@@ -190,7 +192,11 @@ final class SymbolReader {
       throw CompileError.at(ctx, "this must be a pitch like c', not a drum like " + ctx.getText());
     }
     Token name = ctx.NOTE_NAME().getSymbol();
-    return new Pitch(NoteName.letter(name), NoteName.accidental(name), octave);
+    return new Pitch.Builder()
+        .letter(NoteName.letter(name))
+        .accidental(NoteName.accidental(name))
+        .octave(octave)
+        .build();
   }
 
   /** 4. -> a dotted quarter */
@@ -218,14 +224,14 @@ final class SymbolReader {
 
   /** The length of a number such as 4, or \breve, with these dots */
   static Length written(Token written, String number, List<Token> dots) {
-    String duration = Music.DURATIONS.get(number);
-    if (duration == null) {
+    if (!Music.DURATIONS.containsKey(number)) {
       throw CompileError.at(
           written,
           "duration "
               + number
               + " is not supported: use \\longa, \\breve, 1, 2, 4, 8, 16, 32, 64, 128 or 256");
     }
+    String duration = Music.DURATIONS.get(number);
     if (dots.size() > MAX_DOTS) {
       throw CompileError.at(dots.get(MAX_DOTS), "at most " + MAX_DOTS + " dots, like d4..");
     }
@@ -271,21 +277,26 @@ final class SymbolReader {
   }
 
   /** 4. = 60; its beat is not a length for the notes after it */
-  static Tempo tempo(List<TextPart> words, LunaParser.SpeedContext ctx) {
+  static Tempo tempo(Optional<List<TextPart>> words, LunaParser.SpeedContext ctx) {
     Length beat = written(ctx.beat);
     if (beat.duration.equals("Longa") || Music.TICKS.get(beat.duration) < TICKS_PER_32ND) {
       throw CompileError.at(
           ctx.beat,
           "a tempo cannot count "
-              + (ctx.beat.LONGA() == null ? ctx.beat.duration.getText() + "ths" : "a \\longa")
+              + (!Tree.has(ctx.beat.LONGA()) ? ctx.beat.duration.getText() + "ths" : "a \\longa")
               + ": use a beat of \\breve, 1, 2, 4, 8, 16 or 32");
     }
     // How many of these beats a minute are as fast as those quarters, rounded up
     int slowest = (MIN_QUARTERS_PER_MINUTE * TICKS_PER_QUARTER + beat.ticks() - 1) / beat.ticks();
     int least = Math.max(MIN_PER_MINUTE, slowest);
     int perMinute = perMinute(ctx.perMinute, ctx.perMinute.getText(), least);
-    if (ctx.fastest == null) {
-      return new Tempo(words, beat, perMinute, perMinute);
+    if (!Tree.has(ctx.fastest)) {
+      return new Tempo.Builder()
+          .words(words)
+          .beat(Optional.of(beat))
+          .perMinute(perMinute)
+          .fastest(perMinute)
+          .build();
     }
     String text = ctx.fastest.getText();
     if (ctx.fastest.getType() == LunaLexer.FINGER) {
@@ -305,7 +316,12 @@ final class SymbolReader {
               + " is not faster than "
               + perMinute);
     }
-    return new Tempo(words, beat, perMinute, fastest);
+    return new Tempo.Builder()
+        .words(words)
+        .beat(Optional.of(beat))
+        .perMinute(perMinute)
+        .fastest(fastest)
+        .build();
   }
 
   private static int perMinute(Token token, String text, int least) {
@@ -346,7 +362,7 @@ final class SymbolReader {
 
   /** \bar "||" -> Double, and \bar "" -> Hidden: no line, but a line of music may end there */
   static String barline(LunaParser.BarlineContext ctx) {
-    if (ctx.SECTION() != null) {
+    if (Tree.has(ctx.SECTION())) {
       return "Double";
     }
     String text = ctx.kind.getText();
@@ -384,14 +400,18 @@ final class SymbolReader {
 
   /** \clef bass -> BASS, and \clef "treble_8" -> TREBLE an octave lower */
   static Clef clef(LunaParser.ClefContext ctx) {
-    if (ctx.CLEF_NAME() != null) {
-      if (ctx.FINGER() != null) {
+    if (Tree.has(ctx.CLEF_NAME())) {
+      if (Tree.has(ctx.FINGER())) {
         String name = ctx.CLEF_NAME().getText() + ctx.FINGER().getText();
         throw CompileError.at(
             ctx.CLEF_NAME().getSymbol(),
             "a clef with a number needs quotes, like \\clef \"" + name + "\"");
       }
-      return new Clef(CLEFS.get(ctx.CLEF_NAME().getText()), 0, "Plain");
+      return new Clef.Builder()
+          .name(CLEFS.get(ctx.CLEF_NAME().getText()))
+          .octaves(0)
+          .number("Plain")
+          .build();
     }
     String written = ctx.name.getText();
     String name = written.substring(1, written.length() - 1);
@@ -413,23 +433,32 @@ final class SymbolReader {
     if (!CLEFS.containsKey(name)) {
       throw CompileError.at(ctx.name, "clef " + written + LunaError.UNKNOWN_CLEF);
     }
-    return new Clef(CLEFS.get(name), octaves, look);
+    return new Clef.Builder().name(CLEFS.get(name)).octaves(octaves).number(look).build();
   }
 
   /** \key d \major -> D major */
   static Key key(LunaParser.KeySignatureContext ctx) {
     Token tonic = ctx.NOTE_NAME().getSymbol();
-    Pitch pitch = new Pitch(NoteName.letter(tonic), NoteName.accidental(tonic), 0);
+    Pitch pitch =
+        new Pitch.Builder()
+            .letter(NoteName.letter(tonic))
+            .accidental(NoteName.accidental(tonic))
+            .octave(0)
+            .build();
     if (pitch.isBetweenKeys()) {
       throw CompileError.at(
           tonic,
           "a key cannot start on " + tonic.getText() + ": no key signature has quarter tones");
     }
-    return new Key(pitch.letter, pitch.accidental, MODES.get(ctx.SCALE().getText()));
+    return new Key.Builder()
+        .letter(pitch.letter)
+        .accidental(pitch.accidental)
+        .mode(MODES.get(ctx.SCALE().getText()))
+        .build();
   }
 
   static Time time(LunaParser.TimeSignatureContext ctx) {
-    if (ctx.FRACTION() == null) {
+    if (!Tree.has(ctx.FRACTION())) {
       throw CompileError.at(
           ctx, "a \\time with groups of beats needs a fraction after them, as in \\time 2,2,3 7/8");
     }

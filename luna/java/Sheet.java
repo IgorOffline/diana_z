@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import luna.Marking.SignSide;
 import luna.Marking.SignStyle;
 import luna.Marking.StaffSignChange;
@@ -27,24 +28,24 @@ public final class Sheet {
   private Sheet() {}
 
   /**
-   * What starts at a note or rest and holds from there on, null for what stays as before; and the
+   * What starts at a note or rest and holds from there on, empty for what stays as before; and the
    * repeat signs around it
    */
   public static class ChangeGroup {
-    public Tempo tempo;
+    public Optional<Tempo> tempo = Optional.empty();
 
-    /** Null without one; staves with one at the same time share it */
-    public RehearsalMark mark;
+    /** Empty without one; staves with one at the same time share it */
+    public Optional<RehearsalMark> mark = Optional.empty();
 
-    public Key key;
+    public Optional<Key> key = Optional.empty();
 
-    public Clef clef;
+    public Optional<Clef> clef = Optional.empty();
 
     /** The place in the score of the staff that the notes are on, from 0 */
-    public Integer staff;
+    public Optional<Integer> staff = Optional.empty();
 
     /** How many octaves lower than they sound the notes are written; below 0 it is higher */
-    public Integer ottava;
+    public Optional<Integer> ottava = Optional.empty();
 
     /** The sides that its stem, slur and tie are on, by a \stemUp, \slurDown and so on before it */
     public final List<SignSide> sides = new ArrayList<SignSide>();
@@ -52,52 +53,53 @@ public final class Sheet {
     /** How its slur, phrasing slur and ties are drawn, by a \slurDashed and so on before it */
     public final List<SignStyle> styles = new ArrayList<SignStyle>();
 
-    /** Whether it looks like the first of several voices, not the second; null for only one */
-    public Boolean isUpperVoice;
+    /** Whether it looks like the first of several voices, not the second; empty for only one */
+    public Optional<Boolean> isUpperVoice = Optional.empty();
 
-    /** How far aside it stands, by a \shiftOn before it; null when its voice says it */
-    public Integer shift;
+    /** How far aside it stands, by a \shiftOn before it; empty when its voice says it */
+    public Optional<Integer> shift = Optional.empty();
 
     /** Whether what comes after it waits for the end of its words */
     public boolean hasRoomForWords;
 
-    /** Wave, ArrowUp, ArrowDown, Bracket or Parenthesis for its \arpeggio; null without one */
-    public String arpeggio;
+    /** Wave, ArrowUp, ArrowDown, Bracket or Parenthesis for its \arpeggio; empty without one */
+    public Optional<String> arpeggio = Optional.empty();
 
     /** For every staff of the score */
-    public Time time;
+    public Optional<Time> time = Optional.empty();
 
     /**
-     * Whether every time signature from here on is only numbers, or null when it stays as it was
+     * Whether every time signature from here on is only numbers, or empty when it stays as it was
      */
-    public Boolean numericTimes;
+    public Optional<Boolean> numericTimes = Optional.empty();
 
-    /** A diana_music AccidentalStyle such as Modern, or null when it stays as it was */
-    public String accidentalStyle;
+    /** A diana_music AccidentalStyle such as Modern, or empty when it stays as it was */
+    public Optional<String> accidentalStyle = Optional.empty();
 
     /** Which clefs, barlines and so on of the staff are not drawn, from here on or only here */
     public final List<StaffSignChange> staffSigns = new ArrayList<StaffSignChange>();
 
     /**
-     * A diana_music Instrument such as Violin, for the whole staff; null when it stays as it was
+     * A diana_music Instrument such as Violin, for the whole staff; empty when it stays as it was
      */
-    public String instrument;
+    public Optional<String> instrument = Optional.empty();
 
     /**
-     * What a written c' sounds like from here on, for the whole staff; null when it stays as it was
+     * What a written c' sounds like from here on, for the whole staff; empty when it stays as it
+     * was
      */
-    public Pitch transposition;
+    public Optional<Pitch> transposition = Optional.empty();
 
-    /** How long after its start the bar that it is in ends, by a \partial before it; or null */
-    public Length partial;
+    /** How long after its start the bar that it is in ends, by a \partial before it; if any */
+    public Optional<Length> partial = Optional.empty();
 
     /** Whether free music without bars starts with it */
     public boolean startsCadenza;
 
     public boolean endsCadenza;
 
-    /** What is played just before it, or null */
-    public Grace grace;
+    /** What is played just before it, if any */
+    public Optional<Grace> grace = Optional.empty();
 
     /** The events of each other voice on the same staff that starts here; empty without any */
     public final List<List<Event>> otherVoices = new ArrayList<List<Event>>();
@@ -108,7 +110,7 @@ public final class Sheet {
     /** How many times each repeat that ends after it is played in all, the innermost one first */
     public final List<Integer> passes = new ArrayList<Integer>();
 
-    public Ending ending;
+    public Optional<Ending> ending = Optional.empty();
 
     /** How many endings of repeats end after it */
     public int endingEnds;
@@ -129,25 +131,25 @@ public final class Sheet {
     /** Whether the page goes on after it, after \noPageBreak */
     public boolean hasNoPageBreak;
 
-    /** The sign at the barline after it, or null; staves with one at the same time share it */
-    public JumpSign sign;
+    /** The sign at the barline after it, if any; staves with one at the same time share it */
+    public Optional<JumpSign> sign = Optional.empty();
 
-    /** The words over the staff that start where it does, or null */
-    public List<TextPart> startWords;
+    /** The words over the staff that start where it does, if any */
+    public Optional<List<TextPart>> startWords = Optional.empty();
 
-    public List<TextPart> endWords;
+    public Optional<List<TextPart>> endWords = Optional.empty();
 
-    /** The D.S. or D.C. under the staff that ends where it does, or null */
-    public String jumpWords;
+    /** The D.S. or D.C. under the staff that ends where it does, if any */
+    public Optional<String> jumpWords = Optional.empty();
 
-    /** What is played at its end, or null */
-    public Grace afterGrace;
+    /** What is played at its end, if any */
+    public Optional<Grace> afterGrace = Optional.empty();
 
-    /** The diana_music BreathMark after it, such as Comma, or null */
-    public String breath;
+    /** The diana_music BreathMark after it, such as Comma, if any */
+    public Optional<String> breath = Optional.empty();
 
-    /** A diana_music Barline such as Double, which is right after it; or null */
-    public String barline;
+    /** A diana_music Barline such as Double, which is right after it; if any */
+    public Optional<String> barline = Optional.empty();
   }
 
   /** An ending of a repeat, for some of its passes, counted from 1 */
@@ -164,9 +166,8 @@ public final class Sheet {
 
     /** Adds this pass, which comes after those it has */
     void add(int pass) {
-      int[] last = ranges.isEmpty() ? null : ranges.get(ranges.size() - 1);
-      if (last != null && last[1] == pass - 1) {
-        last[1] = pass;
+      if (!ranges.isEmpty() && ranges.get(ranges.size() - 1)[1] == pass - 1) {
+        ranges.get(ranges.size() - 1)[1] = pass;
       } else {
         ranges.add(new int[] {pass, pass});
       }
@@ -219,10 +220,39 @@ public final class Sheet {
     /** A diana_music Mode such as Major */
     public final String mode;
 
-    public Key(String letter, String accidental, String mode) {
+    private Key(String letter, String accidental, String mode) {
       this.letter = letter;
       this.accidental = accidental;
       this.mode = mode;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    public static final class Builder {
+      private Optional<String> letter = Optional.empty();
+      private Optional<String> accidental = Optional.empty();
+      private Optional<String> mode = Optional.empty();
+
+      public Builder letter(String letter) {
+        this.letter = Optional.of(letter);
+        return this;
+      }
+
+      public Builder accidental(String accidental) {
+        this.accidental = Optional.of(accidental);
+        return this;
+      }
+
+      public Builder mode(String mode) {
+        this.mode = Optional.of(mode);
+        return this;
+      }
+
+      public Key build() {
+        if (!letter.isPresent() || !accidental.isPresent() || !mode.isPresent()) {
+          throw new IllegalStateException("a Key needs its letter, accidental and mode");
+        }
+        return new Key(letter.get(), accidental.get(), mode.get());
+      }
     }
 
     boolean isSame(Key other) {
@@ -243,10 +273,39 @@ public final class Sheet {
     /** The diana_music ClefNumber: Plain, or InParentheses for an (8) and InBrackets for an [8] */
     public final String number;
 
-    public Clef(String name, int octaves, String number) {
+    private Clef(String name, int octaves, String number) {
       this.name = name;
       this.octaves = octaves;
       this.number = number;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    public static final class Builder {
+      private Optional<String> name = Optional.empty();
+      private Optional<Integer> octaves = Optional.empty();
+      private Optional<String> number = Optional.empty();
+
+      public Builder name(String name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      public Builder octaves(int octaves) {
+        this.octaves = Optional.of(octaves);
+        return this;
+      }
+
+      public Builder number(String number) {
+        this.number = Optional.of(number);
+        return this;
+      }
+
+      public Clef build() {
+        if (!name.isPresent() || !octaves.isPresent() || !number.isPresent()) {
+          throw new IllegalStateException("a Clef needs its name, octaves and number");
+        }
+        return new Clef(name.get(), octaves.get(), number.get());
+      }
     }
 
     boolean isSame(Clef other) {
@@ -346,15 +405,15 @@ public final class Sheet {
     public final Key key;
     public final Time time;
 
-    /** How long the music before the first barline is, or null when there is none */
-    public final Length pickup;
+    /** How long the music before the first barline is, if there is one */
+    public final Optional<Length> pickup;
 
     /** How many verses of its lyrics are over it, from the first one on */
     public final int versesOver;
 
     public final List<Event> events;
 
-    public Staff(
+    private Staff(
         InstrumentName name,
         String kind,
         String whenEmpty,
@@ -362,7 +421,7 @@ public final class Sheet {
         Clef clef,
         Key key,
         Time time,
-        Length pickup,
+        Optional<Length> pickup,
         int versesOver,
         List<Event> events) {
       this.name = name;
@@ -375,6 +434,97 @@ public final class Sheet {
       this.pickup = pickup;
       this.versesOver = versesOver;
       this.events = events;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    public static final class Builder {
+      private Optional<InstrumentName> name = Optional.empty();
+      private Optional<String> kind = Optional.empty();
+      private Optional<String> whenEmpty = Optional.empty();
+      private Optional<String> instrument = Optional.empty();
+      private Optional<Clef> clef = Optional.empty();
+      private Optional<Key> key = Optional.empty();
+      private Optional<Time> time = Optional.empty();
+      private Optional<Length> pickup = Optional.empty();
+      private Optional<Integer> versesOver = Optional.empty();
+      private Optional<List<Event>> events = Optional.empty();
+
+      public Builder name(InstrumentName name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      public Builder kind(String kind) {
+        this.kind = Optional.of(kind);
+        return this;
+      }
+
+      public Builder whenEmpty(String whenEmpty) {
+        this.whenEmpty = Optional.of(whenEmpty);
+        return this;
+      }
+
+      public Builder instrument(String instrument) {
+        this.instrument = Optional.of(instrument);
+        return this;
+      }
+
+      public Builder clef(Clef clef) {
+        this.clef = Optional.of(clef);
+        return this;
+      }
+
+      public Builder key(Key key) {
+        this.key = Optional.of(key);
+        return this;
+      }
+
+      public Builder time(Time time) {
+        this.time = Optional.of(time);
+        return this;
+      }
+
+      public Builder pickup(Optional<Length> pickup) {
+        this.pickup = pickup;
+        return this;
+      }
+
+      public Builder versesOver(int versesOver) {
+        this.versesOver = Optional.of(versesOver);
+        return this;
+      }
+
+      public Builder events(List<Event> events) {
+        this.events = Optional.of(events);
+        return this;
+      }
+
+      public Staff build() {
+        if (!name.isPresent()
+            || !kind.isPresent()
+            || !whenEmpty.isPresent()
+            || !instrument.isPresent()
+            || !clef.isPresent()
+            || !key.isPresent()
+            || !time.isPresent()
+            || !versesOver.isPresent()
+            || !events.isPresent()) {
+          throw new IllegalStateException(
+              "a Staff needs its name, kind, whenEmpty, instrument, clef, key, time, versesOver and"
+                  + " events");
+        }
+        return new Staff(
+            name.get(),
+            kind.get(),
+            whenEmpty.get(),
+            instrument.get(),
+            clef.get(),
+            key.get(),
+            time.get(),
+            pickup,
+            versesOver.get(),
+            events.get());
+      }
     }
   }
 
@@ -401,11 +551,50 @@ public final class Sheet {
     /** Whether its staves are only left out together, as those of a GrandStaff are not */
     public final boolean staysTogether;
 
-    public PianoStaff(int first, int last, InstrumentName name, boolean staysTogether) {
+    private PianoStaff(int first, int last, InstrumentName name, boolean staysTogether) {
       this.first = first;
       this.last = last;
       this.name = name;
       this.staysTogether = staysTogether;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    public static final class Builder {
+      private Optional<Integer> first = Optional.empty();
+      private Optional<Integer> last = Optional.empty();
+      private Optional<InstrumentName> name = Optional.empty();
+      private Optional<Boolean> staysTogether = Optional.empty();
+
+      public Builder first(int first) {
+        this.first = Optional.of(first);
+        return this;
+      }
+
+      public Builder last(int last) {
+        this.last = Optional.of(last);
+        return this;
+      }
+
+      public Builder name(InstrumentName name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      public Builder staysTogether(boolean staysTogether) {
+        this.staysTogether = Optional.of(staysTogether);
+        return this;
+      }
+
+      public PianoStaff build() {
+        if (!first.isPresent()
+            || !last.isPresent()
+            || !name.isPresent()
+            || !staysTogether.isPresent()) {
+          throw new IllegalStateException(
+              "a PianoStaff needs its first, last, name and staysTogether");
+        }
+        return new PianoStaff(first.get(), last.get(), name.get(), staysTogether.get());
+      }
     }
   }
 
@@ -418,11 +607,50 @@ public final class Sheet {
     /** Whether its barlines go from staff to staff, which those of a ChoirStaff do not */
     public final boolean joinsBarlines;
 
-    public StaffGroup(int first, int last, InstrumentName name, boolean joinsBarlines) {
+    private StaffGroup(int first, int last, InstrumentName name, boolean joinsBarlines) {
       this.first = first;
       this.last = last;
       this.name = name;
       this.joinsBarlines = joinsBarlines;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    public static final class Builder {
+      private Optional<Integer> first = Optional.empty();
+      private Optional<Integer> last = Optional.empty();
+      private Optional<InstrumentName> name = Optional.empty();
+      private Optional<Boolean> joinsBarlines = Optional.empty();
+
+      public Builder first(int first) {
+        this.first = Optional.of(first);
+        return this;
+      }
+
+      public Builder last(int last) {
+        this.last = Optional.of(last);
+        return this;
+      }
+
+      public Builder name(InstrumentName name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      public Builder joinsBarlines(boolean joinsBarlines) {
+        this.joinsBarlines = Optional.of(joinsBarlines);
+        return this;
+      }
+
+      public StaffGroup build() {
+        if (!first.isPresent()
+            || !last.isPresent()
+            || !name.isPresent()
+            || !joinsBarlines.isPresent()) {
+          throw new IllegalStateException(
+              "a StaffGroup needs its first, last, name and joinsBarlines");
+        }
+        return new StaffGroup(first.get(), last.get(), name.get(), joinsBarlines.get());
+      }
     }
   }
 
@@ -497,41 +725,76 @@ public final class Sheet {
     /** Words such as 7 or sus4, or sus or add in front of an accidental */
     public final String before;
 
-    /** A diana_music Accidental such as Flat, or null */
-    public final String accidental;
+    /** A diana_music Accidental such as Flat, if any */
+    public final Optional<String> accidental;
 
-    /** The number of the step after the accidental, or null */
-    public final String number;
+    /** The number of the step after the accidental, if any */
+    public final Optional<String> number;
 
-    /** A diana_music ChordSign such as Diminished instead of all that, or null */
-    public final String sign;
+    /** A diana_music ChordSign such as Diminished instead of all that, if any */
+    public final Optional<String> sign;
 
-    RaisedStep(String before, String accidental, String number) {
-      this(before, accidental, number, null);
-    }
-
-    private RaisedStep(String before, String accidental, String number, String sign) {
+    private RaisedStep(
+        String before,
+        Optional<String> accidental,
+        Optional<String> number,
+        Optional<String> sign) {
       this.before = before;
       this.accidental = accidental;
       this.number = number;
       this.sign = sign;
     }
 
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> before = Optional.empty();
+      private Optional<String> accidental = Optional.empty();
+      private Optional<String> number = Optional.empty();
+      private Optional<String> sign = Optional.empty();
+
+      Builder before(String before) {
+        this.before = Optional.of(before);
+        return this;
+      }
+
+      Builder accidental(Optional<String> accidental) {
+        this.accidental = accidental;
+        return this;
+      }
+
+      Builder number(Optional<String> number) {
+        this.number = number;
+        return this;
+      }
+
+      Builder sign(Optional<String> sign) {
+        this.sign = sign;
+        return this;
+      }
+
+      RaisedStep build() {
+        if (!before.isPresent()) {
+          throw new IllegalStateException("a RaisedStep needs its before");
+        }
+        return new RaisedStep(before.get(), accidental, number, sign);
+      }
+    }
+
     static RaisedStep words(String words) {
-      return new RaisedStep(words, null, null, null);
+      return new RaisedStep.Builder().before(words).build();
     }
 
     static RaisedStep sign(String sign) {
-      return new RaisedStep("", null, null, sign);
+      return new RaisedStep.Builder().before("").sign(Optional.of(sign)).build();
     }
   }
 
   /** How a chord is named, such as Dm7 or C/E; one without a root is N.C., for no chord */
   public static class ChordName {
-    /** D or Re, for example, and a diana_music Accidental such as Natural; null for N.C. */
-    public final String root;
+    /** D or Re, for example, and a diana_music Accidental such as Natural; empty for N.C. */
+    public final Optional<String> root;
 
-    public final String accidental;
+    public final Optional<String> accidental;
 
     /** Right after the root: m for minor, + for augmented, or nothing */
     public String quality = "";
@@ -539,14 +802,34 @@ public final class Sheet {
     /** Smaller and higher after that, such as 7 and sus4 */
     public final List<RaisedStep> raised = new ArrayList<RaisedStep>();
 
-    /** The note in the bass after a / and its accidental, or null */
-    public String bass;
+    /** The note in the bass after a / and its accidental, if any */
+    public Optional<String> bass = Optional.empty();
 
-    public String bassAccidental;
+    public Optional<String> bassAccidental = Optional.empty();
 
-    ChordName(String root, String accidental) {
+    private ChordName(Optional<String> root, Optional<String> accidental) {
       this.root = root;
       this.accidental = accidental;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> root = Optional.empty();
+      private Optional<String> accidental = Optional.empty();
+
+      Builder root(Optional<String> root) {
+        this.root = root;
+        return this;
+      }
+
+      Builder accidental(Optional<String> accidental) {
+        this.accidental = accidental;
+        return this;
+      }
+
+      ChordName build() {
+        return new ChordName(root, accidental);
+      }
     }
   }
 }

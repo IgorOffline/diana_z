@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Music.Pitch;
 import org.antlr.v4.runtime.Token;
@@ -188,11 +189,11 @@ final class NoteName {
    * chord, in the language in force there
    */
   static String[] find(String name, Token at) {
-    Map.Entry<Integer, String> entry = IN_FORCE.floorEntry(at.getStartIndex());
-    String language = entry == null ? DEFAULT : entry.getValue();
-    String[] found = LANGUAGES.get(language).get(name);
-    if (found != null) {
-      return found;
+    Optional<Map.Entry<Integer, String>> entry =
+        Optional.ofNullable(IN_FORCE.floorEntry(at.getStartIndex()));
+    String language = entry.isPresent() ? entry.get().getValue() : DEFAULT;
+    if (LANGUAGES.get(language).containsKey(name)) {
+      return LANGUAGES.get(language).get(name);
     }
     String error = name + " is not a note name in \"" + language + "\"";
     for (String other : ORDER) {

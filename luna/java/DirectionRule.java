@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.MarkGroup;
 import luna.Marking.SignSide;
@@ -33,11 +34,12 @@ final class DirectionRule {
   }
 
   /** Those of the slurs, or of the phrasing slurs, that start here without a side of their own */
-  static void addSlurSides(Event event, List<SignSide> sides, boolean isPhrase, Token direction) {
+  static void addSlurSides(
+      Event event, List<SignSide> sides, boolean isPhrase, Optional<Token> direction) {
     for (SlurPoint point : event.marks.slurs) {
-      boolean isFree = point.isStart && point.isPhrase == isPhrase && point.isAbove == null;
-      if (direction != null && isFree) {
-        sides.add(new SignSide(point.sign(), isUp(direction)));
+      boolean isFree = point.isStart && point.isPhrase == isPhrase && !point.isAbove.isPresent();
+      if (direction.isPresent() && isFree) {
+        sides.add(new SignSide(point.sign(), isUp(direction.get())));
       }
     }
   }
@@ -47,13 +49,13 @@ final class DirectionRule {
     switch (sign) {
       case "TupletNumber":
       case "TupletBracket":
-        return event.length.tuplet != null;
+        return event.length.tuplet.isPresent();
       case "Dots":
         return event instanceof Note || event instanceof Rest;
       case "Rest":
         return event instanceof Rest;
       case "Beam":
-        return SpanCheck.isShort(event) || marks.tremoloPlace != null;
+        return SpanCheck.isShort(event) || marks.tremoloPlace.isPresent();
       case "Slur":
         return startsSlur(marks, false);
       case "PhrasingSlur":
@@ -67,9 +69,9 @@ final class DirectionRule {
         boolean hasText = !marks.textsOver.isEmpty() || !marks.textsUnder.isEmpty();
         return hasText && !(event instanceof BarRest);
       case "DynamicText":
-        return marks.dynamic != null;
+        return marks.dynamic.isPresent();
       case "Hairpin":
-        return marks.hairpin != null;
+        return marks.hairpin.isPresent();
       case "BreathingSign":
         // It comes after the note, and what is right before the note is not for it
         return false;
@@ -110,7 +112,7 @@ final class DirectionRule {
     MarkGroup marks = event.marks;
     boolean hasSome = !marks.articulations.isEmpty() || !marks.noteArticulations.isEmpty();
     hasSome |= !marks.techniques.isEmpty() || !marks.noteTechniques.isEmpty();
-    hasSome |= marks.fermata != null || marks.bow != null;
+    hasSome |= marks.fermata.isPresent() || marks.bow.isPresent();
     return hasSome && !(event instanceof BarRest);
   }
 
@@ -124,7 +126,7 @@ final class DirectionRule {
   }
 
   private static boolean isDrum(Event event) {
-    return event instanceof Note && ((Note) event).pitches.get(0).drum != null;
+    return event instanceof Note && ((Note) event).pitches.get(0).drum.isPresent();
   }
 
   /** Whether it is a \hide Stem, not an \omit Stem */
@@ -213,11 +215,11 @@ final class DirectionRule {
   }
 
   /** -2 for a \tiny: six steps more are twice as large */
-  static int steps(Token size) {
-    if (size == null) {
+  static int steps(Optional<Token> size) {
+    if (!size.isPresent()) {
       return 0;
     }
-    switch (lastWord(size)) {
+    switch (lastWord(size.get())) {
       case "\\teeny":
         return -3;
       case "\\tiny":

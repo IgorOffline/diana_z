@@ -4,45 +4,46 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import luna.Marking.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
-/** Where the marks after a note or rest are; null for those it does not have */
+/** Where the marks after a note or rest are; empty for those it does not have */
 final class MarkTokenGroup {
-  /** The start of the note, chord, rest or skip that they are at, or null */
-  Token start;
+  /** The start of the note, chord, rest or skip that they are at */
+  Optional<Token> start = Optional.empty();
 
-  Token tie;
+  Optional<Token> tie = Optional.empty();
 
   /** The ~ of each note in a chord that has one of its own, as in <c~ e>4 */
   final List<Token> noteTies = new ArrayList<Token>();
 
   /** A \glissando */
-  Token slide;
+  Optional<Token> slide = Optional.empty();
 
   /** A \bendAfter -4 */
-  Token bend;
+  Optional<Token> bend = Optional.empty();
 
   /** A \laissezVibrer */
-  Token openTieAfter;
+  Optional<Token> openTieAfter = Optional.empty();
 
   /** A \repeatTie */
-  Token openTieBefore;
+  Optional<Token> openTieBefore = Optional.empty();
 
   /** Those inside a chord, in the order of the notes they are for */
   final List<Token> noteOpenTiesAfter = new ArrayList<Token>();
 
   final List<Token> noteOpenTiesBefore = new ArrayList<Token>();
 
-  Token arpeggio;
-  Token harmonic;
+  Optional<Token> arpeggio = Optional.empty();
+  Optional<Token> harmonic = Optional.empty();
 
-  /** The ~ after it, or else the first one in its chord; null without any */
-  Token anyTie() {
-    if (tie != null || noteTies.isEmpty()) {
+  /** The ~ after it, or else the first one in its chord; empty without any */
+  Optional<Token> anyTie() {
+    if (tie.isPresent() || noteTies.isEmpty()) {
       return tie;
     }
-    return noteTies.get(0);
+    return Optional.of(noteTies.get(0));
   }
 
   /** Every (, ), \( and \) at it, in the order they are written, those inside a chord last */
@@ -52,54 +53,54 @@ final class MarkTokenGroup {
   final LineTokenPair words = new LineTokenPair();
 
   /** The string of the words that start a line */
-  Token wordsWithLine;
+  Optional<Token> wordsWithLine = Optional.empty();
 
-  Token dynamic;
+  Optional<Token> dynamic = Optional.empty();
 
   /** A \<, \>, \cresc, \decresc or \dim */
-  Token hairpin;
+  Optional<Token> hairpin = Optional.empty();
 
-  Token hairpinEnd;
+  Optional<Token> hairpinEnd = Optional.empty();
 
   /** Those of each \after at it, in the order they come */
   final List<MarkTokenGroup> laters = new ArrayList<MarkTokenGroup>();
 
-  Token fermata;
+  Optional<Token> fermata = Optional.empty();
 
   /** The : of a :16 */
-  Token tremolo;
+  Optional<Token> tremolo = Optional.empty();
 
   /** Those of a beam set by hand: a [ and a ] */
-  Token beamStart;
+  Optional<Token> beamStart = Optional.empty();
 
-  Token beamEnd;
+  Optional<Token> beamEnd = Optional.empty();
 
-  Token noBeam;
+  Optional<Token> noBeam = Optional.empty();
 
-  Token melismaStart;
+  Optional<Token> melismaStart = Optional.empty();
 
-  Token melismaEnd;
+  Optional<Token> melismaEnd = Optional.empty();
 
   /** A \downbow, or the one for the other way */
-  Token bow;
+  Optional<Token> bow = Optional.empty();
 
   /** The R itself, for a rest that has no other place to report a mistake at */
-  Token barRest;
+  Optional<Token> barRest = Optional.empty();
 
   /** The \repeat of a \repeat percent, for a sign that plays its music again */
-  Token again;
+  Optional<Token> again = Optional.empty();
 
   /** The \repeat of a \repeat tremolo, for the first of the two notes that it goes between */
-  Token tremoloRepeat;
+  Optional<Token> tremoloRepeat = Optional.empty();
 
   /** Those such as -1, in the order they are written; there may be several */
   final List<Token> fingers = new ArrayList<Token>();
 
-  /** The \5 for the string that a note is played on; null without one */
-  Token stringNumber;
+  /** The \5 for the string that a note is played on; empty without one */
+  Optional<Token> stringNumber = Optional.empty();
 
-  /** The \rightHandFinger 1 for the finger that plucks a note; null without one */
-  Token pluck;
+  /** The \rightHandFinger 1 for the finger that plucks a note; empty without one */
+  Optional<Token> pluck = Optional.empty();
 
   /** The words of ^"pizz." and _"dolce", in the order they are written */
   final List<LunaParser.TextContext> textsOver = new ArrayList<LunaParser.TextContext>();
@@ -121,29 +122,39 @@ final class MarkTokenGroup {
   /** Those of these signs with a ^ or _ in front of them, and whether it is a ^ */
   final Map<Token, Boolean> sides = new HashMap<Token, Boolean>();
 
+  /** The side of this sign by the ^ or _ in front of it; empty without one, or without the sign */
+  Optional<Boolean> side(Optional<Token> sign) {
+    if (!sign.isPresent()) return Optional.empty();
+    return Optional.ofNullable(sides.get(sign.get()));
+  }
+
+  Optional<Boolean> side(Token sign) {
+    return side(Optional.of(sign));
+  }
+
   /** Those such as -. and ->, in the order they are written; empty without any */
   final List<Token> articulations = new ArrayList<Token>();
 
-  /** The one that starts or ends the slur with this label here, or null; below 0 is no label */
-  SlurToken slur(boolean isStart, boolean isPhrase, int label) {
+  /** The one that starts or ends the slur with this label here, if any; below 0 is no label */
+  Optional<SlurToken> slur(boolean isStart, boolean isPhrase, int label) {
     for (SlurToken slur : slurs) {
       SlurPoint point = slur.point;
       if (point.isStart == isStart && point.isPhrase == isPhrase && point.label == label) {
-        return slur;
+        return Optional.of(slur);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
-  /** The ( at it when it has just one, and null otherwise */
-  Token onlySlurStart() {
-    Token start = null;
+  /** The ( at it when it has just one, and empty otherwise */
+  Optional<Token> onlySlurStart() {
+    Optional<Token> start = Optional.empty();
     for (SlurToken slur : slurs) {
       if (slur.point.isStart && !slur.point.isPhrase) {
-        if (start != null) {
-          return null;
+        if (start.isPresent()) {
+          return Optional.empty();
         }
-        start = slur.token;
+        start = Optional.of(slur.token);
       }
     }
     return start;

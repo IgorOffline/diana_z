@@ -2,12 +2,14 @@ package diana;
 
 import compiler.CompileError;
 import compiler.RustName;
+import compiler.Tree;
 import diana.DianaFunction.Named;
 import diana.DianaFunction.Signature;
 import diana.DianaOperation.Typed;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
 
 /**
@@ -91,18 +93,18 @@ final class DianaCalculation {
   String question(String asks, DianaParser.QuestionContext ctx) {
     if (ctx instanceof DianaParser.SoQuestionContext) {
       DianaParser.SoQuestionContext so = (DianaParser.SoQuestionContext) ctx;
-      return "let Some(" + found(so).rust + ") = " + source(so.source()).rust;
+      return "let Some(" + found(so).get().rust + ") = " + source(so.source()).rust;
     }
     Typed answer;
     if (ctx instanceof DianaParser.ValueQuestionContext) {
       answer = typed(((DianaParser.ValueQuestionContext) ctx).value());
     } else if (ctx instanceof DianaParser.OperationQuestionContext) {
       DianaParser.OperationContext asked = ((DianaParser.OperationQuestionContext) ctx).operation();
-      if (asked.SO() != null) {
+      if (Tree.has(asked.SO())) {
         throw CompileError.at(
             asked, "so needs a name for what is there, like so found_i32? to number");
       }
-      answer = operation(asked, null);
+      answer = operation(asked, Optional.<Typed>empty());
     } else {
       throw CompileError.at(ctx, "unknown question: " + ctx.getText());
     }
@@ -113,26 +115,27 @@ final class DianaCalculation {
     return answer.rust;
   }
 
-  /** The val that so found_i32? to number has for its block, and null for any other question */
-  DianaVal found(DianaParser.QuestionContext ctx) {
+  /** The val that so found_i32? to number has for its block, and empty for any other question */
+  Optional<DianaVal> found(DianaParser.QuestionContext ctx) {
     if (!(ctx instanceof DianaParser.SoQuestionContext)) {
-      return null;
+      return Optional.empty();
     }
     DianaParser.SoQuestionContext so = (DianaParser.SoQuestionContext) ctx;
     String type = DianaType.inner(DianaOperation.checkOptional(source(so.source())).type);
     String name = scope.newName(so.name());
     DianaName.checkKind(so.name().start, name, type);
-    return new DianaVal(name, type, RustName.of(name), false);
+    return Optional.of(
+        new DianaVal.Builder().name(name).type(type).rust(RustName.of(name)).isVar(false).build());
   }
 
   private Typed source(DianaParser.SourceContext ctx) {
-    if (ctx.value() != null) {
+    if (Tree.has(ctx.value())) {
       return typed(ctx.value());
     }
-    if (ctx.fnCall() != null) {
+    if (Tree.has(ctx.fnCall())) {
       return single(ctx.fnCall());
     }
-    return operation(ctx.operation(), null);
+    return operation(ctx.operation(), Optional.<Typed>empty());
   }
 
   private Typed single(DianaParser.FnCallContext ctx) {
@@ -150,7 +153,7 @@ final class DianaCalculation {
 
   DianaAnswer answer(DianaParser.CalculationContext ctx, DianaParser.NamesContext names) {
     int wanted = names.name().size();
-    if (ctx.fnCall() == null) {
+    if (!Tree.has(ctx.fnCall())) {
       if (wanted > 1) {
         throw CompileError.at(names.name(1), "only a function can give more than one value");
       }
@@ -192,23 +195,26 @@ final class DianaCalculation {
   /** math_add 1_i32 2_i32 then math_mul 3_i32 -> mul(&add(&1i32, &[&2i32]).to_i32(), &[&3i32]) */
   private Typed calculation(DianaParser.CalculationContext ctx) {
     List<DianaParser.OperationContext> steps = ctx.operation();
-    Typed soFar = null;
-    if (ctx.value() != null) {
-      soFar = typed(ctx.value());
-      if (ctx.fallback() != null) {
-        soFar = orElse(DianaOperation.checkOptional(soFar), ctx.fallback());
+    Optional<Typed> soFar = Optional.empty();
+    if (Tree.has(ctx.value())) {
+      soFar = Optional.of(typed(ctx.value()));
+      if (Tree.has(ctx.fallback())) {
+        soFar = Optional.of(orElse(DianaOperation.checkOptional(soFar.get()), ctx.fallback()));
       }
-    } else if (ctx.fnCall() != null) {
-      soFar = single(ctx.fnCall());
+    } else if (Tree.has(ctx.fnCall())) {
+      soFar = Optional.of(single(ctx.fnCall()));
     }
     for (DianaParser.OperationContext step : steps) {
-      if (soFar != null && !DianaType.isSingle(soFar.type) && !soFar.type.equals("str")) {
+      if (soFar.isPresent()
+          && !DianaType.isSingle(soFar.get().type)
+          && !soFar.get().type.equals("str")) {
         throw CompileError.at(
-            step.op, "then goes on with one value, and what comes before it is " + soFar.type);
+            step.op,
+            "then goes on with one value, and what comes before it is " + soFar.get().type);
       }
-      soFar = operation(step, soFar);
+      soFar = Optional.of(operation(step, soFar));
     }
-    return soFar;
+    return soFar.get();
   }
 
   /**
@@ -217,14 +223,14 @@ final class DianaCalculation {
    */
   private Typed orElse(Typed value, DianaParser.FallbackContext ctx) {
     String type = DianaType.inner(value.type);
-    if (ctx.retStmt() != null) {
+    if (Tree.has(ctx.retStmt())) {
       String rust =
           "match " + value.rust + " { Some(value) => value, None => " + ret(ctx.retStmt()) + " }";
       return Typed.answer(type, rust, ctx.start);
     }
     Typed other;
     String method;
-    if (ctx.value() != null) {
+    if (Tree.has(ctx.value())) {
       other = typed(ctx.value());
       method = ".unwrap_or(";
     } else {
@@ -238,7 +244,7 @@ final class DianaCalculation {
     return Typed.answer(type, value.receiver() + method + other.rust + ")", ctx.start);
   }
 
-  private Typed operation(DianaParser.OperationContext ctx, Typed soFar) {
+  private Typed operation(DianaParser.OperationContext ctx, Optional<Typed> soFar) {
     return DianaOperation.apply(ctx.op, soFar, typed(ctx.value()));
   }
 
@@ -258,13 +264,19 @@ final class DianaCalculation {
     if (value instanceof DianaParser.StrValueContext) {
       String text = DianaLiteral.str(value.start);
       String rust = text.equals("\"\"") ? "String::new()" : "String::from(" + text + ")";
-      return new Typed(type, rust, text, value.start, true);
+      return new Typed.Builder()
+          .type(type)
+          .rust(rust)
+          .place(text)
+          .at(value.start)
+          .isWritten(true)
+          .build();
     }
     String rust;
     if (value instanceof DianaParser.NumValueContext) {
       rust = DianaLiteral.number(value.start);
     } else if (value instanceof DianaParser.BoolValueContext) {
-      rust = ((DianaParser.BoolValueContext) value).TRUE() != null ? "true" : "false";
+      rust = Tree.has(((DianaParser.BoolValueContext) value).TRUE()) ? "true" : "false";
     } else if (value instanceof DianaParser.HexValueContext) {
       // "CBA6F7"_hex -> Color::from_hex(0xCBA6F7)
       String digits = value.getText().substring(1, 7);
@@ -272,7 +284,13 @@ final class DianaCalculation {
     } else {
       throw CompileError.at(value, "unknown value: " + value.getText());
     }
-    return new Typed(type, rust, rust, value.start, true);
+    return new Typed.Builder()
+        .type(type)
+        .rust(rust)
+        .place(rust)
+        .at(value.start)
+        .isWritten(true)
+        .build();
   }
 
   /**
@@ -280,12 +298,24 @@ final class DianaCalculation {
    * no_i32 -> None::<i32>
    */
   private Typed typedRead(DianaParser.ReadValueContext value, String type) {
-    if (DianaType.missing(value.getText()) != null) {
+    if (DianaType.missing(value.getText()).isPresent()) {
       String none = "None::<" + DianaType.rust(DianaType.inner(type)) + ">";
-      return new Typed(type, none, none, value.start, true);
+      return new Typed.Builder()
+          .type(type)
+          .rust(none)
+          .place(none)
+          .at(value.start)
+          .isWritten(true)
+          .build();
     }
     DianaVal val = scope.read(value);
-    return new Typed(type, val.given(), val.rust, value.start, true);
+    return new Typed.Builder()
+        .type(type)
+        .rust(val.given())
+        .place(val.rust)
+        .at(value.start)
+        .isWritten(true)
+        .build();
   }
 
   String rust(DianaParser.ValueContext value) {
@@ -307,8 +337,10 @@ final class DianaCalculation {
       return "hex";
     }
     if (value instanceof DianaParser.ReadValueContext) {
-      String missing = DianaType.missing(value.getText());
-      return missing != null ? missing : scope.read((DianaParser.ReadValueContext) value).type;
+      Optional<String> missing = DianaType.missing(value.getText());
+      return missing.isPresent()
+          ? missing.get()
+          : scope.read((DianaParser.ReadValueContext) value).type;
     }
     throw CompileError.at(value, "unknown value: " + value.getText());
   }

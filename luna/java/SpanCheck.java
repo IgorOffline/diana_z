@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import luna.Music.Event;
@@ -34,42 +35,42 @@ final class SpanCheck {
     String startText = SlurToken.withLabel(line.start(), label);
     String endText = SlurToken.withLabel(line.end(), label);
     String example = ", like d4" + SlurToken.withLabel(exampleStart(line), label) + " e" + endText;
-    Token open = null;
+    Optional<Token> open = Optional.empty();
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : LineCheck.withSmallNotes(items)) {
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
-        if (open != null && isOpenInVoices) {
-          throw LineCheck.acrossVoicesEdge(open);
+        if (open.isPresent() && isOpenInVoices) {
+          throw LineCheck.acrossVoicesEdge(open.get());
         }
       }
       // Whichever is written first: a note ends the one before it, and then starts its own
-      Token end = lineToken(item.marks, line, label, false);
-      if (end != null) {
-        if (open == null) {
+      Optional<Token> end = lineToken(item.marks, line, label, false);
+      if (end.isPresent()) {
+        if (!open.isPresent()) {
           throw CompileError.at(
-              end,
+              end.get(),
               "this " + endText + " ends nothing: an earlier note needs a " + startText + example);
         }
         if (isInVoices != isOpenInVoices) {
-          throw LineCheck.acrossVoicesEdge(end);
+          throw LineCheck.acrossVoicesEdge(end.get());
         }
-        open = null;
+        open = Optional.empty();
       }
-      Token start = lineToken(item.marks, line, label, true);
-      if (start != null) {
-        if (open != null) {
+      Optional<Token> start = lineToken(item.marks, line, label, true);
+      if (start.isPresent()) {
+        if (open.isPresent()) {
           String hint = "";
           if (line == Line.PHRASE) {
-            hint = MarkReader.labelHint(item.marks.slur(true, true, label));
+            hint = MarkReader.labelHint(item.marks.slur(true, true, label).get());
           }
           throw CompileError.at(
-              start,
+              start.get(),
               "this "
                   + startText
                   + " is inside the one from line "
-                  + open.getLine()
+                  + open.get().getLine()
                   + ": that one must end with a "
                   + endText
                   + " first"
@@ -79,16 +80,18 @@ final class SpanCheck {
         isOpenInVoices = isInVoices;
       }
     }
-    if (open != null) {
+    if (open.isPresent()) {
       throw CompileError.at(
-          open, "this " + startText + " never ends: a later note needs a " + endText + example);
+          open.get(),
+          "this " + startText + " never ends: a later note needs a " + endText + example);
     }
   }
 
-  private static Token lineToken(MarkTokenGroup marks, Line line, int label, boolean isStart) {
+  private static Optional<Token> lineToken(
+      MarkTokenGroup marks, Line line, int label, boolean isStart) {
     if (line == Line.PHRASE) {
-      SlurToken slur = marks.slur(isStart, true, label);
-      return slur == null ? null : slur.token;
+      Optional<SlurToken> slur = marks.slur(isStart, true, label);
+      return slur.isPresent() ? Optional.of(slur.get().token) : Optional.<Token>empty();
     }
     LineTokenPair tokens = marks.of(line);
     return isStart ? tokens.start : tokens.end;
@@ -98,13 +101,13 @@ final class SpanCheck {
     return line == Line.WORDS ? MarkReader.WORDS_LINE_EXAMPLE : line.start();
   }
 
-  private static Token firstOf(Token... tokens) {
-    for (Token token : tokens) {
-      if (token != null) {
+  private static Optional<Token> firstOf(List<Optional<Token>> tokens) {
+    for (Optional<Token> token : tokens) {
+      if (token.isPresent()) {
         return token;
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   static CompileError slurInside(SlurToken start, SlurToken open) {
@@ -125,64 +128,70 @@ final class SpanCheck {
    * Every [ needs a ] on a later note of the same bar, before the next [, and what is between them
    * must be short enough for a beam
    *
-   * @param bars null for grace notes, which are in no bar
+   * @param bars empty for grace notes, which are in no bar
    * @param from where the first of the items starts
    */
-  static void checkBeams(List<Item> items, BarCounter bars, int from) {
-    Token open = null;
+  static void checkBeams(List<Item> items, Optional<BarCounter> bars, int from) {
+    Optional<Token> open = Optional.empty();
     int start = from;
     int position = from;
     for (Item item : items) {
-      if (open != null && (item.isOuterEdge() || item.isSameVoice && !item.isCut)) {
-        throw CompileError.at(open, "a beam cannot go into or out of the voices of a << >>");
+      if (open.isPresent() && (item.isOuterEdge() || item.isSameVoice && !item.isCut)) {
+        throw CompileError.at(open.get(), "a beam cannot go into or out of the voices of a << >>");
       }
-      if (open != null && item.lineBreak != null) {
+      if (open.isPresent() && item.lineBreak.isPresent()) {
         throw CompileError.at(
-            item.lineBreak, "a " + item.lineBreak.getText() + " cannot be under a beam");
+            item.lineBreak.get(),
+            "a " + item.lineBreak.get().getText() + " cannot be under a beam");
       }
-      Token end = item.marks.beamEnd;
-      Token next = item.marks.beamStart;
-      if (end != null && open == null) {
-        throw CompileError.at(end, "this ] ends no beam: an earlier note needs a [, like d8[ e]");
-      }
-      if (next != null && open != null) {
+      Optional<Token> end = item.marks.beamEnd;
+      Optional<Token> next = item.marks.beamStart;
+      if (end.isPresent() && !open.isPresent()) {
         throw CompileError.at(
-            next,
+            end.get(), "this ] ends no beam: an earlier note needs a [, like d8[ e]");
+      }
+      if (next.isPresent() && open.isPresent()) {
+        throw CompileError.at(
+            next.get(),
             "this [ starts a beam inside the one from line "
-                + open.getLine()
+                + open.get().getLine()
                 + ": that one must end with a ] on an earlier note");
       }
-      if (next != null) {
+      if (next.isPresent()) {
         open = next;
         start = position;
       }
-      if (open != null && item.event != null && !isShort(item.event)) {
+      if (open.isPresent() && item.event.isPresent() && !isShort(item.event.get())) {
         throw CompileError.at(
-            open,
+            open.get(),
             "a beam joins only eighths and shorter notes: something under this one is longer");
       }
-      if (open != null && item.marks.noBeam != null) {
-        throw CompileError.at(item.marks.noBeam, "a note under a beam cannot have a \\noBeam");
+      if (open.isPresent() && item.marks.noBeam.isPresent()) {
+        throw CompileError.at(
+            item.marks.noBeam.get(), "a note under a beam cannot have a \\noBeam");
       }
       position += item.ticks();
-      if (end != null) {
+      if (end.isPresent()) {
         int last = position - 1;
-        if (bars != null && !bars.isSameBar(start, last)) {
+        if (bars.isPresent() && !bars.get().isSameBar(start, last)) {
           throw CompileError.at(
-              open,
-              "this beam crosses a barline: it must stay within one " + bars.time(start) + " bar");
+              open.get(),
+              "this beam crosses a barline: it must stay within one "
+                  + bars.get().time(start)
+                  + " bar");
         }
-        open = null;
+        open = Optional.empty();
       }
     }
-    if (open != null) {
-      throw CompileError.at(open, "this beam never ends: a later note needs a ], like d8[ e]");
+    if (open.isPresent()) {
+      throw CompileError.at(
+          open.get(), "this beam never ends: a later note needs a ], like d8[ e]");
     }
   }
 
   /** Whether it has a flag or a beam, or as a rest a hook; a \repeat tremolo has its own beams */
   static boolean isShort(Event event) {
-    boolean isTremolo = event.marks.tremoloPlace != null;
+    boolean isTremolo = event.marks.tremoloPlace.isPresent();
     return !isTremolo && Music.TICKS.get(event.length.duration) < SymbolReader.TICKS_PER_QUARTER;
   }
 
@@ -201,57 +210,61 @@ final class SpanCheck {
     for (Item item : items) {
       all.add(item);
       for (MarkTokenGroup later : item.marks.laters) {
-        all.add(Item.event(item.event, later));
+        all.add(Item.event(item.event.get(), later));
       }
     }
     return all;
   }
 
   private static void checkHairpinsInOrder(List<Item> items) {
-    Token open = null;
+    Optional<Token> open = Optional.empty();
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : items) {
       MarkTokenGroup marks = item.marks;
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
-        if (open != null && isOpenInVoices) {
-          throw LineCheck.acrossVoicesEdge(open);
+        if (open.isPresent() && isOpenInVoices) {
+          throw LineCheck.acrossVoicesEdge(open.get());
         }
       }
-      Token inside = firstOf(marks.hairpinEnd, marks.dynamic, marks.hairpin);
-      if (open != null && isInVoices && !isOpenInVoices && inside != null) {
+      List<Optional<Token>> signs = new ArrayList<Optional<Token>>();
+      signs.add(marks.hairpinEnd);
+      signs.add(marks.dynamic);
+      signs.add(marks.hairpin);
+      Optional<Token> inside = firstOf(signs);
+      if (open.isPresent() && isInVoices && !isOpenInVoices && inside.isPresent()) {
         throw CompileError.at(
-            inside,
+            inside.get(),
             "this "
-                + inside.getText()
+                + inside.get().getText()
                 + " is under the "
-                + open.getText()
+                + open.get().getText()
                 + " that starts before the voices, on line "
-                + open.getLine()
+                + open.get().getLine()
                 + ": end that one before them");
       }
-      if (marks.hairpinEnd != null && open == null) {
+      if (marks.hairpinEnd.isPresent() && !open.isPresent()) {
         throw CompileError.at(
-            marks.hairpinEnd,
+            marks.hairpinEnd.get(),
             "this "
-                + marks.hairpinEnd.getText()
+                + marks.hairpinEnd.get().getText()
                 + " ends no hairpin: an earlier note or rest needs a \\< or \\>, like d4\\<"
                 + " e\\!");
       }
-      if (marks.hairpinEnd != null || marks.dynamic != null) {
-        open = null;
+      if (marks.hairpinEnd.isPresent() || marks.dynamic.isPresent()) {
+        open = Optional.empty();
       }
-      if (marks.hairpin != null) {
+      if (marks.hairpin.isPresent()) {
         open = marks.hairpin;
         isOpenInVoices = isInVoices;
       }
     }
-    if (open != null) {
+    if (open.isPresent()) {
       throw CompileError.at(
-          open,
+          open.get(),
           "this "
-              + open.getText()
+              + open.get().getText()
               + " never ends: a later note or rest needs a \\! or a dynamic, like d4\\< e\\f");
     }
   }
@@ -290,40 +303,41 @@ final class SpanCheck {
 
   /** Every \melisma needs a \melismaEnd on a later note of the same voice, before the next one */
   static void checkMelismas(List<Item> items) {
-    Token open = null;
+    Optional<Token> open = Optional.empty();
     for (Item item : items) {
-      Token start = item.marks.melismaStart;
-      Token end = item.marks.melismaEnd;
-      if (start != null && end != null) {
+      Optional<Token> start = item.marks.melismaStart;
+      Optional<Token> end = item.marks.melismaEnd;
+      if (start.isPresent() && end.isPresent()) {
         throw CompileError.at(
-            end,
+            end.get(),
             "a note has a \\melisma or a \\melismaEnd, not both: one syllable is sung to all"
                 + " notes from the first to the last one"
                 + LineCheck.MELISMA);
       }
-      if (end != null && open == null) {
+      if (end.isPresent() && !open.isPresent()) {
         throw CompileError.at(
-            end,
+            end.get(),
             "this \\melismaEnd ends nothing: an earlier note needs a \\melisma"
                 + LineCheck.MELISMA);
       }
-      if (start != null && open != null) {
+      if (start.isPresent() && open.isPresent()) {
         throw CompileError.at(
-            start,
+            start.get(),
             "a \\melisma from line "
-                + open.getLine()
+                + open.get().getLine()
                 + " is still open here: end it first with a \\melismaEnd"
                 + LineCheck.MELISMA);
       }
-      if (start != null) {
+      if (start.isPresent()) {
         open = start;
-      } else if (end != null) {
-        open = null;
+      } else if (end.isPresent()) {
+        open = Optional.empty();
       }
     }
-    if (open != null) {
+    if (open.isPresent()) {
       throw CompileError.at(
-          open, "this \\melisma never ends: a later note needs a \\melismaEnd" + LineCheck.MELISMA);
+          open.get(),
+          "this \\melisma never ends: a later note needs a \\melismaEnd" + LineCheck.MELISMA);
     }
   }
 
@@ -335,24 +349,24 @@ final class SpanCheck {
       Map<Integer, Token> lifted,
       TreeSet<Integer> pressed) {
     for (Item item : items) {
-      Token lift = withText(item.marks.pedalsUp, up);
-      if (lift != null) {
-        lifted.put(position, lift);
+      Optional<Token> lift = withText(item.marks.pedalsUp, up);
+      if (lift.isPresent()) {
+        lifted.put(position, lift.get());
       }
-      if (withText(item.marks.pedalsDown, down) != null) {
+      if (withText(item.marks.pedalsDown, down).isPresent()) {
         pressed.add(position);
       }
       position += item.ticks();
     }
   }
 
-  private static Token withText(List<Token> tokens, String text) {
+  private static Optional<Token> withText(List<Token> tokens, String text) {
     for (Token token : tokens) {
       if (token.getText().equals(text)) {
-        return token;
+        return Optional.of(token);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   static boolean haveOneTogether(List<Pitch> some, List<Pitch> others) {

@@ -3,10 +3,10 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.MarkGroup;
 import luna.Marking.SlurPoint;
 import luna.Music.Grace;
-import luna.Music.Note;
 import luna.Music.Pitch;
 import org.antlr.v4.runtime.Token;
 
@@ -26,15 +26,15 @@ final class LineCheck {
   static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
       Item item = items.get(i);
-      if (item.smallNotes != null) {
+      if (item.smallNotes.isPresent()) {
         checkSmallTies(items, i);
       }
-      Token tie = item.marks.anyTie();
-      if (tie == null) {
+      if (!item.marks.anyTie().isPresent()) {
         continue;
       }
-      if (item.marks.openTieAfter != null) {
-        throw tiedAlready(item.marks.openTieAfter, "to", "to the next one");
+      Token tie = item.marks.anyTie().get();
+      if (item.marks.openTieAfter.isPresent()) {
+        throw tiedAlready(item.marks.openTieAfter.get(), "to", "to the next one");
       }
       Item after = noteAfter(items, i, tie);
       checkTies(item, after);
@@ -46,18 +46,18 @@ final class LineCheck {
   private static void checkOpenTies(Item item, Item after) {
     List<Pitch> tied = new ArrayList<Pitch>();
     for (int i = 0; i < item.pitches().size(); i++) {
-      boolean isTied = item.marks.tie != null || item.event.marks.tiedNotes.contains(i);
+      boolean isTied = item.marks.tie.isPresent() || item.event.get().marks.tiedNotes.contains(i);
       if (isTied && SpanCheck.isIn(after.pitches(), item.pitches().get(i))) {
         tied.add(item.pitches().get(i));
       }
     }
-    List<Integer> open = item.event.marks.openNotesAfter;
+    List<Integer> open = item.event.get().marks.openNotesAfter;
     for (int i = 0; i < open.size(); i++) {
       if (SpanCheck.isIn(tied, item.pitches().get(open.get(i)))) {
         throw tiedAlready(item.marks.noteOpenTiesAfter.get(i), "to", "to the next one");
       }
     }
-    open = after.event.marks.openNotesBefore;
+    open = after.event.get().marks.openNotesBefore;
     for (int i = 0; i < open.size(); i++) {
       if (SpanCheck.isIn(tied, after.pitches().get(open.get(i)))) {
         throw tiedAlready(after.marks.noteOpenTiesBefore.get(i), "from", "to the one before");
@@ -81,19 +81,19 @@ final class LineCheck {
    * The same for the grace notes of the item at this index: the last one is tied to what follows
    */
   private static void checkSmallTies(List<Item> items, int index) {
-    List<Item> notes = items.get(index).smallNotes;
+    List<Item> notes = items.get(index).smallNotes.get();
     for (int i = 0; i < notes.size(); i++) {
-      Token tie = notes.get(i).marks.anyTie();
-      if (tie == null) {
+      if (!notes.get(i).marks.anyTie().isPresent()) {
         continue;
       }
+      Token tie = notes.get(i).marks.anyTie().get();
       if (i + 1 < notes.size()) {
         checkTies(notes.get(i), notes.get(i + 1));
         continue;
       }
       Item after = noteAfter(items, index, tie);
       for (Item between : items.subList(index + 1, nextEvent(items, index))) {
-        if (between.grace != null) {
+        if (between.grace.isPresent()) {
           throw CompileError.at(
               tie, "a ~ from one group of grace notes to another is not supported");
         }
@@ -114,10 +114,10 @@ final class LineCheck {
 
   /** The ~ after this item, and each one inside it, going to `after` */
   static void checkTies(Item item, Item after) {
-    if (item.marks.tie != null) {
-      checkTie(item.marks.tie, item.pitches(), after);
+    if (item.marks.tie.isPresent()) {
+      checkTie(item.marks.tie.get(), item.pitches(), after);
     }
-    List<Integer> tied = item.event.marks.tiedNotes;
+    List<Integer> tied = item.event.get().marks.tiedNotes;
     for (int i = 0; i < tied.size(); i++) {
       List<Pitch> one = new ArrayList<Pitch>();
       one.add(item.pitches().get(tied.get(i)));
@@ -144,8 +144,8 @@ final class LineCheck {
               + (DrumReader.areDrums(pitches) ? "drum" : "pitch")
               + " on both sides");
     }
-    if (after.marks.openTieBefore != null) {
-      throw tiedAlready(after.marks.openTieBefore, "from", "to the one before");
+    if (after.marks.openTieBefore.isPresent()) {
+      throw tiedAlready(after.marks.openTieBefore.get(), "from", "to the one before");
     }
   }
 
@@ -166,7 +166,7 @@ final class LineCheck {
   /** Where the first event after this one is; the number of items when there is none */
   private static int nextEvent(List<Item> items, int index) {
     int next = index + 1;
-    while (next < items.size() && items.get(next).event == null) {
+    while (next < items.size() && !items.get(next).event.isPresent()) {
       next++;
     }
     return next;
@@ -176,16 +176,16 @@ final class LineCheck {
   static void checkSlides(List<Item> written) {
     List<Item> items = withSmallNotes(written);
     for (int i = 0; i < items.size(); i++) {
-      Token slide = items.get(i).marks.slide;
-      if (slide == null) {
+      if (!items.get(i).marks.slide.isPresent()) {
         continue;
       }
+      Token slide = items.get(i).marks.slide.get();
       int next = nextEvent(items, i);
       if (next == items.size()) {
         throw CompileError.at(slide, "this \\glissando slides to nothing: a note must follow");
       }
       checkNoVoicesEdge(items.subList(i, next), slide);
-      if (!(items.get(next).event instanceof Note)) {
+      if (!(items.get(next).isNote())) {
         throw CompileError.at(slide, "this \\glissando slides to a rest: a note must follow");
       }
     }
@@ -193,17 +193,17 @@ final class LineCheck {
 
   /** Grace notes belong to the note right after them */
   static void checkGraces(List<Item> items) {
-    GraceMark open = null;
+    Optional<GraceMark> open = Optional.empty();
     for (Item item : items) {
-      if (open != null && item.barCheck == null && !(item.event instanceof Note)) {
-        throw noNoteAfter(open);
+      if (open.isPresent() && !item.barCheck.isPresent() && !item.isNote()) {
+        throw noNoteAfter(open.get());
       }
-      if (item.barCheck == null) {
+      if (!item.barCheck.isPresent()) {
         open = item.grace;
       }
     }
-    if (open != null) {
-      throw noNoteAfter(open);
+    if (open.isPresent()) {
+      throw noNoteAfter(open.get());
     }
   }
 
@@ -241,26 +241,29 @@ final class LineCheck {
   static void checkSlurs(List<Item> items, int label) {
     String example =
         ", like d4" + SlurToken.withLabel("(", label) + " e" + SlurToken.withLabel(")", label);
-    SlurToken open = null;
-    GraceMark before = null;
+    Optional<SlurToken> open = Optional.empty();
+    Optional<GraceMark> before = Optional.empty();
     boolean isInVoices = false;
     boolean isOpenInVoices = false;
     for (Item item : withSmallNotes(items)) {
       if (item.isOuterEdge()) {
         isInVoices = !item.otherVoices.isEmpty();
-        if (open != null && isOpenInVoices) {
-          throw acrossVoicesEdge(open.token);
+        if (open.isPresent() && isOpenInVoices) {
+          throw acrossVoicesEdge(open.get().token);
         }
       }
-      if (item.grace != null) {
+      if (item.grace.isPresent()) {
         before = item.grace;
       }
       boolean isAfterGraces =
-          before != null && item.event != null && !before.grace.notes.contains(item.event);
+          before.isPresent()
+              && item.event.isPresent()
+              && !before.get().grace.notes.contains(item.event.get());
       // Whichever is written first: a note ends the slur before it, and then starts its own
-      SlurToken end = item.marks.slur(false, false, label);
-      if (end != null) {
-        if (open == null) {
+      Optional<SlurToken> ending = item.marks.slur(false, false, label);
+      if (ending.isPresent()) {
+        SlurToken end = ending.get();
+        if (!open.isPresent()) {
           throw CompileError.at(
               end.token,
               "this "
@@ -273,27 +276,31 @@ final class LineCheck {
           throw acrossVoicesEdge(end.token);
         }
         // One at a note inside a chord goes from head to head, as between other chords
-        boolean isInChord = open.point.note >= 0 || end.point.note >= 0;
-        if (isAfterGraces && !isInChord && open.token == before.slurStart) {
-          takeSlur(before.grace, open.point);
+        SlurToken started = open.get();
+        boolean isInChord = started.point.note >= 0 || end.point.note >= 0;
+        Optional<Token> graceSlur =
+            before.isPresent() ? before.get().slurStart : Optional.<Token>empty();
+        boolean isGraceSlur = graceSlur.isPresent() && started.token == graceSlur.get();
+        if (isAfterGraces && !isInChord && isGraceSlur) {
+          takeSlur(before.get().grace, started.point);
         }
-        open = null;
+        open = Optional.empty();
       }
-      SlurToken start = item.marks.slur(true, false, label);
-      if (start != null) {
-        if (open != null) {
-          throw SpanCheck.slurInside(start, open);
+      Optional<SlurToken> start = item.marks.slur(true, false, label);
+      if (start.isPresent()) {
+        if (open.isPresent()) {
+          throw SpanCheck.slurInside(start.get(), open.get());
         }
         open = start;
         isOpenInVoices = isInVoices;
       }
       if (isAfterGraces) {
-        before = null;
+        before = Optional.empty();
       }
     }
-    if (open != null) {
+    if (open.isPresent()) {
       throw CompileError.at(
-          open.token,
+          open.get().token,
           "this slur never ends: a later note needs a "
               + SlurToken.withLabel(")", label)
               + example);
@@ -315,8 +322,8 @@ final class LineCheck {
     List<Item> all = new ArrayList<Item>();
     for (Item item : items) {
       all.add(item);
-      if (item.smallNotes != null) {
-        all.addAll(item.smallNotes);
+      if (item.smallNotes.isPresent()) {
+        all.addAll(item.smallNotes.get());
       }
     }
     return all;

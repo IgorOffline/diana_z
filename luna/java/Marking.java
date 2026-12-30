@@ -2,7 +2,7 @@ package luna;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Optional;
 import luna.Music.Pitch;
 import luna.Sheet.ChordName;
 import luna.Timing.Length;
@@ -50,9 +50,32 @@ public final class Marking {
 
     public final int finger;
 
-    NoteFinger(int note, int finger) {
+    private NoteFinger(int note, int finger) {
       this.note = note;
       this.finger = finger;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> note = Optional.empty();
+      private Optional<Integer> finger = Optional.empty();
+
+      Builder note(int note) {
+        this.note = Optional.of(note);
+        return this;
+      }
+
+      Builder finger(int finger) {
+        this.finger = Optional.of(finger);
+        return this;
+      }
+
+      NoteFinger build() {
+        if (!note.isPresent() || !finger.isPresent()) {
+          throw new IllegalStateException("a NoteFinger needs its note and finger");
+        }
+        return new NoteFinger(note.get(), finger.get());
+      }
     }
   }
 
@@ -90,9 +113,32 @@ public final class Marking {
     /** 1 is the highest one */
     public final int string;
 
-    NoteString(int note, int string) {
+    private NoteString(int note, int string) {
       this.note = note;
       this.string = string;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> note = Optional.empty();
+      private Optional<Integer> string = Optional.empty();
+
+      Builder note(int note) {
+        this.note = Optional.of(note);
+        return this;
+      }
+
+      Builder string(int string) {
+        this.string = Optional.of(string);
+        return this;
+      }
+
+      NoteString build() {
+        if (!note.isPresent() || !string.isPresent()) {
+          throw new IllegalStateException("a NoteString needs its note and string");
+        }
+        return new NoteString(note.get(), string.get());
+      }
     }
   }
 
@@ -104,9 +150,32 @@ public final class Marking {
     /** 1 is the thumb */
     public final int finger;
 
-    NotePluck(int note, int finger) {
+    private NotePluck(int note, int finger) {
       this.note = note;
       this.finger = finger;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> note = Optional.empty();
+      private Optional<Integer> finger = Optional.empty();
+
+      Builder note(int note) {
+        this.note = Optional.of(note);
+        return this;
+      }
+
+      Builder finger(int finger) {
+        this.finger = Optional.of(finger);
+        return this;
+      }
+
+      NotePluck build() {
+        if (!note.isPresent() || !finger.isPresent()) {
+          throw new IllegalStateException("a NotePluck needs its note and finger");
+        }
+        return new NotePluck(note.get(), finger.get());
+      }
     }
   }
 
@@ -149,15 +218,61 @@ public final class Marking {
     /** The note in its chord that it is at; below 0 when it is at the whole chord */
     public final int note;
 
-    /** The side for a ^( or _(, and null for any other */
-    public final Boolean isAbove;
+    /** The side for a ^( or _(, and empty for any other */
+    public final Optional<Boolean> isAbove;
 
-    SlurPoint(boolean isStart, boolean isPhrase, int label, int note, Boolean isAbove) {
+    private SlurPoint(
+        boolean isStart, boolean isPhrase, int label, int note, Optional<Boolean> isAbove) {
       this.isStart = isStart;
       this.isPhrase = isPhrase;
       this.label = label;
       this.note = note;
       this.isAbove = isAbove;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Boolean> isStart = Optional.empty();
+      private Optional<Boolean> isPhrase = Optional.empty();
+      private Optional<Integer> label = Optional.empty();
+      private Optional<Integer> note = Optional.empty();
+      private Optional<Boolean> isAbove = Optional.empty();
+
+      Builder isStart(boolean isStart) {
+        this.isStart = Optional.of(isStart);
+        return this;
+      }
+
+      Builder isPhrase(boolean isPhrase) {
+        this.isPhrase = Optional.of(isPhrase);
+        return this;
+      }
+
+      Builder label(int label) {
+        this.label = Optional.of(label);
+        return this;
+      }
+
+      Builder note(int note) {
+        this.note = Optional.of(note);
+        return this;
+      }
+
+      Builder isAbove(Optional<Boolean> isAbove) {
+        this.isAbove = isAbove;
+        return this;
+      }
+
+      SlurPoint build() {
+        if (!isStart.isPresent()
+            || !isPhrase.isPresent()
+            || !label.isPresent()
+            || !note.isPresent()) {
+          throw new IllegalStateException(
+              "a SlurPoint needs its isStart, isPhrase, label and note");
+        }
+        return new SlurPoint(isStart.get(), isPhrase.get(), label.get(), note.get(), isAbove);
+      }
     }
 
     /** A diana_music Sign: Slur, Phrase, LabeledSlur(1) or LabeledPhrase(1) */
@@ -190,10 +305,39 @@ public final class Marking {
     /** A diana_music LookSpan: Here, FromHere or UntilHere */
     public final String span;
 
-    StaffSignChange(String sign, String look, String span) {
+    private StaffSignChange(String sign, String look, String span) {
       this.sign = sign;
       this.look = look;
       this.span = span;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> sign = Optional.empty();
+      private Optional<String> look = Optional.empty();
+      private Optional<String> span = Optional.empty();
+
+      Builder sign(String sign) {
+        this.sign = Optional.of(sign);
+        return this;
+      }
+
+      Builder look(String look) {
+        this.look = Optional.of(look);
+        return this;
+      }
+
+      Builder span(String span) {
+        this.span = Optional.of(span);
+        return this;
+      }
+
+      StaffSignChange build() {
+        if (!sign.isPresent() || !look.isPresent() || !span.isPresent()) {
+          throw new IllegalStateException("a StaffSignChange needs its sign, look and span");
+        }
+        return new StaffSignChange(sign.get(), look.get(), span.get());
+      }
     }
   }
 
@@ -204,9 +348,32 @@ public final class Marking {
     /** A diana_music CurveStyle such as Dashed */
     public final String style;
 
-    SignStyle(String sign, String style) {
+    private SignStyle(String sign, String style) {
       this.sign = sign;
       this.style = style;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> sign = Optional.empty();
+      private Optional<String> style = Optional.empty();
+
+      Builder sign(String sign) {
+        this.sign = Optional.of(sign);
+        return this;
+      }
+
+      Builder style(String style) {
+        this.style = Optional.of(style);
+        return this;
+      }
+
+      SignStyle build() {
+        if (!sign.isPresent() || !style.isPresent()) {
+          throw new IllegalStateException("a SignStyle needs its sign and style");
+        }
+        return new SignStyle(sign.get(), style.get());
+      }
     }
   }
 
@@ -231,15 +398,15 @@ public final class Marking {
     /** Each step is about an eighth larger, and six are twice as large; 0 is that of plain words */
     public final int size;
 
-    /** A diana_music TextSign such as Fermata, when the kind is Sign; otherwise null */
-    public String sign;
+    /** A diana_music TextSign such as Fermata, when the kind is Sign; otherwise empty */
+    public Optional<String> sign = Optional.empty();
 
-    /** What it looks like and on which side its stem is, when the kind is Note; otherwise null */
-    public Length note;
+    /** What it looks like and on which side its stem is, when the kind is Note; otherwise empty */
+    public Optional<Length> note = Optional.empty();
 
     public boolean isStemUp;
 
-    TextPart(String words, boolean isBold, boolean isItalic, boolean isDynamic, int size) {
+    private TextPart(String words, boolean isBold, boolean isItalic, boolean isDynamic, int size) {
       this.kind = "Words";
       this.words = words;
       this.parts = new ArrayList<TextPart>();
@@ -247,6 +414,52 @@ public final class Marking {
       this.isItalic = isItalic;
       this.isDynamic = isDynamic;
       this.size = size;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> words = Optional.empty();
+      private Optional<Boolean> isBold = Optional.empty();
+      private Optional<Boolean> isItalic = Optional.empty();
+      private Optional<Boolean> isDynamic = Optional.empty();
+      private Optional<Integer> size = Optional.empty();
+
+      Builder words(String words) {
+        this.words = Optional.of(words);
+        return this;
+      }
+
+      Builder isBold(boolean isBold) {
+        this.isBold = Optional.of(isBold);
+        return this;
+      }
+
+      Builder isItalic(boolean isItalic) {
+        this.isItalic = Optional.of(isItalic);
+        return this;
+      }
+
+      Builder isDynamic(boolean isDynamic) {
+        this.isDynamic = Optional.of(isDynamic);
+        return this;
+      }
+
+      Builder size(int size) {
+        this.size = Optional.of(size);
+        return this;
+      }
+
+      TextPart build() {
+        if (!words.isPresent()
+            || !isBold.isPresent()
+            || !isItalic.isPresent()
+            || !isDynamic.isPresent()
+            || !size.isPresent()) {
+          throw new IllegalStateException(
+              "a TextPart needs its words, isBold, isItalic, isDynamic and size");
+        }
+        return new TextPart(words.get(), isBold.get(), isItalic.get(), isDynamic.get(), size.get());
+      }
     }
 
     /**
@@ -267,13 +480,13 @@ public final class Marking {
 
     static TextPart sign(String sign, int size) {
       TextPart part = new TextPart("Sign", new ArrayList<TextPart>(), size);
-      part.sign = sign;
+      part.sign = Optional.of(sign);
       return part;
     }
 
     static TextPart note(Length note, boolean isStemUp, int size) {
       TextPart part = new TextPart("Note", new ArrayList<TextPart>(), size);
-      part.note = note;
+      part.note = Optional.of(note);
       part.isStemUp = isStemUp;
       return part;
     }
@@ -287,7 +500,13 @@ public final class Marking {
     }
 
     TextPart withWords(String others) {
-      return new TextPart(others, isBold, isItalic, isDynamic, size);
+      return new TextPart.Builder()
+          .words(others)
+          .isBold(isBold)
+          .isItalic(isItalic)
+          .isDynamic(isDynamic)
+          .size(size)
+          .build();
     }
 
     /** Whether both are words, of one style */
@@ -313,7 +532,7 @@ public final class Marking {
       if (!isWords()) {
         return kind.equals(other.kind)
             && size == other.size
-            && Objects.equals(sign, other.sign)
+            && sign.equals(other.sign)
             && isSameNote(other)
             && areSame(parts, other.parts);
       }
@@ -321,17 +540,24 @@ public final class Marking {
     }
 
     private boolean isSameNote(TextPart other) {
-      return note == null
-          || note.duration.equals(other.note.duration)
-              && note.dots == other.note.dots
-              && isStemUp == other.isStemUp;
+      if (!note.isPresent()) {
+        return true;
+      }
+      Length length = note.get();
+      Length otherLength = other.note.get();
+      return length.duration.equals(otherLength.duration)
+          && length.dots == otherLength.dots
+          && isStemUp == other.isStemUp;
     }
 
-    /** Either can be null, for no words */
-    static boolean areSame(List<TextPart> parts, List<TextPart> others) {
-      if (parts == null || others == null) {
-        return parts == others;
+    static boolean areSame(Optional<List<TextPart>> parts, Optional<List<TextPart>> others) {
+      if (!parts.isPresent() || !others.isPresent()) {
+        return parts.isPresent() == others.isPresent();
       }
+      return areSame(parts.get(), others.get());
+    }
+
+    static boolean areSame(List<TextPart> parts, List<TextPart> others) {
       if (parts.size() != others.size()) {
         return false;
       }
@@ -394,13 +620,13 @@ public final class Marking {
     /** A trill with a wavy line goes from here to the next note with endsTrillLine */
     public boolean startsTrillLine;
 
-    /** The second note of that trill, or null when it is the next one of the scale */
-    public TrillNote trillNote;
+    /** The second note of that trill, or empty when it is the next one of the scale */
+    public Optional<TrillNote> trillNote = Optional.empty();
 
     public boolean endsTrillLine;
 
-    /** Words such as rit. with a dashed line to the next event with endsWordsLine, or null */
-    public String wordsWithLine;
+    /** Words such as rit. with a dashed line to the next event with endsWordsLine, if any */
+    public Optional<String> wordsWithLine = Optional.empty();
 
     public boolean endsWordsLine;
 
@@ -417,17 +643,17 @@ public final class Marking {
     /** Keeps its flag */
     public boolean hasNoBeam;
 
-    /** How loud it is from here on, a diana_music Dynamic such as Mf, or null */
-    public String dynamic;
+    /** How loud it is from here on, a diana_music Dynamic such as Mf, if any */
+    public Optional<String> dynamic = Optional.empty();
 
-    /** What starts here with a \< or \>, a diana_music Hairpin such as Crescendo, or null */
-    public String hairpin;
+    /** What starts here with a \< or \>, a diana_music Hairpin such as Crescendo, if any */
+    public Optional<String> hairpin = Optional.empty();
 
     /**
-     * What starts here with a word such as \dim, a diana_music HairpinWord such as Diminuendo, or
-     * null
+     * What starts here with a word such as \dim, a diana_music HairpinWord such as Diminuendo, if
+     * any
      */
-    public String hairpinWord;
+    public Optional<String> hairpinWord = Optional.empty();
 
     public boolean endsHairpin;
 
@@ -439,20 +665,20 @@ public final class Marking {
 
     public final List<String> liftedPedals = new ArrayList<String>();
 
-    /** How long it is held, a diana_music Fermata such as Normal, or null */
-    public String fermata;
+    /** How long it is held, a diana_music Fermata such as Normal, if any */
+    public Optional<String> fermata = Optional.empty();
 
-    /** Struck again and again, each time for a diana_music Duration such as Sixteenth, or null */
-    public String tremolo;
+    /** Struck again and again, each time for a diana_music Duration such as Sixteenth, if any */
+    public Optional<String> tremolo = Optional.empty();
 
     /**
      * "Start" or "End" for the first or second of two notes that the tremolo goes between: each is
      * written as long as both of them last
      */
-    public String tremoloPlace;
+    public Optional<String> tremoloPlace = Optional.empty();
 
-    /** A diana_music Bow, Down or Up, or null */
-    public String bow;
+    /** A diana_music Bow, Down or Up, if any */
+    public Optional<String> bow = Optional.empty();
 
     /** From 0 to 5, for all of the note or chord, in the order they are written */
     public final List<Integer> fingers = new ArrayList<Integer>();
@@ -462,16 +688,16 @@ public final class Marking {
 
     public final List<List<TextPart>> textsUnder = new ArrayList<List<TextPart>>();
 
-    /** The name of the chord or N.C., in a line of chord names; null for anything else */
-    public ChordName chordName;
+    /** The name of the chord or N.C., in a line of chord names; empty for anything else */
+    public Optional<ChordName> chordName = Optional.empty();
 
     /**
      * What a chord of a \chordmode is named after, where a line of chord names has it: its notes
-     * from the root up, however they are played, and the note after a /; null for other notes
+     * from the root up, however they are played, and the note after a /; empty for other notes
      */
-    List<Pitch> namedNotes;
+    Optional<List<Pitch>> namedNotes = Optional.empty();
 
-    Pitch namedBass;
+    Optional<Pitch> namedBass = Optional.empty();
 
     /** Only for signs with a ^ or _ in front of them */
     public final List<SignSide> sides = new ArrayList<SignSide>();

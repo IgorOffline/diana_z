@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
@@ -25,8 +27,8 @@ final class ScaledReader {
    */
   List<Item> tuplet(LunaParser.TupletContext ctx) {
     Token tuplet = ctx.start;
-    boolean isTimes = ctx.TIMES() != null;
-    if (isTimes && ctx.span != null) {
+    boolean isTimes = Tree.has(ctx.TIMES());
+    if (isTimes && Tree.has(ctx.span)) {
       throw CompileError.at(
           ctx.span,
           "a \\times has no length after its fraction: use \\tuplet, as in \\tuplet 3/2 4"
@@ -79,8 +81,16 @@ final class ScaledReader {
                   + notes
                   + " eighths");
     }
-    LunaParser.LengthContext span = ctx.span == null ? reader.tupletSpan : ctx.span;
-    return new TupletReader(ctx, notes, normal, written * normal / notes, span).inTuplet(plain, 0);
+    Optional<LunaParser.LengthContext> span =
+        Tree.has(ctx.span) ? Optional.ofNullable(ctx.span) : reader.tupletSpan;
+    return new TupletReader.Builder()
+        .ctx(ctx)
+        .notes(notes)
+        .normal(normal)
+        .total(written * normal / notes)
+        .written(span)
+        .build()
+        .inTuplet(plain, 0);
   }
 
   /**
@@ -92,23 +102,24 @@ final class ScaledReader {
   private static void checkFitTuplet(
       List<Item> items, String name, Token fraction, int notes, int normal) {
     for (Item item : items) {
-      if (item.pickup != null) {
-        throw CompileError.at(item.pickup, "a \\partial goes before the " + name.split(" ")[0]);
+      if (item.pickup.isPresent()) {
+        throw CompileError.at(
+            item.pickup.get(), "a \\partial goes before the " + name.split(" ")[0]);
       }
       for (List<Item> voice : item.otherVoices) {
         checkFitTuplet(voice, name, fraction, notes, normal);
       }
-      if (item.event == null) {
+      if (!item.event.isPresent()) {
         continue;
       }
-      Length length = item.event.length;
+      Length length = item.event.get().length;
       if ((long) length.ticks() * normal < notes) {
         throw CompileError.at(
             fraction, "a note in this tuplet is too short: use longer ones in " + name);
       }
-      String tremolo = item.event.marks.tremolo;
-      long stroke = tremolo == null ? 0 : length.inTuplets(Music.TICKS.get(tremolo));
-      if (length.exactTicks > 0 && tremolo != null || stroke * normal % notes != 0) {
+      Optional<String> tremolo = item.event.get().marks.tremolo;
+      long stroke = tremolo.isPresent() ? length.inTuplets(Music.TICKS.get(tremolo.get())) : 0;
+      if (length.exactTicks > 0 && tremolo.isPresent() || stroke * normal % notes != 0) {
         throw CompileError.at(
             fraction,
             "the strokes of a tremolo do not come out even in "
@@ -147,13 +158,13 @@ final class ScaledReader {
         voice.clear();
         voice.addAll(inside);
       }
-      if (item.event == null) {
+      if (!item.event.isPresent()) {
         items.add(item);
         continue;
       }
       long end = position + item.ticks();
       int ticks = (int) (end * factor[0] / factor[1] - position * factor[0] / factor[1]);
-      Length length = item.event.length;
+      Length length = item.event.get().length;
       int times = length.times * factor[0];
       int parts = length.parts * factor[1];
       int common = SymbolReader.commonDivisor(times, parts);
@@ -161,7 +172,7 @@ final class ScaledReader {
           || times / common > ItemReader.MAX_SCALE
           || parts / common > ItemReader.MAX_SCALE) {
         throw CompileError.at(
-            item.marks.start == null ? command : item.marks.start,
+            item.marks.start.isPresent() ? item.marks.start.get() : command,
             "with the " + command.getText() + " around it this is too short or too long");
       }
       items.add(item.withLength(length.multiplied(times / common, parts / common).lasting(ticks)));
@@ -190,22 +201,22 @@ final class ScaledReader {
 
   /** The music in a \scaleDurations or \featherDurations */
   private List<Item> insideOf(Token command, LunaParser.BodyContext body) {
-    Token before = reader.scaling;
-    reader.scaling = command;
+    Optional<Token> before = reader.scaling;
+    reader.scaling = Optional.of(command);
     List<Item> items = reader.items(body);
     reader.scaling = before;
     return items;
   }
 
   private static void checkScaled(Item item, Token command) {
-    if (item.pickup != null) {
-      throw CompileError.at(item.pickup, "a \\partial goes before the " + command.getText());
+    if (item.pickup.isPresent()) {
+      throw CompileError.at(item.pickup.get(), "a \\partial goes before the " + command.getText());
     }
-    if (item.grace != null || item.afterGrace != null) {
+    if (item.grace.isPresent() || item.afterGrace.isPresent()) {
       throw CompileError.at(
           command, "grace notes in a " + command.getText() + " are not supported yet");
     }
-    if (item.event != null && !item.event.marks.laters.isEmpty()) {
+    if (item.event.isPresent() && !item.event.get().marks.laters.isEmpty()) {
       throw CompileError.at(
           command, "an \\after in a " + command.getText() + " is not supported yet");
     }
@@ -222,10 +233,10 @@ final class ScaledReader {
     double sum = 0;
     for (Item item : plain) {
       checkScaled(item, ctx.start);
-      boolean isEvent = item.event != null;
+      boolean isEvent = item.event.isPresent();
       if (!item.otherVoices.isEmpty()
-          || item.repeatStart != null
-          || isEvent && (item.tuplet != null || item.event.length.isMultiplied())) {
+          || item.repeatStart.isPresent()
+          || isEvent && (item.tuplet.isPresent() || item.event.get().length.isMultiplied())) {
         throw CompileError.at(
             ctx,
             "a \\featherDurations can have only plain notes and rests: c16[ d e f], for example");
@@ -241,7 +252,7 @@ final class ScaledReader {
     long position = 0;
     each = 1;
     for (Item item : plain) {
-      if (item.event == null) {
+      if (!item.event.isPresent()) {
         items.add(item);
         continue;
       }
@@ -252,7 +263,7 @@ final class ScaledReader {
         throw CompileError.at(
             ctx.factor, "with this some of the notes are too short: use a number nearer to 1");
       }
-      items.add(item.withLength(item.event.length.lasting((int) (end - position))));
+      items.add(item.withLength(item.event.get().length.lasting((int) (end - position))));
       position = end;
     }
     return items;

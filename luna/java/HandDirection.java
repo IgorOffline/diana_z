@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.SignSide;
 import luna.Marking.SignStyle;
@@ -19,34 +20,34 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * Where the stems, slurs, ties and so on of a voice are, by the last \stemUp or the like in it;
- * null for those that go by the music, as before any of these or after a \stemNeutral
+ * empty for those that go by the music, as before any of these or after a \stemNeutral
  */
 final class HandDirection {
-  private Token stem;
-  private Token slur;
-  private Token tie;
-  private Token phrase;
-  private Token words;
-  private Token dynamics;
-  private Token tuplet;
-  Token dots;
+  private Optional<Token> stem = Optional.empty();
+  private Optional<Token> slur = Optional.empty();
+  private Optional<Token> tie = Optional.empty();
+  private Optional<Token> phrase = Optional.empty();
+  private Optional<Token> words = Optional.empty();
+  private Optional<Token> dynamics = Optional.empty();
+  private Optional<Token> tuplet = Optional.empty();
+  Optional<Token> dots = Optional.empty();
 
   /**
    * The \voiceOne or the like that holds outside of several voices, which has all of these on one
    * side where nothing after it says otherwise
    */
-  private Token voice;
+  private Optional<Token> voice = Optional.empty();
 
-  /** How far aside the notes stand, by a \shiftOnn or the like; null when their voice says it */
-  private Integer shift;
+  /** How far aside the notes stand, by a \shiftOnn or the like; empty when their voice says it */
+  private Optional<Integer> shift = Optional.empty();
 
   /** Whether \textLengthOn has what comes after words wait for their end */
   private boolean hasRoomForWords = false;
 
-  /** The \stemUp and so on, and the \slurUp, since the last note or rest; null without one */
-  private Token newStem;
+  /** The \stemUp and so on, and the \slurUp, since the last note or rest; empty without one */
+  private Optional<Token> newStem = Optional.empty();
 
-  private Token newSlur;
+  private Optional<Token> newSlur = Optional.empty();
 
   /** Whether \autoBeamOff leaves all beams to [ and ], and whether one of those is open */
   private boolean isAutoBeamOff = false;
@@ -59,27 +60,27 @@ final class HandDirection {
   /** How an \arpeggio is drawn: Wave, ArrowUp, ArrowDown, Bracket or Parenthesis */
   private String arpeggio = "Wave";
 
-  /** How slurs, phrasing slurs and ties are drawn, such as Dashed; null for solid ones */
-  private String slurStyle;
+  /** How slurs, phrasing slurs and ties are drawn, such as Dashed; empty for solid ones */
+  private Optional<String> slurStyle = Optional.empty();
 
-  private String phraseStyle;
-  private String tieStyle;
+  private Optional<String> phraseStyle = Optional.empty();
+  private Optional<String> tieStyle = Optional.empty();
 
-  /** The HairpinWord that is written for each \< and each \>; null for a wedge */
-  private String louderWord;
+  /** The HairpinWord that is written for each \< and each \>; empty for a wedge */
+  private Optional<String> louderWord = Optional.empty();
 
-  private String softerWord;
+  private Optional<String> softerWord = Optional.empty();
 
-  /** Cross, Diamond or Slash, or null for the usual heads; and the \xNotesOn or the like for it */
-  private String headShape;
+  /** Cross, Diamond or Slash, or empty for the usual heads; and the \xNotesOn or the like for it */
+  private Optional<String> headShape = Optional.empty();
 
-  private Token heads;
+  private Optional<Token> heads = Optional.empty();
 
   /** Whether \hideNotes leaves out notes and rests, but not what is around them */
   private boolean isHidden = false;
 
-  /** The \tiny or the like that notes and rests go by; null after a \normalsize, as before any */
-  private Token size;
+  /** The \tiny or the like that notes and rests go by; empty after a \normalsize, as before any */
+  private Optional<Token> size = Optional.empty();
 
   /** The \omit for each sign that is left out, by the name of that sign */
   private final Map<String, Token> omitted = new TreeMap<String, Token>();
@@ -88,13 +89,13 @@ final class HandDirection {
   private final Map<String, Token> hiddenSigns = new TreeMap<String, Token>();
 
   /** The same after a \once, only for the next note or rest */
-  private Token onceSize;
+  private Optional<Token> onceSize = Optional.empty();
 
   private final Map<String, Token> onceOmitted = new TreeMap<String, Token>();
   private final Map<String, Token> onceHidden = new TreeMap<String, Token>();
 
   /** The last note or rest so far, whose breath mark goes by what is in force after it */
-  private Event last;
+  private Optional<Event> last = Optional.empty();
 
   private final boolean isInVoices;
 
@@ -149,7 +150,7 @@ final class HandDirection {
 
   /** After the note or rest that a \once is for */
   void endOnce() {
-    onceSize = null;
+    onceSize = Optional.empty();
     onceOmitted.clear();
     onceHidden.clear();
   }
@@ -187,10 +188,10 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.SIZE) {
       // After a \once \tiny, a \small at the same note is only for that note too
-      if (DirectionRule.isOnce(direction) || onceSize != null) {
-        onceSize = direction;
+      if (DirectionRule.isOnce(direction) || onceSize.isPresent()) {
+        onceSize = Optional.of(direction);
       } else {
-        size = direction;
+        size = Optional.of(direction);
       }
       return;
     }
@@ -200,7 +201,7 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.SHIFT) {
       // One n for \shiftOn, two for \shiftOnn
-      shift = name.endsWith("Off") ? 0 : name.length() - "\\shiftO".length();
+      shift = Optional.of(name.endsWith("Off") ? 0 : name.length() - "\\shiftO".length());
       return;
     }
     if (direction.getType() == LunaLexer.TEXT_LENGTH) {
@@ -209,7 +210,7 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.VOICE_NUMBER) {
       endSides();
-      voice = direction;
+      voice = Optional.of(direction);
       return;
     }
     if (direction.getType() == LunaLexer.ONE_VOICE) {
@@ -219,16 +220,16 @@ final class HandDirection {
     boolean isNeutral = name.endsWith("Neutral");
     if (name.startsWith("\\dynamic")) {
       // The voices have no sides of their own for these
-      dynamics = isNeutral ? null : direction;
+      dynamics = isNeutral ? Optional.<Token>empty() : Optional.of(direction);
       return;
     }
-    if (isNeutral && voice != null) {
+    if (isNeutral && voice.isPresent()) {
       throw CompileError.at(
           direction,
           "a "
               + name
               + " after this "
-              + voice.getText()
+              + voice.get().getText()
               + " is not supported yet: write a \\oneVoice before it");
     }
     if (isNeutral && isInVoices) {
@@ -243,13 +244,13 @@ final class HandDirection {
               + kind
               + "Down");
     }
-    Token side = isNeutral ? null : direction;
+    Optional<Token> side = isNeutral ? Optional.<Token>empty() : Optional.of(direction);
     if (name.startsWith("\\stem")) {
       stem = side;
-      newStem = goesOn ? null : direction;
+      newStem = goesOn ? Optional.<Token>empty() : Optional.of(direction);
     } else if (name.startsWith("\\slur")) {
       slur = side;
-      newSlur = goesOn ? null : side;
+      newSlur = goesOn ? Optional.<Token>empty() : side;
     } else if (name.startsWith("\\phrasingSlur")) {
       phrase = side;
     } else if (name.startsWith("\\textSpanner")) {
@@ -278,16 +279,16 @@ final class HandDirection {
 
   /** A \voiceOne and a \oneVoice end every \stemUp and the like before them */
   private void endSides() {
-    voice = null;
-    shift = null;
-    stem = null;
-    slur = null;
-    tie = null;
-    phrase = null;
-    tuplet = null;
-    dots = null;
-    newStem = null;
-    newSlur = null;
+    voice = Optional.empty();
+    shift = Optional.empty();
+    stem = Optional.empty();
+    slur = Optional.empty();
+    tie = Optional.empty();
+    phrase = Optional.empty();
+    tuplet = Optional.empty();
+    dots = Optional.empty();
+    newStem = Optional.empty();
+    newSlur = Optional.empty();
   }
 
   private void changeOmitted(Token direction) {
@@ -305,10 +306,9 @@ final class HandDirection {
 
   private void changeStyle(Token direction) {
     String curve = DirectionRule.curve(direction);
-    String style = direction.getText().substring(curve.length());
-    if (style.equals("Solid")) {
-      style = null;
-    }
+    String written = direction.getText().substring(curve.length());
+    Optional<String> style =
+        written.equals("Solid") ? Optional.<String>empty() : Optional.of(written);
     if (curve.equals("\\slur")) {
       slurStyle = style;
     } else if (curve.equals("\\phrasingSlur")) {
@@ -321,34 +321,34 @@ final class HandDirection {
   private void changeHairpins(String name) {
     switch (name) {
       case "\\crescTextCresc":
-        louderWord = "Crescendo";
+        louderWord = Optional.of("Crescendo");
         break;
       case "\\crescHairpin":
-        louderWord = null;
+        louderWord = Optional.empty();
         break;
       case "\\dimTextDecresc":
-        softerWord = "Decrescendo";
+        softerWord = Optional.of("Decrescendo");
         break;
       case "\\dimTextDecr":
-        softerWord = "ShortDecrescendo";
+        softerWord = Optional.of("ShortDecrescendo");
         break;
       case "\\dimTextDim":
-        softerWord = "Diminuendo";
+        softerWord = Optional.of("Diminuendo");
         break;
       default:
-        softerWord = null;
+        softerWord = Optional.empty();
     }
   }
 
   private void changeHeads(Token direction, boolean goesOn) {
     String name = direction.getText();
     if (name.endsWith("Off")) {
-      headShape = null;
-      heads = null;
+      headShape = Optional.empty();
+      heads = Optional.empty();
       return;
     }
-    if (heads != null && !goesOn) {
-      String before = heads.getText();
+    if (heads.isPresent() && !goesOn) {
+      String before = heads.get().getText();
       throw CompileError.at(
           direction,
           "the "
@@ -358,13 +358,13 @@ final class HandDirection {
               + " first");
     }
     if (name.equals("\\harmonicsOn")) {
-      headShape = "Diamond";
+      headShape = Optional.of("Diamond");
     } else if (name.equals("\\improvisationOn")) {
-      headShape = "Slash";
+      headShape = Optional.of("Slash");
     } else {
-      headShape = "Cross";
+      headShape = Optional.of("Cross");
     }
-    heads = direction;
+    heads = Optional.of(direction);
   }
 
   /**
@@ -372,19 +372,19 @@ final class HandDirection {
    * up anyway, and their slurs are below
    */
   void checkBefore(GraceMark grace) {
-    if (newStem != null && !newStem.getText().endsWith("Up")) {
-      throw DirectionRule.notBeforeGrace(newStem, "stems");
+    if (newStem.isPresent() && !newStem.get().getText().endsWith("Up")) {
+      throw DirectionRule.notBeforeGrace(newStem.get(), "stems");
     }
-    boolean hasOwnSlur = grace.grace.isSlurred && grace.slurStart == null;
-    if (hasOwnSlur && newSlur != null && DirectionRule.isUp(newSlur)) {
-      throw DirectionRule.notBeforeGrace(newSlur, "slur");
+    boolean hasOwnSlur = grace.grace.isSlurred && !grace.slurStart.isPresent();
+    if (hasOwnSlur && newSlur.isPresent() && DirectionRule.isUp(newSlur.get())) {
+      throw DirectionRule.notBeforeGrace(newSlur.get(), "slur");
     }
   }
 
   /** Grace notes have a size of their own, and all their signs */
   private void checkLook(Grace grace) {
-    if (onceSize != null) {
-      throw DirectionRule.onceBeforeGrace(onceSize);
+    if (onceSize.isPresent()) {
+      throw DirectionRule.onceBeforeGrace(onceSize.get());
     }
     for (Token direction : onceOmitted.values()) {
       throw DirectionRule.onceBeforeGrace(direction);
@@ -394,9 +394,9 @@ final class HandDirection {
     }
     if (DirectionRule.steps(size) != 0) {
       throw CompileError.at(
-          size,
+          size.get(),
           "grace notes after this "
-              + size.getText()
+              + size.get().getText()
               + " are not supported yet: write \\normalsize before them");
     }
     DirectionRule.checkOmissions(omitted, grace);
@@ -414,21 +414,25 @@ final class HandDirection {
       event.hasOwnFlag = !isInBeam && !startsBeam && SpanCheck.isShort(event);
     }
     boolean hasCross = event.marks.hasCross || !event.marks.crosses.isEmpty();
-    if (hasCross && "Slash".equals(headShape)) {
+    if (hasCross && headShape.isPresent() && headShape.get().equals("Slash")) {
       throw CompileError.at(
-          heads, "notes after this cannot have an \\xNote: write \\improvisationOff before them");
+          heads.get(),
+          "notes after this cannot have an \\xNote: write \\improvisationOff before them");
     }
-    event.headShape = event instanceof Note ? headShape : null;
+    event.headShape = event instanceof Note ? headShape : Optional.<String>empty();
     if (event.marks.hasCross) {
-      event.headShape = "Cross";
+      event.headShape = Optional.of("Cross");
     }
     event.beamRule = beamRule;
     event.isHidden = isHidden && (event instanceof Note || event instanceof Rest);
-    event.size = DirectionRule.steps(onceSize == null ? size : onceSize);
+    event.size = DirectionRule.steps(onceSize.isPresent() ? onceSize : size);
     event.laterSize = DirectionRule.steps(size);
     event.louderWord = louderWord;
     event.softerWord = softerWord;
-    event.isLaterAbove = dynamics == null ? null : DirectionRule.isUp(dynamics);
+    event.isLaterAbove =
+        dynamics.isPresent()
+            ? Optional.of(DirectionRule.isUp(dynamics.get()))
+            : Optional.<Boolean>empty();
     addBreathLook(event);
     event.laterOmitted.addAll(omitted.keySet());
     event.laterHidden.addAll(hiddenSigns.keySet());
@@ -446,11 +450,11 @@ final class HandDirection {
    */
   private void addBreathLook(Event event) {
     String sign = "BreathingSign";
-    if (last != null) {
-      last.omissions.remove(sign);
-      last.hiddenSigns.remove(sign);
+    if (last.isPresent()) {
+      last.get().omissions.remove(sign);
+      last.get().hiddenSigns.remove(sign);
       addBreathLook(
-          last,
+          last.get(),
           DirectionRule.withOnce(omitted, onceOmitted),
           DirectionRule.withOnce(hiddenSigns, onceHidden));
     }
@@ -458,7 +462,7 @@ final class HandDirection {
         event,
         new ArrayList<String>(omitted.keySet()),
         new ArrayList<String>(hiddenSigns.keySet()));
-    last = event;
+    last = Optional.of(event);
   }
 
   private static void addBreathLook(Event event, List<String> omitted, List<String> hidden) {
@@ -497,77 +501,81 @@ final class HandDirection {
       own.addLook(copy);
       own.addArpeggio(copy, changes);
       own.addRoomForWords(copy, changes);
-      if (tie != null && copy.marks.hasTie()) {
-        changes.sides.add(new SignSide("Tie", DirectionRule.isUp(tie)));
+      if (tie.isPresent() && copy.marks.hasTie()) {
+        changes.sides.add(new SignSide("Tie", DirectionRule.isUp(tie.get())));
       }
-      if (dots != null && copy.length.dots > 0) {
-        changes.sides.add(new SignSide("Dots", DirectionRule.isUp(dots)));
+      if (dots.isPresent() && copy.length.dots > 0) {
+        changes.sides.add(new SignSide("Dots", DirectionRule.isUp(dots.get())));
       }
       DirectionRule.addSlurSides(copy, changes.sides, true, phrase);
       own.addDynamicSides(copy, changes.sides);
       // The first note also has the style of the slur from all of them to their main note
-      if (slurStyle != null && grace.isSlurred && notes.isEmpty()) {
-        changes.styles.add(new SignStyle("Slur", slurStyle));
+      if (slurStyle.isPresent() && grace.isSlurred && notes.isEmpty()) {
+        changes.styles.add(new SignStyle.Builder().sign("Slur").style(slurStyle.get()).build());
       }
       addStyles(copy, changes.styles, copy.marks.hasTie());
       notes.add(copy);
     }
-    return new Grace(notes, grace.isSlashed, grace.isSlurred);
+    return new Grace.Builder()
+        .notes(notes)
+        .isSlashed(grace.isSlashed)
+        .isSlurred(grace.isSlurred)
+        .build();
   }
 
   void addTo(Event event, ChangeGroup changes) {
     List<SignSide> sides = changes.sides;
     addArpeggio(event, changes);
-    newStem = null;
-    newSlur = null;
+    newStem = Optional.empty();
+    newSlur = Optional.empty();
     // A rest has a place for a stem in a beam, which counts when the beam chooses its side
     boolean isRestInBeam = event instanceof Rest && SpanCheck.isShort(event);
-    if (stem != null && (event instanceof Note || isRestInBeam)) {
-      sides.add(new SignSide("Stem", DirectionRule.isUp(stem)));
+    if (stem.isPresent() && (event instanceof Note || isRestInBeam)) {
+      sides.add(new SignSide("Stem", DirectionRule.isUp(stem.get())));
     }
-    if (voice != null) {
-      changes.isUpperVoice = DirectionRule.isUpperVoice(voice);
+    if (voice.isPresent()) {
+      changes.isUpperVoice = Optional.of(DirectionRule.isUpperVoice(voice.get()));
     }
     if (event instanceof Note) {
       changes.shift = shift;
-      if (dots != null && event.length.dots > 0) {
-        sides.add(new SignSide("Dots", DirectionRule.isUp(dots)));
+      if (dots.isPresent() && event.length.dots > 0) {
+        sides.add(new SignSide("Dots", DirectionRule.isUp(dots.get())));
       }
     }
     addRoomForWords(event, changes);
     // The first note or rest of a tuplet decides for all of it
-    if (tuplet != null && event.length.tuplet != null) {
-      sides.add(new SignSide("Tuplet", DirectionRule.isUp(tuplet)));
+    if (tuplet.isPresent() && event.length.tuplet.isPresent()) {
+      sides.add(new SignSide("Tuplet", DirectionRule.isUp(tuplet.get())));
     }
     DirectionRule.addSlurSides(event, sides, false, slur);
     DirectionRule.addSlurSides(event, sides, true, phrase);
-    boolean hasLine = event.marks.wordsWithLine != null;
-    if (words != null && hasLine && !DirectionRule.hasSide(event.marks.sides, "WordsLine")) {
-      sides.add(new SignSide("WordsLine", DirectionRule.isUp(words)));
+    boolean hasLine = event.marks.wordsWithLine.isPresent();
+    if (words.isPresent() && hasLine && !DirectionRule.hasSide(event.marks.sides, "WordsLine")) {
+      sides.add(new SignSide("WordsLine", DirectionRule.isUp(words.get())));
     }
     addDynamicSides(event, sides);
     // One without a ~ may still be cut into tied pieces, at a barline
-    if (tie != null && event instanceof Note) {
-      sides.add(new SignSide("Tie", DirectionRule.isUp(tie)));
+    if (tie.isPresent() && event instanceof Note) {
+      sides.add(new SignSide("Tie", DirectionRule.isUp(tie.get())));
     }
     addStyles(event, changes.styles, event instanceof Note);
   }
 
   private void addStyles(Event event, List<SignStyle> styles, boolean mayHaveTie) {
     for (SlurPoint point : event.marks.slurs) {
-      String style = point.isPhrase ? phraseStyle : slurStyle;
-      if (point.isStart && style != null) {
-        styles.add(new SignStyle(point.sign(), style));
+      Optional<String> style = point.isPhrase ? phraseStyle : slurStyle;
+      if (point.isStart && style.isPresent()) {
+        styles.add(new SignStyle.Builder().sign(point.sign()).style(style.get()).build());
       }
     }
-    if (tieStyle != null && mayHaveTie) {
-      styles.add(new SignStyle("Tie", tieStyle));
+    if (tieStyle.isPresent() && mayHaveTie) {
+      styles.add(new SignStyle.Builder().sign("Tie").style(tieStyle.get()).build());
     }
   }
 
   private void addArpeggio(Event event, ChangeGroup changes) {
     if (event.marks.hasArpeggio) {
-      changes.arpeggio = arpeggio;
+      changes.arpeggio = Optional.of(arpeggio);
     }
   }
 
@@ -578,13 +586,17 @@ final class HandDirection {
   }
 
   private void addDynamicSides(Event event, List<SignSide> sides) {
-    boolean hasDynamic = event.marks.dynamic != null;
-    if (dynamics != null && hasDynamic && !DirectionRule.hasSide(event.marks.sides, "Dynamic")) {
-      sides.add(new SignSide("Dynamic", DirectionRule.isUp(dynamics)));
+    boolean hasDynamic = event.marks.dynamic.isPresent();
+    if (dynamics.isPresent()
+        && hasDynamic
+        && !DirectionRule.hasSide(event.marks.sides, "Dynamic")) {
+      sides.add(new SignSide("Dynamic", DirectionRule.isUp(dynamics.get())));
     }
-    boolean hasHairpin = event.marks.hairpin != null || event.marks.hairpinWord != null;
-    if (dynamics != null && hasHairpin && !DirectionRule.hasSide(event.marks.sides, "Hairpin")) {
-      sides.add(new SignSide("Hairpin", DirectionRule.isUp(dynamics)));
+    boolean hasHairpin = event.marks.hairpin.isPresent() || event.marks.hairpinWord.isPresent();
+    if (dynamics.isPresent()
+        && hasHairpin
+        && !DirectionRule.hasSide(event.marks.sides, "Hairpin")) {
+      sides.add(new SignSide("Hairpin", DirectionRule.isUp(dynamics.get())));
     }
   }
 }

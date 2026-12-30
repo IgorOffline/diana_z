@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import luna.Marking.TextPart;
@@ -45,7 +47,7 @@ final class MarkupReader {
   /** Each part of the words has a style of its own; those of one style are only one part */
   static List<TextPart> parts(LunaParser.TextContext ctx, boolean isItalic) {
     TextStyle usual = isItalic ? TextStyle.ofDynamics() : new TextStyle();
-    if (ctx.STRING() != null) {
+    if (Tree.has(ctx.STRING())) {
       return plain(ctx.STRING().getSymbol(), usual);
     }
     return parts(ctx.markup(), usual);
@@ -64,7 +66,7 @@ final class MarkupReader {
    * @param usual the style of words without commands
    */
   static List<TextPart> parts(LunaParser.MarkupContext markup, TextStyle usual) {
-    List<TextPart> parts = partOf(markup.markupPart(), usual, markup.start);
+    List<TextPart> parts = partOf(markup.markupPart(), usual, Optional.of(markup.start));
     if (parts.isEmpty()) {
       throw noWords(markup.start);
     }
@@ -78,13 +80,13 @@ final class MarkupReader {
   /**
    * One part, which is several ones when it has braces
    *
-   * @param at where its mistakes are, or null for at each of its own tokens
+   * @param at where its mistakes are; empty for at each of its own tokens
    */
   private static List<TextPart> partOf(
-      LunaParser.MarkupPartContext part, TextStyle style, Token at) {
+      LunaParser.MarkupPartContext part, TextStyle style, Optional<Token> at) {
     List<MarkupCommand> commands = new ArrayList<MarkupCommand>();
     for (LunaParser.MarkupCommandContext command : part.markupCommand()) {
-      commands.add(new MarkupCommand(command.getText(), at == null ? command.start : at));
+      commands.add(new MarkupCommand(command.getText(), at.orElse(command.start)));
     }
     return commanded(commands, 0, part, at, style);
   }
@@ -94,7 +96,7 @@ final class MarkupReader {
       List<MarkupCommand> commands,
       int next,
       LunaParser.MarkupPartContext part,
-      Token at,
+      Optional<Token> at,
       TextStyle style) {
     if (next == commands.size()) {
       return plainPart(part, at, style);
@@ -116,13 +118,13 @@ final class MarkupReader {
       String steps = next + 1 < commands.size() ? commands.get(next + 1).text : "";
       return commanded(commands, next + 2, part, at, style.larger(steps, command.token));
     }
-    String kind = command.kind();
-    if (kind == null) {
+    if (!command.kind().isPresent()) {
       TextStyle changed = style.with(command.text, command.token);
       return commanded(commands, next + 1, part, at, changed);
     }
+    String kind = command.kind().get();
     if (command.isForList()) {
-      checkList(commands, next, part.MARKUP_LBRACE() != null);
+      checkList(commands, next, Tree.has(part.MARKUP_LBRACE()));
       List<TextPart> inside = commanded(commands, next + 1, part, at, style);
       if (inside.isEmpty()) {
         throw noWords(command.token);
@@ -186,23 +188,23 @@ final class MarkupReader {
 
   /** What is after the commands */
   private static List<TextPart> plainPart(
-      LunaParser.MarkupPartContext part, Token at, TextStyle style) {
+      LunaParser.MarkupPartContext part, Optional<Token> at, TextStyle style) {
     List<TextPart> parts = new ArrayList<TextPart>();
-    if (part.MARKUP_LBRACE() != null) {
+    if (Tree.has(part.MARKUP_LBRACE())) {
       for (LunaParser.MarkupPartContext inside : part.markupPart()) {
-        parts.addAll(partOf(inside, style, null));
+        parts.addAll(partOf(inside, style, Optional.<Token>empty()));
       }
       return parts;
     }
     Token token = part.stop;
-    if (part.MARKUP_SIGN() != null) {
+    if (Tree.has(part.MARKUP_SIGN())) {
       parts.add(TextPart.sign(accidental(token.getText()), style.size));
-    } else if (part.MARKUP_GLYPH() != null) {
+    } else if (Tree.has(part.MARKUP_GLYPH())) {
       parts.add(TextPart.sign(glyph(token), style.size));
-    } else if (part.MARKUP_NOTE() != null) {
+    } else if (Tree.has(part.MARKUP_NOTE())) {
       parts.add(note(token, style));
     } else {
-      parts.addAll(wordsOf(token.getText(), at == null ? token : at, style));
+      parts.addAll(wordsOf(token.getText(), at.orElse(token), style));
     }
     return parts;
   }
@@ -356,9 +358,8 @@ final class MarkupReader {
   private static List<TextPart> joined(List<TextPart> parts, String between) {
     List<TextPart> all = new ArrayList<TextPart>();
     for (TextPart part : parts) {
-      TextPart last = all.isEmpty() ? null : all.get(all.size() - 1);
-      if (last != null && !part.isDynamic && last.hasSameStyle(part)) {
-        all.remove(all.size() - 1);
+      if (!all.isEmpty() && !part.isDynamic && all.get(all.size() - 1).hasSameStyle(part)) {
+        TextPart last = all.remove(all.size() - 1);
         part = part.withWords(last.words + between + part.words);
       }
       all.add(part);

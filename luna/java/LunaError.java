@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -113,6 +114,11 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " \\drummode { bd4 sn hh } for drums on a \\new DrumStaff, or \\melody for what is in"
           + " music melody { }, and close with }";
 
+  /** Whether there is a token, and it is of this type */
+  private static boolean is(Optional<Token> token, int type) {
+    return token.isPresent() && token.get().getType() == type;
+  }
+
   /**
    * Stops at the first word that Luna does not know, or at a comment that never ends, before the
    * parser stumbles over what follows
@@ -120,10 +126,10 @@ public final class LunaError implements CompileError.LexerErrorWording {
   static void refuseUnusable(CommonTokenStream tokens) {
     tokens.fill();
     // A ^, _ or - that has nothing after it yet
-    Token side = null;
-    Token lastMarkup = null;
-    Token before = null;
-    Token beforeThat = null;
+    Optional<Token> side = Optional.empty();
+    Optional<Token> lastMarkup = Optional.empty();
+    Optional<Token> before = Optional.empty();
+    Optional<Token> beforeThat = Optional.empty();
     // The last name in a \header or \with
     String field = "";
     boolean isAfterStaffEquals = false;
@@ -149,18 +155,16 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterHide = false;
     for (Token token : tokens.getTokens()) {
       TokenCheck.checkBeamChange(beforeThat, before, token);
-      boolean isScale =
-          before != null
-              && (before.getType() == LunaLexer.SCALED || before.getType() == LunaLexer.FEATHERED);
+      boolean isScale = (is(before, LunaLexer.SCALED) || is(before, LunaLexer.FEATHERED));
       boolean isFactor =
           token.getType() == LunaLexer.NUMBER || token.getType() == LunaLexer.FRACTION;
       if (isScale && !isFactor) {
         throw CompileError.at(
             token,
             "a "
-                + before.getText()
+                + before.get().getText()
                 + " needs a number or a fraction before its notes, as in "
-                + (before.getType() == LunaLexer.SCALED
+                + (before.get().getType() == LunaLexer.SCALED
                     ? "\\scaleDurations 2/3 { c4 d }"
                     : "\\featherDurations 2/1 { c16[ d e f] }"));
       }
@@ -188,7 +192,9 @@ public final class LunaError implements CompileError.LexerErrorWording {
       if (isAfterCross && (isRest || token.getType() == LunaLexer.SKIP_REST)) {
         throw CompileError.at(
             token,
-            "this " + before.getText() + " goes in front of a note, a chord or { }, not a rest");
+            "this "
+                + before.get().getText()
+                + " goes in front of a note, a chord or { }, not a rest");
       }
       isAfterCross = token.getType() == LunaLexer.CROSS;
       if (token.getType() == LunaLexer.MULTIPLY && !TokenCheck.isLengthEnd(before)) {
@@ -203,17 +209,16 @@ public final class LunaError implements CompileError.LexerErrorWording {
       }
       isAfterPitchedTrill = token.getType() == LunaLexer.PITCHED_TRILL;
       // In e->>4 the two > would be the end of a << >>, and not an accent and the end of a chord
-      if (before != null
-          && before.getType() == LunaLexer.ACCENT
-          && !before.getText().startsWith("\\")
-          && before.getStopIndex() + 1 == token.getStartIndex()
+      if (is(before, LunaLexer.ACCENT)
+          && !before.get().getText().startsWith("\\")
+          && before.get().getStopIndex() + 1 == token.getStartIndex()
           && token.getText().startsWith(">")) {
         throw CompileError.at(
             token,
             "a > right after the accent "
-                + before.getText()
+                + before.get().getText()
                 + " needs a space in front of it, as in <c e"
-                + before.getText()
+                + before.get().getText()
                 + " >4");
       }
       isAfterVerseNumber = token.getType() == LunaLexer.VERSE_NUMBER;
@@ -229,13 +234,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
             "a \\rightHandFinger needs its number, 1 to 5 for p, i, m, a and x, like"
                 + " c4\\rightHandFinger 1");
       }
-      boolean isInstrument = before != null && before.getType() == LunaLexer.SET_INSTRUMENT;
+      boolean isInstrument = is(before, LunaLexer.SET_INSTRUMENT);
       if (isAfterInstrumentEquals && token.getType() != LunaLexer.STRING
           || isInstrument && token.getType() != LunaLexer.EQUALS) {
         throw CompileError.at(token, SET_EXAMPLE);
       }
       isAfterInstrumentEquals = isInstrument;
-      boolean isName = before != null && before.getType() == LunaLexer.SET_NAME;
+      boolean isName = is(before, LunaLexer.SET_NAME);
       boolean isWords = token.getType() == LunaLexer.STRING || token.getType() == LunaLexer.MARKUP;
       if (isAfterNameEquals && !isWords || isName && token.getType() != LunaLexer.EQUALS) {
         throw CompileError.at(token, SET_NAME_EXAMPLE);
@@ -243,7 +248,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       isAfterNameEquals = isName;
       boolean isPitch =
           token.getType() == LunaLexer.NOTE_NAME || token.getType() == LunaLexer.DRUM_NAME;
-      if (before != null && before.getType() == LunaLexer.TRANSPOSITION && !isPitch) {
+      if (is(before, LunaLexer.TRANSPOSITION) && !isPitch) {
         throw CompileError.at(
             token,
             "a \\transposition needs the note that a written c' sounds like, as in \\transposition"
@@ -276,7 +281,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
             "\\lyricmode has its syllables in braces, each with a length, as in \\new Lyrics"
                 + " \\lyricmode { la4 lo2 }");
       }
-      boolean isAfterContext = before != null && before.getType() == LunaLexer.CONTEXT;
+      boolean isAfterContext = is(before, LunaLexer.CONTEXT);
       if (isAfterContext && token.getType() != LunaLexer.LYRICS) {
         throw CompileError.at(
             token,
@@ -303,8 +308,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + " \\addlyrics { Hel -- lo }");
       }
       boolean isStaff = TokenCheck.isStaff(token);
-      if (token.getType() == LunaLexer.DRUMS
-          || isStaff && before != null && before.getType() == LunaLexer.NEW) {
+      if (token.getType() == LunaLexer.DRUMS || isStaff && is(before, LunaLexer.NEW)) {
         staffDepth = depth;
       }
       if (token.getType() == LunaLexer.DRUM_MODE || token.getType() == LunaLexer.DRUMS) {
@@ -332,7 +336,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
         }
         NoteName.use(token);
       }
-      boolean isAfterClef = before != null && before.getType() == LunaLexer.CLEF;
+      boolean isAfterClef = is(before, LunaLexer.CLEF);
       if (isAfterClef && !TokenCheck.canBeClef(token)) {
         throw CompileError.at(token, "clef '" + token.getText() + "'" + UNKNOWN_CLEF);
       }
@@ -340,43 +344,43 @@ public final class LunaError implements CompileError.LexerErrorWording {
         throw CompileError.at(
             token,
             "a \\key needs its mode after the "
-                + before.getText()
+                + before.get().getText()
                 + ": \\major, \\minor, \\ionian, \\dorian, \\phrygian, \\lydian, \\mixolydian,"
                 + " \\aeolian or \\locrian, not '"
                 + token.getText()
                 + "'");
       }
-      boolean isAfterKey = before != null && before.getType() == LunaLexer.KEY;
+      boolean isAfterKey = is(before, LunaLexer.KEY);
       isAfterTonic = isAfterKey && token.getType() == LunaLexer.NOTE_NAME;
       if (token.getType() == LunaLexer.MARKUP) {
-        lastMarkup = token;
+        lastMarkup = Optional.of(token);
       }
       if (token.getType() == LunaLexer.NO_MARKUP) {
         throw CompileError.at(
-            lastMarkup, "a \\markup needs words after it, as in c4^\\markup \\italic \"dolce\"");
+            lastMarkup.get(),
+            "a \\markup needs words after it, as in c4^\\markup \\italic \"dolce\"");
       }
       names.check(token);
       boolean isMarkup = token.getType() == LunaLexer.MARKUP;
       boolean isAfterMark =
-          before != null
-              && (before.getType() == LunaLexer.MARK
-                  || before.getType() == LunaLexer.TEMPO
-                  || before.getType() == LunaLexer.START_WORDS
-                  || before.getType() == LunaLexer.SECTION_LABEL
-                  || before.getType() == LunaLexer.END_WORDS);
+          is(before, LunaLexer.MARK)
+              || is(before, LunaLexer.TEMPO)
+              || is(before, LunaLexer.START_WORDS)
+              || is(before, LunaLexer.SECTION_LABEL)
+              || is(before, LunaLexer.END_WORDS);
       // The name of an instrument, or a field that says itself what it needs
-      boolean isAfterEquals = before != null && before.getType() == LunaLexer.EQUALS;
-      if (isMarkup && side == null && !isAfterMark && !isAfterEquals && lyricsDepth < 0) {
+      boolean isAfterEquals = is(before, LunaLexer.EQUALS);
+      if (isMarkup && !side.isPresent() && !isAfterMark && !isAfterEquals && lyricsDepth < 0) {
         throw CompileError.at(
             token,
             "a \\markup is only for the words of a \\mark, \\textMark or \\tempo, and for those"
                 + " over or under a note, right after a ^ or _, as in c4^\\markup \\italic"
                 + " \"dolce\"");
       }
-      if (side != null && !TokenCheck.canHaveSide(token)) {
-        String sign = side.getText();
+      if (side.isPresent() && !TokenCheck.canHaveSide(token)) {
+        String sign = side.get().getText();
         throw CompileError.at(
-            side,
+            side.get(),
             "a "
                 + sign
                 + " must be right in front of words or a sign, like c4"
@@ -396,27 +400,22 @@ public final class LunaError implements CompileError.LexerErrorWording {
       boolean isStaffName = isAfterStaffEquals;
       boolean isVoiceName = isAfterVoiceEquals;
       isAfterVoiceEquals =
-          isEquals
-              && before != null
-              && (before.getType() == LunaLexer.VOICE || before.getType() == LunaLexer.DRUM_VOICE);
-      isAfterStaffEquals = isEquals && before != null && TokenCheck.isStaff(before);
-      boolean isAfterNew = before != null && before.getType() == LunaLexer.NEW;
-      boolean isAfterChordNames = before != null && before.getType() == LunaLexer.CHORD_NAMES;
+          isEquals && (is(before, LunaLexer.VOICE) || is(before, LunaLexer.DRUM_VOICE));
+      isAfterStaffEquals = isEquals && before.isPresent() && TokenCheck.isStaff(before.get());
+      boolean isAfterNew = is(before, LunaLexer.NEW);
+      boolean isAfterChordNames = is(before, LunaLexer.CHORD_NAMES);
       if (isAfterRangeDash && token.getType() != LunaLexer.NUMBER) {
         throw CompileError.at(
             token, "a range of tempos goes from one number to another, as in \\tempo 4 = 72 - 80");
       }
       isAfterRangeDash = isAfterSpeed && token.getText().equals("-");
-      isAfterSpeed =
-          token.getType() == LunaLexer.NUMBER
-              && before != null
-              && before.getType() == LunaLexer.EQUALS;
+      isAfterSpeed = token.getType() == LunaLexer.NUMBER && is(before, LunaLexer.EQUALS);
       beforeThat = before;
-      before = token;
+      before = Optional.of(token);
       boolean isSide =
           !isAfterRangeDash
               && (token.getType() == LunaLexer.OVER || token.getType() == LunaLexer.UNDER);
-      side = isSide ? token : null;
+      side = isSide ? Optional.of(token) : Optional.<Token>empty();
       if (token.getType() == LunaLexer.WORD && isAfterNew) {
         throw CompileError.at(
             token,
@@ -508,8 +507,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
     /** The music blocks before the one that the last token was in */
     private final Set<String> finished = new HashSet<String>();
 
-    /** The name of the block that the last token was in, or null before the first one */
-    private String current = null;
+    /** The name of the block that the last token was in; empty before the first one */
+    private Optional<String> current = Optional.empty();
 
     NameIndex(List<Token> tokens) {
       for (int i = 1; i < tokens.size(); i++) {
@@ -528,8 +527,10 @@ public final class LunaError implements CompileError.LexerErrorWording {
 
     void check(Token token) {
       if (token.getType() == LunaLexer.ID) {
-        finished.add(current);
-        current = token.getText();
+        if (current.isPresent()) {
+          finished.add(current.get());
+        }
+        current = Optional.of(token.getText());
       } else if (token.getType() == LunaLexer.MUSIC_NAME) {
         checkUse(token);
       }
@@ -556,7 +557,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       if (!musicLines.containsKey(name)) {
         throw CompileError.at(token, "'" + token.getText() + "'" + NOT_IN_MUSIC);
       }
-      if (name.equals(current)) {
+      if (current.isPresent() && name.equals(current.get())) {
         throw CompileError.at(token, "music '" + name + "' cannot be used inside itself");
       }
       if (!finished.contains(name)) {
@@ -588,14 +589,16 @@ public final class LunaError implements CompileError.LexerErrorWording {
     int start = lexer._tokenStartCharIndex;
     if (lexer._mode != Lexer.DEFAULT_MODE) {
       String c = start < in.size() ? show(charAt(in, start)) : "the end of the file";
-      return new CompileError(line, col, c + NOT_IN_MUSIC);
+      return new CompileError.Builder().line(line).col(col).message(c + NOT_IN_MUSIC).build();
     }
-    return new CompileError(
-        line,
-        col,
-        "character "
-            + show(charAt(in, start))
-            + " is not allowed: a .luna file holds music name { ... } and score name << ... >>,"
-            + " with names in lowercase a-z, digits 0-9 and '_'");
+    return new CompileError.Builder()
+        .line(line)
+        .col(col)
+        .message(
+            "character "
+                + show(charAt(in, start))
+                + " is not allowed: a .luna file holds music name { ... } and score name << ... >>,"
+                + " with names in lowercase a-z, digits 0-9 and '_'")
+        .build();
   }
 }

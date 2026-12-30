@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
 import luna.Music.Event;
@@ -47,30 +48,32 @@ final class ChordReader {
     String style = "\\englishChords";
     List<Event> events = new ArrayList<Event>();
     for (Item item : items) {
-      if (item.chordStyle != null) {
-        style = item.chordStyle.getText();
+      if (item.chordStyle.isPresent()) {
+        style = item.chordStyle.get().getText();
       }
-      if (item.event == null) {
+      if (!item.event.isPresent()) {
         continue;
       }
-      Token at = item.marks.start == null ? ctx.start : item.marks.start;
+      Token at = item.marks.start.isPresent() ? item.marks.start.get() : ctx.start;
       if (!item.marks.noteTies.isEmpty()) {
         throw CompileError.at(
             item.marks.noteTies.get(0), "the names of chords have no ties: leave out this ~");
       }
       MarkGroup marks = new MarkGroup();
       Event event;
-      if (item.event instanceof Note) {
-        Note note = (Note) item.event;
-        marks.chordName = ChordNamer.name(note, style, at);
+      if (item.isNote()) {
+        Note note = (Note) item.event.get();
+        marks.chordName = Optional.of(ChordNamer.name(note, style, at));
         event = new Note(note.pitches, note.length, marks);
-      } else if (item.event instanceof Rest) {
-        marks.chordName = new ChordName(null, null);
-        event = new Rest(item.event.length, null, marks);
+      } else if (item.isRest()) {
+        marks.chordName = Optional.of(new ChordName.Builder().build());
+        event = new Rest(item.event.get().length, Optional.<Pitch>empty(), marks);
       } else {
-        event = new Skip(item.event.length, marks);
+        event = new Skip(item.event.get().length, marks);
       }
-      if (marks.chordName != null && !starts.contains(position) && bars.intoBar(position) != 0) {
+      if (marks.chordName.isPresent()
+          && !starts.contains(position)
+          && bars.intoBar(position) != 0) {
         throw CompileError.at(
             at,
             "this chord starts inside a note or rest of the staff next to it: a chord name starts"
@@ -101,9 +104,12 @@ final class ChordReader {
     return pitches;
   }
 
-  /** The note after its / or /+, or null */
-  static Pitch namedBass(LunaParser.ChordEventContext ctx) {
-    return ctx.bass.isEmpty() ? null : bass(ctx.bass.get(0), root(ctx));
+  /** The note after its / or /+, if any */
+  static Optional<Pitch> namedBass(LunaParser.ChordEventContext ctx) {
+    if (ctx.bass.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(bass(ctx.bass.get(0), root(ctx)));
   }
 
   /** The steps without one that is this note again: the 8 of c:7.8/c is neither played nor named */
@@ -128,7 +134,7 @@ final class ChordReader {
     for (ChordStep step : ChordSteps.of(ctx.kind, ctx.removed)) {
       pitches.add(moved(root, step.interval(), ctx.pitch().start));
     }
-    if (ctx.bass.size() > 1 && find(pitches, bass(ctx.bass.get(0), root)) == null) {
+    if (ctx.bass.size() > 1 && !find(pitches, bass(ctx.bass.get(0), root)).isPresent()) {
       throw CompileError.at(
           ctx.bass.get(1),
           "the note after the / is not in this chord, so it is added under it already: leave out"
@@ -180,9 +186,9 @@ final class ChordReader {
    */
   private static List<Pitch> withBass(List<Pitch> chord, Pitch root, Token bass) {
     Pitch lowest = bass(bass, root);
-    Pitch inChord = isAdded(bass) ? null : find(chord, lowest);
+    Optional<Pitch> found = isAdded(bass) ? Optional.<Pitch>empty() : find(chord, lowest);
     List<Pitch> pitches = new ArrayList<Pitch>();
-    if (inChord == null) {
+    if (!found.isPresent()) {
       if (SpanCheck.isIn(chord, lowest)) {
         throw CompileError.at(bass, lowest + " is already in this chord");
       }
@@ -190,6 +196,7 @@ final class ChordReader {
       pitches.addAll(chord);
       return pitches;
     }
+    Pitch inChord = found.get();
     Interval down = Interval.between(inChord, lowest);
     pitches.add(lowest);
     List<Pitch> others = new ArrayList<Pitch>();
@@ -217,23 +224,28 @@ final class ChordReader {
     return pitch.letter.equals(other.letter) && pitch.accidental.equals(other.accidental);
   }
 
-  /** The lowest note of the chord with the same name, or null */
-  private static Pitch find(List<Pitch> chord, Pitch named) {
+  /** The lowest note of the chord with the same name, if any */
+  private static Optional<Pitch> find(List<Pitch> chord, Pitch named) {
     for (Pitch pitch : chord) {
       if (hasSameName(pitch, named)) {
-        return pitch;
+        return Optional.of(pitch);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** The note after the / or /+, nearest under the root; one with its letter is an octave lower */
   private static Pitch bass(Token bass, Pitch root) {
     String[] found = NoteName.find(bass.getText().substring(isAdded(bass) ? 2 : 1), bass);
-    Pitch near = new Pitch(found[0], found[1], root.octave);
+    Pitch near =
+        new Pitch.Builder().letter(found[0]).accidental(found[1]).octave(root.octave).build();
     if (near.steps() < root.steps()) {
       return near;
     }
-    return new Pitch(near.letter, near.accidental, root.octave - 1);
+    return new Pitch.Builder()
+        .letter(near.letter)
+        .accidental(near.accidental)
+        .octave(root.octave - 1)
+        .build();
   }
 }

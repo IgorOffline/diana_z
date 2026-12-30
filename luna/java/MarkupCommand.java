@@ -1,5 +1,6 @@
 package luna;
 
+import java.util.Optional;
 import org.antlr.v4.runtime.Token;
 
 /** A command of a \markup such as \box, or the #3 after a \fontsize, and the token it is in */
@@ -14,43 +15,43 @@ final class MarkupCommand {
 
   /** Whether it takes all that is in the braces after it, instead of one after another */
   boolean isForList() {
-    return kind() != null
+    return kind().isPresent()
         && (text.equals("\\line") || text.equals("\\concat") || text.endsWith("column"));
   }
 
-  /** The diana_music TextKind that it makes of what is after it; null when it is only a style */
-  String kind() {
+  /** The diana_music TextKind that it makes of what is after it; empty when it is only a style */
+  Optional<String> kind() {
     switch (text) {
       case "\\line":
-        return "Line";
+        return Optional.of("Line");
       case "\\concat":
-        return "Joined";
+        return Optional.of("Joined");
       case "\\column":
-        return "Column";
+        return Optional.of("Column");
       case "\\left-column":
-        return "LeftColumn";
+        return Optional.of("LeftColumn");
       case "\\center-column":
-        return "CenterColumn";
+        return Optional.of("CenterColumn");
       case "\\right-column":
-        return "RightColumn";
+        return Optional.of("RightColumn");
       case "\\box":
-        return "Box";
+        return Optional.of("Box");
       case "\\rounded-box":
-        return "RoundedBox";
+        return Optional.of("RoundedBox");
       case "\\circle":
-        return "Circle";
+        return Optional.of("Circle");
       case "\\parenthesize":
-        return "Parentheses";
+        return Optional.of("Parentheses");
       case "\\center-align":
-        return "Centered";
+        return Optional.of("Centered");
       case "\\underline":
-        return "Underline";
+        return Optional.of("Underline");
       case "\\super":
-        return "Raised";
+        return Optional.of("Raised");
       case "\\sub":
-        return "Lowered";
+        return Optional.of("Lowered");
       default:
-        return null;
+        return Optional.empty();
     }
   }
 }

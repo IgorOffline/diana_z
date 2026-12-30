@@ -21,19 +21,28 @@ public final class DianaError implements CompileError.LexerErrorWording {
     CharStream in = lexer.getInputStream();
     int start = lexer._tokenStartCharIndex;
     if (charAt(in, start).equals("{") || charAt(in, start).equals("<")) {
-      return new CompileError(
-          line,
-          col,
-          "character "
-              + show(charAt(in, start))
-              + " is not allowed: music and scores are written in a .luna file, not in .diana");
+      return new CompileError.Builder()
+          .line(line)
+          .col(col)
+          .message(
+              "character "
+                  + show(charAt(in, start))
+                  + " is not allowed: music and scores are written in a .luna file, not in .diana")
+          .build();
     }
     if (start + 1 < in.size() && in.getText(Interval.of(start, start + 1)).equals("//")) {
-      return new CompileError(line, col, "a comment goes on a line of its own");
+      return new CompileError.Builder()
+          .line(line)
+          .col(col)
+          .message("a comment goes on a line of its own")
+          .build();
     }
     if (!charAt(in, start).equals("\"")) {
-      return new CompileError(
-          line, col, "character " + show(charAt(in, start)) + " is not allowed: " + ALLOWED_CODE);
+      return new CompileError.Builder()
+          .line(line)
+          .col(col)
+          .message("character " + show(charAt(in, start)) + " is not allowed: " + ALLOWED_CODE)
+          .build();
     }
 
     // A color: "..." followed by _hex, with something other than six digits or A-F inside
@@ -44,16 +53,25 @@ public final class DianaError implements CompileError.LexerErrorWording {
     if (close + 4 < in.size()
         && charAt(in, close).equals("\"")
         && in.getText(Interval.of(close + 1, close + 4)).equals("_hex")) {
-      return new CompileError(
-          line, col, "a color is six digits 0-9 or uppercase A-F, like \"CBA6F7\"_hex");
+      return new CompileError.Builder()
+          .line(line)
+          .col(col)
+          .message("a color is six digits 0-9 or uppercase A-F, like \"CBA6F7\"_hex")
+          .build();
     }
 
     // A string: "..."_str on one line, and close is where its next quote or the end of the line is
     if (close >= in.size() || !charAt(in, close).equals("\"")) {
-      return new CompileError(
-          line, col, "unterminated string: strings are written \"...\"_str on one line");
+      return new CompileError.Builder()
+          .line(line)
+          .col(col)
+          .message("unterminated string: strings are written \"...\"_str on one line")
+          .build();
     }
-    return new CompileError(
-        line, col + (close - start), "a string must end with \"_str, and cannot have a \" inside");
+    return new CompileError.Builder()
+        .line(line)
+        .col(col + (close - start))
+        .message("a string must end with \"_str, and cannot have a \" inside")
+        .build();
   }
 }

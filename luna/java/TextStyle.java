@@ -155,6 +155,12 @@ final class TextStyle {
   }
 
   TextPart part(String words) {
-    return new TextPart(words, isBold, isItalic, isDynamic, size);
+    return new TextPart.Builder()
+        .words(words)
+        .isBold(isBold)
+        .isItalic(isItalic)
+        .isDynamic(isDynamic)
+        .size(size)
+        .build();
   }
 }

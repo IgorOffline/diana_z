@@ -1,6 +1,7 @@
 package diana;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -63,20 +64,28 @@ final class DianaBuiltin {
   /** The ms of a slideshow's gfx_next_slide_after, the statement before gfx_close_after */
   static DianaParser.ValueContext nextSlideAfter(DianaParser.FunctionContext gfxMain) {
     List<DianaParser.StatementContext> statements = gfxMain.statement();
-    DianaParser.CallContext call =
-        statements.size() < 2 ? null : statements.get(statements.size() - 2).call();
-    if (call == null || !call.title.getText().equals("gfx_next_slide_after")) {
+    boolean isFound =
+        statements.size() >= 2
+            && Tree.has(statements.get(statements.size() - 2).call())
+            && statements
+                .get(statements.size() - 2)
+                .call()
+                .title
+                .getText()
+                .equals("gfx_next_slide_after");
+    if (!isFound) {
       throw CompileError.at(
           statements.get(statements.size() - 1),
           "with more than one gfx_slide, gfx_main needs"
               + " call gfx_next_slide_after with ms: ..._u32 right before gfx_close_after");
     }
+    DianaParser.CallContext call = statements.get(statements.size() - 2).call();
     requireNoBlock(call);
     return checkArgs(call).get(0).value();
   }
 
   static void requireNoBlock(DianaParser.CallContext ctx) {
-    if (ctx.DI() != null) {
+    if (Tree.has(ctx.DI())) {
       throw CompileError.at(
           ctx.DI().getSymbol(), "only gfx_close_after takes a 'with di ... do' block");
     }
@@ -85,12 +94,12 @@ final class DianaBuiltin {
   /** The call's arguments, once they are checked against the built-in's parameters */
   static List<DianaParser.ArgContext> checkArgs(DianaParser.CallContext ctx) {
     String name = ctx.title.getText();
-    List<String> params = BUILTINS.get(name);
-    if (params == null) {
+    if (!BUILTINS.containsKey(name)) {
       throw CompileError.at(ctx.title, "unknown function '" + name + "'");
     }
+    List<String> params = BUILTINS.get(name);
     List<DianaParser.ArgContext> args = Collections.emptyList();
-    if (ctx.args() != null) {
+    if (Tree.has(ctx.args())) {
       args = ctx.args().arg();
     }
     for (int i = 0; i < Math.max(args.size(), params.size()); i++) {
@@ -111,8 +120,7 @@ final class DianaBuiltin {
     if (!DianaHeader.insideHook(ctx, "gfx_key_down")) {
       throw CompileError.at(ctx, "gfx_key is only allowed in gfx_key_down");
     }
-    String key = KEYS.get(ctx.key.getText());
-    if (key == null) {
+    if (!KEYS.containsKey(ctx.key.getText())) {
       throw CompileError.at(
           ctx.key,
           "unknown key '"
@@ -120,7 +128,7 @@ final class DianaBuiltin {
               + "', expected key_a to key_z, key_0 to key_9, key_space, key_enter,"
               + " key_escape, key_tab, key_up, key_down, key_left or key_right");
     }
-    return "gfx_keyboard.is_down(" + SPI + "Key::" + key + ")";
+    return "gfx_keyboard.is_down(" + SPI + "Key::" + KEYS.get(ctx.key.getText()) + ")";
   }
 
   /** A call's block is closed with `do <the function's name>` */

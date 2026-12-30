@@ -1,6 +1,8 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
+import java.util.Optional;
 
 /**
  * A \new Lyrics of a score, with its syllables, which may come later in a \context Lyrics with the
@@ -20,8 +22,8 @@ final class LyricsLine {
   /** Whether it is right after the chord names over the next staff */
   final boolean isAfterChords;
 
-  /** What has its syllables: the same as `place`, a \context, or null until it is found */
-  LunaParser.LyricsLineContext written;
+  /** What has its syllables: the same as `place`, a \context, or empty until it is found */
+  Optional<LunaParser.LyricsLineContext> written = Optional.empty();
 
   /** The staff that it is next to, by its place in the score */
   int staff;
@@ -38,7 +40,7 @@ final class LyricsLine {
     this.place = place;
     this.stavesBefore = stavesBefore;
     this.isAfterChords = isAfterChords;
-    if (place.with() != null) {
+    if (Tree.has(place.with())) {
       throw CompileError.at(
           place.with(),
           "a \\with is not supported for \\new Lyrics: for one over a staff, write it before that"
@@ -46,26 +48,26 @@ final class LyricsLine {
               + EXAMPLE);
     }
     for (LunaParser.EventContext event : place.event()) {
-      if (event.skipRest() == null && event.skipLength() == null) {
+      if (!Tree.has(event.skipRest()) && !Tree.has(event.skipLength())) {
         throw CompileError.at(
             event,
             "this place for lyrics can only have skips, as in \\new Lyrics = \"top\" { s1 }");
       }
     }
     if (hasSyllables(place)) {
-      written = place;
-    } else if (place.name == null) {
+      written = Optional.of(place);
+    } else if (!Tree.has(place.name)) {
       throw noSyllables();
     }
   }
 
   static boolean hasSyllables(LunaParser.LyricsLineContext ctx) {
-    return ctx.LYRICS_TO() != null || ctx.LYRIC_MODE() != null;
+    return Tree.has(ctx.LYRICS_TO()) || Tree.has(ctx.LYRIC_MODE());
   }
 
   CompileError noSyllables() {
     String start = "this \\new Lyrics has no syllables";
-    if (place.name == null) {
+    if (!Tree.has(place.name)) {
       return CompileError.at(place, start + ": give it a name for those that come later" + EXAMPLE);
     }
     return CompileError.at(
@@ -75,20 +77,20 @@ final class LyricsLine {
 
   /** \context Lyrics = "top" \lyricsto "alto" { la }: the syllables of this line */
   void write(LunaParser.LyricsLineContext context) {
-    if (written != null) {
+    if (written.isPresent()) {
       throw CompileError.at(
           context,
           "the \\new Lyrics = "
               + place.name.getText()
               + " has its syllables already, on line "
-              + written.start.getLine());
+              + written.get().start.getLine());
     }
-    written = context;
+    written = Optional.of(context);
   }
 
   /** What is wrong with a \context Lyrics that finds no line of its name */
   static CompileError noLine(LunaParser.LyricsLineContext context) {
-    String name = context.name == null ? "" : " = " + context.name.getText();
+    String name = Tree.has(context.name) ? " = " + context.name.getText() : "";
     return CompileError.at(
         context,
         "a \\context Lyrics has the syllables of a \\new Lyrics before it with the same name, but"

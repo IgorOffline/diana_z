@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import luna.Marking.LaterMark;
 import luna.Marking.MarkGroup;
 import luna.Marking.NoteArticulation;
@@ -52,9 +53,9 @@ final class RustMark {
     for (int note : marks.openNotesBefore) {
       rust += ".with_open_tie_before_note(" + note + ")";
     }
-    if (event.headShape != null) {
+    if (event.headShape.isPresent()) {
       writer.imports.add("HeadShape");
-      rust += ".with_heads(HeadShape::" + event.headShape + ")";
+      rust += ".with_heads(HeadShape::" + event.headShape.get() + ")";
     }
     rust += event.isHidden ? ".hidden()" : "";
     for (int note : marks.hiddenHeads) {
@@ -62,7 +63,7 @@ final class RustMark {
     }
     rust += marks.hidesRest ? ".with_hidden_rest()" : "";
     rust += event.size != 0 ? ".with_size(" + event.size + ")" : "";
-    if (event.changes.breath == null) {
+    if (!event.changes.breath.isPresent()) {
       event.omissions.remove("BreathingSign");
       event.hiddenSigns.remove("BreathingSign");
     }
@@ -81,15 +82,15 @@ final class RustMark {
       rust += ".with_cross(" + note + ")";
     }
     ChangeGroup changes = event.changes;
-    if (changes.isUpperVoice != null) {
+    if (changes.isUpperVoice.isPresent()) {
       writer.imports.add("Side");
-      rust += ".with_voice_side(Side::" + (changes.isUpperVoice ? "Above" : "Below") + ")";
+      rust += ".with_voice_side(Side::" + (changes.isUpperVoice.get() ? "Above" : "Below") + ")";
     }
-    rust += changes.shift == null ? "" : ".with_shift(" + changes.shift + ")";
+    rust += !changes.shift.isPresent() ? "" : ".with_shift(" + changes.shift.get() + ")";
     rust += changes.hasRoomForWords ? ".with_room_for_words()" : "";
-    if (event.changes.arpeggio != null) {
+    if (event.changes.arpeggio.isPresent()) {
       writer.imports.add("Arpeggio");
-      rust += ".with_arpeggio(Arpeggio::" + event.changes.arpeggio + ")";
+      rust += ".with_arpeggio(Arpeggio::" + event.changes.arpeggio.get() + ")";
     }
     rust += marks.slides ? ".with_slide()" : "";
     for (SlurPoint point : marks.slurs) {
@@ -97,13 +98,16 @@ final class RustMark {
     }
     rust += marks.endsTrillLine ? ".trill_line_end()" : "";
     rust += marks.startsTrillLine ? ".trill_line_start()" : "";
-    if (marks.trillNote != null) {
-      TrillNote second = marks.trillNote;
+    if (marks.trillNote.isPresent()) {
+      TrillNote second = marks.trillNote.get();
       rust +=
           ".with_trill_note(" + writer.pitch(second.pitch) + ", " + second.showsAccidental + ")";
     }
     rust += marks.endsWordsLine ? ".words_line_end()" : "";
-    rust += marks.wordsWithLine == null ? "" : ".words_line_start(\"" + marks.wordsWithLine + "\")";
+    rust +=
+        !marks.wordsWithLine.isPresent()
+            ? ""
+            : ".words_line_start(\"" + marks.wordsWithLine.get() + "\")";
     rust += marks.startsBeam ? ".beam_start()" : "";
     rust += marks.endsBeam ? ".beam_end()" : "";
     rust +=
@@ -122,25 +126,25 @@ final class RustMark {
       writer.imports.add("Pedal");
       rust += ".pedal_down(Pedal::" + pedal + ")";
     }
-    if (marks.dynamic != null) {
+    if (marks.dynamic.isPresent()) {
       writer.imports.add("Dynamic");
-      rust += ".with_dynamic(Dynamic::" + marks.dynamic + ")";
+      rust += ".with_dynamic(Dynamic::" + marks.dynamic.get() + ")";
     }
-    String hairpinWord = hairpinWord(event);
-    if (hairpinWord != null) {
+    Optional<String> hairpinWord = hairpinWord(event);
+    if (hairpinWord.isPresent()) {
       writer.imports.add("HairpinWord");
-      rust += ".hairpin_word_start(HairpinWord::" + hairpinWord + ")";
-    } else if (marks.hairpin != null) {
+      rust += ".hairpin_word_start(HairpinWord::" + hairpinWord.get() + ")";
+    } else if (marks.hairpin.isPresent()) {
       writer.imports.add("Hairpin");
-      rust += ".hairpin_start(Hairpin::" + marks.hairpin + ")";
+      rust += ".hairpin_start(Hairpin::" + marks.hairpin.get() + ")";
     }
-    if (marks.fermata != null) {
+    if (marks.fermata.isPresent()) {
       writer.imports.add("Fermata");
-      rust += ".with_fermata(Fermata::" + marks.fermata + ")";
+      rust += ".with_fermata(Fermata::" + marks.fermata.get() + ")";
     }
-    if (marks.bow != null) {
+    if (marks.bow.isPresent()) {
       writer.imports.add("Bow");
-      rust += ".bowed(Bow::" + marks.bow + ")";
+      rust += ".bowed(Bow::" + marks.bow.get() + ")";
     }
     for (int finger : marks.fingers) {
       rust += ".with_finger(" + finger(finger) + ")";
@@ -168,8 +172,8 @@ final class RustMark {
       rust += text("under", parts);
     }
     rust += lyrics(event);
-    if (marks.chordName != null) {
-      rust += ".with_chord_name(" + writer.chordName(marks.chordName) + ")";
+    if (marks.chordName.isPresent()) {
+      rust += ".with_chord_name(" + writer.chordName(marks.chordName.get()) + ")";
     }
     for (String technique : marks.techniques) {
       writer.imports.add("Technique");
@@ -179,11 +183,12 @@ final class RustMark {
       writer.imports.add("Technique");
       rust += ".with_note_technique(" + one.note + ", Technique::" + one.technique + ")";
     }
-    if (marks.tremolo != null) {
+    if (marks.tremolo.isPresent()) {
       writer.imports.add("Duration");
-      String place = marks.tremoloPlace;
-      String method = place == null ? "with_tremolo" : "tremolo_" + place.toLowerCase(Locale.ROOT);
-      rust += "." + method + "(Duration::" + marks.tremolo + ")";
+      Optional<String> place = marks.tremoloPlace;
+      String method =
+          place.isPresent() ? "tremolo_" + place.get().toLowerCase(Locale.ROOT) : "with_tremolo";
+      rust += "." + method + "(Duration::" + marks.tremolo.get() + ")";
     }
     for (String articulation : marks.articulations) {
       writer.imports.add("Articulation");
@@ -195,8 +200,8 @@ final class RustMark {
     }
     List<SignSide> sides = new ArrayList<SignSide>(marks.sides);
     for (SlurPoint point : marks.slurs) {
-      if (point.isAbove != null) {
-        sides.add(new SignSide(point.sign(), point.isAbove));
+      if (point.isAbove.isPresent()) {
+        sides.add(new SignSide(point.sign(), point.isAbove.get()));
       }
     }
     return rust + sides(sides);
@@ -210,23 +215,23 @@ final class RustMark {
     skip.softerWord = event.softerWord;
     DirectionRule.addOmissions(skip, event.laterOmitted, skip.omissions);
     DirectionRule.addOmissions(skip, event.laterHidden, skip.hiddenSigns);
-    if (event.isLaterAbove != null) {
-      if (later.marks.dynamic != null) {
-        skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove));
+    if (event.isLaterAbove.isPresent()) {
+      if (later.marks.dynamic.isPresent()) {
+        skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove.get()));
       }
-      if (later.marks.hairpin != null || later.marks.hairpinWord != null) {
-        skip.changes.sides.add(new SignSide("Hairpin", event.isLaterAbove));
+      if (later.marks.hairpin.isPresent() || later.marks.hairpinWord.isPresent()) {
+        skip.changes.sides.add(new SignSide("Hairpin", event.isLaterAbove.get()));
       }
     }
     return writer.event(skip);
   }
 
-  /** The word of a \dim, or of a \> after a \dimTextDim; null for a wedge or without a hairpin */
-  private static String hairpinWord(Event event) {
-    if (event.marks.hairpin == null) {
+  /** The word of a \dim, or of a \> after a \dimTextDim; empty for a wedge or without a hairpin */
+  private static Optional<String> hairpinWord(Event event) {
+    if (!event.marks.hairpin.isPresent()) {
       return event.marks.hairpinWord;
     }
-    return event.marks.hairpin.equals("Crescendo") ? event.louderWord : event.softerWord;
+    return event.marks.hairpin.get().equals("Crescendo") ? event.louderWord : event.softerWord;
   }
 
   String styles(List<SignStyle> styles) {
@@ -294,11 +299,11 @@ final class RustMark {
         writer.imports.add("TextKind");
         rust = "TextPart::group(TextKind::" + part.kind + ", " + textParts(part.parts) + ")";
       }
-      if (part.sign != null) {
-        rust = "TextPart::sign(" + textSign(part.sign) + ")";
-      } else if (part.note != null) {
+      if (part.sign.isPresent()) {
+        rust = "TextPart::sign(" + textSign(part.sign.get()) + ")";
+      } else if (part.note.isPresent()) {
         writer.imports.add("Duration");
-        String note = "Duration::" + part.note.duration + ", " + part.note.dots;
+        String note = "Duration::" + part.note.get().duration + ", " + part.note.get().dots;
         rust = "TextPart::note(" + note + ", " + part.isStemUp + ")";
       }
       rust += part.isBold ? ".bold()" : "";
