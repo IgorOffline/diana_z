@@ -270,7 +270,7 @@ final class BarReader {
 
   private static void addEnding(BarCounter bars, int position, Item ending) {
     Time time = bars.time(position);
-    if (ending.endingStart.first > 1) {
+    if (!ending.endingStart.isFirst()) {
       bars.change(position, time);
     } else if (bars.intoBar(position) != 0) {
       throw CompileError.at(

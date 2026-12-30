@@ -93,7 +93,7 @@ final class VoiceReader {
         number,
         "a "
             + number.getText()
-            + " is only for the start of one of several \\new Voice in a staff, as in \\new Staff"
+            + " in several voices is only for the start of a \\new Voice, as in \\new Staff"
             + " << \\new Voice { \\voiceOne c''4 } \\new Voice { \\voiceTwo e'4 } >>");
   }
 
@@ -106,9 +106,11 @@ final class VoiceReader {
 
   /**
    * Each \oneVoice is right after voices of which the first one goes on, and they all have one; a |
-   * may be between
+   * may be between. Outside of several voices it may also end a \voiceTwo
+   *
+   * @param isInVoices whether these events are in one of several voices
    */
-  static void checkOneVoice(List<LunaParser.EventContext> events) {
+  static void checkOneVoice(List<LunaParser.EventContext> events, boolean isInVoices) {
     LunaParser.EventContext open = null;
     for (LunaParser.EventContext event : events) {
       if (event.barCheck() != null) {
@@ -118,7 +120,7 @@ final class VoiceReader {
         if (open != null) {
           throw noOneVoice(open);
         }
-      } else if (open == null) {
+      } else if (open == null && isInVoices) {
         throw CompileError.at(
             event,
             "a \\oneVoice comes right after several voices, as in << { \\voiceOne c''4 } \\new"
@@ -185,15 +187,15 @@ final class VoiceReader {
     int end = Item.ticks(voices.get(0));
     places.add(end);
     List<Item> items = new ArrayList<Item>();
-    // For each repeat that is open there, whether it is in an ending before its last one
-    List<Boolean> isBeforeLast = new ArrayList<Boolean>();
+    // For each repeat that is open there, whether it is in an ending that goes back
+    List<Boolean> goesBack = new ArrayList<Boolean>();
     for (Integer place : places) {
       if (place > 0) {
         List<List<Item>> parts = new ArrayList<List<Item>>();
         for (CutVoice voice : cutVoices) {
           boolean isLast = place == end;
           parts.add(isLast ? voice.takeRest() : voice.take(place, repeatAt(between.get(place))));
-          if (isBeforeLast.contains(true)) {
+          if (goesBack.contains(true)) {
             RepeatReader.checkNoTime(parts.get(parts.size() - 1));
           }
         }
@@ -204,13 +206,13 @@ final class VoiceReader {
       }
       for (Item item : between.get(place)) {
         items.add(item);
-        int innermost = isBeforeLast.size() - 1;
+        int innermost = goesBack.size() - 1;
         if (item.repeatStart != null) {
-          isBeforeLast.add(false);
+          goesBack.add(false);
         } else if (item.endingStart != null) {
-          isBeforeLast.set(innermost, item.endingStart.last < item.endingStart.passes);
+          goesBack.set(innermost, item.endingStart.goesBack());
         } else if (item.repeatEnd != null) {
-          isBeforeLast.remove(innermost);
+          goesBack.remove(innermost);
         }
       }
     }
@@ -319,8 +321,8 @@ final class VoiceReader {
   }
 
   /**
-   * Takes every \bar, \break, \pageBreak, \segnoMark, \codaMark and \textEndMark before the first
-   * note or rest out of a voice: they belong to what is before all voices
+   * Takes every \bar, \break, \pageBreak, \segnoMark, \codaMark, \jump and \textEndMark before the
+   * first note or rest out of a voice: they belong to what is before all voices
    */
   private static List<Item> takeSignsAtStart(List<Item> voice) {
     List<Item> signs = new ArrayList<Item>();
@@ -328,7 +330,8 @@ final class VoiceReader {
     while (voice.get(i).event == null) {
       Item item = voice.get(i);
       boolean isBarline = item.barline != null || item.lineBreak != null;
-      if (isBarline || item.jumpSign != null || item.endWords != null) {
+      boolean isJump = item.jumpSign != null || item.jump != null;
+      if (isBarline || isJump || item.endWords != null) {
         signs.add(voice.remove(i));
       } else {
         i++;
@@ -346,7 +349,10 @@ final class VoiceReader {
     for (int i = voice.size() - 1; voice.get(i).event == null; i--) {
       Item item = voice.get(i);
       boolean isSignature = item.key != null || item.time != null || item.timeStyle != null;
-      isSignature |= item.accidentalStyle != null;
+      isSignature |= item.accidentalStyle != null || item.instrument != null;
+      isSignature |= item.staffLook != null || item.transposition != null;
+      isSignature |= item.nameChange != null;
+      isSignature |= item.beamChange != null && !BeamReader.isForVoice(item.beamChange);
       boolean isForStaff = isSignature || item.clef != null || item.ottava != null;
       boolean isMark = item.tempo != null || item.rehearsalMark != null || item.startWords != null;
       if (isForStaff || isMark) {

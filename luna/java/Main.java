@@ -20,6 +20,7 @@ public class Main implements Translator.Language {
     LunaLexer lexer = new LunaLexer(input);
     Translator.report(lexer, errors);
     CommonTokenStream tokens = new CommonTokenStream(lexer);
+    NoteName.reset();
     LunaError.refuseUnusable(tokens);
     LunaParser parser = new LunaParser(tokens);
     Translator.report(parser, errors);

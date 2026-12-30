@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import luna.Music.Pitch;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -15,8 +16,15 @@ final class DrumReader {
   /** The diana_music Drum of each name; all have a short name and a long one */
   private static final Map<String, String> DRUMS = new HashMap<String, String>();
 
-  /** How many steps each Drum is over the middle line of the staff, as the diana_music one says */
-  private static final Map<String, Integer> PLACES = new HashMap<String, Integer>();
+  /**
+   * By the diana_music DrumStyle of a staff, how many steps each Drum that the style knows is over
+   * the middle line, as diana_music says it too
+   */
+  private static final Map<String, Map<String, Integer>> PLACES =
+      new TreeMap<String, Map<String, Integer>>();
+
+  /** The DrumStyle of each name after drumStyleTable = */
+  private static final Map<String, String> STYLES = new TreeMap<String, String>();
 
   static {
     add("bda", "acousticbassdrum", "AcousticBassDrum", -3);
@@ -49,12 +57,82 @@ final class DrumReader {
     add("cyms", "splashcymbal", "SplashCymbal", 5);
     add("cb", "cowbell", "Cowbell", 5);
     add("vibs", "vibraslap", "Vibraslap", 4);
+    add("ssh", "hisidestick", "HighSideStick");
+    add("ssl", "losidestick", "LowSideStick");
+    add("tamb", "tambourine", "Tambourine");
+    add("bohm", "mutehibongo", "MuteHighBongo");
+    add("boh", "hibongo", "HighBongo");
+    add("boho", "openhibongo", "OpenHighBongo");
+    add("bolm", "mutelobongo", "MuteLowBongo");
+    add("bol", "lobongo", "LowBongo");
+    add("bolo", "openlobongo", "OpenLowBongo");
+    add("cghm", "mutehiconga", "MuteHighConga");
+    add("cglm", "muteloconga", "MuteLowConga");
+    add("cgho", "openhiconga", "OpenHighConga");
+    add("cgh", "hiconga", "HighConga");
+    add("cglo", "openloconga", "OpenLowConga");
+    add("cgl", "loconga", "LowConga");
+    add("timh", "hitimbale", "HighTimbale");
+    add("timl", "lotimbale", "LowTimbale");
+    add("agh", "hiagogo", "HighAgogo");
+    add("agl", "loagogo", "LowAgogo");
+    add("cab", "cabasa", "Cabasa");
+    add("mar", "maracas", "Maracas");
+    add("whs", "shortwhistle", "ShortWhistle");
+    add("whl", "longwhistle", "LongWhistle");
+    add("guis", "shortguiro", "ShortGuiro");
+    add("guil", "longguiro", "LongGuiro");
+    add("gui", "guiro", "Guiro");
+    add("cl", "claves", "Claves");
+    add("wbh", "hiwoodblock", "HighWoodblock");
+    add("wbl", "lowoodblock", "LowWoodblock");
+    add("cuim", "mutecuica", "MuteCuica");
+    add("cuio", "opencuica", "OpenCuica");
+    add("trim", "mutetriangle", "MuteTriangle");
+    add("tri", "triangle", "Triangle");
+    add("trio", "opentriangle", "OpenTriangle");
+
+    place("Timbales", -1, "LowSideStick", "LowTimbale");
+    place("Timbales", 1, "HighSideStick", "HighTimbale");
+    place("Timbales", 2, "Cowbell");
+    place("Congas", -1, "LowSideStick", "LowConga", "OpenLowConga", "MuteLowConga");
+    place("Congas", 1, "HighSideStick", "HighConga", "OpenHighConga", "MuteHighConga");
+    place("Bongos", -1, "LowSideStick", "LowBongo", "OpenLowBongo", "MuteLowBongo");
+    place("Bongos", 1, "HighSideStick", "HighBongo", "OpenHighBongo", "MuteHighBongo");
+    place("Percussion", 0, "OpenTriangle", "MuteTriangle", "Triangle", "ShortGuiro", "LongGuiro");
+    place("Percussion", 0, "Guiro", "Cowbell", "Claves", "Tambourine", "Cabasa", "Maracas");
+    place("Percussion", 0, "HandClap");
+
+    STYLES.put("#drums-style", "Set");
+    STYLES.put("#timbales-style", "Timbales");
+    STYLES.put("#congas-style", "Congas");
+    STYLES.put("#bongos-style", "Bongos");
+    STYLES.put("#percussion-style", "Percussion");
   }
 
+  /** One of a drum set */
   private static void add(String name, String longName, String drum, int place) {
+    add(name, longName, drum);
+    place("Set", place, drum);
+  }
+
+  private static void add(String name, String longName, String drum) {
     DRUMS.put(name, drum);
     DRUMS.put(longName, drum);
-    PLACES.put(drum, place);
+  }
+
+  private static void place(String style, int place, String... drums) {
+    if (!PLACES.containsKey(style)) {
+      PLACES.put(style, new HashMap<String, Integer>());
+    }
+    for (String drum : drums) {
+      PLACES.get(style).put(drum, place);
+    }
+  }
+
+  /** #timbales-style -> Timbales; null for a name that is not that of a style */
+  static String style(String name) {
+    return STYLES.get(name);
   }
 
   /** Whether it is the name of a drum, such as sn, and not of a pitch */
@@ -67,24 +145,63 @@ final class DrumReader {
     return !pitches.isEmpty() && pitches.get(0).drum != null;
   }
 
-  /** sn -> the snare, a step over the middle line, where the percussion clef has a D4 */
-  static Pitch drum(LunaParser.PitchContext ctx) {
+  /**
+   * sn -> the snare, a step over the middle line, where the percussion clef has a D4
+   *
+   * @param staff what the drum is on, or null in a music block, which can be for any drums
+   */
+  static Pitch drum(LunaParser.PitchContext ctx, LunaParser.StaffContext staff) {
     String name = ctx.DRUM_NAME().getText();
     if (!ctx.octave().isEmpty()) {
       throw CompileError.at(
           ctx.octave(0), "a drum has no octaves: leave out this " + ctx.octave(0).getText());
     }
     String drum = DRUMS.get(name);
-    return Pitch.ofDrum(name, drum, PLACES.get(drum));
+    String style = staff == null ? "Set" : StaffOption.drumStyle(staff);
+    Integer place = PLACES.get(style).get(drum);
+    String others = stylesWith(drum);
+    if (place == null && staff != null && !others.isEmpty()) {
+      throw CompileError.at(
+          ctx,
+          "this staff has no place for a "
+              + name
+              + ", which needs a \\new DrumStaff \\with { drumStyleTable = "
+              + others
+              + " }");
+    }
+    // Those that no style knows, such as whistles, are in the middle of any staff
+    return Pitch.ofDrum(name, drum, style, place == null ? 0 : place);
+  }
+
+  /** "#bongos-style, #congas-style or #timbales-style": those that know this drum */
+  private static String stylesWith(String drum) {
+    List<String> names = new ArrayList<String>();
+    for (Map.Entry<String, String> style : STYLES.entrySet()) {
+      if (PLACES.get(style.getValue()).containsKey(drum)) {
+        names.add(style.getKey());
+      }
+    }
+    if (names.size() < 2) {
+      return String.join("", names);
+    }
+    int last = names.size() - 1;
+    return String.join(", ", names.subList(0, last)) + " or " + names.get(last);
+  }
+
+  /** Whether the staff that it is on is not known, as in a music block, and so not its place */
+  private static boolean isWithoutPlace(Pitch drum) {
+    return !PLACES.get(drum.drumStyle).containsKey(drum.drum);
   }
 
   /**
    * Refuses two drums of a chord at the same place, such as hh and hho, which would be drawn one on
    * top of the other, and two that both have the sign of an open hi-hat
    */
-  static void checkPlace(LunaParser.PitchContext ctx, List<Pitch> others, Pitch drum) {
+  static void checkPlace(
+      LunaParser.PitchContext ctx, List<Pitch> others, Pitch drum, LunaParser.StaffContext staff) {
     for (Pitch other : others) {
-      if (other.steps() == drum.steps()) {
+      boolean isInAnyPlace = isWithoutPlace(other) || isWithoutPlace(drum);
+      if (other.steps() == drum.steps() && !(staff == null && isInAnyPlace)) {
         throw CompileError.at(
             ctx,
             other
@@ -92,7 +209,8 @@ final class DrumReader {
                 + drum
                 + " have the same place on the staff, so they cannot be in one chord");
       }
-      if (sign(drum) != null && sign(drum).equals(sign(other))) {
+      boolean isInSet = drum.drumStyle.equals("Set");
+      if (isInSet && sign(drum) != null && sign(drum).equals(sign(other))) {
         throw CompileError.at(
             ctx, other + " and " + drum + " both have the sign of an open hi-hat: use one of them");
       }
@@ -101,11 +219,25 @@ final class DrumReader {
 
   /** The sign that this drum always has, as it is written at other notes; null for most */
   private static String sign(Pitch drum) {
-    if (drum.drum.equals("ClosedHiHat")) {
+    if (isWithoutPlace(drum)) {
+      return null;
+    }
+    switch (drum.drum) {
+      case "ShortGuiro":
+        return "\\staccato";
+      case "LongGuiro":
+        return "\\tenuto";
+      case "ClosedHiHat":
+        return "\\stopped";
+      case "SplashHiHat":
+        return "\\open";
+      default:
+        break;
+    }
+    if (drum.drum.startsWith("Mute")) {
       return "\\stopped";
     }
-    boolean isOpen = drum.drum.equals("OpenHiHat") || drum.drum.equals("SplashHiHat");
-    return isOpen ? "\\open" : null;
+    return drum.drum.startsWith("Open") ? "\\open" : null;
   }
 
   /** The signs after a drum, or after several that are struck together */
@@ -123,6 +255,8 @@ final class DrumReader {
         case LunaLexer.PLUCK:
           throw notForDrums(sign);
         case LunaLexer.TECHNIQUE:
+        case LunaLexer.STACCATO:
+        case LunaLexer.TENUTO:
           checkOwnSign(drums, sign);
           break;
         default:
@@ -142,7 +276,7 @@ final class DrumReader {
       throw notForDrums(signs.get(0).getSymbol());
     }
     for (LunaParser.NoteSignContext sign : note.noteSign()) {
-      if (sign.TECHNIQUE() != null) {
+      if (sign.TECHNIQUE() != null || sign.articulation() != null) {
         checkOwnSign(drums, sign.stop);
       }
     }
@@ -163,8 +297,14 @@ final class DrumReader {
 
   /** Refuses the sign that one of these drums always has, such as the \open of an hho */
   private static void checkOwnSign(List<Pitch> drums, Token sign) {
+    String name = sign.getText();
+    if (sign.getType() == LunaLexer.STACCATO) {
+      name = "\\staccato";
+    } else if (sign.getType() == LunaLexer.TENUTO) {
+      name = "\\tenuto";
+    }
     for (Pitch drum : drums) {
-      if (sign.getText().equals(sign(drum))) {
+      if (name.equals(sign(drum))) {
         throw CompileError.at(
             sign, drum + " always has this sign: leave out the " + sign.getText());
       }

@@ -16,6 +16,8 @@ import org.antlr.v4.runtime.Token;
 
 /** Checks what goes from one note to another: ties, slides, slurs, beams, hairpins and pedals */
 final class LineCheck {
+  private static final String MELISMA = ", like d4\\melisma e f\\melismaEnd";
+
   /**
    * A tied note must be followed by a note of the same pitch; only what is between events, such as
    * a bar check, may sit in between. After a chord one pitch that both have is enough, and only
@@ -537,7 +539,9 @@ final class LineCheck {
       if (marks.hairpinEnd != null && open == null) {
         throw CompileError.at(
             marks.hairpinEnd,
-            "this \\! ends no hairpin: an earlier note or rest needs a \\< or \\>, like d4\\<"
+            "this "
+                + marks.hairpinEnd.getText()
+                + " ends no hairpin: an earlier note or rest needs a \\< or \\>, like d4\\<"
                 + " e\\!");
       }
       if (marks.hairpinEnd != null || marks.dynamic != null) {
@@ -586,6 +590,43 @@ final class LineCheck {
       }
       // One that goes up and down at once is down again
       last = lift.getKey();
+    }
+  }
+
+  /** Every \melisma needs a \melismaEnd on a later note of the same voice, before the next one */
+  static void checkMelismas(List<Item> items) {
+    Token open = null;
+    for (Item item : items) {
+      Token start = item.marks.melismaStart;
+      Token end = item.marks.melismaEnd;
+      if (start != null && end != null) {
+        throw CompileError.at(
+            end,
+            "a note has a \\melisma or a \\melismaEnd, not both: one syllable is sung to all"
+                + " notes from the first to the last one"
+                + MELISMA);
+      }
+      if (end != null && open == null) {
+        throw CompileError.at(
+            end, "this \\melismaEnd ends nothing: an earlier note needs a \\melisma" + MELISMA);
+      }
+      if (start != null && open != null) {
+        throw CompileError.at(
+            start,
+            "a \\melisma from line "
+                + open.getLine()
+                + " is still open here: end it first with a \\melismaEnd"
+                + MELISMA);
+      }
+      if (start != null) {
+        open = start;
+      } else if (end != null) {
+        open = null;
+      }
+    }
+    if (open != null) {
+      throw CompileError.at(
+          open, "this \\melisma never ends: a later note needs a \\melismaEnd" + MELISMA);
     }
   }
 

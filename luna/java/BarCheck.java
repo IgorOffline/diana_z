@@ -2,7 +2,9 @@ package luna;
 
 import compiler.CompileError;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import luna.Music.Again;
 import luna.Music.BarRest;
 import luna.Music.MarkGroup;
@@ -89,11 +91,20 @@ final class BarCheck {
 
   /**
    * Every |, \break and \pageBreak must come where a bar starts, and every tuplet must end in the
-   * bar it starts in; the first bar starts after the pickup, if any
+   * bar it starts in; the first bar starts after the pickup, if any. A \break may also be inside a
+   * bar where it has its own barline, such as \bar ""
    *
    * @param start the position of the first item
    */
   static void checkBars(List<Item> items, BarCounter bars, int start) {
+    Set<Integer> barlines = new HashSet<Integer>();
+    int at = start;
+    for (Item item : items) {
+      at += item.ticks();
+      if (item.barline != null) {
+        barlines.add(at);
+      }
+    }
     int position = start;
     int tupletStart = -1;
     for (Item item : items) {
@@ -110,7 +121,8 @@ final class BarCheck {
       if (!staysInBar && item.event.length.isMultiplied()) {
         throw CompileError.at(
             item.marks.start,
-            "with its * this crosses a barline: it must stay within one "
+            "this lasts longer or shorter than written and crosses a barline: it must stay within"
+                + " one "
                 + bars.time(position)
                 + " bar");
       }
@@ -140,36 +152,29 @@ final class BarCheck {
       int intoBar = bars.intoBar(position);
       Time time = bars.time(position);
       boolean isAfterCadenza = bars.isAfterCadenza(position);
-      if (item.barCheck != null && isAfterCadenza) {
-        throw CompileError.at(
-            item.barCheck,
-            "no bar starts in a cadenza or right after it: leave out this |, or write \\bar \"|\""
-                + " for a barline");
+      if (item.barCheck != null) {
+        checkBar(item.barCheck, position, bars);
       }
-      if (item.barCheck != null && intoBar != 0) {
-        throw CompileError.at(
-            item.barCheck,
-            "bar check failed: this | comes "
-                + fraction(intoBar, time)
-                + " into a "
-                + time
-                + " bar");
+      if (item.jump != null) {
+        checkJump(item.jump.start, position, bars, barlines, tupletStart >= 0);
       }
       if (item.lineBreak != null && position == bars.start) {
         throw CompileError.at(
             item.lineBreak,
             "a " + item.lineBreak.getText() + " comes after a bar of music, not at the start");
       }
-      if (item.lineBreak != null && isAfterCadenza && tupletStart >= 0) {
+      boolean isAtOwnBarline = intoBar != 0 && barlines.contains(position);
+      if (item.lineBreak != null && (isAfterCadenza || isAtOwnBarline) && tupletStart >= 0) {
         throw CompileError.at(
             item.lineBreak, "a " + item.lineBreak.getText() + " cannot be inside a tuplet");
       }
-      if (item.lineBreak != null && intoBar != 0 && !isAfterCadenza) {
+      if (item.lineBreak != null && intoBar != 0 && !isAfterCadenza && !isAtOwnBarline) {
         throw CompileError.at(
             item.lineBreak,
             "a "
                 + item.lineBreak.getText()
-                + " must be at the end of a bar: this one comes "
+                + " must be at the end of a bar, or at a barline such as \\bar \"\" inside it:"
+                + " this one comes "
                 + fraction(intoBar, time)
                 + " into a "
                 + time
@@ -178,10 +183,49 @@ final class BarCheck {
     }
   }
 
+  /** Refuses a | where no bar starts, in the notes or lyrics */
+  static void checkBar(Token barCheck, int position, BarCounter bars) {
+    if (bars.isAfterCadenza(position)) {
+      throw CompileError.at(
+          barCheck,
+          "no bar starts in a cadenza or right after it: leave out this |, or write \\bar \"|\""
+              + " for a barline");
+    }
+    int intoBar = bars.intoBar(position);
+    if (intoBar != 0) {
+      Time time = bars.time(position);
+      throw CompileError.at(
+          barCheck,
+          "bar check failed: this | comes " + fraction(intoBar, time) + " into a " + time + " bar");
+    }
+  }
+
+  /** The words of a \jump end at a barline, which can also be one of its own, as in a cadenza */
+  private static void checkJump(
+      Token jump, int position, BarCounter bars, Set<Integer> barlines, boolean isInTuplet) {
+    if (position == bars.start) {
+      throw CompileError.at(jump, "a \\jump comes after a bar of music, not at the start");
+    }
+    int intoBar = bars.intoBar(position);
+    boolean isAtBarline = intoBar == 0 && !bars.isAfterCadenza(position);
+    if (isAtBarline || !isInTuplet && barlines.contains(position)) {
+      return;
+    }
+    Time time = bars.time(position);
+    throw CompileError.at(
+        jump,
+        "a \\jump must be at the end of a bar, or at a barline such as \\bar \"||\" inside it: this"
+            + " one comes "
+            + fraction(intoBar, time)
+            + " into a "
+            + time
+            + " bar");
+  }
+
   /**
-   * In beats when it is a whole number of them, else in sixteenths, thirty-seconds or 64ths: 3/4,
-   * 3/16, 3/32, 7/64; after a dotted 64th or in the middle of a tuplet none of them fits, so it is
-   * as short as it can be: 3/128, 1/12
+   * In beats when it is a whole number of them, otherwise in sixteenths, thirty-seconds or 64ths:
+   * 3/4, 3/16, 3/32, 7/64; after a dotted 64th or in the middle of a tuplet none of them fits, so
+   * it is as short as it can be: 3/128, 1/12
    */
   static String fraction(int ticks, Time time) {
     if (ticks % time.beatTicks() == 0) {

@@ -15,9 +15,16 @@ final class HeaderReader {
     if (ctx == null) {
       return header;
     }
+    if (!ctx.looks.isEmpty()) {
+      throw CompileError.at(
+          ctx.looks.get(0), "an \\omit or \\hide is only for the \\with of a staff, or for music");
+    }
     checkOnce(ctx.field(), "\\header");
     for (LunaParser.FieldContext field : ctx.field()) {
       String name = field.name.getText();
+      if (field.FIELD_OVERRIDE() != null) {
+        throw CompileError.at(field, "an \\override is only for the \\with of a staff");
+      }
       if (!Header.FIELDS.contains(name)) {
         throw CompileError.at(
             field.name, "'" + name + "' is not supported in a \\header: use " + allFields());
@@ -65,7 +72,10 @@ final class HeaderReader {
     }
   }
 
-  /** \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, in any order */
+  /**
+   * \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, in any order; StaffOption,
+   * InstrumentReader and StaffLook read the rest
+   */
   static InstrumentName instrumentName(LunaParser.WithContext ctx) {
     InstrumentName name = new InstrumentName();
     if (ctx == null) {
@@ -73,20 +83,26 @@ final class HeaderReader {
     }
     checkOnce(ctx.field(), "\\with");
     for (LunaParser.FieldContext field : ctx.field()) {
+      boolean isOption = StaffOption.isOption(field) || StaffOption.isWhenEmpty(field);
+      if (isOption || field == InstrumentReader.field(ctx)) {
+        continue;
+      }
       switch (field.name.getText()) {
         case "instrumentName":
-          name.full = words(field, "Violin");
+          name.full = NameReader.words(field, "Violin");
           break;
         case "shortInstrumentName":
-          name.shortened = words(field, "Vln.");
+          name.shortened = NameReader.words(field, "Vln.");
           break;
         default:
           throw CompileError.at(
               field.name,
               "'"
                   + field.name.getText()
-                  + "' is not supported in a \\with: only instrumentName and"
-                  + " shortInstrumentName are");
+                  + "' is not supported in a \\with: only instrumentName,"
+                  + " shortInstrumentName, midiInstrument, drumStyleTable,"
+                  + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
+                  + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
       }
     }
     return name;

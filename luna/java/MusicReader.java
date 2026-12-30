@@ -12,14 +12,17 @@ import luna.Music.Block;
 import luna.Music.ChangeGroup;
 import luna.Music.ChordLine;
 import luna.Music.Clef;
+import luna.Music.Ending;
 import luna.Music.Event;
 import luna.Music.InstrumentName;
 import luna.Music.JumpSign;
 import luna.Music.Key;
 import luna.Music.Length;
+import luna.Music.PianoStaff;
 import luna.Music.RehearsalMark;
 import luna.Music.Score;
 import luna.Music.Staff;
+import luna.Music.TextPart;
 import luna.Music.Time;
 import org.antlr.v4.runtime.Token;
 
@@ -38,10 +41,10 @@ public class MusicReader {
   private static final int MAX_WHOLES = 20000;
 
   /** Defaults for a staff that does not say otherwise */
-  private static final Clef DEFAULT_CLEF = new Clef("TREBLE", 0);
+  private static final Clef DEFAULT_CLEF = new Clef("TREBLE", 0, "Plain");
 
   /** The same for a drum staff */
-  private static final Clef DRUM_CLEF = new Clef("PERCUSSION", 0);
+  private static final Clef DRUM_CLEF = new Clef("PERCUSSION", 0, "Plain");
 
   private static final Key DEFAULT_KEY = new Key("C", "Natural", "Major");
 
@@ -58,6 +61,9 @@ public class MusicReader {
 
   private final Map<Integer, Token> endWords = new HashMap<Integer, Token>();
 
+  /** The words of every \jump, by how many ticks after the start of the music it is */
+  private final Map<Integer, Token> jumps = new HashMap<Integer, Token>();
+
   /** Where each staff has a \fine, in the order the staves are read */
   private final List<TreeMap<Integer, Token>> finesOfStaves =
       new ArrayList<TreeMap<Integer, Token>>();
@@ -73,6 +79,8 @@ public class MusicReader {
     List<Item> items = reader.items(ctx.event());
     checkTotal(items, ctx.name);
     StaffSetup settings = new StaffSetup();
+    // It may be for a piano, as the staves with it say later
+    settings.isInPiano = true;
     BarReader.findPickup(items, settings);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
@@ -89,6 +97,11 @@ public class MusicReader {
         BarReader.bars(
             times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
     List<Event> events = events(items, bars, settings);
+    List<Token> starts = new ArrayList<Token>();
+    starts.add(null);
+    List<List<Event>> notes = new ArrayList<List<Event>>();
+    notes.add(events);
+    BeamReader.addRules(music, starts, notes);
     checkTemposBeforeRepeats(items);
     numberMarks();
     numberSigns();
@@ -97,6 +110,11 @@ public class MusicReader {
 
   /** Its ticks are counted in an int, here and when it is played */
   static void checkTotal(List<Item> items, Token start) {
+    checkTotal(items, 1, start);
+  }
+
+  /** The same when they are played this many times */
+  static void checkTotal(List<Item> items, int times, Token start) {
     long played = 0;
     // What is played before each repeat that is open here
     List<Long> before = new ArrayList<Long>();
@@ -108,7 +126,7 @@ public class MusicReader {
       } else if (item.repeatEnd != null) {
         played = before.remove(before.size() - 1) + played * RepeatReader.passes(item.repeatEnd);
       }
-      if (played > (long) MAX_WHOLES * SymbolReader.TICKS_PER_WHOLE) {
+      if (played * times > (long) MAX_WHOLES * SymbolReader.TICKS_PER_WHOLE) {
         throw CompileError.at(
             start,
             "this music is too long: it may last " + MAX_WHOLES + " whole notes, with repeats");
@@ -123,12 +141,20 @@ public class MusicReader {
   public Score score(LunaParser.ScoreContext ctx) {
     StaffReader parts = new StaffReader();
     parts.read(ctx.scorePart());
+    parts.checkChords();
+    parts.placeLyrics();
+    parts.checkHasNotes();
     List<LunaParser.StaffContext> written = parts.staves;
     List<StaffSetup> settings = new ArrayList<StaffSetup>();
     for (LunaParser.StaffContext staff : written) {
       settings.add(settings(staff));
     }
     nameStaves(written, settings);
+    for (PianoStaff piano : parts.pianos) {
+      for (StaffSetup staff : settings.subList(piano.first, piano.last + 1)) {
+        staff.isInPiano = true;
+      }
+    }
     VoiceReader.checkNames(written);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
@@ -145,7 +171,13 @@ public class MusicReader {
       BarReader.addEndings(items, endings);
       music.add(items);
     }
-    RepeatReader.checkSameRepeats(music);
+    List<List<Item>> chordItems = new ArrayList<List<Item>>();
+    for (LunaParser.ChordNamesContext line : parts.chordNames) {
+      List<Item> items = reader.chordNames(line);
+      checkTotal(items, line.start);
+      chordItems.add(items);
+    }
+    RepeatReader.checkSameRepeats(music, written);
     RepeatReader.checkTimesOfEndings(music, times);
     RepeatReader.checkBarlines(music);
     Length pickup = BarReader.sharedPickup(settings, BarReader.firstTime(times));
@@ -156,15 +188,33 @@ public class MusicReader {
     for (int i = 0; i < settings.size(); i++) {
       StaffSetup staff = settings.get(i);
       Clef clef = staff.isForDrums ? DRUM_CLEF : DEFAULT_CLEF;
-      if (staff.clef != null) {
+      // One that cannot be seen moves no rest either, as in a'4\rest
+      if (staff.clef != null && !staff.isRhythmic) {
         clef = SymbolReader.clef(staff.clef);
       }
       Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
       List<Event> events = events(music.get(i), bars, staff);
-      LyricsReader.add(written.get(i), parts.lyricsLines.get(i), events);
+      List<LyricsLine> lyrics = parts.lyrics(i);
+      LyricsReader.add(written.get(i), lyrics, events, bars);
       InstrumentName name = HeaderReader.instrumentName(written.get(i).with());
-      staves.add(new Staff(name, clef, key, BarReader.firstTime(times), pickup, events));
+      String kind = StaffReader.kind(written.get(i));
+      String whenEmpty = parts.whenEmpty(i);
+      String instrument = parts.instrument(i);
+      Time time = BarReader.firstTime(times);
+      int versesOver = LyricsReader.countOver(lyrics);
+      staves.add(
+          new Staff(
+              name, kind, whenEmpty, instrument, clef, key, time, pickup, versesOver, events));
     }
+    NameReader.addChanges(music, staves, parts);
+    List<Token> starts = new ArrayList<Token>();
+    List<List<Event>> notes = new ArrayList<List<Event>>();
+    for (int i = 0; i < staves.size(); i++) {
+      LunaParser.TimeSignatureContext time = settings.get(i).time;
+      starts.add(time == null ? null : time.start);
+      notes.add(staves.get(i).events);
+    }
+    BeamReader.addRules(music, starts, notes);
     for (List<Item> items : music) {
       checkTemposBeforeRepeats(items);
     }
@@ -176,10 +226,14 @@ public class MusicReader {
     for (List<Item> items : music) {
       staffTicks = Math.max(staffTicks, Item.ticks(items));
     }
-    for (Map.Entry<Integer, LunaParser.ChordNamesContext> line : parts.chordNames.entrySet()) {
-      List<Event> under = staves.get(line.getKey()).events;
-      List<Event> chords = ChordReader.events(line.getValue(), bars, staffTicks, under);
-      chordLines.add(new ChordLine(line.getKey(), chords));
+    for (int i = 0; i < parts.chordNames.size(); i++) {
+      boolean isUnder = parts.isUnder(i);
+      int staff = isUnder ? staves.size() - 1 : parts.stavesOfChords.get(i);
+      List<Item> items = chordItems.get(i);
+      List<Event> nearest = staves.get(staff).events;
+      List<Event> chords =
+          ChordReader.events(parts.chordNames.get(i), items, bars, staffTicks, nearest);
+      chordLines.add(new ChordLine(staff, isUnder, chords));
     }
     return new Score(
         ctx.name.getText(),
@@ -193,17 +247,18 @@ public class MusicReader {
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
   private static void nameStaves(List<LunaParser.StaffContext> written, List<StaffSetup> settings) {
     Map<String, Integer> places = new HashMap<String, Integer>();
-    Set<String> drumStaves = new HashSet<String>();
+    Set<String> withoutPitches = new HashSet<String>();
     for (int i = 0; i < written.size(); i++) {
       settings.get(i).index = i;
       settings.get(i).places = places;
-      settings.get(i).drumStaves = drumStaves;
+      settings.get(i).stavesWithoutPitches = withoutPitches;
       Token name = written.get(i).name;
       if (name == null) {
         continue;
       }
-      if (settings.get(i).isForDrums) {
-        drumStaves.add(name.getText());
+      StaffSetup staff = settings.get(i);
+      if (staff.isForDrums || staff.isRhythmic || staff.isDynamics) {
+        withoutPitches.add(name.getText());
       }
       Integer before = places.put(name.getText(), i);
       if (before != null) {
@@ -222,6 +277,10 @@ public class MusicReader {
   private static StaffSetup settings(LunaParser.StaffContext ctx) {
     StaffSetup settings = new StaffSetup();
     settings.isForDrums = StaffReader.isForDrums(ctx);
+    settings.isRhythmic = StaffReader.isRhythmic(ctx);
+    settings.isDynamics = StaffReader.isDynamics(ctx);
+    // Also where no drum asks for it
+    StaffOption.drumStyle(ctx);
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
       LunaParser.SettingContext setting = start.setting();
@@ -229,6 +288,11 @@ public class MusicReader {
         continue;
       }
       String what = setting.start.getText();
+      if (settings.isDynamics) {
+        throw CompileError.at(
+            setting,
+            "a \\new Dynamics cannot have a " + what + ": write it in the music of a staff");
+      }
       if (given.containsKey(what)) {
         throw CompileError.at(
             setting, what + " given twice in one staff, first on line " + given.get(what));
@@ -260,10 +324,18 @@ public class MusicReader {
     if (settings.isForDrums) {
       StaffCheck.checkDrumStaff(items, settings);
     }
+    if (settings.isRhythmic) {
+      StaffCheck.checkRhythmicStaff(items);
+    }
+    if (settings.isDynamics) {
+      StaffCheck.checkDynamics(items);
+    }
     StaffCheck.checkStaffChanges(items, settings.index, settings);
     StaffCheck.checkKeysAndClefs(items, settings);
     StaffCheck.checkOttavas(items);
     StaffCheck.checkStyles(items);
+    StaffCheck.checkSounds(items, false);
+    StaffCheck.checkSounds(items, true);
     LineCheck.checkGraces(items);
     LineCheck.checkTies(items);
     LineCheck.checkSlides(items);
@@ -271,6 +343,7 @@ public class MusicReader {
     LineCheck.checkLines(items);
     LineCheck.checkBeams(items, bars, bars.start);
     LineCheck.checkHairpins(items);
+    LineCheck.checkMelismas(items);
     LineCheck.checkPedals(items, "\\sustainOn", "\\sustainOff");
     LineCheck.checkPedals(items, "\\sostenutoOn", "\\sostenutoOff");
     LineCheck.checkPedals(items, "\\unaCorda", "\\treCorde");
@@ -285,7 +358,9 @@ public class MusicReader {
     String whyEnds = null;
     Token lastFine = null;
     TreeMap<Integer, Token> fines = new TreeMap<Integer, Token>();
-    finesOfStaves.add(fines);
+    if (!settings.isDynamics) {
+      finesOfStaves.add(fines);
+    }
     int staff = settings.index;
     boolean isInVoices = false;
     // Where the staff goes on after several voices
@@ -297,6 +372,7 @@ public class MusicReader {
     List<LunaParser.RepeatContext> openRepeats = new ArrayList<LunaParser.RepeatContext>();
     List<Integer> repeatPositions = new ArrayList<Integer>();
     List<Integer> endingCounts = new ArrayList<Integer>();
+    Ending ending = null;
     for (Item item : items) {
       if (item.rehearsalMark != null) {
         lastMark = item.rehearsalMark.start;
@@ -369,7 +445,8 @@ public class MusicReader {
         if (RepeatReader.isSegno(repeat)) {
           last.changes.bySegno = true;
           if (endingCount == 0) {
-            addJumpWords(repeat, false, isAtStart, checked);
+            int times = RepeatReader.passes(repeat) - 1;
+            addJumpWords(repeat, times, false, isAtStart, checked);
           }
           if (RepeatReader.hasFine(repeat)) {
             endsAt = lastFine;
@@ -380,15 +457,12 @@ public class MusicReader {
         }
       } else if (item.endingStart != null) {
         changes.ending = item.endingStart;
+        ending = item.endingStart;
         LunaParser.RepeatContext repeat = openRepeats.get(openRepeats.size() - 1);
         int endingCount = endingCounts.get(endingCounts.size() - 1) + 1;
         endingCounts.set(endingCounts.size() - 1, endingCount);
         if (RepeatReader.isSegno(repeat)) {
           changes.bySegno = true;
-          if (endingCount == 1) {
-            boolean isAtStart = repeatPositions.get(repeatPositions.size() - 1) == 0;
-            addJumpWords(repeat, true, isAtStart, checked);
-          }
           lastSign = repeat.kind;
           checkSegnoPlace(lastSign, "an ending of a \\repeat segno", position, bars);
           checked.get(checked.size() - 1).changes.sign =
@@ -397,8 +471,14 @@ public class MusicReader {
       } else if (item.isEndingEnd) {
         Event last = checked.get(checked.size() - 1);
         last.changes.endingEnds++;
-        if (RepeatReader.isSegno(openRepeats.get(openRepeats.size() - 1))) {
+        LunaParser.RepeatContext repeat = openRepeats.get(openRepeats.size() - 1);
+        if (RepeatReader.isSegno(repeat)) {
           last.changes.bySegno = true;
+          // A \repeat segno has no other one in it, so this is the ending that started last
+          if (ending.goesBack()) {
+            boolean isAtStart = repeatPositions.get(repeatPositions.size() - 1) == 0;
+            addJumpWords(repeat, ending.count(), true, isAtStart, checked);
+          }
         }
       } else if (item.ottava != null) {
         changes.ottava = SymbolReader.octaves(item.ottava);
@@ -409,7 +489,15 @@ public class MusicReader {
       } else if (item.timeStyle != null) {
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
       } else if (item.accidentalStyle != null) {
-        changes.accidentalStyle = SymbolReader.accidentalStyle(item.accidentalStyle);
+        changes.accidentalStyle =
+            SymbolReader.accidentalStyle(item.accidentalStyle, settings.isInPiano);
+      } else if (item.staffLook != null) {
+        item.staffLook.checkAfter(changes.grace);
+        changes.staffSigns.add(item.staffLook.change);
+      } else if (item.instrument != null) {
+        changes.instrument = InstrumentReader.instrument(item.instrument);
+      } else if (item.transposition != null) {
+        changes.transposition = SymbolReader.absolute(item.transposition.pitch());
       } else if (item.lineBreak != null) {
         addLineBreak(item.lineBreak, checked);
       } else if (item.jumpSign != null) {
@@ -419,9 +507,11 @@ public class MusicReader {
       } else if (item.startWords != null) {
         lastWords = item.startWords.start;
         checkOnlyWords(startWords, lastWords, position);
-        changes.startWords = SymbolReader.words(item.startWords.words);
+        changes.startWords = words(item.startWords.words, item.startWords.markup());
       } else if (item.endWords != null) {
         addEndWords(item.endWords, position, checked);
+      } else if (item.jump != null) {
+        addJump(item.jump, position, checked);
       } else if (item.breath != null) {
         addBreath(item.breath, checked);
       } else if (item.afterGrace != null) {
@@ -442,6 +532,8 @@ public class MusicReader {
         }
       } else if (item.direction != null) {
         directions.change(item.direction, item.goesOn);
+      } else if (item.beamChange != null && BeamReader.isForVoice(item.beamChange)) {
+        directions.changeBeams(item.beamChange);
       } else if (item.event != null) {
         if (endsAt != null) {
           throw CompileError.at(endsAt, whyEnds);
@@ -478,6 +570,7 @@ public class MusicReader {
     LineCheck.checkSlurs(items);
     LineCheck.checkLines(items);
     LineCheck.checkHairpins(items);
+    LineCheck.checkMelismas(items);
   }
 
   /**
@@ -505,9 +598,11 @@ public class MusicReader {
         changes.tempo = item.tempo.tempo;
       } else if (item.startWords != null) {
         checkOnlyWords(startWords, item.startWords.start, position);
-        changes.startWords = SymbolReader.words(item.startWords.words);
+        changes.startWords = words(item.startWords.words, item.startWords.markup());
       } else if (item.endWords != null) {
         addEndWords(item.endWords, position, events);
+      } else if (item.jump != null) {
+        addJump(item.jump, position, events);
       } else if (item.jumpSign != null) {
         lastSign = item.jumpSign.start;
         checkSignPlace(lastSign, position, bars);
@@ -515,7 +610,15 @@ public class MusicReader {
       } else if (item.timeStyle != null) {
         changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
       } else if (item.accidentalStyle != null) {
-        changes.accidentalStyle = SymbolReader.accidentalStyle(item.accidentalStyle);
+        changes.accidentalStyle =
+            SymbolReader.accidentalStyle(item.accidentalStyle, settings.isInPiano);
+      } else if (item.staffLook != null) {
+        item.staffLook.checkAfter(changes.grace);
+        changes.staffSigns.add(item.staffLook.change);
+      } else if (item.instrument != null) {
+        changes.instrument = InstrumentReader.instrument(item.instrument);
+      } else if (item.transposition != null) {
+        changes.transposition = SymbolReader.absolute(item.transposition.pitch());
       } else if (item.grace != null) {
         directions.checkBefore(item.grace);
         changes.grace = directions.withLook(item.grace.grace);
@@ -540,6 +643,8 @@ public class MusicReader {
         events.get(events.size() - 1).changes.afterGrace = directions.withLook(item.afterGrace);
       } else if (item.direction != null) {
         directions.change(item.direction, item.goesOn);
+      } else if (item.beamChange != null && BeamReader.isForVoice(item.beamChange)) {
+        directions.changeBeams(item.beamChange);
       } else if (item.event != null) {
         directions.addTo(item.event, changes);
         Event event = item.event.withChanges(changes);
@@ -600,7 +705,10 @@ public class MusicReader {
 
   static RehearsalMark rehearsalMark(LunaParser.RehearsalMarkContext ctx) {
     if (ctx.words != null) {
-      return new RehearsalMark(SymbolReader.words(ctx.words), 0);
+      return new RehearsalMark(MarkupReader.plain(ctx.words, new TextStyle()), 0);
+    }
+    if (ctx.markup() != null) {
+      return new RehearsalMark(MarkupReader.parts(ctx.markup(), new TextStyle()), 0);
     }
     if (ctx.number == null) {
       return new RehearsalMark(null, 0);
@@ -710,18 +818,53 @@ public class MusicReader {
           ctx.start, "a \\textEndMark comes after a note or rest, not at the start");
     }
     checkOnlyWords(endWords, ctx.start, position);
-    events.get(events.size() - 1).changes.endWords = SymbolReader.words(ctx.words);
+    events.get(events.size() - 1).changes.endWords = words(ctx.words, ctx.markup());
+  }
+
+  /** Those of a \textMark, for example: between quotes, or else in a \markup */
+  private static List<TextPart> words(Token words, LunaParser.MarkupContext markup) {
+    if (words == null) {
+      return MarkupReader.parts(markup, new TextStyle());
+    }
+    List<TextPart> parts = new ArrayList<TextPart>();
+    parts.add(new TextStyle().part(SymbolReader.words(words)));
+    return parts;
   }
 
   /**
-   * The D.S. or D.C. under the staff at the end of the body of a \repeat segno, for the last of
-   * these events
+   * The words of a \jump belong to the last one of these events; there is only one at a time, and
+   * all staves share it
+   */
+  private void addJump(LunaParser.JumpContext ctx, int position, List<Event> events) {
+    String words = SymbolReader.words(ctx.words);
+    ChangeGroup changes = events.get(events.size() - 1).changes;
+    Token other = jumps.get(position);
+    if (changes.jumpWords != null
+        || other != null && !other.getText().equals(ctx.words.getText())) {
+      throw CompileError.at(
+          ctx, "there are other words under this barline already: write all in one \\jump");
+    }
+    changes.jumpWords = words;
+    jumps.put(position, ctx.words);
+  }
+
+  /**
+   * The D.S. or D.C. under the staff at the end of a \repeat segno, or of an ending of it that is
+   * played this many times and goes back, for the last of these events
    */
   private static void addJumpWords(
-      LunaParser.RepeatContext repeat, boolean hasEndings, boolean isAtStart, List<Event> events) {
-    events.get(events.size() - 1).changes.jumpWords =
-        RepeatReader.jumpWords(
-            RepeatReader.passes(repeat), hasEndings, RepeatReader.hasFine(repeat), isAtStart);
+      LunaParser.RepeatContext repeat,
+      int times,
+      boolean isEnding,
+      boolean isAtStart,
+      List<Event> events) {
+    ChangeGroup changes = events.get(events.size() - 1).changes;
+    String words = RepeatReader.jumpWords(times, isEnding, RepeatReader.hasFine(repeat), isAtStart);
+    if (changes.jumpWords != null) {
+      throw CompileError.at(
+          repeat, "this has a " + words + " where it goes back: leave out the \\jump there");
+    }
+    changes.jumpWords = words;
   }
 
   /** A final barline after the last of these events, and with a \volta also the word Fine */
@@ -733,6 +876,10 @@ public class MusicReader {
     changes.barline = "Final";
     changes.isFine = true;
     if (item.isPassFine) {
+      if (changes.jumpWords != null) {
+        throw CompileError.at(
+            item.fine, "the word Fine is under this barline: leave out the \\jump there");
+      }
       changes.jumpWords = "Fine";
     }
   }
@@ -897,11 +1044,28 @@ public class MusicReader {
   }
 
   /** At the end of the last of these events */
+  /**
+   * A \break, \pageBreak, \noBreak or \noPageBreak after the last event; two that disagree get a
+   * clear error
+   */
   private static void addLineBreak(Token lineBreak, List<Event> events) {
     ChangeGroup changes = events.get(events.size() - 1).changes;
-    changes.hasLineBreak = true;
-    if (lineBreak.getType() == LunaParser.PAGE_BREAK) {
-      changes.hasPageBreak = true;
+    int type = lineBreak.getType();
+    if (type == LunaParser.NO_BREAK) {
+      changes.hasNoBreak = true;
+    } else if (type == LunaParser.NO_PAGE_BREAK) {
+      changes.hasNoPageBreak = true;
+    } else {
+      changes.hasLineBreak = true;
+      changes.hasPageBreak |= type == LunaParser.PAGE_BREAK;
+    }
+    if (changes.hasLineBreak && changes.hasNoBreak) {
+      throw CompileError.at(
+          lineBreak, "the line cannot both end and go on here: write \\break or \\noBreak");
+    }
+    if (changes.hasPageBreak && changes.hasNoPageBreak) {
+      throw CompileError.at(
+          lineBreak, "the page cannot both end and go on here: write \\pageBreak or \\noPageBreak");
     }
   }
 }

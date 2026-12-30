@@ -2,104 +2,367 @@ package luna;
 
 import compiler.CompileError;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import luna.Music.Length;
 import luna.Music.TextPart;
 import org.antlr.v4.runtime.Token;
-import org.antlr.v4.runtime.tree.TerminalNode;
 
-/** Reads words over or under a note: c4^"pizz.", or with styles as in c4^\markup \italic "dolce" */
+/**
+ * Reads words over or under a note, of a \mark or of a \tempo: c4^"pizz.", or with commands as in
+ * c4^\markup \italic "dolce"
+ *
+ * <p>A command in front of braces is for each thing in them, so \box { a b } is two boxes; only
+ * those such as \column take all of them together
+ */
 final class MarkupReader {
   private static final String EXAMPLE = ", as in c4^\\markup \\italic \"dolce\"";
+
+  private static final String NOTE_EXAMPLE = ", as in c4^\\markup \\note { 4. } #1";
+
+  private static final String GLYPHS =
+      ": use \"scripts.segno\", \"scripts.coda\", \"scripts.trill\", \"scripts.turn\","
+          + " \"scripts.reverseturn\", \"scripts.prall\", \"scripts.mordent\","
+          + " \"scripts.ufermata\", \"accidentals.flat\", \"accidentals.natural\","
+          + " \"accidentals.sharp\", \"accidentals.flatflat\", \"accidentals.doublesharp\","
+          + " \"clefs.G\", \"clefs.C\", \"clefs.F\", \"timesig.C44\", \"timesig.C22\","
+          + " \"pedal.Ped\" or \"pedal.*\"";
+
+  /** What is in the braces of a \note, and the side of its stem */
+  private static final Pattern NOTE =
+      Pattern.compile("\\\\note\\s*\\{\\s*(\\\\?[a-z0-9]+)(\\.*)\\s*\\}\\s*#(1|-1|UP|DOWN)");
 
   /** The letters that dynamics are written with */
   private static final String DYNAMIC_LETTERS = "fmnprsz";
 
-  /** \markup \bold \italic, for example, up to the first words */
-  private static final Pattern COMMANDS = Pattern.compile("^\\\\markup(\\s*\\\\[a-zA-Z-]+)*\\s*");
+  /** How far boxes, columns and the like can be inside each other */
+  private static final int MOST_INSIDE = 8;
 
-  private final List<TextPart> parts = new ArrayList<TextPart>();
+  private MarkupReader() {}
 
   /** Each part of the words has a style of its own; those of one style are only one part */
-  static List<TextPart> parts(LunaParser.TextContext ctx) {
-    MarkupReader reader = new MarkupReader();
+  static List<TextPart> parts(LunaParser.TextContext ctx, boolean isItalic) {
+    TextStyle usual = isItalic ? TextStyle.ofDynamics() : new TextStyle();
     if (ctx.STRING() != null) {
-      Token string = ctx.STRING().getSymbol();
-      reader.add(SymbolReader.words(string), string, new TextStyle());
-      return reader.parts;
+      return plain(ctx.STRING().getSymbol(), usual);
     }
-    LunaParser.MarkupContext markup = ctx.markup();
-    if (markup.MARKUP_WORDS() != null) {
-      reader.addWords(markup.MARKUP_WORDS().getSymbol());
+    return parts(ctx.markup(), usual);
+  }
+
+  /** Words between quotes, all in this style */
+  static List<TextPart> plain(Token string, TextStyle style) {
+    List<TextPart> parts = new ArrayList<TextPart>();
+    parts.add(style.part(SymbolReader.words(string)));
+    return parts;
+  }
+
+  /**
+   * The words of a \markup
+   *
+   * @param usual the style of words without commands
+   */
+  static List<TextPart> parts(LunaParser.MarkupContext markup, TextStyle usual) {
+    List<TextPart> parts = partOf(markup.markupPart(), usual, markup.start);
+    if (parts.isEmpty()) {
+      throw noWords(markup.start);
+    }
+    return joined(parts, " ");
+  }
+
+  private static CompileError noWords(Token token) {
+    return CompileError.at(token, "this \\markup has no words" + EXAMPLE);
+  }
+
+  /**
+   * One part, which is several ones when it has braces
+   *
+   * @param at where its mistakes are, or null for at each of its own tokens
+   */
+  private static List<TextPart> partOf(
+      LunaParser.MarkupPartContext part, TextStyle style, Token at) {
+    List<MarkupCommand> commands = new ArrayList<MarkupCommand>();
+    for (LunaParser.MarkupCommandContext command : part.markupCommand()) {
+      commands.add(new MarkupCommand(command.getText(), at == null ? command.start : at));
+    }
+    return commanded(commands, 0, part, at, style);
+  }
+
+  /** What the commands from this one on make of the words, sign or braces after them */
+  private static List<TextPart> commanded(
+      List<MarkupCommand> commands,
+      int next,
+      LunaParser.MarkupPartContext part,
+      Token at,
+      TextStyle style) {
+    if (next == commands.size()) {
+      return plainPart(part, at, style);
+    }
+    MarkupCommand command = commands.get(next);
+    if (command.text.startsWith("#")) {
+      throw CompileError.at(
+          command.token,
+          "a # is only for the whole number after a \\fontsize, as in \\fontsize #3: write words"
+              + " that have one between quotes");
+    }
+    if (command.text.equals("\\note")) {
+      throw CompileError.at(command.token, "a \\note has its length in braces" + NOTE_EXAMPLE);
+    }
+    if (command.text.equals("\\musicglyph")) {
+      throw CompileError.at(command.token, "a \\musicglyph needs the name of a sign" + GLYPHS);
+    }
+    if (command.text.equals("\\fontsize")) {
+      String steps = next + 1 < commands.size() ? commands.get(next + 1).text : "";
+      return commanded(commands, next + 2, part, at, style.larger(steps, command.token));
+    }
+    String kind = command.kind();
+    if (kind == null) {
+      TextStyle changed = style.with(command.text, command.token);
+      return commanded(commands, next + 1, part, at, changed);
+    }
+    if (command.isForList()) {
+      checkList(commands, next, part.MARKUP_LBRACE() != null);
+      List<TextPart> inside = commanded(commands, next + 1, part, at, style);
+      if (inside.isEmpty()) {
+        throw noWords(command.token);
+      }
+      if (kind.equals("Line")) {
+        inside = joined(inside, " ");
+      } else if (kind.equals("Joined")) {
+        inside = joined(inside, "");
+      }
+      List<TextPart> only = new ArrayList<TextPart>();
+      only.add(group(kind, inside, style.distance, command.token));
+      return only;
+    }
+    boolean isSmaller = kind.equals("Raised") || kind.equals("Lowered");
+    TextStyle inner = isSmaller ? style.forRaised(command.token) : style;
+    List<TextPart> all = new ArrayList<TextPart>();
+    for (TextPart each : commanded(commands, next + 1, part, at, inner)) {
+      List<TextPart> inside = new ArrayList<TextPart>();
+      inside.add(each);
+      all.add(group(kind, inside, style.size, command.token));
+    }
+    return all;
+  }
+
+  /** \column { a b }, or \column \bold { a b }, but not \column a or \column \line { a b } */
+  private static void checkList(List<MarkupCommand> commands, int at, boolean hasBraces) {
+    boolean hasList = hasBraces;
+    for (int i = at + 1; i < commands.size(); i++) {
+      hasList = hasList && !commands.get(i).isForList();
+    }
+    if (!hasList) {
+      String name = commands.get(at).text;
+      throw CompileError.at(
+          commands.get(at).token,
+          "a " + name + " has its words in braces right after it, as in " + name + " { a b }");
+    }
+  }
+
+  private static TextPart group(String kind, List<TextPart> inside, int size, Token token) {
+    TextPart group = new TextPart(kind, inside, size);
+    if (group.depth() > MOST_INSIDE) {
+      throw CompileError.at(
+          token,
+          "these are too many commands such as \\box or \\column inside each other: at most "
+              + MOST_INSIDE);
+    }
+    if (kind.equals("Underline") && hasUnderline(inside)) {
+      throw CompileError.at(token, "these words have a line under them already");
+    }
+    return group;
+  }
+
+  private static boolean hasUnderline(List<TextPart> parts) {
+    for (TextPart part : parts) {
+      if (part.kind.equals("Underline") || hasUnderline(part.parts)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** What is after the commands */
+  private static List<TextPart> plainPart(
+      LunaParser.MarkupPartContext part, Token at, TextStyle style) {
+    List<TextPart> parts = new ArrayList<TextPart>();
+    if (part.MARKUP_LBRACE() != null) {
+      for (LunaParser.MarkupPartContext inside : part.markupPart()) {
+        parts.addAll(partOf(inside, style, null));
+      }
+      return parts;
+    }
+    Token token = part.stop;
+    if (part.MARKUP_SIGN() != null) {
+      parts.add(TextPart.sign(accidental(token.getText()), style.size));
+    } else if (part.MARKUP_GLYPH() != null) {
+      parts.add(TextPart.sign(glyph(token), style.size));
+    } else if (part.MARKUP_NOTE() != null) {
+      parts.add(note(token, style));
     } else {
-      Token start = markup.MARKUP_START().getSymbol();
-      String text = start.getText();
-      TextStyle style = styles(text.substring(0, text.length() - 1), start);
-      reader.addParts(markup.markupPart(), style);
+      parts.addAll(wordsOf(token.getText(), at == null ? token : at, style));
     }
-    if (reader.parts.isEmpty()) {
-      throw CompileError.at(markup, "this \\markup has no words" + EXAMPLE);
-    }
-    return reader.parts;
+    return parts;
   }
 
-  /** \markup \bold \italic "dolce", or the same without quotes */
-  private void addWords(Token token) {
+  /** \sharp -> the diana_music TextSign for it */
+  private static String accidental(String command) {
+    switch (command) {
+      case "\\flat":
+        return "Accidental(Accidental::Flat)";
+      case "\\natural":
+        return "Accidental(Accidental::Natural)";
+      case "\\sharp":
+        return "Accidental(Accidental::Sharp)";
+      case "\\doubleflat":
+        return "Accidental(Accidental::DoubleFlat)";
+      case "\\doublesharp":
+        return "Accidental(Accidental::DoubleSharp)";
+      case "\\semiflat":
+        return "Accidental(Accidental::HalfFlat)";
+      case "\\sesquiflat":
+        return "Accidental(Accidental::FlatAndHalf)";
+      case "\\semisharp":
+        return "Accidental(Accidental::HalfSharp)";
+      default:
+        return "Accidental(Accidental::SharpAndHalf)";
+    }
+  }
+
+  /** \musicglyph "scripts.segno" -> the diana_music TextSign for it */
+  private static String glyph(Token token) {
     String text = token.getText();
-    String words = COMMANDS.matcher(text).replaceFirst("");
-    String commands = text.substring(0, text.length() - words.length());
-    if (words.startsWith("\"")) {
-      words = words.substring(1, words.length() - 1);
+    switch (text.substring(text.indexOf('"') + 1, text.length() - 1)) {
+      case "accidentals.flat":
+        return accidental("\\flat");
+      case "accidentals.natural":
+        return accidental("\\natural");
+      case "accidentals.sharp":
+        return accidental("\\sharp");
+      case "accidentals.flatflat":
+        return accidental("\\doubleflat");
+      case "accidentals.doublesharp":
+        return accidental("\\doublesharp");
+      case "scripts.segno":
+        return "Technique(Technique::Segno)";
+      case "scripts.coda":
+        return "Technique(Technique::Coda)";
+      case "scripts.trill":
+        return "Technique(Technique::Trill)";
+      case "scripts.turn":
+        return "Technique(Technique::Turn)";
+      case "scripts.reverseturn":
+        return "Technique(Technique::InvertedTurn)";
+      case "scripts.prall":
+        return "Technique(Technique::ShortTrill)";
+      case "scripts.mordent":
+        return "Technique(Technique::Mordent)";
+      case "scripts.ufermata":
+        return "Fermata";
+      case "clefs.G":
+        return "TrebleClef";
+      case "clefs.C":
+        return "AltoClef";
+      case "clefs.F":
+        return "BassClef";
+      case "timesig.C44":
+        return "CommonTime";
+      case "timesig.C22":
+        return "CutTime";
+      case "pedal.Ped":
+        return "PedalDown";
+      case "pedal.*":
+        return "PedalUp";
+      default:
+        throw CompileError.at(token, "there is no such sign" + GLYPHS);
     }
+  }
+
+  /** \note { 4. } #1 -> a dotted quarter with its stem up */
+  private static TextPart note(Token token, TextStyle style) {
+    Matcher note = NOTE.matcher(token.getText());
+    if (!note.matches()) {
+      throw CompileError.at(
+          token,
+          "a \\note has one length in its braces, and #1 after them for a stem that goes up or #-1"
+              + " for one that goes down"
+              + NOTE_EXAMPLE);
+    }
+    List<Token> dots = Collections.nCopies(note.group(2).length(), token);
+    Length length = SymbolReader.written(token, note.group(1), dots);
+    boolean isStemUp = note.group(3).equals("1") || note.group(3).equals("UP");
+    return TextPart.note(length, isStemUp, style.size);
+  }
+
+  /** dolce or "poco a poco", in one part */
+  private static List<TextPart> wordsOf(String text, Token token, TextStyle style) {
+    boolean hasQuotes = text.startsWith("\"");
+    String words = hasQuotes ? text.substring(1, text.length() - 1) : text;
     if (words.trim().isEmpty()) {
-      throw CompileError.at(token, "this \\markup has no words" + EXAMPLE);
+      throw noWords(token);
     }
-    add(SymbolReader.drawable(words, token), token, styles(commands, token));
+    if (!hasQuotes && (words.indexOf('#') >= 0 || words.indexOf('$') >= 0)) {
+      throw CompileError.at(token, "words with a # or $ need quotes, as in \"" + words + "\"");
+    }
+    checkDynamic(words, token, style);
+    String drawable = SymbolReader.drawable(words, token);
+    if (style.isSmallCapitals && !style.isDynamic) {
+      return smallCapitals(drawable, token, style);
+    }
+    List<TextPart> parts = new ArrayList<TextPart>();
+    parts.add(style.part(drawable));
+    return parts;
   }
 
-  /** The style after \markup \bold \italic, for example */
-  private static TextStyle styles(String text, Token token) {
-    TextStyle style = new TextStyle();
-    String[] commands = text.substring("\\markup".length()).split("\\\\");
-    for (int i = 1; i < commands.length; i++) {
-      style = style.with("\\" + commands[i].trim(), token);
-    }
-    return style;
-  }
-
-  private void addParts(List<LunaParser.MarkupPartContext> written, TextStyle around) {
-    for (LunaParser.MarkupPartContext part : written) {
-      TextStyle style = around;
-      for (TerminalNode command : part.MARKUP_COMMAND()) {
-        style = style.with(command.getText(), command.getSymbol());
-      }
-      if (part.STRING() != null) {
-        Token string = part.STRING().getSymbol();
-        add(SymbolReader.words(string), string, style);
-      } else if (part.MARKUP_WORD() != null) {
-        Token word = part.MARKUP_WORD().getSymbol();
-        add(SymbolReader.drawable(word.getText(), word), word, style);
-      } else {
-        addParts(part.markupPart(), style);
-      }
-    }
-  }
-
-  private void add(String words, Token token, TextStyle style) {
-    if (style.isDynamic) {
-      for (char letter : words.toCharArray()) {
-        if (DYNAMIC_LETTERS.indexOf(letter) < 0) {
-          throw CompileError.at(
-              token,
-              "a \\dynamic has only the letters f, m, n, p, r, s and z, as in \\dynamic sfz");
+  /** Fine -> a large F, and then a small INE right after it */
+  private static List<TextPart> smallCapitals(String words, Token token, TextStyle style) {
+    TextStyle small = style.forSmallCapital(token);
+    List<TextPart> parts = new ArrayList<TextPart>();
+    int start = 0;
+    for (int at = 1; at <= words.length(); at++) {
+      boolean isSmall = Character.isLowerCase(words.charAt(start));
+      if (at == words.length() || Character.isLowerCase(words.charAt(at)) != isSmall) {
+        String capitals = "";
+        for (char letter : words.substring(start, at).toCharArray()) {
+          capitals += Character.toUpperCase(letter);
         }
+        parts.add((isSmall ? small : style).part(capitals));
+        start = at;
       }
     }
-    TextPart last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
-    if (last != null && !style.isDynamic && style.isThatOf(last)) {
-      parts.remove(parts.size() - 1);
-      words = last.words + " " + words;
+    if (parts.size() > 1) {
+      TextPart joined = new TextPart("Joined", parts, style.distance);
+      parts = new ArrayList<TextPart>();
+      parts.add(joined);
     }
-    parts.add(style.part(words));
+    return parts;
+  }
+
+  private static void checkDynamic(String words, Token token, TextStyle style) {
+    if (!style.isDynamic) {
+      return;
+    }
+    for (char letter : words.toCharArray()) {
+      if (DYNAMIC_LETTERS.indexOf(letter) < 0) {
+        throw CompileError.at(
+            token, "a \\dynamic has only the letters f, m, n, p, r, s and z, as in \\dynamic sfz");
+      }
+    }
+  }
+
+  /** The same parts, but words of one style that follow each other are one, with this in between */
+  private static List<TextPart> joined(List<TextPart> parts, String between) {
+    List<TextPart> all = new ArrayList<TextPart>();
+    for (TextPart part : parts) {
+      TextPart last = all.isEmpty() ? null : all.get(all.size() - 1);
+      if (last != null && !part.isDynamic && last.hasSameStyle(part)) {
+        all.remove(all.size() - 1);
+        part = part.withWords(last.words + between + part.words);
+      }
+      all.add(part);
+    }
+    return all;
   }
 }

@@ -17,9 +17,17 @@ final class StaffSetup {
   /** Whether it is a \new DrumStaff or \drums, which has only drums and the clef for them */
   boolean isForDrums = false;
 
+  /** Whether it is a \new RhythmicStaff, which shows no pitches */
+  boolean isRhythmic = false;
+
+  /** Whether it is a \new Dynamics, which has only skips with signs */
+  boolean isDynamics = false;
+
+  boolean isInPiano = false;
+
   /** The places of all staves that have a name; none in a music block */
   Map<String, Integer> places = new HashMap<String, Integer>();
 
-  /** The names of those that are for drums */
-  Set<String> drumStaves = new HashSet<String>();
+  /** The names of those that no voice of another staff can go to: they show no pitches */
+  Set<String> stavesWithoutPitches = new HashSet<String>();
 }

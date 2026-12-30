@@ -4,41 +4,77 @@ import compiler.CompileError;
 import luna.Music.TextPart;
 import org.antlr.v4.runtime.Token;
 
-/** What the commands of a \markup say about the words after them; it never changes */
+/** What the commands of a \markup say about the words after them; each change makes another one */
 final class TextStyle {
-  final boolean isBold;
+  /** Of the size: letters at most four times as large as usual, or as small */
+  private static final int MOST_STEPS = 12;
 
-  final boolean isItalic;
+  private boolean isBold;
 
-  final boolean isDynamic;
+  private boolean isItalic;
 
-  final int size;
+  boolean isDynamic;
 
-  /** That of plain words */
-  TextStyle() {
-    this(false, false, false, 0);
+  /** Whether small letters are drawn as smaller capitals */
+  boolean isSmallCapitals;
+
+  int size;
+
+  /** How many steps farther than usual lines and words are apart, which only \fontsize changes */
+  int distance;
+
+  /** That of the words of a \tempo, which are bold */
+  static TextStyle ofTempo() {
+    TextStyle style = new TextStyle();
+    style.isBold = true;
+    return style;
   }
 
-  private TextStyle(boolean isBold, boolean isItalic, boolean isDynamic, int size) {
-    this.isBold = isBold;
-    this.isItalic = isItalic;
-    this.isDynamic = isDynamic;
-    this.size = size;
+  /** That of the words in a \new Dynamics, which are italic */
+  static TextStyle ofDynamics() {
+    TextStyle style = new TextStyle();
+    style.isItalic = true;
+    return style;
+  }
+
+  private TextStyle copy() {
+    TextStyle style = new TextStyle();
+    style.isBold = isBold;
+    style.isItalic = isItalic;
+    style.isDynamic = isDynamic;
+    style.isSmallCapitals = isSmallCapitals;
+    style.size = size;
+    style.distance = distance;
+    return style;
   }
 
   /** The same with one more command, such as \bold; the last one of a kind counts */
   TextStyle with(String command, Token token) {
+    TextStyle style = copy();
     switch (command) {
       case "\\bold":
-        return new TextStyle(true, isItalic, false, size);
-      case "\\medium":
-        return new TextStyle(false, isItalic, isDynamic, size);
+        style.isBold = true;
+        style.isDynamic = false;
+        return style;
+      case "\\normal-weight":
+        style.isBold = false;
+        return style;
       case "\\italic":
-        return new TextStyle(isBold, true, false, size);
+        style.isItalic = true;
+        style.isDynamic = false;
+        return style;
       case "\\upright":
-        return new TextStyle(isBold, false, isDynamic, size);
+        style.isItalic = false;
+        return style;
       case "\\dynamic":
-        return new TextStyle(false, false, true, size);
+        style.isBold = false;
+        style.isItalic = false;
+        style.isDynamic = true;
+        return style;
+      case "\\smallCaps":
+      case "\\caps":
+        style.isSmallCapitals = true;
+        return style;
       case "\\tiny":
         return withSize(-2);
       case "\\small":
@@ -49,23 +85,73 @@ final class TextStyle {
         return withSize(1);
       case "\\huge":
         return withSize(2);
+      case "\\larger":
+        return larger("#1", token);
+      case "\\smaller":
+        return larger("#-1", token);
+      case "\\sans":
+      case "\\typewriter":
+        throw CompileError.at(
+            token, "a " + command + " is not supported: there is only one font for words");
       default:
         throw CompileError.at(
             token,
             command
-                + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic, \\medium,"
-                + " \\upright, \\tiny, \\small, \\normalsize, \\large or \\huge");
+                + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic,"
+                + " \\normal-weight, \\upright, \\smallCaps, \\tiny, \\small, \\normalsize,"
+                + " \\large, \\huge, \\smaller, \\larger, \\fontsize #3, \\super, \\sub,"
+                + " \\underline, \\box, \\rounded-box, \\circle, \\parenthesize, \\center-align,"
+                + " \\line, \\concat, \\column, \\left-column, \\center-column or"
+                + " \\right-column, or signs such as \\sharp, \\flat, \\note { 4. } #1 and"
+                + " \\musicglyph \"scripts.segno\"");
     }
   }
 
   private TextStyle withSize(int other) {
-    return new TextStyle(isBold, isItalic, isDynamic, other);
+    TextStyle style = copy();
+    style.size = other;
+    return style;
   }
 
-  boolean isThatOf(TextPart part) {
-    boolean isSameFont =
-        isBold == part.isBold && isItalic == part.isItalic && isDynamic == part.isDynamic;
-    return isSameFont && size == part.size;
+  /** The same, larger by the steps in a #3, or smaller with a #-3 */
+  TextStyle larger(String steps, Token token) {
+    if (!steps.matches("#-?\\d{1,2}")) {
+      throw CompileError.at(
+          token,
+          "a \\fontsize needs a # and a whole number after it, as in \\fontsize #3 or \\fontsize"
+              + " #-2");
+    }
+    int more = Integer.parseInt(steps.substring(1));
+    checkSize(size + more, token);
+    TextStyle style = withSize(size + more);
+    style.distance = distance + more;
+    return style;
+  }
+
+  /** That of words after a \super or \sub */
+  TextStyle forRaised(Token token) {
+    checkSize(size - 3, token);
+    return withSize(size - 3);
+  }
+
+  /** That of a small capital */
+  TextStyle forSmallCapital(Token token) {
+    checkSize(size - 2, token);
+    return withSize(size - 2);
+  }
+
+  private static void checkSize(int size, Token token) {
+    if (Math.abs(size) > MOST_STEPS) {
+      throw CompileError.at(
+          token,
+          "these words would be "
+              + Math.abs(size)
+              + " steps "
+              + (size > 0 ? "larger" : "smaller")
+              + " than usual: at most "
+              + MOST_STEPS
+              + " can be drawn");
+    }
   }
 
   TextPart part(String words) {

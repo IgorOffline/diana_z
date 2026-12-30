@@ -76,6 +76,10 @@ final class MarkTokenGroup {
 
   Token noBeam;
 
+  Token melismaStart;
+
+  Token melismaEnd;
+
   /** A \downbow, or the one for the other way */
   Token bow;
 
@@ -101,6 +105,9 @@ final class MarkTokenGroup {
   final List<LunaParser.TextContext> textsOver = new ArrayList<LunaParser.TextContext>();
 
   final List<LunaParser.TextContext> textsUnder = new ArrayList<LunaParser.TextContext>();
+
+  /** Whether these words are italic without a command for it, as in a \new Dynamics */
+  boolean areTextsItalic = false;
 
   /** Those such as \sustainOn and \sostenutoOn, in the order they are written */
   final List<Token> pedalsDown = new ArrayList<Token>();

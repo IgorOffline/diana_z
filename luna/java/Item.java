@@ -5,6 +5,7 @@ import java.util.List;
 import luna.Music.Ending;
 import luna.Music.Event;
 import luna.Music.Grace;
+import luna.Music.Length;
 import luna.Music.Note;
 import luna.Music.Pitch;
 import luna.Music.Tuplet;
@@ -33,6 +34,12 @@ final class Item {
   LunaParser.TimeStyleContext timeStyle;
 
   LunaParser.AccidentalStyleContext accidentalStyle;
+  LunaParser.InstrumentContext instrument;
+  LunaParser.TranspositionContext transposition;
+  LunaParser.NameChangeContext nameChange;
+  LunaParser.BeamChangeContext beamChange;
+
+  StaffLook staffLook;
 
   Token cadenza;
 
@@ -48,11 +55,16 @@ final class Item {
 
   LunaParser.RehearsalMarkContext rehearsalMark;
 
+  /** A \germanChords or the like in a line of chord names */
+  Token chordStyle;
+
   LunaParser.JumpSignContext jumpSign;
 
   LunaParser.StartWordsContext startWords;
 
   LunaParser.EndWordsContext endWords;
+
+  LunaParser.JumpContext jump;
 
   KeyMark key;
 
@@ -159,6 +171,36 @@ final class Item {
     return item;
   }
 
+  static Item staffLook(StaffLook look) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.staffLook = look;
+    return item;
+  }
+
+  static Item instrument(LunaParser.InstrumentContext instrument) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.instrument = instrument;
+    return item;
+  }
+
+  static Item transposition(LunaParser.TranspositionContext transposition) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.transposition = transposition;
+    return item;
+  }
+
+  static Item beamChange(LunaParser.BeamChangeContext beamChange) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.beamChange = beamChange;
+    return item;
+  }
+
+  static Item nameChange(LunaParser.NameChangeContext nameChange) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.nameChange = nameChange;
+    return item;
+  }
+
   static Item cadenza(Token cadenza) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.cadenza = cadenza;
@@ -195,6 +237,12 @@ final class Item {
     return item;
   }
 
+  static Item chordStyle(Token chordStyle) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.chordStyle = chordStyle;
+    return item;
+  }
+
   static Item jumpSign(LunaParser.JumpSignContext jumpSign) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.jumpSign = jumpSign;
@@ -210,6 +258,12 @@ final class Item {
   static Item endWords(LunaParser.EndWordsContext endWords) {
     Item item = new Item(null, new MarkTokenGroup(), null);
     item.endWords = endWords;
+    return item;
+  }
+
+  static Item jump(LunaParser.JumpContext jump) {
+    Item item = new Item(null, new MarkTokenGroup(), null);
+    item.jump = jump;
     return item;
   }
 
@@ -266,7 +320,8 @@ final class Item {
   boolean isAfterNote() {
     boolean isAtBarline = barCheck != null || barline != null || lineBreak != null;
     boolean isAtNote = afterGrace != null || breath != null || endsCadenza();
-    return isAtBarline || isAtNote || jumpSign != null || endWords != null;
+    boolean isJump = jumpSign != null || jump != null;
+    return isAtBarline || isAtNote || isJump || endWords != null;
   }
 
   static Item staffChange(LunaParser.StaffChangeContext staffChange) {
@@ -339,8 +394,23 @@ final class Item {
     return item;
   }
 
-  Item inTuplet(Token token, Tuplet tuplet) {
-    return new Item(event.withLength(event.length.inTuplet(tuplet)), marks, token);
+  /**
+   * @param ticks how long it lasts there
+   */
+  Item inTuplet(Token token, Tuplet tuplet, int ticks) {
+    return withLength(event.length.inTuplet(tuplet).lasting(ticks), token);
+  }
+
+  /** The same in the same tuplet, if any, but with another length */
+  Item withLength(Length length) {
+    return withLength(length, tuplet);
+  }
+
+  private Item withLength(Length length, Token tuplet) {
+    Item item = new Item(event.withLength(length), marks, tuplet);
+    item.isChord = isChord;
+    item.repeat = repeat;
+    return item;
   }
 
   int ticks() {
