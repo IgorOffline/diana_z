@@ -3,12 +3,12 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.InstrumentName;
-import luna.Music.NameChange;
-import luna.Music.PianoStaff;
-import luna.Music.Staff;
-import luna.Music.StaffGroup;
-import luna.Music.TextPart;
+import luna.Marking.TextPart;
+import luna.Sheet.InstrumentName;
+import luna.Sheet.NameChange;
+import luna.Sheet.PianoStaff;
+import luna.Sheet.Staff;
+import luna.Sheet.StaffGroup;
 import org.antlr.v4.runtime.Token;
 
 /**

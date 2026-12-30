@@ -6,40 +6,39 @@ import diana.DianaFunction.Named;
 import diana.DianaFunction.Signature;
 import diana.DianaOperation.Typed;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
 
-/** Emits Rust source from a Diana parse tree */
+/** Emits Rust source from a Diana parse tree; DianaProgram writes its programs, hooks and slides */
 public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   private static final String INDENT = "    ";
 
   /** --module: functions become `pub fn`, so the app can call them */
-  private final boolean module;
+  final boolean module;
 
   /** What can be read where the translation is */
   private final DianaScope scope = new DianaScope();
 
-  private final DianaCalculation calculation;
+  final DianaCalculation calculation;
+  final DianaProgram dianaProgram = new DianaProgram(this);
 
-  private final StringBuilder out = new StringBuilder();
+  final StringBuilder out = new StringBuilder();
 
-  private int depth = 0;
+  int depth = 0;
 
   /** The gfx hooks this file defines, which its gfx_main runs */
-  private final Set<String> hooks = new HashSet<String>();
+  final Set<String> hooks = new HashSet<String>();
 
   /** The gfx slides this file defines, in the order its gfx_main shows them */
-  private final List<String> slides = new ArrayList<String>();
+  final List<String> slides = new ArrayList<String>();
 
   /** Each expect_fail that has something to run */
-  private final Set<ParserRuleContext> expectFails = new HashSet<ParserRuleContext>();
+  final Set<ParserRuleContext> expectFails = new HashSet<ParserRuleContext>();
 
   /**
    * @param module whether the functions become pub fn
@@ -52,7 +51,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /** For an expect_fail, which can use what is above it in the file it is in */
-  private DianaVisitor(DianaVisitor around) {
+  DianaVisitor(DianaVisitor around) {
     module = false;
     calculation = new DianaCalculation(new DianaFunction(around.calculation.functions), scope);
     scope.shared.putAll(around.scope.shared);
@@ -62,7 +61,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
 
   @Override
   public Void visitItems(DianaParser.ItemsContext ctx) {
-    checkPrograms(ctx);
+    dianaProgram.checkPrograms(ctx);
     for (DianaParser.ValDeclContext val : ctx.valDecl()) {
       for (DianaParser.NameContext name : val.names().name()) {
         scope.sharedNames.add(DianaType.base(name.getText()));
@@ -77,7 +76,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     for (ParserRuleContext item : ctx.getRuleContexts(ParserRuleContext.class)) {
       String test = null;
       if (item instanceof DianaParser.ExpectFailContext) {
-        test = expectFail((DianaParser.ExpectFailContext) item);
+        test = dianaProgram.expectFail((DianaParser.ExpectFailContext) item);
         if (test.isEmpty()) {
           continue;
         }
@@ -105,151 +104,6 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   }
 
   /**
-   * expect_fail "..."_str di ... do expect_fail: when the translator finds that very mistake in the
-   * block, it is done; otherwise the mistake has to come up when the block runs, which cargo test
-   * finds out
-   *
-   * @return the Rust of the test, or "" when there is nothing to run
-   */
-  private String expectFail(DianaParser.ExpectFailContext ctx) {
-    String expected = expectedMistake(ctx);
-    DianaVisitor inside = new DianaVisitor(this);
-    try {
-      inside.visit(ctx.items());
-    } catch (CompileError mistake) {
-      if (mistake.text().equals(expected)) {
-        return "";
-      }
-      throw mistake.withText("expected \"" + expected + "\", got \"" + mistake.text() + "\"");
-    }
-    for (DianaParser.FunctionContext program : ctx.items().function()) {
-      if (program.header() instanceof DianaParser.GfxHeaderContext) {
-        throw CompileError.at(
-            program,
-            "expect_fail does not open windows: here it only finds mistakes the translator sees");
-      }
-    }
-
-    // One inside another is run by that one, as it can be meant to fail
-    boolean isInside = ctx.getParent().getParent() instanceof DianaParser.ExpectFailContext;
-    DianaVisitor test = new DianaVisitor(this);
-    test.depth = depth;
-    test.line("#[cfg(test)]");
-    test.line("mod " + expectFailRust(ctx) + " {");
-    test.depth++;
-    test.line("use super::*;");
-    test.blank();
-    if (inside.out.length() > 0) {
-      test.out.append(inside.out);
-      test.blank();
-    }
-    if (!isInside) {
-      test.line("#[test]");
-    }
-    test.line("pub fn expect_fail() {");
-    test.depth++;
-    test.line("diana_math::expect_fail(" + DianaLiteral.quote(expected) + ", || {");
-    test.depth++;
-    test.runAll(ctx.items(), inside.expectFails);
-    test.depth--;
-    test.line("});");
-    test.depth--;
-    test.line("}");
-    test.depth--;
-    test.line("}");
-    expectFails.add(ctx);
-    return test.out.toString();
-  }
-
-  /** The mistake an expect_fail expects: what is between the first and the last quote */
-  private static String expectedMistake(DianaParser.ExpectFailContext ctx) {
-    String text = ctx.EXPECTED().getText();
-    return text.substring(text.indexOf('"') + 1, text.length() - "\"_str".length());
-  }
-
-  /** expect_fail_on_line_3: no other expect_fail is on that line, so cargo test shows which one */
-  private static String expectFailRust(DianaParser.ExpectFailContext ctx) {
-    return "expect_fail_on_line_" + ctx.start.getLine();
-  }
-
-  /** Runs what is in an expect_fail from top to bottom; its programs calculate its shared vals */
-  private void runAll(DianaParser.ItemsContext ctx, Set<ParserRuleContext> tests) {
-    if (ctx.function().isEmpty()) {
-      for (DianaParser.ValDeclContext val : ctx.valDecl()) {
-        line("LazyLock::force(&" + sharedRust(val) + ");");
-      }
-    }
-    for (ParserRuleContext item : ctx.getRuleContexts(ParserRuleContext.class)) {
-      if (item instanceof DianaParser.FunctionContext) {
-        line(RustName.of(DianaHeader.name((DianaParser.FunctionContext) item)) + "();");
-      } else if (item instanceof DianaParser.ExpectFailContext && tests.contains(item)) {
-        line(expectFailRust((DianaParser.ExpectFailContext) item) + "::expect_fail();");
-      }
-    }
-  }
-
-  /** Looks at which functions, hooks and slides there are, and whether they go together */
-  private void checkPrograms(DianaParser.ItemsContext ctx) {
-    Map<String, Integer> defined = new HashMap<String, Integer>();
-    for (Signature function : calculation.functions.above(ctx.start)) {
-      defined.put(function.name, function.at.getLine());
-    }
-    // The first hook or slide, which needs a gfx_main to run in
-    DianaParser.FunctionContext firstHook = null;
-    boolean hasGfxMain = false;
-    for (DianaParser.DefContext def : ctx.def()) {
-      calculation.functions.define(def);
-      checkFirst(defined, def, def.title.getText());
-    }
-    for (DianaParser.FunctionContext fn : ctx.function()) {
-      DianaName.checkTitle(DianaHeader.title(fn.header()));
-      String name = DianaHeader.name(fn);
-      checkFirst(defined, fn, name);
-      boolean isGfxName = name.startsWith("gfx_");
-      if (fn.header() instanceof DianaParser.PlainHeaderContext && isGfxName) {
-        if (!DianaBuiltin.HOOKS.containsKey(name)) {
-          String known = String.join(" or ", new TreeSet<String>(DianaBuiltin.HOOKS.keySet()));
-          throw CompileError.at(
-              DianaHeader.title(fn.header()), "unknown gfx hook '" + name + "', expected " + known);
-        }
-        hooks.add(name);
-        if (firstHook == null) {
-          firstHook = fn;
-        }
-      }
-      if (fn.header() instanceof DianaParser.SlideHeaderContext) {
-        if (isGfxName) {
-          throw CompileError.at(
-              DianaHeader.title(fn.header()), "names starting with gfx_ are kept for gfx");
-        }
-        slides.add(name);
-        if (firstHook == null) {
-          firstHook = fn;
-        }
-      }
-      if (fn.header() instanceof DianaParser.GfxHeaderContext) {
-        hasGfxMain = true;
-      }
-    }
-    if (firstHook != null && !hasGfxMain) {
-      String name = DianaHeader.name(firstHook);
-      String what = slides.contains(name) ? "gfx_slide '" + name + "'" : name;
-      throw CompileError.at(firstHook, what + " needs a gfx_main in the same file to run in");
-    }
-    if (hooks.contains("gfx_render") && !slides.isEmpty()) {
-      throw CompileError.at(ctx, "a file draws with either gfx_render or gfx_slide, not both");
-    }
-  }
-
-  private static void checkFirst(Map<String, Integer> defined, ParserRuleContext fn, String name) {
-    if (defined.containsKey(name)) {
-      throw CompileError.at(
-          fn, "function '" + name + "' already defined on line " + defined.get(name));
-    }
-    defined.put(name, fn.start.getLine());
-  }
-
-  /**
    * val row to math_mul tile_i32 8_i32, outside of any function -> static ROW: LazyLock<i32> =
    * LazyLock::new(|| diana_math::mul(&*TILE, &[&8i32]).to_i32()); more than one val is one static,
    * named after the first
@@ -271,7 +125,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
   }
 
-  private static String sharedRust(DianaParser.ValDeclContext ctx) {
+  static String sharedRust(DianaParser.ValDeclContext ctx) {
     return DianaType.base(ctx.names().name(0).getText()).toUpperCase(Locale.ROOT);
   }
 
@@ -279,7 +133,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    * The Rust would only calculate a shared val once it is read; a program does it as the file says,
    * so a mistake is never missed: those above it first and those below it last
    */
-  private void calculateShared(boolean above, boolean below) {
+  void calculateShared(boolean above, boolean below) {
     DianaParser.ItemsContext items = (DianaParser.ItemsContext) calculation.current.getParent();
     for (DianaParser.ValDeclContext val : items.valDecl()) {
       boolean isAbove = val.start.getTokenIndex() < calculation.current.start.getTokenIndex();
@@ -426,108 +280,16 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   public Void visitFunction(DianaParser.FunctionContext ctx) {
     if (ctx.header() instanceof DianaParser.PlainHeaderContext) {
       if (DianaBuiltin.HOOKS.containsKey(DianaHeader.name(ctx))) {
-        hook(ctx);
+        dianaProgram.hook(ctx);
       } else {
-        program(ctx);
+        dianaProgram.program(ctx);
       }
     } else if (ctx.header() instanceof DianaParser.SlideHeaderContext) {
-      slide(ctx);
+      dianaProgram.slide(ctx);
     } else {
-      gfxMain(ctx, DianaHeader.title(ctx.header()).getText());
+      dianaProgram.gfxMain(ctx, DianaHeader.title(ctx.header()).getText());
     }
     return null;
-  }
-
-  private void hook(DianaParser.FunctionContext ctx) {
-    String name = DianaHeader.name(ctx);
-    DianaHeader.expectEnd(ctx, "function '" + name + "'", name);
-    line("fn " + name + "(" + DianaBuiltin.HOOKS.get(name) + ") {");
-    block(ctx.statement());
-    line("}");
-  }
-
-  private void program(DianaParser.FunctionContext ctx) {
-    String name = DianaHeader.name(ctx);
-    DianaHeader.expectEnd(ctx, "function '" + name + "'", name);
-    line((module ? "pub fn " : "fn ") + RustName.of(name) + "() {");
-    depth++;
-    calculateShared(true, false);
-    depth--;
-    block(ctx.statement());
-    depth++;
-    calculateShared(false, true);
-    depth--;
-    line("}");
-  }
-
-  private void slide(DianaParser.FunctionContext ctx) {
-    String name = DianaHeader.name(ctx);
-    DianaHeader.expectEnd(ctx, "gfx_slide '" + name + "'", name);
-    line("fn " + RustName.of(name) + "(" + DianaBuiltin.PAINTER + ") {");
-    block(ctx.statement());
-    line("}");
-  }
-
-  /**
-   * gfx_main as gfx di ... call gfx_close_after with ms: 1_250_u32 [with di ... do gfx_close_after]
-   * do main -> fn gfx_main() -> Program { ...; Program { title: "gfx", slides, next_slide_after_ms,
-   * close_after_ms: 1250u32, key_down, on_close } }
-   */
-  private void gfxMain(DianaParser.FunctionContext ctx, String title) {
-    DianaHeader.expectEnd(ctx, "gfx_main", "main");
-    List<DianaParser.StatementContext> statements = ctx.statement();
-    DianaParser.CallContext closeAfter =
-        statements.isEmpty() ? null : statements.get(statements.size() - 1).call();
-    if (closeAfter == null || !closeAfter.title.getText().equals("gfx_close_after")) {
-      throw CompileError.at(
-          statements.isEmpty() ? ctx.end : statements.get(statements.size() - 1).start,
-          "gfx_main must end with call gfx_close_after with ms: ..._u32, which closes its window");
-    }
-    List<DianaParser.ArgContext> args = DianaBuiltin.checkArgs(closeAfter);
-    DianaParser.ValueContext ms = args.get(0).value();
-    DianaParser.ValueContext nextSlideMs =
-        slides.size() > 1 ? DianaBuiltin.nextSlideAfter(ctx) : null;
-    int own = statements.size() - (nextSlideMs == null ? 1 : 2);
-
-    line((module ? "pub fn " : "fn ") + "gfx_main() -> " + DianaBuiltin.SPI + "Program {");
-    depth++;
-    calculateShared(true, true);
-    for (DianaParser.StatementContext statement : statements.subList(0, own)) {
-      visit(statement);
-    }
-    calculation.requireType(ms, "ms", "u32");
-    if (nextSlideMs != null) {
-      calculation.requireType(nextSlideMs, "ms", "u32");
-    }
-    List<String> shown = new ArrayList<String>();
-    if (hooks.contains("gfx_render")) {
-      shown.add("gfx_render");
-    }
-    for (String slide : slides) {
-      shown.add(RustName.of(slide));
-    }
-    line(DianaBuiltin.SPI + "Program {");
-    depth++;
-    line("title: \"" + title + "\",");
-    line("slides: &[" + String.join(", ", shown) + "],");
-    line(
-        "next_slide_after_ms: "
-            + (nextSlideMs == null ? "0u32" : calculation.rust(nextSlideMs))
-            + ",");
-    line("close_after_ms: " + calculation.rust(ms) + ",");
-    line("key_down: " + (hooks.contains("gfx_key_down") ? "Some(gfx_key_down)" : "None") + ",");
-    if (closeAfter.DI() != null) {
-      DianaBuiltin.expectCallEnd(closeAfter);
-      line("on_close: Box::new(move || {");
-      block(closeAfter.statement());
-      line("}),");
-    } else {
-      line("on_close: Box::new(|| {}),");
-    }
-    depth--;
-    line("}");
-    depth--;
-    line("}");
   }
 
   /**
@@ -739,7 +501,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     return null;
   }
 
-  private void block(List<DianaParser.StatementContext> statements) {
+  void block(List<DianaParser.StatementContext> statements) {
     block(statements, null);
   }
 
@@ -748,7 +510,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    *
    * @param own a val the block starts with, or null
    */
-  private void block(List<DianaParser.StatementContext> statements, DianaVal own) {
+  void block(List<DianaParser.StatementContext> statements, DianaVal own) {
     Set<String> before = new HashSet<String>(scope.vals.keySet());
     if (own != null) {
       scope.vals.put(own.name, own);
@@ -766,14 +528,14 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     scope.vals.keySet().retainAll(before);
   }
 
-  private void line(String text) {
+  void line(String text) {
     for (int i = 0; i < depth; i++) {
       out.append(INDENT);
     }
     out.append(text).append('\n');
   }
 
-  private void blank() {
+  void blank() {
     out.append('\n');
   }
 

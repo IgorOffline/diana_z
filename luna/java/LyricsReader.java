@@ -3,15 +3,15 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import luna.Marking.MarkGroup;
+import luna.Marking.SlurPoint;
+import luna.Marking.Syllable;
+import luna.Marking.TextPart;
+import luna.Marking.VerseNumber;
 import luna.Music.Event;
-import luna.Music.Length;
-import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.Skip;
-import luna.Music.SlurPoint;
-import luna.Music.Syllable;
-import luna.Music.TextPart;
-import luna.Music.VerseNumber;
+import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
 /**

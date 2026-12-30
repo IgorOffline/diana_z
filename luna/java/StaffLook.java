@@ -4,7 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import luna.Music.StaffSignChange;
+import luna.Marking.StaffSignChange;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 

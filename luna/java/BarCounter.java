@@ -1,8 +1,8 @@
 package luna;
 
 import java.util.TreeMap;
-import luna.Music.Length;
-import luna.Music.Time;
+import luna.Sheet.Time;
+import luna.Timing.Length;
 
 /**
  * Where the bars of a staff or music block are, through all changes of its \time

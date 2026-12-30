@@ -5,10 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import luna.Marking.MarkGroup;
 import luna.Music.BarRest;
-import luna.Music.Length;
-import luna.Music.MarkGroup;
 import luna.Music.Skip;
+import luna.Timing.Length;
 import org.antlr.v4.runtime.ParserRuleContext;
 
 /** One of several voices, which is cut where a repeat sign comes */
@@ -48,12 +48,12 @@ final class CutVoice {
         hasOnceSize = false;
       }
       if (item.direction != null && item.direction.getType() == LunaLexer.SIZE) {
-        hasOnceSize = hasOnceSize || HandDirection.isOnce(item.direction);
+        hasOnceSize = hasOnceSize || DirectionRule.isOnce(item.direction);
         if (!hasOnceSize) {
-          goingOn.put(HandDirection.kind(item.direction), item);
+          goingOn.put(DirectionRule.kind(item.direction), item);
         }
-      } else if (item.direction != null && !HandDirection.isOnce(item.direction)) {
-        goingOn.put(HandDirection.kind(item.direction), item);
+      } else if (item.direction != null && !DirectionRule.isOnce(item.direction)) {
+        goingOn.put(DirectionRule.kind(item.direction), item);
       } else if (item.staffChange != null) {
         goingOn.put("\\change", item);
       }

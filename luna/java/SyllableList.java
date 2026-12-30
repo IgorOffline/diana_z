@@ -3,7 +3,7 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.Length;
+import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
 /** The syllables of a verse in the order they are sung, with every \repeat unfold written out */

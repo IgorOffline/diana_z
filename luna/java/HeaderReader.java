@@ -4,8 +4,8 @@ import compiler.CompileError;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import luna.Music.Header;
-import luna.Music.InstrumentName;
+import luna.Sheet.Header;
+import luna.Sheet.InstrumentName;
 
 /** Reads the title of a score and the other words around it, and the names of its staves */
 final class HeaderReader {

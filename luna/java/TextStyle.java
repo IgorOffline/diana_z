@@ -1,7 +1,7 @@
 package luna;
 
 import compiler.CompileError;
-import luna.Music.TextPart;
+import luna.Marking.TextPart;
 import org.antlr.v4.runtime.Token;
 
 /** What the commands of a \markup say about the words after them; each change makes another one */

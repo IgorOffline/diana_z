@@ -1,6 +1,6 @@
 package luna;
 
-import luna.Music.Key;
+import luna.Sheet.Key;
 
 /** A \key and where it is written */
 final class KeyMark {

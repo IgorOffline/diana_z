@@ -2,13 +2,13 @@ package luna;
 
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.Ending;
 import luna.Music.Event;
 import luna.Music.Grace;
-import luna.Music.Length;
 import luna.Music.Note;
 import luna.Music.Pitch;
-import luna.Music.Tuplet;
+import luna.Sheet.Ending;
+import luna.Timing.Length;
+import luna.Timing.Tuplet;
 import org.antlr.v4.runtime.Token;
 
 /**

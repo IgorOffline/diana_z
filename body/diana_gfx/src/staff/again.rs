@@ -4,7 +4,7 @@ use diana_music::{AgainSign, Bar, Event};
 
 use super::canvas::Canvas;
 use super::line::LineGroup;
-use super::note::rest_glyph;
+use super::rest::rest_glyph;
 use super::size::{rest_scale, scale_of};
 use super::{Part, System};
 use crate::{Engraver, smufl};

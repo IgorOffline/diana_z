@@ -4,9 +4,9 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
-import luna.Music.InstrumentName;
-import luna.Music.PianoStaff;
-import luna.Music.StaffGroup;
+import luna.Sheet.InstrumentName;
+import luna.Sheet.PianoStaff;
+import luna.Sheet.StaffGroup;
 import org.antlr.v4.runtime.Token;
 
 /** Finds the staves of a score from the top down, and what joins them */

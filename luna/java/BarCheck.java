@@ -5,10 +5,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import luna.Marking.MarkGroup;
 import luna.Music.Again;
 import luna.Music.BarRest;
-import luna.Music.MarkGroup;
-import luna.Music.Time;
+import luna.Sheet.Time;
 import org.antlr.v4.runtime.Token;
 
 /**

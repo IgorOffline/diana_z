@@ -1,6 +1,6 @@
 package luna;
 
-import luna.Music.Tempo;
+import luna.Timing.Tempo;
 import org.antlr.v4.runtime.Token;
 
 /** A \tempo and where it is written */

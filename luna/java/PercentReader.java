@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import luna.Music.Again;
 import luna.Music.BarRest;
-import luna.Music.Length;
+import luna.Timing.Length;
 
 /**
  * Finds the signs of a \repeat percent: a percent sign for one bar, one on the barline between two

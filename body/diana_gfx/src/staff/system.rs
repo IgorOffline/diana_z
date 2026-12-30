@@ -1,16 +1,24 @@
-//! One line of music across all staves: its bars, and where its staves are
+//! One line of music across all staves: its bars, where its staves are, and how it is drawn
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use diana_music::{AccidentalStyle, Bar, Barline, StaffSign, Time, TimeChange};
 
+use crate::Engraver;
+
+use super::canvas::Canvas;
+use super::dynamic::SystemEnd;
 use super::empty_staff::{EmptyStaffMap, StaffRole};
-use super::ending::EndingSpan;
+use super::ending::{Edge, EndingSpan};
+use super::event_box::ChangeBox;
 use super::group::{GroupMap, StaffRange};
 use super::line::LineGroup;
-use super::part::Part;
+use super::outer_mark::MarkChoice;
+use super::part::{Part, note_barlines, room_of_staves};
+use super::place::outline;
 use super::repeat::RepeatSign;
 use super::sign_look::{Look, LookMap};
+use super::{PlaceMap, THIN_BARLINE};
 
 #[derive(Clone)]
 pub(super) struct System {
@@ -220,4 +228,244 @@ pub(super) fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
         }
     }
     Vec::from_iter(starts)
+}
+
+impl Engraver {
+    /// Draws one line of music; returns where its staves end, and None when the font is missing a
+    /// glyph
+    pub(super) fn system(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        parts: &mut [Part],
+    ) -> Option<f32> {
+        let lines = system.lines;
+        let space = lines.space;
+        // A change at the start was announced in the system before, so here is only what is new
+        for part in parts.iter_mut() {
+            part.clef = part.clef_at(system.start);
+            part.key = part.key_at(system.start).unwrap_or(part.key);
+            part.word_end = 0.0;
+            part.pedal_end = 0.0;
+            part.lyrics_end = 0.0;
+        }
+        // How far the clef of each staff reaches over and under it; taken now, as the clefs may
+        // change in this system before the over and under of the parts are set
+        let mut clef_reaches: Vec<(f32, f32)> = Vec::new();
+        for (staff, part) in parts.iter().enumerate() {
+            let is_omitted = system.look(staff, StaffSign::Clef, system.start) == Look::Omitted;
+            clef_reaches.push(if part.is_rhythmic() || is_omitted {
+                (system.staves[staff], system.top_line(staff))
+            } else {
+                self.clef_reach(system, part.reading(), false, staff)?
+            });
+        }
+        let top_staff = system.top();
+        let mut x = self.clefs(canvas, system, parts, 0.5 * space)?;
+        let clefs_end = x;
+        x = self.key_signatures(canvas, system, parts, x)?;
+        let mut places = PlaceMap {
+            start_reach: self.start_reach(system, &parts[top_staff])?,
+            times: Vec::new(),
+            edges: BTreeMap::new(),
+            after_barlines: Vec::new(),
+        };
+        if let Some(time) = system.time_at(system.start) {
+            let left = x;
+            x = self.time_signature(canvas, system, time, system.start, left)?;
+            if x > left {
+                places.times.push(left);
+            }
+        }
+        if let Some(sign) = system.repeat_signs.get(&system.start)
+            && sign.starts
+        {
+            // Where it ends something too, that was at the end of the system before
+            let start = RepeatSign {
+                ends: false,
+                starts: true,
+            };
+            let looks = system.looks(StaffSign::BarLine, system.start);
+            if system.has_barlines(&looks) {
+                x = self.repeat_sign(canvas, system, start, &looks, x)? + 0.5 * space;
+            }
+        }
+        x += 0.5 * space;
+
+        let mut end = x;
+        let mut last_barline = x;
+        for (index, &bar) in system.bars.iter().enumerate() {
+            x = self.bar(canvas, system, parts, bar, x, &mut places)?;
+            end = self.barline(canvas, system, bar, index == system.bars.len() - 1, x)?;
+            self.two_bar_signs(canvas, system, parts, bar, (x + end) / 2.0)?;
+            let edge = Edge {
+                left: x,
+                right: end,
+            };
+            places.edges.insert(bar.end, edge);
+            last_barline = edge.left;
+            // The music may end before its last bar does
+            places.edges.entry(system.music_end).or_insert(edge);
+            x = end + space;
+        }
+        let mut changes_end = self.key_changes(canvas, system, parts, system.end, x)?;
+        if let Some(time) = system.time_at(system.end) {
+            changes_end = self.time_signature(canvas, system, time, system.end, changes_end)?;
+        }
+        let lines_end = if changes_end > x { changes_end } else { end };
+
+        // The tuplets' numbers go around the articulations, the slurs around both, and the fingers,
+        // fermatas and other signs, and the dynamics, around all of these; words are around all of
+        // them
+        note_barlines(parts, &places.after_barlines);
+        self.marks_at_notes(canvas, system, parts, end)?;
+        // What is at the rests of a staff that is left out, but for its lyrics, is only drawn to
+        // know what goes on after them
+        let mut unseen = Canvas::new();
+        let mut room = room_of_staves(parts);
+        for (index, part) in parts.iter_mut().enumerate() {
+            // Those of the last voice first, so that those of the first one stay away from them
+            for voice in part.voices.iter_mut().rev() {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
+                let boxes = &voice.boxes;
+                voice.trill_line = self.trill_lines(
+                    canvas,
+                    system,
+                    boxes,
+                    &mut room,
+                    voice.trill_line,
+                    last_barline,
+                )?;
+                self.voice_marks(canvas, system, voice, &room, MarkChoice::Beyond)?;
+                voice.add_to(&mut room);
+            }
+        }
+        for (index, part) in parts.iter_mut().enumerate() {
+            for voice in &mut part.voices {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
+                let system_end = SystemEnd {
+                    x: end,
+                    barline: last_barline,
+                    ends_hairpin: voice.ends_hairpin_from(system.end),
+                };
+                let boxes = &mut voice.boxes;
+                voice.hairpin =
+                    self.dynamics(canvas, system, &mut room, boxes, voice.hairpin, system_end)?;
+                voice.add_to(&mut room);
+            }
+        }
+        for (index, part) in parts.iter_mut().enumerate() {
+            for voice in &mut part.voices {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
+                let open = voice.words_line.take();
+                voice.words_line =
+                    self.words_lines(canvas, system, &voice.boxes, &mut room, open, end)?;
+            }
+        }
+        for (staff, room) in room.iter_mut().enumerate() {
+            let is_left_out = system.is_left_out(staff);
+            let canvas = if is_left_out {
+                &mut unseen
+            } else {
+                &mut *canvas
+            };
+            self.words_and_pedals(canvas, system, parts, staff, room, end)?;
+            if is_left_out {
+                room.clear();
+            }
+        }
+        self.jump_words(canvas, system, parts, &places, &mut room[system.bottom()])?;
+        for (staff, room) in room.iter_mut().enumerate() {
+            let y = system.staves[staff];
+            let lines = system.lines_of(staff);
+            self.lyrics(canvas, lines, y, &parts[staff], room, end)?;
+            self.chord_names(canvas, lines, y, &parts[staff], room, end)?;
+        }
+        for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
+            let y = system.staves[staff];
+            let (low, high) = clef_reaches[staff];
+            let lines = system.lines_of(staff);
+            let top = system.top_line(staff);
+            part.over = high - top;
+            part.under = y - low;
+            if lines.is_row() {
+                (part.over, part.under) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+            }
+            // The other signs at the start are as high as on five lines, also where there are fewer
+            let beyond = lines.signs_beyond();
+            if beyond > 0.0 {
+                part.over = part.over.max(beyond);
+                part.under = part.under.max(beyond);
+            }
+            for each in &room {
+                // A skip in a row takes no room
+                if lines.is_row() && each.high <= each.low {
+                    continue;
+                }
+                part.over = part.over.max(each.high - top);
+                part.under = part.under.max(y - each.low);
+            }
+            part.changes = room;
+        }
+        // Over all of that, then what players jump by with the tempo marks in between, and the
+        // rehearsal marks at the very top
+        self.ending_brackets(canvas, system, &mut parts[top_staff], &places.edges, end)?;
+        let top = system.staves[top_staff];
+        let mut reach = self.barline_words(canvas, system, parts, &places)?;
+        let top_lines = system.lines_of(top_staff);
+        reach = reach.max(self.tempos(canvas, top_lines, top, parts, top_staff, &places.times)?);
+        reach = reach.max(self.jump_signs(canvas, system, parts, &places)?);
+        reach = reach.max(self.marks(canvas, system, parts, &places)?);
+        let top_part = &mut parts[top_staff];
+        top_part.over = top_part.over.max(reach - system.top_line(top_staff));
+        for (staff, part) in parts.iter_mut().enumerate() {
+            let y = system.staves[staff];
+            part.outline = outline(&part.changes, y);
+            let lines = system.lines_of(staff);
+            if !lines.is_row() {
+                let (low, high) = clef_reaches[staff];
+                part.outline.push(ChangeBox {
+                    left: 0.0,
+                    right: lines_end,
+                    low: 0.0,
+                    high: lines.height(),
+                });
+                part.outline.push(ChangeBox {
+                    left: 0.0,
+                    right: clefs_end,
+                    low: low - y,
+                    high: high - y,
+                });
+            }
+            for voice in &mut part.voices {
+                voice.boxes.clear();
+            }
+            part.changes.clear();
+            part.sung.clear();
+        }
+
+        let bottom_staff = system.bottom();
+        if bottom_staff > top_staff {
+            let heights = (system.staves[bottom_staff], system.top_line(top_staff));
+            lines.barline(canvas, 0.0, heights, THIN_BARLINE);
+        }
+        for (index, &staff) in system.staves.iter().enumerate() {
+            for line in 0..system.lines_of(index).count {
+                canvas.line(0.0, lines_end, staff + line as f32 * space, lines.thickness);
+            }
+        }
+        Some(lines_end)
+    }
 }
