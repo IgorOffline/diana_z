@@ -15,6 +15,14 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
+    // One that is not drawn is still heard
+    [TestCase(@"\omit DynamicText d4\f d\p d", "95 69 69")]
+    [TestCase(@"\hide DynamicText \omit Hairpin d4\p\< d d d\f", "69 78 86 95")]
+    public void DynamicsThatAreLeftOut(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
+    }
+
     // A sudden one is for its own note: at least as loud as an f, and louder than what is before it
     [Test]
     public void SuddenDynamicIsForItsOwnNote()
@@ -29,6 +37,17 @@ public class LoudnessTest : MusicTest
     public void AfterFpAndSfpItIsSoft()
     {
         Assert.That(Loudness(@"d4\f d\fp d d\ff d\sfp d"), Is.EqualTo("95 123 69 101 127 69"));
+    }
+
+    [TestCase(@"d4\f d\sp d d\spp d", "95 69 69 62 62", Description = "suddenly soft")]
+    [TestCase(@"d4\p d\sff d", "69 98 69", Description = "one louder note")]
+    [TestCase(@"d4\f\> d d\n d", "95 53 12 12", Description = "to nothing")]
+    [TestCase(@"d4\n\< d d\f", "12 53 95", Description = "from nothing")]
+    [TestCase(@"\crescTextCresc d4\p\< d d d\f d", "69 78 86 95 95", Description = "as a word")]
+    [TestCase(@"\dimTextDecr d4\f\> d d d\p", "95 86 78 69", Description = "as decr.")]
+    public void SoftOnesAndHairpinsAsWords(string notes, string expected)
+    {
+        Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
     [TestCase(@"d4\p\< d\sfz d d\f", "69 123 95 95")]

@@ -53,6 +53,81 @@ public class DrumDrawingTest : DrawingTest
             Is.EqualTo(Expected));
     }
 
+    // The same drum may have another place and head in each style; all of these are on five lines
+    [TestCase("timbales", "timl1 timh", "whole", "whole: 3 5")]
+    [TestCase("timbales", "ssl4 ssh r2", "cross", "cross: 3 5")]
+    [TestCase("timbales", "cb4", "triangle", "triangle: 6")]
+    [TestCase("congas", "cgl1 cglo cgho cgh", "whole", "whole: 3 3 5 5")]
+    [TestCase("bongos", "bolm1 bol boh bohm", "whole", "whole: 3 3 5 5")]
+    [TestCase("percussion", "tamb1 guis cl hc", "whole", "whole: 4 4 4 4")]
+    [TestCase("percussion", "tri4 trio trim cab", "cross", "cross: 4 4 4 4")]
+    // No style knows a whistle
+    [TestCase("congas", "whs1", "whole", "whole: 4")]
+    public void DrumsOfAStyle(string style, string drums, string glyph, string expected)
+    {
+        Assert.That(
+            DrawDrums(new StepReader(glyph), drums, "drumStyleTable = #" + style + "-style"),
+            Is.EqualTo(expected));
+    }
+
+    // Those that are open or stopped, and the short and long guiro, have their sign already
+    [TestCase("congas", "cgho4 cglm cgh", "1 open, 1 stopped")]
+    [TestCase("bongos", "bolo4 bohm bol", "1 open, 1 stopped")]
+    [TestCase("percussion", "trio4 trim tri", "1 open, 1 stopped")]
+    [TestCase("percussion", "guis4 guil gui", "1 staccato above, 1 tenuto above")]
+    public void SignsOfAStyle(string style, string drums, string expected)
+    {
+        Assert.That(
+            DrawDrums(
+                new CountReader(expected), drums, "drumStyleTable = #" + style + "-style"),
+            Is.EqualTo(expected));
+    }
+
+    // From the bottom line: the middle of the staff stays where it is, however many lines there are
+    [TestCase(1, "whole: 1 -1")]
+    [TestCase(2, "whole: 2 0")]
+    [TestCase(3, "whole: 3 1")]
+    [TestCase(4, "whole: 4 2")]
+    [TestCase(5, "whole: 5 3")]
+    public void DrumsOnFewerLines(int count, string expected)
+    {
+        Assert.That(
+            DrawDrums(new StepReader("whole"), "boh1 bol", Bongos(count)), Is.EqualTo(expected));
+    }
+
+    // Whole rests hang from a line, and half rests lie on one
+    [TestCase(1, "r1", "whole rest", "whole rest: 0")]
+    [TestCase(2, "r1", "whole rest", "whole rest: 2")]
+    [TestCase(3, "r1", "whole rest", "whole rest: 4")]
+    [TestCase(4, "r1", "whole rest", "whole rest: 4")]
+    [TestCase(1, "r2", "half rest", "half rest: 0")]
+    [TestCase(2, "r2", "half rest", "half rest: 0")]
+    [TestCase(3, "r2", "half rest", "half rest: 2")]
+    [TestCase(4, "r2", "half rest", "half rest: 2")]
+    [TestCase(2, "r4", "quarter rest", "quarter rest: 1")]
+    [TestCase(1, @"<< { r1 } \\ { r1 } >>", "whole rest", "whole rest: 4 -4 with lines at 4 -4")]
+    [TestCase(2, @"<< { r1 } \\ { r1 } >>", "whole rest", "whole rest: 6 0 with lines at 6")]
+    [TestCase(3, @"<< { r1 } \\ { r1 } >>", "whole rest", "whole rest: 8 0 with lines at 8")]
+    [TestCase(4, @"<< { r1 } \\ { r1 } >>", "whole rest", "whole rest: 6 0")]
+    [TestCase(2, @"<< { r2 } \\ { r2 } >>", "half rest", "half rest: 2 -4 with lines at -4")]
+    [TestCase(3, @"<< { r2 } \\ { r2 } >>", "half rest", "half rest: 4 0")]
+    public void RestsOnFewerLines(int count, string rests, string glyph, string expected)
+    {
+        Assert.That(
+            DrawDrums(new RestHeightReader(glyph), rests, Bongos(count)), Is.EqualTo(expected));
+    }
+
+    private static string Bongos(int lineCount)
+    {
+        return @"drumStyleTable = #bongos-style \override StaffSymbol.line-count = #" + lineCount;
+    }
+
+    private string DrawDrums(IDrawingReader reader, string drums, string options)
+    {
+        return DrawScore(
+            reader, @"\new DrumStaff \with { " + options + @" } \drummode { " + drums + " }");
+    }
+
     private string DrawDrums(IDrawingReader reader, string drums)
     {
         return DrawScore(reader, @"\new DrumStaff \drummode { " + drums + " }");

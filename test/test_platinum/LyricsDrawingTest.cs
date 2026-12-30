@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-/// <summary>Lyrics under a staff</summary>
+/// <summary>Lyrics under and over a staff</summary>
 [TestFixture]
 public class LyricsDrawingTest : DrawingTest
 {
@@ -80,7 +80,7 @@ public class LyricsDrawingTest : DrawingTest
     }
 
     // The number of a verse is a space in front of its syllable, or of the note without one: under
-    // the clef when it is short, so that no note moves, and else from the start of the staff
+    // the clef when it is short, so that no note moves, and otherwise from the start of the staff
     [TestCase("a", "letter a", "note at 5.4")]
     [TestCase(@"\set stanza = ""b"" a", "letter a", "from 3.68, 1 in front, note at 5.4")]
     [TestCase(@"\set stanza = ""b"" _ a", "quarter stem down", "from 3.52, 1 in front, note at 5.4")]
@@ -125,5 +125,68 @@ public class LyricsDrawingTest : DrawingTest
     public void StaffUnderLyricsMovesDown(string staves, string expected)
     {
         Assert.That(DrawScore(new StaffDistanceReader(), staves), Is.EqualTo(expected));
+    }
+
+    private const string Over =
+        @"\new Lyrics = ""top"" \new Staff \new Voice = ""v"" { g''4 d'' e'' f'' } ";
+
+    // Lyrics in front of a staff are over it, also over a high note and over other lyrics
+    [TestCase("letter e", "quarter stem down", "over")]
+    [TestCase("letter e", "letter a", "over")]
+    [TestCase("letter a", "quarter stem down", "under")]
+    public void LyricsInFrontOfAStaffAreOverIt(string name, string other, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new HeightReader(name, other),
+                Over + @"\addlyrics { a } \context Lyrics = ""top"" \lyricsto ""v"" { e }"),
+            Is.EqualTo(expected));
+    }
+
+    // The first of them is at the top
+    [Test]
+    public void LyricsOverAStaffKeepTheirOrder()
+    {
+        Assert.That(
+            DrawScore(
+                new HeightReader("letter a", "letter e"),
+                @"\new Lyrics \lyricmode { a1 } \new Lyrics \lyricmode { e1 } \new Staff { c'1 }"),
+            Is.EqualTo("over"));
+    }
+
+    // A syllable with a length is under the note at its time, and has room between two notes
+    [TestCase(@"a4 b c d")]
+    [TestCase(@"a8 b mmmmmmm4 c2")]
+    public void SyllableWithALengthIsUnderTheNoteThen(string syllables)
+    {
+        Assert.That(
+            DrawScore(
+                new SyllableReader("quarter stem up", 0),
+                @"\new Staff { c'4 d' e' f' } \new Lyrics \lyricmode { " + syllables + " }"),
+            Is.EqualTo("centered"));
+    }
+
+    [TestCase(@"\new Staff { c'1 d' }", "m4 m x x m1")]
+    [TestCase(@"\new Staff { r1 d' }", "m8 mmmm4. xxxx2 m1")]
+    [TestCase(@"\new Staff { R1 d' }", "mmm2 xxx m1")]
+    [TestCase(@"\new Staff { \repeat percent 2 { c'1 } }", "s1 mmm2 xxx")]
+    public void SyllablesInOneNoteAreApart(string staff, string syllables)
+    {
+        Assert.That(
+            DrawScore(
+                new ApartReader("letter m", "letter x"),
+                staff + @" \new Lyrics \lyricmode { " + syllables.Replace(" m1", "") + " }"),
+            Is.EqualTo("apart"));
+    }
+
+    // Hyphens and lines go on for a \melisma and under its rests, and a hyphen fits in one note
+    [TestCase(@"{ c'4\melisma d' e'\melismaEnd f' } \addlyrics { a __ b }", "line to a note")]
+    [TestCase(@"{ c'4\melisma r e'\melismaEnd f' } \addlyrics { a __ b }", "line to a note")]
+    [TestCase(@"{ c'1 } \new Lyrics \lyricmode { a2 -- b __ }", "hyphen")]
+    public void HyphensAndLinesOfMoreLyrics(string staff, string expected)
+    {
+        Assert.That(
+            DrawScore(new LyricsLineReader(), @"\new Staff " + staff),
+            Is.EqualTo(expected));
     }
 }

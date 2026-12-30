@@ -234,7 +234,7 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(
         @"<< { \repeat volta 2 { c'1 } \alternative { { \repeat volta 2 { d'1 } e' } { f' } } }"
             + @" \\ { e1 f \time 2/4 g2 g f1 } >>",
-        @"1:107: among the endings only the last one can have a \time")]
+        @"1:107: among the endings only the one of just the last pass can have a \time")]
     [TestCase(
         @"\tempo 4 = 60 << { \repeat volta 2 { c'1 } d' } \\ { e2 \tempo 4 = 90 e e1 } >>",
         @"1:11: the tempo changes during the \repeat volta after this \tempo: write this one"
@@ -509,7 +509,8 @@ public class LunaVoiceTest : LunaTranslatorTest
     [TestCase(@"c1 << { d'1 } \\ { \break f } >>", "C3 Whole //, D4 Whole with {F3 Whole}")]
     [TestCase(
         @"<< { c'1 } \\ { e2 \break f } >>",
-        @"1:30: a \break must be at the end of a bar: this one comes 2/4 into a 4/4 bar")]
+        @"1:30: a \break must be at the end of a bar, or at a barline such as \bar """" inside it:"
+            + " this one comes 2/4 into a 4/4 bar")]
     [TestCase(
         @"<< { c'1 } \\ { \break e1 } >>",
         @"1:27: a \break comes after a bar of music, not at the start")]

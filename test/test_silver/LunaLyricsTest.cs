@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-/// <summary>Lyrics: the syllables of \addlyrics under the notes of a staff</summary>
+/// <summary>Lyrics: syllables for the notes of a staff, or with lengths of their own</summary>
 [TestFixture]
 public class LunaLyricsTest : LunaTranslatorTest
 {
@@ -13,8 +13,13 @@ public class LunaLyricsTest : LunaTranslatorTest
         + @" \addlyrics { Hel -- lo }";
 
     private const string OnlySyllables =
-        @"lyrics have only syllables, --, __, _ and \set stanza = ""1."": other commands and braces"
-        + @" are not supported there, and a number needs quotes, as in ""3""";
+        @"lyrics have only syllables such as la or \markup \italic la, --, __, _, |, \skip 1,"
+        + @" \repeat unfold 2 { la lo } and \set stanza = ""1."": other commands are not supported"
+        + " there";
+
+    private const string NoLength =
+        @"a syllable is as long as its note, and has a length only in \new Lyrics \lyricmode { la4"
+        + @" lo }; a number that is sung needs quotes, as in ""3""";
 
     // One syllable a note, with a hyphen between those of a word
     [TestCase(
@@ -109,10 +114,14 @@ public class LunaLyricsTest : LunaTranslatorTest
         "1:51: a -- goes between two syllables: one must come after it")]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { a -- _ b }",
-        "1:54: a -- goes between two syllables, not before a _")]
-    [TestCase(@"\new Staff { c4 d e f } \addlyrics { a \markup b }", "1:51: " + OnlySyllables)]
-    [TestCase(@"\new Staff { c4 d e f } \addlyrics { a 3 b }", "1:51: " + OnlySyllables)]
-    [TestCase(@"\new Staff { c4 d e f } \addlyrics { a { b } }", "1:51: " + OnlySyllables)]
+        InC + "C3 Quarter sings 'a' --, D3 Quarter, E3 Quarter sings 'b', F3 Quarter")]
+    [TestCase(
+        @"\new Staff { c4 d e f } \addlyrics { a -- _ }",
+        "1:51: a -- goes between two syllables: one must come after it")]
+    [TestCase(@"\new Staff { c4 d e f } \addlyrics { a \bold b }", "1:51: " + OnlySyllables)]
+    [TestCase(@"\new Staff { c4 d e f } \addlyrics { a4 b }", "1:50: " + NoLength)]
+    [TestCase(
+        @"\new Staff { c4 d e f } \addlyrics { a 3 b }", "1:51: " + NoLength)]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { ""a"" """" }",
         @"1:53: there are no words between these quotes, as in ""Allegro""")]
@@ -142,12 +151,218 @@ public class LunaLyricsTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
+    // A \repeat unfold and a \skip, which is the same as _
+    [TestCase(
+        @"{ \repeat unfold 2 { a -- b } }",
+        "C3 Quarter sings 'a' --, D3 Quarter sings 'b', E3 Quarter sings 'a' --,"
+            + " F3 Quarter sings 'b'")]
+    [TestCase(
+        @"{ a \repeat unfold 2 \skip 1 b }",
+        "C3 Quarter sings 'a', D3 Quarter, E3 Quarter, F3 Quarter sings 'b'")]
+    [TestCase(
+        @"{ \repeat unfold 2 { a { \skip 4. } } }",
+        "C3 Quarter sings 'a', D3 Quarter, E3 Quarter sings 'a', F3 Quarter")]
+    // A | is where the next note that is sung starts a bar, and at the end it checks nothing
+    [TestCase(
+        @"{ | a b -- c d | }",
+        "C3 Quarter sings 'a', D3 Quarter sings 'b' --, E3 Quarter sings 'c', F3 Quarter sings 'd'")]
+    [TestCase(@"{ a b | c d }", "1:53: bar check failed: this | comes 2/4 into a 4/4 bar")]
+    [TestCase(@"{ a| b|c ""|"" }",
+        "C3 Quarter sings 'a|', D3 Quarter sings 'b|c', E3 Quarter sings '|', F3 Quarter")]
+    // A \markup is one syllable
+    [TestCase(
+        @"{ \markup \italic a -- b \markup { \bold c d } __ \markup b }",
+        "C3 Quarter sings 'a.italic' --, D3 Quarter sings 'b', E3 Quarter sings 'c.bold | d',"
+            + " F3 Quarter sings 'b'")]
+    [TestCase(
+        @"{ \repeat volta 2 { a } }", "1:49: " + OnlySyllables)]
+    [TestCase(@"{ \repeat unfold 0 a }", "1:49: a \\repeat unfold needs a count of 1 or more")]
+    [TestCase(
+        @"{ \repeat unfold 99999 { a b } }",
+        "1:49: these are too many syllables: at most 20000, with all repeats")]
+    [TestCase(
+        @"{ a { -- b } }",
+        "1:53: a -- comes right after its syllable, in the same braces, as in Twin -- kle or Ah"
+            + " __")]
+    [TestCase(@"{ \skip a }", @"1:49: a \skip needs a length, as in \skip 1")]
+    [TestCase(@"{ a \skip 1 -- b }", "1:59: a -- comes after a syllable, as in Twin -- kle or Ah __")]
+    public void RepeatsSkipsAndStyles(string syllables, string expected)
+    {
+        string staff = @"\new Staff { c4 d e f } \addlyrics ";
+        string found = TranslateScore(staff + syllables);
+        Assert.That(found, Is.EqualTo(expected.StartsWith("1:") ? expected : InC + expected));
+    }
+
+    private const string Melisma = @", like d4\melisma e f\melismaEnd";
+
+    // One syllable for all notes from \melisma to \melismaEnd, with a rest or a slur among them
+    [TestCase(
+        @"c4\melisma d e\melismaEnd f",
+        "C3 Quarter sings 'a' __, D3 Quarter holds, E3 Quarter holds, F3 Quarter sings 'b'")]
+    [TestCase(
+        @"c4\melisma r e\melismaEnd f",
+        "C3 Quarter sings 'a' __, - Quarter holds, E3 Quarter holds, F3 Quarter sings 'b'")]
+    [TestCase(
+        @"c4\melisma d r\melismaEnd f",
+        "C3 Quarter sings 'a' __, D3 Quarter holds, - Quarter, F3 Quarter sings 'b'")]
+    [TestCase(
+        @"c4\melisma d( e\melismaEnd f) g1",
+        "C3 Quarter sings 'a' __, D3 Quarter( holds, E3 Quarter holds, F3 Quarter) holds,"
+            + " G3 Whole sings 'b'")]
+    // A line goes on under a rest in a slur too
+    [TestCase(
+        "c4( r e) f",
+        "C3 Quarter( sings 'a' __, - Quarter holds, E3 Quarter) holds, F3 Quarter sings 'b'")]
+    [TestCase(@"c4\melisma d e f", @"1:27: this \melisma never ends: a later note needs a"
+        + @" \melismaEnd" + Melisma)]
+    [TestCase(@"c4 d\melismaEnd e f", @"1:29: this \melismaEnd ends nothing: an earlier note needs"
+        + @" a \melisma" + Melisma)]
+    [TestCase(@"c4\melisma d\melisma e f", @"1:37: a \melisma from line 1 is still open here: end it"
+        + @" first with a \melismaEnd" + Melisma)]
+    [TestCase(@"c4\melisma\melismaEnd d e f", @"1:35: a note has a \melisma or a \melismaEnd, not"
+        + " both: one syllable is sung to all notes from the first to the last one" + Melisma)]
+    [TestCase(@"\grace c8\melisma d4 e\melismaEnd f",
+        @"1:34: a grace note cannot have a \melisma" + GraceNoteMarks)]
+    public void Melismas(string notes, string expected)
+    {
+        string found = TranslateScore(@"\new Staff { " + notes + @" } \addlyrics { a __ b }");
+        Assert.That(found, Is.EqualTo(expected.StartsWith("1:") ? expected : InC + expected));
+    }
+
+    private const string TooLong = "these lyrics last longer than the music of their staff";
+
+    // Each syllable of a \lyricmode comes when its length says, also while a note goes on
+    [TestCase("c4 d e f", "a4 b2 c4",
+        "C3 Quarter sings 'a', D3 Quarter sings 'b', E3 Quarter, F3 Quarter sings 'c'")]
+    [TestCase("c1", @"a4. b8 -- \skip 4 c __", "C3 Whole sings 'a' +1.5 sings 'b' -- +3 sings 'c'")]
+    [TestCase("c2 r", @"a4 _ \repeat unfold 2 { b }",
+        "C3 Half sings 'a', - Half sings 'b' +1 sings 'b'")]
+    [TestCase("c1", @"\set stanza = ""1."" a2 \set stanza = ""2."" b",
+        "C3 Whole number '1.' sings 'a' +2 number '2.' sings 'b'")]
+    [TestCase("c1", @"a2 \markup { \bold b }4*2/3 c d", "C3 Whole sings 'a' +2 sings 'b.bold'"
+        + " +2.6666666666666665 sings 'c' +3.3333333333333335 sings 'd'")]
+    // A | is where a bar starts
+    [TestCase("c1 d2. e4", "| a2 b | c1 | ", "C3 Whole sings 'a' +2 sings 'b',"
+        + " D3 Half. sings 'c', E3 Quarter")]
+    [TestCase("c1", "a2. | b4", "1:59: bar check failed: this | comes 3/4 into a 4/4 bar")]
+    [TestCase("c1", "a1 | -- b", "1:60: a -- comes after a syllable, as in Twin -- kle or Ah __")]
+    // Under a sign that repeats a bar as well
+    [TestCase(@"\repeat percent 2 { c1 }", "a1 b2 c",
+        "C3 Whole sings 'a', - Bar_4of4 sings 'b' +2 sings 'c'")]
+    [TestCase("c1", "a b4", "1:55: the first syllable needs a length, as in la4")]
+    [TestCase("c1", "a1 b", "1:58: the staff ends before this syllable: these lyrics last longer than"
+        + " its music")]
+    [TestCase("c1", "a2 b1", "1:30: " + TooLong)]
+    [TestCase("c1", "a4 -- _ _ _", "1:58: a -- goes between two syllables: one must come after it")]
+    [TestCase("c1", "a4... b", "1:56: at most 2 dots, like d4..")]
+    public void SyllablesWithLengths(string notes, string syllables, string expected)
+    {
+        string found = TranslateScore(
+            @"\new Staff { " + notes + @" } \new Lyrics \lyricmode { " + syllables + " }");
+        Assert.That(found, Is.EqualTo(expected.StartsWith("1:") ? expected : InC + expected));
+    }
+
+    private const string ForLater =
+        @", as in \new Lyrics = ""top"" \new Staff \new Voice = ""alto"" { e'4 } \context Lyrics ="
+        + @" ""top"" \lyricsto ""alto"" { la }";
+
+    private const string OneOver = "verses_over: 1, ";
+
+    private const string TopAndStaff =
+        @"\new Lyrics = ""top"" \new Staff \new Voice = ""a"" { c1 }";
+
+    // Over a staff are the verses in front of it, first of all
+    [TestCase(
+        TopAndStaff + @" \addlyrics { b } \context Lyrics = ""top"" \lyricsto ""a"" { a }",
+        InC + OneOver + "C3 Whole sings 'a' sings 2 'b'")]
+    [TestCase(
+        @"\new Lyrics = ""top"" { s1 } \new Staff { c1 } \context Lyrics = ""top"" \lyricmode { a1 }",
+        InC + OneOver + "C3 Whole sings 'a'")]
+    [TestCase(
+        @"\new Lyrics \lyricmode { a1 } \new Lyrics \lyricmode { b1 } \new Staff { c1 } \new Lyrics"
+            + @" \lyricmode { c1 }",
+        InC + "verses_over: 2, C3 Whole sings 'a' sings 2 'b' sings 3 'c'")]
+    // Between two staves they are for the one with their voice, and without one for the upper one
+    [TestCase(
+        @"\new Staff { d1 } \new Lyrics \lyricmode { b1 } \new Lyrics = ""top"" \new Staff"
+            + @" \new Voice = ""a"" { c1 } \context Lyrics = ""top"" \lyricsto ""a"" { a }",
+        InC + "D3 Whole sings 'b'\n" + InC + OneOver + "C3 Whole sings 'a'")]
+    [TestCase(
+        @"\new Staff \new Voice = ""a"" { d1 } \new Lyrics = ""under"" \new Staff { c1 }"
+            + @" \context Lyrics = ""under"" \lyricsto ""a"" { a }",
+        InC + "D3 Whole sings 'a'\n" + InC + "C3 Whole")]
+    [TestCase(
+        @"\new Lyrics = ""top"" \new Staff { c1 }",
+        @"1:12: this \new Lyrics has no syllables: a \context Lyrics = ""top"" must come later"
+            + ForLater)]
+    [TestCase(
+        @"\new Lyrics \new Staff { c1 }",
+        @"1:12: this \new Lyrics has no syllables: give it a name for those that come later"
+            + ForLater)]
+    [TestCase(
+        @"\new Staff { c1 } \context Lyrics = ""top"" \lyricmode { a1 }",
+        @"1:30: a \context Lyrics has the syllables of a \new Lyrics before it with the same name,"
+            + @" but there is no \new Lyrics = ""top""" + ForLater)]
+    [TestCase(TopAndStaff + @" \context Lyrics = ""top""",
+        @"1:67: a \context Lyrics needs its syllables" + ForLater)]
+    [TestCase(
+        TopAndStaff + @" \context Lyrics = ""top"" \lyricsto ""b"" { a }",
+        @"1:91: there is no \new Voice = ""b"" in the staves before this")]
+    [TestCase(
+        TopAndStaff + @" \new Staff \new Voice = ""b"" { d1 } \context Lyrics = ""top"" \lyricsto"
+            + @" ""b"" { a }",
+        @"1:126: the \new Voice = ""b"" is not in the staff right over or under the \new Lyrics ="
+            + @" ""top"" on line 1")]
+    [TestCase(
+        TopAndStaff + @" \new Lyrics = ""top"" \lyricmode { a1 }",
+        @"1:81: the lyrics on line 1 are ""top"" already: each needs a name of its own")]
+    [TestCase(
+        @"\new Lyrics = ""top"" \lyricmode { a1 } \new Staff { c1 } \context Lyrics = ""top"""
+            + @" \lyricmode { a1 }",
+        @"1:68: the \new Lyrics = ""top"" has its syllables already, on line 1")]
+    [TestCase(
+        @"\new Lyrics = ""top"" { c1 } \new Staff { c1 }",
+        @"1:34: this place for lyrics can only have skips, as in \new Lyrics = ""top"" { s1 }")]
+    [TestCase(
+        @"\new Lyrics \with { alignAboveContext = ""up"" } \new Staff { c1 }",
+        @"1:24: a \with is not supported for \new Lyrics: for one over a staff, write it before that"
+            + " staff" + ForLater)]
+    [TestCase(
+        @"\new Lyrics \lyricmode { a1 } \new ChordNames \chordmode { c1 } \new Staff { c1 }",
+        "1:12: lyrics over a staff are between its chord names and the staff: write them after the"
+            + " chord names")]
+    [TestCase(
+        @"\new Staff { c1 } \new ChordNames \chordmode { c1 } \new Lyrics \lyricmode { a1 }"
+            + @" \new Staff { c1 }",
+        "1:64: these lyrics are under the staff before the chord names: write them right after that"
+            + " staff")]
+    [TestCase(
+        @"\new Staff { c1 } \new Lyrics = ""top"" \new Lyrics \lyricmode { b1 } \new Staff"
+            + @" \new Voice = ""a"" { c1 } \context Lyrics = ""top"" \lyricsto ""a"" { a }",
+        "1:50: these lyrics are under the staff before them, but those on line 1 are over the next"
+            + " one: write these first")]
+    [TestCase(
+        @"\new Lyrics \lyricmode { a1 }",
+        @"1:12: lyrics need a \new Staff { } that they are over or under")]
+    [TestCase(
+        @"\new Staff { c1 } \new Lyrics \lyricmode a",
+        @"1:42: \lyricmode has its syllables in braces, each with a length, as in \new Lyrics"
+            + @" \lyricmode { la4 lo2 }")]
+    [TestCase(
+        @"\new Staff { c1 } \context Staff { c1 }",
+        @"1:39: a \context is only for the lyrics of a \new Lyrics before it, as in \context Lyrics"
+            + @" = ""top"" \lyricsto ""alto"" { la }")]
+    public void LyricsOverAStaff(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(expected));
+    }
+
     private const string TwoVoices =
         @"\new Staff << \new Voice = ""a"" { \voiceOne c'4 d' e'2 } \new Voice = ""b"" { \voiceTwo"
         + " c2 d } >>";
 
     private const string OnlyAtStart =
-        @" is only for the start of one of several \new Voice in a staff, as in \new Staff <<"
+        @" in several voices is only for the start of a \new Voice, as in \new Staff <<"
         + @" \new Voice { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>";
 
     private const string AfterItsStaff =
@@ -210,7 +425,7 @@ public class LunaLyricsTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c2 \voiceOne c2 } \new Voice { \voiceTwo c1 } >>",
         @"1:52: a \voiceOne" + OnlyAtStart)]
-    [TestCase(@"\new Staff { \voiceOne c1 }", @"1:25: a \voiceOne" + OnlyAtStart)]
+    [TestCase(@"\new Staff { \voiceOne c1 }", InC + "C3 Whole voice (above)")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { \voiceTwo c2 } >>",
         "1:65: all voices must be equally long, but this one is shorter than the first: fill the"
@@ -275,8 +490,7 @@ public class LunaLyricsTest : LunaTranslatorTest
             + @" { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >> \oneVoice")]
     [TestCase(
         @"\new Staff { c2 << { e4 f } \\ { c c } >> \oneVoice g1 }",
-        @"1:54: a \oneVoice comes right after several voices, as in << { \voiceOne c''4 }"
-            + @" \new Voice { \voiceTwo e'4 } >> \oneVoice")]
+        InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter, G3 Whole")]
     [TestCase(
         @"\new Staff { c2 << { e4 f }" + Second + " }",
         @"1:31: this is voice 1 of its staff: start it with \voiceOne, as in { \voiceOne c'4 }")]

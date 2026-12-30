@@ -686,3 +686,31 @@ class LaterHeightReader : IDrawingReader
         return "touching";
     }
 }
+
+/// <summary>Whether a slur runs through one of the letters, or near enough to touch it</summary>
+class WordsAtSlurReader : IDrawingReader
+{
+    private const int Steps = 40;
+
+    public string Read(Drawing drawing)
+    {
+        if (drawing.Slurs.Count == 0) return "no slur";
+        if (drawing.Letters().Count == 0) return "no letters";
+        foreach (Slur slur in drawing.Slurs)
+        {
+            foreach (Glyph letter in drawing.Letters())
+            {
+                for (int i = 0; i <= Steps; i++)
+                {
+                    double x = slur.FromX + (slur.ToX - slur.FromX) * i / Steps;
+                    double height = slur.HeightAt(x) - letter.Y;
+                    bool isBeside = x < letter.X || x > letter.X + 300 * letter.Scale;
+                    // Each letter of the test font is 250 high
+                    bool isBeyond = height < 0 || height > 250 * letter.Scale;
+                    if (!isBeside && !isBeyond) return "touched";
+                }
+            }
+        }
+        return "clear";
+    }
+}

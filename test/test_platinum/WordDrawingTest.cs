@@ -663,6 +663,16 @@ public class WordDrawingTest : DrawingTest
             Is.EqualTo("same place"));
     }
 
+    // With a \textLengthOn the next note waits for the end of the words
+    [TestCase(@"d4^""aaaaaa"" d r2", "2.7 spaces")]
+    [TestCase(@"\textLengthOn d4^""aaaaaa"" d r2", "6.28 spaces")]
+    [TestCase(@"\textLengthOn d4 d^""aaaaaa"" r2", "2.7 spaces")]
+    [TestCase(@"\textLengthOn \textLengthOff d4^""aaaaaa"" d r2", "2.7 spaces")]
+    public void NotesWaitForLongWords(string notes, string expected)
+    {
+        Assert.That(Draw(new DistanceReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [Test]
     public void FirstTempoIsOverTheTimeSignature_TempoOfTheLowerStaff()
     {
@@ -687,5 +697,18 @@ public class WordDrawingTest : DrawingTest
                 @"\tempo 4 = 90 d1",
                 @"d2 \tempo 4 = 80 d2"),
             Is.EqualTo("9 spaces"));
+    }
+
+    // Also between two notes that are far apart, where the slur is higher than at either of them;
+    // the short notes of the second staff make that room
+    [TestCase(@"f2^""dolce""( c4) r")]
+    [TestCase(@"f2^""espress.""\( c4\) r")]
+    [TestCase(@"c'2_""espress.""_( d4) r")]
+    [TestCase(@"f1^""espress.""( c4) r")]
+    public void WordsAreClearOfSlurs(string notes)
+    {
+        string runs = "c16 c c c c c c c c c c c c c c c";
+        Assert.That(
+            Draw(new WordsAtSlurReader(), CMajor, "4/4", notes, runs), Is.EqualTo("clear"));
     }
 }

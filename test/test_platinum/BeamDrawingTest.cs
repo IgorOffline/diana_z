@@ -46,6 +46,17 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // Two sixteenths and two more have a single beam between them, and thirty-seconds two in the
+    // middle of an eighth
+    [TestCase(@"\set subdivideBeams = ##t d16 d d d r4 r2", "3 beam")]
+    [TestCase(@"\repeat unfold 8 { d32 } r4 r2", "3 beam")]
+    [TestCase(@"\set subdivideBeams = ##t \repeat unfold 8 { d32 } r4 r2", "7 beam")]
+    [TestCase(@"\set subdivideBeams = ##t \grace { d16 d d d } d4 r r2", "3 beam")]
+    public void LongBeamsAreDivided(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // The short one is on the side that its sixteenth belongs to, which is where the beat is
     // stronger
     [TestCase("4/4", "d8. d16", "before its stem", Description = "last sixteenth")]

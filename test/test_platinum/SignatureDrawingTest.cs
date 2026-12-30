@@ -26,6 +26,21 @@ public class SignatureDrawingTest : DrawingTest
             Is.EqualTo("2 common time"));
     }
 
+    // The naturals are a sign of their own
+    [TestCase(@"\omit Staff.Clef r1 r r r r", "0 F clef, 1 common time")]
+    [TestCase(@"\once \hide Staff.Clef r1 r r r r", "1 F clef, 1 common time")]
+    [TestCase(@"\omit Staff.TimeSignature r1 \time 3/4 r2.", "1 F clef, 0 common time, 0 digit 3")]
+    [TestCase(
+        @"\key d \major r1 \omit Staff.KeySignature \key es \major r",
+        "2 sharp, 2 natural, 0 flat")]
+    [TestCase(
+        @"\key d \major r1 \hide Staff.KeyCancellation \key es \major r",
+        "2 sharp, 0 natural, 3 flat")]
+    public void SignaturesThatAreLeftOut(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // 4/4 is a C and 2/2 one with a line through it, but no other time is
     [TestCase("4/4", "r1", "1 common time, 0 cut time, 0 digit 4")]
     [TestCase("2/2", "r1", "1 cut time, 0 common time, 0 digit 2")]
@@ -357,6 +372,16 @@ public class SignatureDrawingTest : DrawingTest
     public void ClefsWithANumber_Count(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Two clefs of a G are an octave lower, and so is one with a C over it
+    [TestCase(
+        @"\clef ""GG"" c'4 \clef ""tenorG"" c' \clef ""treble_(8)"" c' \clef ""treble^[8]"" c'''")]
+    public void ClefsThatAreAnOctaveLower(string notes)
+    {
+        Assert.That(
+            Draw(new StepReader("quarter stem down"), CMajor, "4/4", notes),
+            Is.EqualTo("quarter stem down: 5 5 5 5"));
     }
 
     [Test]

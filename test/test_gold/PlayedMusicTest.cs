@@ -393,6 +393,21 @@ public class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 51, off 51, on 50, off 50; waits for 1, 2"));
     }
 
+    // What is left out, or not drawn, still sounds
+    [TestCase("")]
+    [TestCase(@"\omit NoteHead \omit Staff.BarLine")]
+    [TestCase(@"\hide Tie \omit Script \omit Slur \omit Staff.KeySignature")]
+    [TestCase(@"\omit Tie \hide Script \omit DynamicText \omit Staff.Clef")]
+    public void SignsThatAreLeftOutSoundTheSame(string without)
+    {
+        string notes = @" \key d \major fis4-.\f d2~ d4( e1) r";
+        Assert.That(
+            Play(without + notes),
+            Is.EqualTo(
+                "12 seconds: on 54, off 54, on 50, off 50, on 52, off 52;"
+                    + " waits for 0.5, 1, 3, 4, 8, 12"));
+    }
+
     [Test]
     public void NoteThatFallsSoundsTheSame()
     {
@@ -570,9 +585,18 @@ public class PlayedMusicTest : MusicTest
         "4 seconds: on 60, on 64, on 67, off 60, off 64, off 67, on 67, on 71, on 74, on 77,"
             + " off 67, off 71, off 74, off 77; waits for 2, 3, 4")]
     [TestCase(
+        @"\chords { c2:9/e } \new Staff { c2 }",
+        "2 seconds: on 52, on 55, on 58, on 60, on 74, off 52, off 55, off 58, off 60, off 74;"
+            + " waits for 2")]
+    [TestCase(
         @"\chords { s2 c4/e a:m/+g } \new Staff { c2 d4 e }",
         "4 seconds: on 52, on 55, on 60, off 52, off 55, off 60, on 67, on 69, on 72, on 76,"
             + " off 67, off 69, off 72, off 76; waits for 2, 3, 4")]
+    // Chords that are written as notes sound as they are written, also under the last staff
+    [TestCase(
+        @"\new Staff { c2 d } \new ChordNames { <g c' e'>2 \germanChords <bes d'> }",
+        "4 seconds: on 55, on 60, on 64, off 55, off 60, off 64, on 58, on 62, off 58, off 62;"
+            + " waits for 2, 4")]
     // They are played again with the repeats of the staves, and stop at a \fine
     [TestCase(
         @"\chords { c1 | d | e } \new Staff { \repeat volta 2 { c1 } \alternative { { d1 } { e1 } } }",
@@ -753,6 +777,19 @@ public class PlayedMusicTest : MusicTest
         Assert.That(
             Play(@"d4 \bar ""||"" e4"),
             Is.EqualTo("2 seconds: on 50, off 50, on 52, off 52; waits for 1, 2"));
+    }
+
+    // Repeat signs by hand are only drawn: nothing is played again, and \bar "" is nothing at all
+    [TestCase(
+        @"d4 \bar "".|:"" e4 \bar "":|."" f4",
+        "3 seconds: on 50, off 50, on 52, off 52, on 53, off 53; waits for 1, 2, 3")]
+    [TestCase(
+        @"d4 \bar "":..:"" e4 \bar """" f4 g \noBreak",
+        "4 seconds: on 50, off 50, on 52, off 52, on 53, off 53, on 55, off 55;"
+            + " waits for 1, 2, 3, 4")]
+    public void RepeatSignsByHandAreNotPlayed(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
     [Test]

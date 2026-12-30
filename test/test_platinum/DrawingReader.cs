@@ -82,6 +82,20 @@ class RestHeightReader : IDrawingReader
     }
 }
 
+/// <summary>How long the barlines are, from left to right, in staff spaces</summary>
+class BarlineLengthReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<string> lengths = new List<string>();
+        foreach (double height in drawing.BarlineHeights)
+        {
+            lengths.Add(Drawing.Spaces(height));
+        }
+        return string.Join(", ", lengths);
+    }
+}
+
 /// <summary>Whether a glyph is under everything else that is drawn at the same place, and under
 /// the staff</summary>
 class UnderReader : IDrawingReader

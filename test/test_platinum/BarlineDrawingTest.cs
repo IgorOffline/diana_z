@@ -132,6 +132,48 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // A line can still end where its barline is not drawn
+    [TestCase(@"r1 \once \omit Staff.BarLine r1 r1", "| |#")]
+    [TestCase(@"\hide Staff.BarLine r1 \repeat volta 2 { r1 } r1", "")]
+    [TestCase(@"\omit Staff.BarLine r1 r1 \undo \omit Staff.BarLine r1", "| |#")]
+    public void BarlinesThatAreLeftOut(string notes, string expected)
+    {
+        Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"\omit Staff.BarLine r1 r1 r1 r1 r1", "2 F clef, 0 barline")]
+    [TestCase(@"\hide Staff.BarLine r1 \break r1", "2 F clef, 0 barline")]
+    public void LineEndsWithoutItsBarline(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Repeat signs by hand are drawn as those of a \repeat volta, and join them at the same place
+    [TestCase(@"r1 \bar "".|:"" r1 \bar "":|."" r1 \bar "":..:"" r1", "#|: :|# :##: |#")]
+    [TestCase(@"r1 \bar "".|:"" \repeat volta 2 { r1 \bar "":|."" } r1", "#|: :|# |#")]
+    [TestCase(@"r1 \repeat volta 2 { r1 \bar "":..:"" } r1", "#|: :##: |#")]
+    [TestCase(@"r2 \bar "".|:"" r2 r1", "#|: | |#")]
+    // \bar "" has no line, also at the end of a bar
+    [TestCase(@"r1 \bar """" r1", "|#")]
+    [TestCase(@"r2 \bar """" r2 r1", "| |#")]
+    public void RepeatSignsByHandAndNoBarline(string notes, string expected)
+    {
+        Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A line may end inside a bar at a barline of its own, where the next one starts without a
+    // repeat sign by hand that ends there; \noBreak keeps a line going after its four bars
+    [TestCase(@"r1 r2 \bar """" \break r2 r1", "2 F clef")]
+    [TestCase(@"r1 r1 r1 r1 \bar "":..:"" r1", "4 repeat dot, 2 F clef")]
+    [TestCase(@"r1 r1 r1 r1 r1 r1", "2 F clef")]
+    [TestCase(@"r1 r1 r1 r1 r1", "2 F clef")]
+    [TestCase(@"r1 r1 r1 r1 \noBreak r1", "1 F clef")]
+    [TestCase(@"\repeat unfold 7 { r1 \noBreak } r1", "1 F clef")]
+    public void LinesEndAtTheBarlinesThatTheMusicAllows(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [Test]
     public void FirstOfTwoStavesEndsThere()
     {
@@ -296,6 +338,13 @@ public class BarlineDrawingTest : DrawingTest
     [TestCase(@"\repeat volta 4 { r1 } \alternative { { r1 } { r1 } }", "[1.3.[ [4.")]
     [TestCase(@"\repeat volta 3 { r1 } \alternative { { r1 } { r1 } { r1 } }", "[1.[ [2.[ [3.")]
     [TestCase(@"r1 \repeat volta 2 { r1 } \alternative { { r1 } { r1 } }", "[1.[ [2.")]
+    // The last one has a hook at its end too when it goes back
+    [TestCase(
+        @"\repeat volta 4 { r1 } \alternative { \volta 1,3 { r1 } \volta 2,4 { r1 } } r1",
+        "[1.3.[ [2.4.[")]
+    [TestCase(
+        @"\repeat volta 4 { r1 } \alternative { \volta 1,2,4 { r1 } \volta 3 { r1 } } r1",
+        "[1.2.4.[ [3.[")]
     public void EndingsHaveBracketsWithThePassesTheyAreFor(string notes, string expected)
     {
         Assert.That(Draw(new EndingReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -327,6 +376,9 @@ public class BarlineDrawingTest : DrawingTest
     }
 
     [TestCase(@"\repeat volta 2 { r1 } \alternative { { r1 } { r1 } } r1", "| :|# | |#")]
+    [TestCase(
+        @"\repeat volta 3 { r1 } \alternative { \volta 1 { r1 } \volta 2,3 { r1 } } r1",
+        "| :|# :|# |#")]
     [TestCase(@"\repeat volta 2 { r1 } \alternative { { r1 } { r1 } }", "| :|# |#")]
     [TestCase(@"\repeat volta 2 { r1 } \alternative { { r2. } { r2. } } r4 r1", "| :|# | |#")]
     public void EndingsInsideAnEndingAreUnderItsBracket_Sign(string notes, string expected)

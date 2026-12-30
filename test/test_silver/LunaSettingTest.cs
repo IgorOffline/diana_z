@@ -342,7 +342,14 @@ public class LunaSettingTest : LunaTranslatorTest
         @"\clef treble_8 c4", @"1:17: a clef with a number needs quotes, like \clef ""treble_8""")]
     [TestCase(
         @"\clef bass^15 c4", @"1:17: a clef with a number needs quotes, like \clef ""bass^15""")]
-    [TestCase(@"\clef ""treble_(8)"" c4", "1:17: clef \"treble_(8)\"" + UnknownClef)]
+    [TestCase(
+        @"\clef ""GG"" c4 \clef tenorG d \clef ""tenorG"" e",
+        "C3 Quarter in Double_g, D3 Quarter in Tenor_g, E3 Quarter in Tenor_g")]
+    [TestCase(
+        @"\clef ""treble_(8)"" c4 \clef ""bass^[15]"" d \clef ""GG_8"" e",
+        "C3 Quarter in Treble(-1) in parentheses, D3 Quarter in Bass(2) in brackets,"
+            + " E3 Quarter in Double_g(-1)")]
+    [TestCase(@"\clef ""treble_(8]"" c4", "1:17: clef \"treble_(8]\"" + UnknownClef)]
     [TestCase(@"\clef ""bass_9"" c4", "1:17: clef \"bass_9\"" + UnknownClef)]
     [TestCase(@"\clef ""bass_8^8"" c4", "1:17: clef \"bass_8^8\"" + UnknownClef)]
     [TestCase(@"\clef """" c4", "1:17: clef \"\"" + UnknownClef)]
@@ -500,7 +507,12 @@ public class LunaSettingTest : LunaTranslatorTest
         "accidentals Forget C3 Half, accidentals Default D3 Half")]
     [TestCase(@"\accidentalStyle dodecaphonic r1", "accidentals Dodecaphonic - Whole")]
     [TestCase(
-        @"\accidentalStyle piano c4", @"1:11: there is no accidental style piano: " + StyleNames)]
+        @"\accidentalStyle neo-modern c2 \accidentalStyle neo-modern-cautionary d",
+        "accidentals NeoModern C3 Half, accidentals NeoModernCautionary D3 Half")]
+    [TestCase(@"\accidentalStyle Staff.teaching c1", "accidentals Teaching C3 Whole")]
+    [TestCase(
+        @"\accidentalStyle voice c4",
+        @"1:11: there is no accidental style voice: " + StyleNames)]
     [TestCase(@"c4 \accidentalStyle", @"1:14: a \accidentalStyle needs its name: " + StyleNames)]
     [TestCase(
         @"c4 \accidentalStyle modern",
@@ -510,6 +522,36 @@ public class LunaSettingTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
+    // Those for a piano are only for its staves
+    [TestCase(
+        @"\new PianoStaff << \new Staff { \accidentalStyle piano c1 } \new Staff { c1 } >>",
+        InC + "accidentals Piano C3 Whole\n" + InC + "C3 Whole\npiano from 0 to 1")]
+    [TestCase(
+        @"\new PianoStaff << \new Staff { \accidentalStyle piano-cautionary c1 } \new Staff { c1 }"
+            + " >>",
+        InC + "accidentals PianoCautionary C3 Whole\n" + InC + "C3 Whole\npiano from 0 to 1")]
+    [TestCase(
+        @"\new Staff { \accidentalStyle piano c1 } \new Staff { c1 }",
+        @"1:25: a piano style is only for the staves of a \new PianoStaff")]
+    [TestCase(
+        @"\new PianoStaff << \new Staff { \accidentalStyle Staff.piano c1 } \new Staff { c1 } >>",
+        "1:44: a piano style is for all staves of its piano: write it without the Staff.")]
+    public void AccidentalStylesOfAPiano(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(expected));
+    }
+
+    // Words that what is after them waits for
+    [TestCase(
+        @"\textLengthOn c4^""a"" d e_""b"" \textLengthOff f^""c""",
+        "C3 Quarter room over 'a', D3 Quarter, E3 Quarter room under 'b', F3 Quarter over 'c'")]
+    [TestCase(@"\textLengthOn R1^""a""", "- Bar4_Quarter over 'a'")]
+    public void RoomForWords(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
     private const string StyleNames =
-        @"write \accidentalStyle default, modern, modern-cautionary, forget or dodecaphonic";
+        @"write \accidentalStyle default, modern, modern-cautionary, neo-modern,"
+        + " neo-modern-cautionary, teaching, piano, piano-cautionary, forget or dodecaphonic";
 }

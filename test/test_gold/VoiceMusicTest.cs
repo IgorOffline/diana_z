@@ -16,6 +16,22 @@ public class VoiceMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
+    // What only changes how the notes look is not heard
+    [TestCase(@"\voiceTwo c4 \shiftOn d \dotsUp e4. \oneVoice f8", "c4 d4 e4. f8")]
+    [TestCase(@"\hide Stem c4 \textLengthOn d e2", "c4 d4 e2")]
+    public void SmallDirectionsAreNotHeard(string notes, string expected)
+    {
+        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Nor is what is sung to one syllable
+    [Test]
+    public void MelismaIsNotHeard()
+    {
+        Assert.That(
+            Split("4/4", @"c4\melisma d\melismaEnd e2"), Is.EqualTo("c4 d4 e2"));
+    }
+
     // Each of them has beams, but none goes from one voice to two, or back
     [Test]
     public void EachOfTwoVoicesHasBeams()

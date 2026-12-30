@@ -259,6 +259,10 @@ public class DynamicDrawingTest : DrawingTest
     // for one there is only the word
     [TestCase(@"c4\cresc d d d\!", "2 words, dashes after them", Description = "cresc.")]
     [TestCase(@"d16\cresc d\f d8 d4 r2", "2 words, no dashes", Description = "short cresc.")]
+    [TestCase(
+        @"\crescTextCresc c4\< d d d\!",
+        "2 words, dashes after them",
+        Description = "cresc. for a hairpin")]
     public void HairpinWrittenAsAWordHasDashes_DashLetterC(string notes, string expected)
     {
         Assert.That(Draw(new DashReader("letter c"), CMajor, "4/4", notes), Is.EqualTo(expected));

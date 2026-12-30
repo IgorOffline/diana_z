@@ -402,6 +402,20 @@ public class WrittenMusicTest : MusicTest
     [TestCase(
         @"\repeat volta 2 { d1 } \alternative { { e4 } { fis1 } } \repeat volta 2 { g1 }",
         "d1 e4 d1 fis1 g1 g1")]
+    [TestCase(
+        @"\repeat volta 3 { d1 } \alternative { \volta 1,3 { e4 } \volta 2 { fis4 } } r4",
+        "d1 e4 d1 fis4 d1 e4 r4")]
+    [TestCase(
+        @"\repeat volta 4 { d1 } \alternative { \volta 1,2 { e4 } \volta 3,4 { fis4 } } r4",
+        "d1 e4 d1 e4 d1 fis4 d1 fis4 r4")]
+    [TestCase(
+        @"\repeat volta 3 { d1 } \alternative { \volta 1 { e4 } \volta 3 { fis4 } \volta 2 {"
+            + " g4 } }",
+        "d1 e4 d1 g4 d1 fis4")]
+    [TestCase(
+        @"\repeat volta 2 { d4 \repeat volta 3 { r2. } \alternative { \volta 1,3 { e1 } \volta 2 {"
+            + " g1 } } }",
+        "d4 r2. e1 r2. g1 r2. e1 d4 r2. e1 r2. g1 r2. e1")]
     public void EveryPassHasItsOwnEnding(string notes, string expected)
     {
         Assert.That(Unfold(notes), Is.EqualTo(expected));

@@ -61,6 +61,50 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(JoinGroup(first, last), Is.EqualTo(expected));
     }
 
+    // Where only the rhythm counts, all notes are on the one line, and nothing says how high they
+    // are
+    [TestCase("c4 e g b", "4 quarter stem up, 0 quarter stem down, 0 G clef")]
+    [TestCase(@"\key d \major cis'2 bes", "0 sharp, 0 flat, 0 natural, 2 half stem up")]
+    [TestCase(@"\clef bass c4 \clef alto c2.", "0 F clef, 0 C clef")]
+    [TestCase("c8 c c c c2", "1 beam")]
+    [TestCase(@"\stemDown c4 \stemNeutral c2.", "1 quarter stem down, 1 half stem up")]
+    public void RhythmicStaffShowsNoPitches(string music, string expected)
+    {
+        Assert.That(DrawRhythm(new CountReader(expected), music), Is.EqualTo(expected));
+    }
+
+    [TestCase("c''1 c, g'", "whole", "whole: 0 0 0")]
+    [TestCase("<c e g>1", "whole head", "whole head: 0 0 0")]
+    [TestCase("r1 c", "whole rest", "whole rest: 0")]
+    // A rest is as high as its note would be in the treble clef, whatever the clef is
+    [TestCase(@"\clef bass a'4\rest c2.", "quarter rest", "quarter rest: -1")]
+    public void RhythmicStaffHasOneLine(string music, string glyph, string expected)
+    {
+        Assert.That(DrawRhythm(new StepReader(glyph), music), Is.EqualTo(expected));
+    }
+
+    // On one or two lines a barline goes a space over and under them; between staves that are
+    // joined it is as long as both and what is between them; the thickness of a line comes with it,
+    // and at the end are the line at the start and the bracket
+    [TestCase(@"\new RhythmicStaff { c1 c }", "2.09, 2.09, 2.09")]
+    [TestCase(
+        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #2 } { c1 }", "3.09, 3.09")]
+    [TestCase(
+        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #3 } { c1 }", "2.09, 2.09")]
+    [TestCase(
+        @"\new StaffGroup << \new RhythmicStaff { c1 } \new RhythmicStaff { c1 } >>",
+        "11.09, 11.09, 9.09, 9.4")]
+    [TestCase(@"\new RhythmicStaff { c1 } \new Staff { c'1 }", "2.09, 4.09, 2.09, 4.09, 11.09")]
+    public void BarlinesOnFewLines(string staves, string expected)
+    {
+        Assert.That(DrawScore(new BarlineLengthReader(), staves), Is.EqualTo(expected));
+    }
+
+    private string DrawRhythm(IDrawingReader reader, string music)
+    {
+        return DrawScore(reader, @"\new RhythmicStaff { " + music + " }");
+    }
+
     // Notes on the other staff go by its clef, 18 steps down, and so do rests, also after a barline
     // and after a new system starts
     [TestCase(
@@ -118,7 +162,7 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(DrawPiano(new CrossingSignReader(), rightHand, "eis1"), Is.EqualTo(expected));
     }
 
-    // Beams go between the staves when there is room for them, and else on one side
+    // Beams go between the staves when there is room for them, and otherwise on one side
     [TestCase(
         @"c''8 \left c \right c'' \left c r2",
         "down up down up with 1 of 1 beams between",
