@@ -11,6 +11,8 @@ pub struct Length {
     pub parts: u32,
     pub tuplet: Option<Tuplet>,
     pub inner_tuplet: Option<Tuplet>,
+    /// It lasts exactly so many ticks, whatever the rest says; 0 when it goes by the rest
+    pub exact_ticks: u32,
 }
 
 /// The tuplet that a note or rest is in, such as a triplet
@@ -53,6 +55,7 @@ impl Length {
             parts: 1,
             tuplet: None,
             inner_tuplet: None,
+            exact_ticks: 0,
         }
     }
 
@@ -65,8 +68,17 @@ impl Length {
         }
     }
 
+    /// Written the same, but so many ticks long, as in a tuplet of 13 notes, which cannot all have
+    /// the same number of them, or where each note is a little longer than the one before
+    pub const fn lasting(self, ticks: u32) -> Length {
+        Length {
+            exact_ticks: ticks,
+            ..self
+        }
+    }
+
     pub const fn is_multiplied(self) -> bool {
-        self.times != self.parts
+        self.times != self.parts || self.exact_ticks > 0 && self.tuplet.is_none()
     }
 
     /// The same length in a tuplet that goes on after it: `notes` such lengths last as long as
@@ -129,6 +141,9 @@ impl Length {
     /// How long it sounds, in the ticks of [`Duration::ticks`]: a quarter is 20160, a dotted
     /// one 30240, and one in a triplet 13440, as three of them last as long as two plain ones
     pub const fn ticks(self) -> u32 {
+        if self.exact_ticks > 0 {
+            return self.exact_ticks;
+        }
         let base = self.duration.ticks();
         let mut total = base;
         let mut dot = 1;

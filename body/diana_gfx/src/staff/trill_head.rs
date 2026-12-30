@@ -153,7 +153,7 @@ pub(super) fn trill_sign(
     let note = event.trill_note()?;
     let glyph = before.trill_sign(note.pitch, note.shows_accidental);
     if !has_same_line(event.pitches(), note.pitch) {
-        written.add_trill_note(note.pitch);
+        written.add_trill_note(note.pitch, event.ticks());
     }
     Some((staff_position(reading, note.pitch), glyph))
 }

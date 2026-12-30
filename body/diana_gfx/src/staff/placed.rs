@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::slice;
 
-use diana_music::{Clef, Duration, Event, Meter, Pitch, Side, Sign, beam_groups_from};
+use diana_music::{Clef, Event, Meter, Omission, Pitch, Side, Sign, beam_groups_from, beam_places};
 
 use super::beam::BeamRole;
-use super::line::{Reading, staff_position};
+use super::line::{PlaceOnLines, Reading, staff_position};
+use super::place::STAFF_DISTANCE;
 use super::slur::{OpenSlur, ends_at_one_of};
-use super::system::STAFF_DISTANCE;
 
 /// The beams of a group on two staves are between them when its nearest notes there are at least
 /// this many staff positions apart
@@ -57,6 +57,8 @@ struct Run {
     start: u32,
     events: Vec<Event>,
     staves: Vec<usize>,
+    /// How many staves with lines are over each of these
+    places: Vec<usize>,
     readings: Vec<Reading>,
     sides: Vec<Option<Side>>,
 }
@@ -68,6 +70,7 @@ impl Run {
             start,
             events: Vec::new(),
             staves: Vec::new(),
+            places: Vec::new(),
             readings: Vec::new(),
             sides: Vec::new(),
         }
@@ -87,7 +90,7 @@ impl Run {
     /// The staff positions of its lowest and its highest note, counted from the top staff of the
     /// score as if all staves were as near to each other as they can be; a rest is at `middle`
     fn reach(&self, index: usize, middle: i32) -> (i32, i32) {
-        let down = self.staves[index] as i32 * (2.0 * STAFF_DISTANCE) as i32;
+        let down = self.places[index] as i32 * (2.0 * STAFF_DISTANCE) as i32;
         let mut low = i32::MAX;
         let mut high = i32::MIN;
         for &pitch in self.events[index].pitches() {
@@ -122,6 +125,7 @@ impl Placed {
         for (event, &side) in part.iter().zip(&sides) {
             staff = event.staff().unwrap_or(staff);
             run.staves.push(staff);
+            run.places.push(place_of(staff, readings));
             run.readings.push(readings[staff].at(position));
             position += event.ticks();
             run.sides.push(side);
@@ -181,6 +185,7 @@ impl Placed {
                 for event in events {
                     staff = event.staff().unwrap_or(staff);
                     run.staves.push(staff);
+                    run.places.push(place_of(staff, readings));
                     run.events.push(with_signs_on(event, side));
                     run.readings.push(readings[staff].at(run_end));
                     run_end += event.ticks();
@@ -274,8 +279,8 @@ pub(super) fn with_signs_on(event: &Event, side: Side) -> Event {
     event
 }
 
-/// For each event of a staff its side as the first of several voices, or None where it is the only
-/// one
+/// For each event of a staff its side as the first of several voices; where it is in the only one
+/// it has none, unless the music gives it one
 fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
     let mut sides: Vec<Option<Side>> = Vec::new();
     let mut position = 0;
@@ -284,7 +289,11 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
         if !event.other_voices().is_empty() {
             voices_end = position + event.other_voices_ticks();
         }
-        sides.push((position < voices_end).then_some(Side::Above));
+        sides.push(if position < voices_end {
+            Some(Side::Above)
+        } else {
+            event.voice_side()
+        });
         position += event.ticks();
     }
     sides
@@ -296,14 +305,21 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
 pub(super) struct ReadingGroup {
     clefs: BTreeMap<u32, Clef>,
     octaves: BTreeMap<u32, i32>,
+    place: PlaceOnLines,
 }
 
 impl ReadingGroup {
     /// `clef` is before all others
-    pub(super) fn new(part: &[Event], clef: Clef, meter: &Meter) -> ReadingGroup {
+    pub(super) fn new(
+        part: &[Event],
+        clef: Clef,
+        place: PlaceOnLines,
+        meter: &Meter,
+    ) -> ReadingGroup {
         let mut readings = ReadingGroup {
             clefs: BTreeMap::new(),
             octaves: BTreeMap::new(),
+            place,
         };
         readings.clefs.insert(0, clef);
         let mut position = meter.start();
@@ -322,6 +338,10 @@ impl ReadingGroup {
     }
 
     fn change(&mut self, tick: u32, event: &Event) {
+        // Neither can be seen where only the rhythm counts
+        if !matches!(self.place, PlaceOnLines::ByClef { .. }) {
+            return;
+        }
         if let Some(clef) = event.clef() {
             self.clefs.insert(tick, clef);
         }
@@ -338,6 +358,7 @@ impl ReadingGroup {
         Reading {
             clef: *self.clefs.range(..=tick).next_back().unwrap().1,
             octaves,
+            place: self.place,
         }
     }
 
@@ -346,16 +367,23 @@ impl ReadingGroup {
     }
 }
 
+/// How many staves with lines are over this one
+fn place_of(staff: usize, readings: &[ReadingGroup]) -> usize {
+    let mut place = 0;
+    for reading in &readings[..staff] {
+        if reading.place != PlaceOnLines::Nowhere {
+            place += 1;
+        }
+    }
+    place
+}
+
 fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Option<BeamRole>> {
     let part = &run.events;
-    let mut positions: Vec<u32> = Vec::new();
-    let mut position = run.start;
-    for event in part {
-        positions.push(position);
-        position += event.ticks();
-    }
     let mut roles: Vec<Option<BeamRole>> = Vec::new();
-    for group in beam_groups_from(part, run.start, meter, barlines) {
+    let groups = beam_groups_from(part, run.start, meter, barlines);
+    let places = beam_places(part, run.start, &groups, meter);
+    for (group, places) in groups.iter().zip(places) {
         roles.resize(group.start, None);
         let notes = group.start..group.end;
         let most_go_up = has_stems_up(&part[notes.clone()], &run.readings[notes.clone()], middle);
@@ -372,7 +400,7 @@ fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Op
                 stem_up,
                 first,
                 last,
-                points_back: last || (!first && points_back(part, &positions, index, meter)),
+                place: places[index - group.start],
             }));
         }
     }
@@ -418,39 +446,6 @@ fn gap_between_staves(run: &Run, group: Range<usize>) -> Option<i32> {
     Some(gap)
 }
 
-/// Whether the short beams of a note inside a group are before its stem: they point to the
-/// neighbor that has more beams, and when both have as many, to the one that the note belongs with
-fn points_back(part: &[Event], positions: &[u32], index: usize, meter: &Meter) -> bool {
-    let before = part[index - 1].length().duration.beams();
-    let after = part[index + 1].length().duration.beams();
-    if before != after {
-        return before > after;
-    }
-    belongs_with_before(positions[index], part[index].ticks(), meter)
-}
-
-/// Whether a note does not start on a stronger part of the beat than it ends on, so that it
-/// belongs with what is before it: the second sixteenth of an eighth does, and the first one does
-/// not
-fn belongs_with_before(position: u32, ticks: u32, meter: &Meter) -> bool {
-    let start = meter.place_in_bar(position);
-    strength(start + ticks) >= strength(start)
-}
-
-/// How strong a place is that comes so many ticks after the start of its bar: the length of the
-/// longest part of a quarter whose notes, one after another, would start there too, which is
-/// the greatest common divisor of the two
-fn strength(ticks: u32) -> u32 {
-    let mut part = Duration::Quarter.ticks();
-    let mut left = ticks;
-    while left > 0 {
-        let rest = part % left;
-        part = left;
-        left = rest;
-    }
-    part
-}
-
 /// For each event the slurs that start there
 fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<OpenSlur>> {
     let mut signs: Vec<Sign> = Vec::new();
@@ -465,8 +460,17 @@ fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<Op
     for sign in signs {
         for (index, side) in slur_sides(run, roles, middle, sign).iter().enumerate() {
             if let &Some(side) = side {
-                let style = run.events[index].curve_style(sign);
-                starts[index].push(OpenSlur { sign, side, style });
+                let event = &run.events[index];
+                starts[index].push(OpenSlur {
+                    sign,
+                    side,
+                    style: event.curve_style(sign),
+                    is_hidden: event.hides(if sign.is_phrase() {
+                        Omission::PhrasingSlur
+                    } else {
+                        Omission::Slur
+                    }),
+                });
             }
         }
     }
@@ -521,16 +525,20 @@ fn slur_sides(run: &Run, roles: &[Option<BeamRole>], middle: i32, sign: Sign) ->
 /// line; `readings` says how the notes of each event are written
 ///
 /// When the music says where some of the stems go, only the last three count, for the others
+///
+/// Where only the rhythm counts all notes are on the middle, and there the stems go up
 pub(super) fn has_stems_up(events: &[Event], readings: &[Reading], middle: i32) -> bool {
     let mut up = StemSide::default();
     let mut down = StemSide::default();
     let mut is_set = false;
+    let mut is_rhythmic = false;
     for (event, &reading) in events.iter().zip(readings) {
         if event.is_skip() {
             continue;
         }
         let mut below = 0;
         let mut above = 0;
+        is_rhythmic |= reading.is_rhythmic();
         for &pitch in event.pitches() {
             let step = staff_position(reading, pitch) - middle;
             below = below.max(-step);
@@ -540,7 +548,7 @@ pub(super) fn has_stems_up(events: &[Event], readings: &[Reading], middle: i32) 
         down.farthest = down.farthest.max(above);
         let goes_up = match event.side(Sign::Stem) {
             Some(side) => side == Side::Above,
-            None => below > above,
+            None => below > above || reading.is_rhythmic(),
         };
         is_set |= event.side(Sign::Stem).is_some();
         if goes_up {
@@ -555,7 +563,7 @@ pub(super) fn has_stems_up(events: &[Event], readings: &[Reading], middle: i32) 
         up.farthest = 0;
         down.farthest = 0;
     }
-    up > down
+    up > down || is_rhythmic && up == down
 }
 
 /// What speaks for stems up or for stems down, the most important first

@@ -1,9 +1,13 @@
-/// One syllable of lyrics, which is sung to a note
+use crate::TextPart;
+
+/// One syllable of lyrics, which is sung to a note, or comes while one goes on
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Syllable {
-    /// Which verse it is in, counted from 0; each verse is a line under the one before it
+    /// Which verse it is in, counted from 0; each verse is a line under the one before it, and the
+    /// first ones may be over the staff: see [`crate::Staff::verses_over`]
     pub verse: usize,
-    pub text: String,
+    /// Its letters, whose parts may have styles of their own
+    pub parts: Vec<TextPart>,
     pub end: SyllableEnd,
 }
 

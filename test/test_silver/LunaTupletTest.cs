@@ -65,7 +65,8 @@ public class LunaTupletTest : LunaTranslatorTest
         @"1:39: this \tuplet is inside two others: only one around it is supported")]
     [TestCase(
         @"\tuplet 5/4 { \tuplet 5/4 { c8 d e f g } c8 }",
-        @"1:25: this \tuplet is not supported inside \tuplet 5/4")]
+        "C3 Eighth/5:4/5:4, D3 Eighth/5:4/5:4, E3 Eighth/5:4/5:4, F3 Eighth/5:4/5:4,"
+            + " G3 Eighth/5:4/5:4! (6452), C3 Eighth/5:4!")]
     [TestCase(
         @"\tuplet 3/2 { \tuplet 3/2 { c64 d e } c32 d }",
         "C3 SixtyFourth/3/3, D3 SixtyFourth/3/3, E3 SixtyFourth/3/3!, C3 ThirtySecond/3,"
@@ -116,9 +117,9 @@ public class LunaTupletTest : LunaTranslatorTest
         @"\tuplet 3/2 { << { c'4 \repeat volta 2 { d' } e' } \\ { e2. } >> }",
         @"1:34: \repeat volta inside \tuplet is not supported")]
     [TestCase(
-        @"\tuplet 16/1 { << { \repeat unfold 16 { c'16 } } \\ { \repeat unfold 32 { c32 } } >> }",
-        @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
-            + @" in \tuplet 16/1")]
+        @"\tuplet 64/1 { << { \tuplet 64/1 { \repeat unfold 64 { c'256 } }"
+            + @" \repeat unfold 63 { c'256 } } \\ { \repeat unfold 64 { c256 } } >> }",
+        @"1:19: a note in this tuplet is too short: use longer ones in \tuplet 64/1")]
     [TestCase(
         @"<< { \tuplet 3/2 { << { c'4 d' e' } \\ { e2. } >> } } \\ { c2 } >>",
         "1:30: voices inside one of several voices are not supported")]
@@ -193,13 +194,13 @@ public class LunaTupletTest : LunaTranslatorTest
             + " 64, 128 or 256"),
         // Notes too short to last a whole number of ticks
         new TestCaseData(
-            @"\tuplet 16/1 { \repeat unfold 16 { c64 } }",
-            @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
-                + @" in \tuplet 16/1"),
-        new TestCaseData(@"\tuplet 11/8 { c8 }", Unsupported("11/8")),
+            @"\tuplet 64/1 { \tuplet 64/1 { \repeat unfold 64 { c256 } }"
+                + @" \repeat unfold 63 { c256 } }",
+            @"1:19: a note in this tuplet is too short: use longer ones in \tuplet 64/1"),
+        new TestCaseData(@"\tuplet 65/8 { c8 }", Unsupported("65/8")),
         new TestCaseData(@"\tuplet 1/1 { c8 }", Unsupported("1/1")),
         new TestCaseData(@"\tuplet 3/0 { c8 }", Unsupported("3/0")),
-        new TestCaseData(@"\tuplet 3/17 { c8 }", Unsupported("3/17")),
+        new TestCaseData(@"\tuplet 3/65 { c8 }", Unsupported("3/65")),
         new TestCaseData(@"\tuplet 99999/4 { c8 }", Unsupported("99999/4")),
         // The ticks of all that is played must fit in a number
         new TestCaseData(
@@ -209,6 +210,35 @@ public class LunaTupletTest : LunaTranslatorTest
             @"\repeat volta 3 { R1*9999 }",
             "1:7: this music is too long: it may last 20000 whole notes, with repeats"),
     };
+
+    // A \tupletSpan is for all tuplets after it that do not say it themselves
+    [TestCase(
+        @"\tupletSpan 4 \tuplet 3/2 { c8 d e f g a } \tupletSpan \default"
+            + @" \tuplet 3/2 { c d e f g a }",
+        "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Eighth/3, G3 Eighth/3, A3 Eighth/3!,"
+            + " C3 Eighth/3, D3 Eighth/3, E3 Eighth/3, F3 Eighth/3, G3 Eighth/3, A3 Eighth/3!")]
+    [TestCase(
+        @"\tupletSpan 4 \tuplet 3/2 2 { c8 d e f g a } \times 2/3 { c d e f g a }",
+        "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3, F3 Eighth/3, G3 Eighth/3, A3 Eighth/3!,"
+            + " C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Eighth/3, G3 Eighth/3, A3 Eighth/3!")]
+    // Each new voice starts without it
+    [TestCase(
+        @"\tupletSpan 4 << { \tuplet 3/2 { c'8 d' e' f' g' a' } } \\ { c2 } >>"
+            + @" \tuplet 3/2 { c8 d e f g a }",
+        "C4 Eighth/3 with {C3 Half}, D4 Eighth/3, E4 Eighth/3, F4 Eighth/3, G4 Eighth/3,"
+            + " A4 Eighth/3!, C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Eighth/3, G3 Eighth/3,"
+            + " A3 Eighth/3!")]
+    [TestCase(
+        @"\tupletSpan 4 \tuplet 3/2 { c4 d e }",
+        "1:25: a new tuplet starts every 4 here, but a note, rest or tuplet goes on past the"
+            + " start of one")]
+    [TestCase(
+        @"\repeat unfold 2 { \tupletSpan 4 c4 }",
+        @"1:30: write this \tupletSpan before the repeat that it is in: it holds from there on")]
+    public void TupletSpan(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
 
     // \times 2/3 is the same as \tuplet 3/2
     [TestCase(@"\times 2/3 { c8 d e } f4", "C3 Eighth/3, D3 Eighth/3, E3 Eighth/3!, F3 Quarter")]
@@ -223,8 +253,8 @@ public class LunaTupletTest : LunaTranslatorTest
         @"1:11: \times 4/5 must fill 5 equal parts, such as 5 eighths")]
     [TestCase(
         @"\times 3/1 { c4 }",
-        @"1:18: \times 3/1 is not supported: use 2 to 10, 12, 14, 15 or 16 notes in the time of 1"
-            + @" to 16, like \times 2/3 or \times 4/5")]
+        @"1:18: \times 3/1 is not supported: use 2 to 64 notes in the time of 1"
+            + @" to 64, like \times 2/3 or \times 4/5")]
     [TestCase(
         @"\times 2/3 4 { c8 d e }",
         @"1:22: a \times has no length after its fraction: use \tuplet, as in \tuplet 3/2 4"

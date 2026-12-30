@@ -33,8 +33,8 @@ public class LunaSignTest : LunaTranslatorTest
         @"\grace c1:16 d4", @"1:20: a grace note needs a stem for a tremolo, like \grace d8:32 e4")]
     [TestCase(
         @"\tuplet 16/1 { \repeat unfold 16 { c4:64 } }",
-        @"1:19: a note in this tuplet is too short: use longer ones, or fewer dots,"
-            + @" in \tuplet 16/1")]
+        @"1:19: the strokes of a tremolo do not come out even in \tuplet 16/1: write it on notes"
+            + " without this tuplet")]
     public void Tremolos(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -307,16 +307,9 @@ public class LunaSignTest : LunaTranslatorTest
             + @" and \omit Stem only the stems")]
     [TestCase(
         @"\hide R1",
-        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
-            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
-            + @" and \omit Stem only the stems")]
+        @"1:11: a \hide R is not supported: " + SignNames)]
     [TestCase(
         @"\hide { c4 }",
-        @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
-            + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
-            + @" and \omit Stem only the stems")]
-    [TestCase(
-        @"\hide Stem c4",
         @"1:17: a \hide goes in front of one note, chord or rest, as in \hide c4, or of"
             + @" one note in a chord, as in <c \hide e>4; \hideNotes hides all from there on,"
             + @" and \omit Stem only the stems")]
@@ -331,9 +324,11 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"<\xNote \xNote c e>4", @"1:19: a note in a chord has at most one \xNote")]
     [TestCase(
         @"\once \hide c4",
-        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
             + @" \omit Stem c4")]
-    [TestCase(@"\undo \hide c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
+    [TestCase(
+        @"\undo \hide c4",
+        @"1:11: an \undo is only for an \omit or a \hide, as in \undo \omit Stem")]
     public void HeadsThatAreHidden(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -390,11 +385,11 @@ public class LunaSignTest : LunaTranslatorTest
             + " before them")]
     [TestCase(
         @"\once c4",
-        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
             + @" \omit Stem c4")]
     [TestCase(
         @"\once \stemUp c4",
-        @"1:11: a \once is only for a size or an \omit, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
             + @" \omit Stem c4")]
     public void SizesOfNotes(string music, string expected)
     {
@@ -430,29 +425,119 @@ public class LunaSignTest : LunaTranslatorTest
         @"1:11: write this \once \omit Stem after the grace notes: before them it is only"
             + " for the first of these, which is not supported yet")]
     [TestCase(
-        @"\omit Beam c4",
-        @"1:11: an \omit Beam is not supported: write \omit Stem, Flag, Dots, Accidental,"
-            + @" TupletNumber or TupletBracket, or \hide c4 for a note without its head")]
+        @"\omit Arpeggio c4",
+        @"1:11: an \omit Arpeggio is not supported: " + SignNames)]
     [TestCase(
         @"\omit c4",
-        @"1:11: an \omit c is not supported: write \omit Stem, Flag, Dots, Accidental,"
-            + @" TupletNumber or TupletBracket, or \hide c4 for a note without its head")]
+        @"1:11: an \omit c is not supported: " + SignNames)]
     [TestCase(
         @"\omit <c e>4",
-        @"1:11: an \omit needs the name of a sign: write \omit Stem, Flag, Dots,"
-            + @" Accidental, TupletNumber or TupletBracket, or \hide c4 for a note without its"
-            + " head")]
+        @"1:11: an \omit needs the name of a sign: " + SignNames)]
     [TestCase(
         @"\omit Stem.Flag c4",
-        @"1:11: an \omit Stem.Flag is not supported: write \omit Stem, Flag, Dots,"
-            + @" Accidental, TupletNumber or TupletBracket, or \hide c4 for a note without its"
-            + " head")]
-    [TestCase(@"\undo c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
-    [TestCase(@"\undo \tiny c4", @"1:11: an \undo is only for an \omit, as in \undo \omit Stem")]
+        @"1:11: an \omit Stem.Flag is not supported: " + SignNames)]
+    [TestCase(
+        @"\undo c4",
+        @"1:11: an \undo is only for an \omit or a \hide, as in \undo \omit Stem")]
+    [TestCase(
+        @"\undo \tiny c4",
+        @"1:11: an \undo is only for an \omit or a \hide, as in \undo \omit Stem")]
     public void SignsThatAreLeftOut(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // A \hide with a name leaves the room of the sign
+    [TestCase(
+        @"\hide Stem c4 r d \undo \hide Stem e",
+        "C3 Quarter hidden Stem, - Quarter, D3 Quarter hidden Stem, E3 Quarter")]
+    [TestCase(
+        @"\once \hide Flag c8 \hide Dots d4. \once \hide Accidental cis4.",
+        "C3 Eighth hidden Flag, D3 Quarter. hidden Dots, C#3 Quarter. hidden Accidental"
+            + " hidden Dots")]
+    [TestCase(
+        @"\omit Stem \once \hide Flag c8 d",
+        "C3 Eighth without Stem hidden Flag, D3 Eighth without Stem")]
+    [TestCase(@"\hide Arpeggio c4", @"1:11: a \hide Arpeggio is not supported: " + SignNames)]
+    [TestCase(
+        @"\hide Stem \grace d8 c4",
+        @"1:11: grace notes after this \hide Stem are not supported yet: write \undo"
+            + @" \hide Stem before them")]
+    public void SignsThatAreHidden(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Only those that a note or rest could have
+    [TestCase(
+        @"\omit NoteHead \omit Rest c4 r s d",
+        "C3 Quarter without NoteHead, - Quarter without Rest, s Quarter,"
+            + " D3 Quarter without NoteHead")]
+    [TestCase(
+        @"\omit Beam c8 d4 r8",
+        "C3 Eighth without Beam, D3 Quarter, - Eighth without Beam")]
+    [TestCase(
+        @"\hide Slur \omit PhrasingSlur c4\(( d) e\)",
+        "C3 Quarter(\\( without PhrasingSlur hidden Slur, D3 Quarter), E3 Quarter\\)")]
+    [TestCase(
+        @"\omit Script \hide Fingering c4-.-1 d-2 e",
+        "C3 Quarter without Script hidden Fingering finger 1 Staccato,"
+            + " D3 Quarter hidden Fingering finger 2, E3 Quarter")]
+    [TestCase(
+        @"\omit DynamicText \omit Hairpin c4\p\< d e\!",
+        "C3 Quarter without DynamicText without Hairpin p <, D3 Quarter, E3 Quarter !")]
+    // It is for the breath mark between two notes, also when it comes after that
+    [TestCase(
+        @"c4 \breathe \once \omit BreathingSign d \breathe e",
+        "C3 Quarter without BreathingSign breath, D3 Quarter breath, E3 Quarter")]
+    [TestCase(
+        @"\hide BreathingSign c4 \breathe",
+        "C3 Quarter hidden BreathingSign breath")]
+    // Small notes that have no such sign are fine
+    [TestCase(@"\omit Slur \omit Beam \grace d8 c4", "{D3 Eighth} C3 Quarter")]
+    [TestCase(
+        @"\omit Slur \acciaccatura d8 c4",
+        @"1:11: grace notes after this \omit Slur are not supported yet: write \undo"
+            + @" \omit Slur before them")]
+    public void MoreSignsThatAreLeftOut(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Those of a whole staff, and the numbers of the bars
+    [TestCase(
+        @"\omit Staff.Clef c4 \once \hide Staff.BarLine d \undo \omit Staff.Clef e",
+        "Omitted Clef FromHere C3 Quarter, Hidden BarLine Here D3 Quarter,"
+            + " Omitted Clef UntilHere E3 Quarter")]
+    [TestCase(
+        @"\hide Staff.KeySignature \omit Staff.KeyCancellation \omit Staff.TimeSignature"
+            + @" \omit Score.BarNumber c4",
+        "Hidden KeySignature FromHere Omitted KeyCancellation FromHere"
+            + " Omitted TimeSignature FromHere Omitted BarNumber FromHere C3 Quarter")]
+    [TestCase(
+        @"<< { c'4 \omit Staff.BarLine } \\ { e4 } >> d",
+        "C4 Quarter with {E3 Quarter}, Omitted BarLine FromHere D3 Quarter")]
+    [TestCase(@"\omit Clef c4", @"1:11: Clef is not for one voice: write \omit Staff.Clef")]
+    [TestCase(
+        @"\hide BarNumber c4",
+        @"1:11: BarNumber is not for one voice: write \hide Score.BarNumber")]
+    [TestCase(
+        @"\omit Staff.Stem c4",
+        @"1:11: Staff.Stem is only supported for one voice: write \omit Stem")]
+    [TestCase(
+        @"c4 \omit Staff.Clef",
+        @"1:14: nothing is played after this \omit Staff.Clef: a note or rest must follow")]
+    public void SignsOfAStaffThatAreLeftOut(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string SignNames =
+        @"write \omit or \hide with NoteHead, Rest, Stem, Flag, Beam, Dots, Accidental,"
+        + " TupletNumber, TupletBracket, Slur, PhrasingSlur, Tie, Script, Fingering, TextScript,"
+        + " DynamicText, Hairpin, BreathingSign, Staff.Clef, Staff.KeySignature,"
+        + " Staff.KeyCancellation, Staff.TimeSignature, Staff.BarLine or Score.BarNumber, or"
+        + @" \hide c4 for a note without its head";
 
     [TestCase(@"\grace \hide d8 c4", 1)]
     [TestCase(@"\afterGrace \hide c4 { \hide d8 e } f", 2)]
@@ -551,6 +636,10 @@ public class LunaSignTest : LunaTranslatorTest
         @"c4\ppppp c\pppp c\ffff c\fffff c\sf c\sfz c\fz c\rfz c\fp c\sfp",
         "C3 Quarter ppppp, C3 Quarter pppp, C3 Quarter ffff, C3 Quarter fffff, C3 Quarter sf,"
             + " C3 Quarter sfz, C3 Quarter fz, C3 Quarter rfz, C3 Quarter fp, C3 Quarter sfp")]
+    [TestCase(
+        @"c4\sp c\spp c\sff c\n", "C3 Quarter sp, C3 Quarter spp, C3 Quarter sff, C3 Quarter n")]
+    [TestCase(@"r4\n", "- Quarter n")]
+    [TestCase(@"\after 8 \sp c4^\n", "C3 Quarter n (above) later {s Eighth sp}")]
     [TestCase(@"c4\< d\sfz\> e\!", "C3 Quarter <, D3 Quarter sfz >, E3 Quarter !")]
     [TestCase(@"c4\p\sfz", @"1:15: a note has at most one dynamic, and this one has \p already")]
     [TestCase(@"c4\sffz", @"1:13: '\sffz'" + NotInMusic)]
@@ -663,7 +752,8 @@ public class LunaSignTest : LunaTranslatorTest
             + " 'p'.dynamic() 'e', D3 Quarter")]
     // Those before the brace are for all of it, and the last one of a kind counts
     [TestCase(
-        @"c4^\markup\bold\large{ a \medium b \upright \small \normalsize c \tiny { d \huge e } }",
+        @"c4^\markup\bold\large{ a \normal-weight b \upright \small \normalsize c"
+            + @" \tiny { d \huge e } }",
         "C3 Quarter over 'a'.bold().with_size(1) 'b'.with_size(1) 'c'.bold()"
             + " 'd'.bold().with_size(-2) 'e'.bold().with_size(2)")]
     [TestCase(
@@ -674,14 +764,18 @@ public class LunaSignTest : LunaTranslatorTest
     [TestCase(@"c4^\markup \bold """"",
         @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
     [TestCase(@"c4^\markup \bold",
-        @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
+        @"1:14: a \markup needs words after it, as in c4^\markup \italic ""dolce""")]
     [TestCase(
         @"c4^\markup", @"1:14: a \markup needs words after it, as in c4^\markup \italic ""dolce""")]
     [TestCase(@"\markup \bold ""x"" c4",
-        @"1:11: a \markup is only for words over or under a note, right after a ^ or _, as in"
-            + @" c4^\markup \italic ""dolce""")]
-    [TestCase(@"c4^\markup \box a", @"1:14: \box" + OtherCommands)]
-    [TestCase(@"c4^\markup { a \column { b } }", @"1:26: \column" + OtherCommands)]
+        @"1:11: a \markup is only for the words of a \mark, \textMark or \tempo, and for those over"
+            + @" or under a note, right after a ^ or _, as in c4^\markup \italic ""dolce""")]
+    [TestCase(@"c4^\markup \ellipse a", @"1:14: \ellipse" + OtherCommands)]
+    [TestCase(@"c4^\markup \medium a", @"1:14: \medium" + OtherCommands)]
+    [TestCase(@"c4^\markup { a \vcenter { b } }", @"1:26: \vcenter" + OtherCommands)]
+    [TestCase(
+        @"c4^\markup { a#b }",
+        @"1:24: words with a # or $ need quotes, as in ""a#b""")]
     [TestCase(
         @"c4^\markup { più \dynamic forte }",
         @"1:37: a \dynamic has only the letters f, m, n, p, r, s and z, as in \dynamic sfz")]
@@ -693,8 +787,182 @@ public class LunaSignTest : LunaTranslatorTest
     }
 
     private const string OtherCommands =
-        @" is not supported in a \markup: use \bold, \italic, \dynamic, \medium, \upright, \tiny,"
-        + @" \small, \normalsize, \large or \huge";
+        @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight, \upright,"
+        + @" \smallCaps, \tiny, \small, \normalsize, \large, \huge, \smaller, \larger,"
+        + @" \fontsize #3, \super, \sub, \underline, \box, \rounded-box, \circle, \parenthesize,"
+        + @" \center-align, \line, \concat, \column, \left-column, \center-column or"
+        + @" \right-column, or signs such as \sharp, \flat, \note { 4. } #1 and"
+        + @" \musicglyph ""scripts.segno""";
+
+    // Signs and notes are parts like words, of the size that is asked for
+    [TestCase(@"c4^\markup \sharp", "'Sharp'")]
+    [TestCase(@"c4^\markup { B \large \flat }", "'B' 'Flat'.with_size(1)")]
+    [TestCase(
+        @"c4^\markup \concat { \doubleflat \sesquisharp }",
+        "'Joined(DoubleFlat | SharpAndHalf)'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.segno""", "'Segno'")]
+    [TestCase(@"c4^\markup { \musicglyph #""scripts.ufermata"" x }", "'Fermata' 'x'")]
+    [TestCase(@"c4^\markup \note { 4. } #1", "'Quarter. up'")]
+    [TestCase(
+        @"c4^\markup { \note {8} #UP = \note { \breve } #-1 }",
+        "'Eighth up' '=' 'DoubleWhole down'")]
+    [TestCase(@"c4^\markup \center-align ""a b""", "'Centered(a b)'")]
+    [TestCase(
+        @"c4^\markup \parenthesize { \natural a }",
+        "'Parentheses(Natural)' 'Parentheses(a)'")]
+    // A small capital is two steps smaller than a large one
+    [TestCase(@"c4^\markup \smallCaps ""Fine""", "'Joined(F | INE.size -2)'")]
+    [TestCase(@"c4^\markup \caps \bold fine", "'FINE'.bold().with_size(-2)")]
+    [TestCase(@"c4^\markup \smallCaps { A \dynamic mf }", "'A' 'mf'.dynamic()")]
+    public void SignsInWords(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo("C3 Quarter over " + expected));
+    }
+
+    private const string OneLength =
+        @"a \note has one length in its braces, and #1 after them for a stem that goes up or #-1 for"
+        + @" one that goes down, as in c4^\markup \note { 4. } #1";
+
+    [TestCase(@"c4^\markup \note { 4 }", "1:22: " + OneLength)]
+    [TestCase(@"c4^\markup \note { 4 8 } #1", "1:22: " + OneLength)]
+    [TestCase(@"c4^\markup \note { 4 } #0.5", "1:22: " + OneLength)]
+    [TestCase(@"c4^\markup { \note 4 }",
+        @"1:24: a \note has its length in braces, as in c4^\markup \note { 4. } #1")]
+    [TestCase(
+        @"c4^\markup \sans a",
+        @"1:14: a \sans is not supported: there is only one font for words")]
+    public void MistakesInSignsInWords(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    [TestCase(@"c4^\markup \musicglyph ""scripts.none""", "1:22: there is no such sign: use ")]
+    [TestCase(
+        @"c4^\markup { \musicglyph x }",
+        @"1:24: a \musicglyph needs the name of a sign: use ")]
+    public void UnknownSigns(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Does.StartWith(expected));
+    }
+
+    // Also the words of a \textMark, \textEndMark and \sectionLabel
+    [TestCase(@"\textMark \markup \italic x c4", "C3 Quarter from 'x.italic'")]
+    [TestCase(@"\sectionLabel \markup { a \flat } c4", "C3 Quarter from 'a | Flat'")]
+    [TestCase(@"c4 \textEndMark \markup \bold x", "C3 Quarter until 'x.bold'")]
+    public void StyledWordsAtABarline(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Boxes, columns and the like are groups of words, and can be inside each other
+    [TestCase(@"c4^\markup \box ""A""", "C3 Quarter over 'Box(A)'")]
+    [TestCase(@"c4^\markup \circle \bold 1", "C3 Quarter over 'Circle(1.bold)'")]
+    [TestCase(@"c4^\markup \rounded-box A", "C3 Quarter over 'RoundedBox(A)'")]
+    [TestCase(@"c4^\markup \bold \underline u", "C3 Quarter over 'Underline(u.bold)'")]
+    [TestCase(
+        @"c4^\markup \column { a ""b c"" }",
+        "C3 Quarter over 'Column(a | b c)'")]
+    [TestCase(
+        @"c4_\markup { x \center-column { a b } \right-column { c d } y }",
+        "C3 Quarter under 'x' 'CenterColumn(a | b)' 'RightColumn(c | d)' 'y'")]
+    [TestCase(@"c4^\markup \left-column { a b }", "C3 Quarter over 'LeftColumn(a | b)'")]
+    // Words that are together have no space between them, and are smaller when they are raised
+    [TestCase(
+        @"c4^\markup \concat { x \super 2 }",
+        "C3 Quarter over 'Joined(x | Raised(2.size -3))'")]
+    [TestCase(
+        @"c4^\markup { \concat { H \sub 2 O } a }",
+        "C3 Quarter over 'Joined(H | Lowered(2.size -3) | O)' 'a'")]
+    [TestCase(@"c4^\markup \concat { a ""b c"" d }", "C3 Quarter over 'Joined(ab cd)'")]
+    // A command before braces is for each thing in them, and braces in a list are a part of it
+    [TestCase(@"c4^\markup \box { a \bold b }", "C3 Quarter over 'Box(a)' 'Box(b.bold)'")]
+    [TestCase(@"c4^\markup \box \column { a b }", "C3 Quarter over 'Box(Column(a | b))'")]
+    [TestCase(
+        @"c4^\markup \column { a \bold { b c } }",
+        "C3 Quarter over 'Column(a | b.bold | c.bold)'")]
+    [TestCase(@"c4^\markup \column \bold { a b }", "C3 Quarter over 'Column(a.bold | b.bold)'")]
+    [TestCase(
+        @"c4^\markup \column { a \line { b c } }",
+        "C3 Quarter over 'Column(a | Line(b c))'")]
+    // A \fontsize adds to the size, while the names of sizes take its place
+    [TestCase(@"c4^\markup \fontsize #3 ""big""", "C3 Quarter over 'big'.with_size(3)")]
+    [TestCase(
+        @"c4^\markup { \large { a \fontsize #-2 b } \fontsize #2 \large c }",
+        "C3 Quarter over 'a'.with_size(1) 'b'.with_size(-1) 'c'.with_size(1)")]
+    [TestCase(
+        @"c4^\markup { \larger a \smaller b }",
+        "C3 Quarter over 'a'.with_size(1) 'b'.with_size(-1)")]
+    [TestCase(
+        @"c4^\markup \fontsize #2 \column { a b }",
+        "C3 Quarter over 'Column 2(a.size 2 | b.size 2)'")]
+    [TestCase(@"c4^\markup \huge \box a", "C3 Quarter over 'Box 2(a.size 2)'")]
+    [TestCase(@"c4^\markup { ""#1"" }", "C3 Quarter over '#1'")]
+    [TestCase(@"c4^\markup \fontsize 3 a", "1:14: " + NoSteps)]
+    [TestCase(@"c4^\markup \fontsize #2.5 a", "1:14: " + NoSteps)]
+    [TestCase(@"c4^\markup { \fontsize #'x a }", "1:24: " + NoSteps)]
+    [TestCase(
+        @"c4^\markup \fontsize #13 a",
+        "1:14: these words would be 13 steps larger than usual: at most 12 can be drawn")]
+    [TestCase(
+        @"c4^\markup \fontsize #-10 \super a",
+        "1:14: these words would be 13 steps smaller than usual: at most 12 can be drawn")]
+    [TestCase(@"c4^\markup { #3 a }", "1:24: " + NoNumber)]
+    [TestCase(@"c4^\markup \bold #3 a", "1:14: " + NoNumber)]
+    [TestCase(
+        @"c4^\markup \column a",
+        @"1:14: a \column has its words in braces right after it, as in \column { a b }")]
+    [TestCase(
+        @"c4^\markup \concat \line { a b }",
+        @"1:14: a \concat has its words in braces right after it, as in \concat { a b }")]
+    [TestCase(
+        @"c4^\markup { \column { } a }",
+        @"1:24: this \markup has no words, as in c4^\markup \italic ""dolce""")]
+    [TestCase(
+        @"c4^\markup \underline \box \underline a",
+        "1:14: these words have a line under them already")]
+    [TestCase(
+        @"c4^\markup \box \box \box \box \box \box \box \box \box a",
+        @"1:14: these are too many commands such as \box or \column inside each other: at most 8")]
+    public void GroupsOfWords(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string NoSteps =
+        @"a \fontsize needs a # and a whole number after it, as in \fontsize #3 or \fontsize #-2";
+
+    private const string NoNumber =
+        @"a # is only for the whole number after a \fontsize, as in \fontsize #3: write words that"
+        + " have one between quotes";
+
+    // A \mark or \tempo can have the same words; those of a \tempo are bold
+    [TestCase(@"\mark \markup \box ""A"" c4", "C3 Quarter mark 'Box(A)'")]
+    [TestCase(@"\mark \markup Solo c4", "C3 Quarter mark 'Solo'")]
+    [TestCase(@"\tempo \markup \italic ""Lento"" c4", "C3 Quarter 'Lento.bold.italic'")]
+    [TestCase(
+        @"\tempo \markup { \box Fast \normal-weight now } 4 = 60 c4",
+        "C3 Quarter at 60 Quarter 'Box(Fast.bold) | now'")]
+    [TestCase(@"\tempo \markup Lento c4", "C3 Quarter 'Lento'")]
+    [TestCase(
+        @"c4 \tempo \markup Lento 8",
+        @"1:35: a length right after the words of a \tempo is for its speed, as in \tempo"
+            + @" ""Allegro"" 4 = 90: write out the note, like c4")]
+    public void MarksAndTemposWithStyles(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // All staves share one \mark, so two at the same time have the same words and styles
+    [TestCase(@"\box A", @"\box A", "same")]
+    [TestCase(@"\box A", @"\circle A", "1:69: another \\mark is at the same time,"
+        + " on line 1: all staves of a score share one")]
+    public void StavesShareStyledMarks(string first, string second, string expected)
+    {
+        string score = TranslateScore(
+            @"\new Staff { c1 \mark \markup " + first + @" d } \new Staff { c1 \mark \markup "
+                + second + " d }");
+        Assert.That(score.StartsWith("1:") ? score : "same", Is.EqualTo(expected));
+    }
 
     private const string NoSideOver =
         @"1:13: a ^ must be right in front of words or a sign, like c4^""dolce"", c4^., c4^1,"

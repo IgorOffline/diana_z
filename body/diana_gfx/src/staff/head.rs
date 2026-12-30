@@ -1,6 +1,6 @@
 //! The heads of notes in all their shapes
 
-use diana_music::{Duration, Event, HeadShape};
+use diana_music::{Duration, Event, HeadShape, Omission};
 
 use super::beam::STEM_FROM_HEAD;
 use super::canvas::Canvas;
@@ -41,6 +41,9 @@ impl Engraver {
         let duration = event.length().duration;
         if event.pitches().is_empty() {
             return Some(scale_of(event) * self.width(smufl::notehead(duration))?);
+        }
+        if event.omits(Omission::NoteHead) {
+            return Some(0.0);
         }
         let mut widest = 0.0_f32;
         for &pitch in event.pitches() {

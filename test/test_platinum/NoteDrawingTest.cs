@@ -589,9 +589,59 @@ public class NoteDrawingTest : DrawingTest
     [TestCase(
         @"\once \omit TupletNumber \tuplet 3/2 { d8 e f } \tuplet 3/2 { d e f } r2",
         "6 head, 1 half rest, 1 triplet, 6 stem, 2 beam")]
+    [TestCase(@"\omit NoteHead d4. e8 c,2", "1 dot, 1 eighth flag down, 3 stem")]
+    [TestCase(@"\omit Rest r4 d d r", "2 quarter stem down")]
+    [TestCase(
+        @"\omit Beam d8 e r4 \undo \omit Beam d8 e r4",
+        "4 head, 2 quarter rest, 4 stem, 1 beam")]
+    [TestCase(@"\omit Tie d2~ d", "2 half stem down")]
+    [TestCase(@"\omit Slur d2( d)", "2 half stem down")]
+    [TestCase(@"\omit Script d4-. d\fermata d2", "1 half stem down, 2 quarter stem down")]
+    [TestCase(@"\omit Fingering d2-. d-1", "2 half stem down, 1 staccato above")]
+    [TestCase(@"\omit DynamicText d2\p \once \hide BreathingSign d\breathe", "2 half stem down")]
     public void SignsThatAreLeftOut(string notes, string expected)
     {
         Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Hidden ones are not drawn either, but the first stem hides its beams too
+    [TestCase(@"\hide Stem d4 d8 r d2", "2 head, 1 half head, 1 eighth rest")]
+    [TestCase(@"\hide Stem d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest")]
+    [TestCase(@"\once \hide Stem d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest, 1 stem")]
+    [TestCase(
+        @"d8 \once \hide Stem e r4 r2",
+        "2 head, 1 half rest, 1 quarter rest, 1 stem, 1 beam")]
+    [TestCase(@"\hide Flag d8 r d16 r8. r2", "2 head, 1 dot, 1 half rest, 2 eighth rest, 2 stem")]
+    [TestCase(@"\hide Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest, 1 eighth rest")]
+    [TestCase(
+        @"\hide Accidental cis4 dis r2",
+        "1 quarter stem up, 1 quarter stem down, 1 half rest")]
+    [TestCase(
+        @"\hide TupletNumber \tuplet 3/2 { d4 e f } r2",
+        "3 quarter stem down, 1 half rest, 2 stem")]
+    [TestCase(
+        @"\hide TupletBracket \tuplet 3/2 { d4 e f } r2",
+        "3 quarter stem down, 1 half rest, 1 triplet")]
+    [TestCase(@"\hide NoteHead d4. e8 d2", "1 dot, 1 eighth flag down, 3 stem")]
+    [TestCase(@"\hide Rest r4 d d r", "2 quarter stem down")]
+    [TestCase(@"\hide Beam d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest, 2 stem")]
+    [TestCase(@"\once \hide Tie d4~ d~ d2", "1 half stem down, 2 quarter stem down, 1 tie")]
+    [TestCase(@"\hide Slur \hide Hairpin d2(\< d)\!", "2 half stem down")]
+    [TestCase(@"\hide Script d4-. d\fermata d2", "1 half stem down, 2 quarter stem down")]
+    [TestCase(
+        @"\hide Fingering \hide DynamicText d2-.\p d-1",
+        "2 half stem down, 1 staccato above")]
+    public void SignsThatAreHidden(string notes, string expected)
+    {
+        Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Each quarter of a \tupletSpan 4 has a number of its own
+    [TestCase(@"\tupletSpan 4 \tuplet 3/2 { d8 e f d e f } r2", "2 triplet")]
+    [TestCase(@"\tupletSpan 2 \tuplet 3/2 { d8 e f d e f } r2", "1 triplet")]
+    public void TupletSpan(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // Slashes are hollow from a half on, and have no accidentals

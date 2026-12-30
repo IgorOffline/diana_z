@@ -1,0 +1,219 @@
+package luna;
+
+import compiler.CompileError;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.antlr.v4.runtime.ParserRuleContext;
+
+/** Reads what a staff sounds like: midiInstrument = "violin", in its \with or after a \set */
+final class InstrumentReader {
+  static final String FIELD = "midiInstrument";
+
+  static final String NOT_FOR_DRUMS =
+      "drums have sounds of their own, so a drum staff has no midiInstrument";
+
+  /** What a staff without one sounds like */
+  static final String DEFAULT = "AcousticGrand";
+
+  /** The instruments of General MIDI, in the order of their numbers */
+  private static final List<String> NAMES =
+      Arrays.asList(
+          "acoustic grand",
+          "bright acoustic",
+          "electric grand",
+          "honky-tonk",
+          "electric piano 1",
+          "electric piano 2",
+          "harpsichord",
+          "clav",
+          "celesta",
+          "glockenspiel",
+          "music box",
+          "vibraphone",
+          "marimba",
+          "xylophone",
+          "tubular bells",
+          "dulcimer",
+          "drawbar organ",
+          "percussive organ",
+          "rock organ",
+          "church organ",
+          "reed organ",
+          "accordion",
+          "harmonica",
+          "concertina",
+          "acoustic guitar (nylon)",
+          "acoustic guitar (steel)",
+          "electric guitar (jazz)",
+          "electric guitar (clean)",
+          "electric guitar (muted)",
+          "overdriven guitar",
+          "distorted guitar",
+          "guitar harmonics",
+          "acoustic bass",
+          "electric bass (finger)",
+          "electric bass (pick)",
+          "fretless bass",
+          "slap bass 1",
+          "slap bass 2",
+          "synth bass 1",
+          "synth bass 2",
+          "violin",
+          "viola",
+          "cello",
+          "contrabass",
+          "tremolo strings",
+          "pizzicato strings",
+          "orchestral harp",
+          "timpani",
+          "string ensemble 1",
+          "string ensemble 2",
+          "synthstrings 1",
+          "synthstrings 2",
+          "choir aahs",
+          "voice oohs",
+          "synth voice",
+          "orchestra hit",
+          "trumpet",
+          "trombone",
+          "tuba",
+          "muted trumpet",
+          "french horn",
+          "brass section",
+          "synthbrass 1",
+          "synthbrass 2",
+          "soprano sax",
+          "alto sax",
+          "tenor sax",
+          "baritone sax",
+          "oboe",
+          "english horn",
+          "bassoon",
+          "clarinet",
+          "piccolo",
+          "flute",
+          "recorder",
+          "pan flute",
+          "blown bottle",
+          "shakuhachi",
+          "whistle",
+          "ocarina",
+          "lead 1 (square)",
+          "lead 2 (sawtooth)",
+          "lead 3 (calliope)",
+          "lead 4 (chiff)",
+          "lead 5 (charang)",
+          "lead 6 (voice)",
+          "lead 7 (fifths)",
+          "lead 8 (bass+lead)",
+          "pad 1 (new age)",
+          "pad 2 (warm)",
+          "pad 3 (polysynth)",
+          "pad 4 (choir)",
+          "pad 5 (bowed)",
+          "pad 6 (metallic)",
+          "pad 7 (halo)",
+          "pad 8 (sweep)",
+          "fx 1 (rain)",
+          "fx 2 (soundtrack)",
+          "fx 3 (crystal)",
+          "fx 4 (atmosphere)",
+          "fx 5 (brightness)",
+          "fx 6 (goblins)",
+          "fx 7 (echoes)",
+          "fx 8 (sci-fi)",
+          "sitar",
+          "banjo",
+          "shamisen",
+          "koto",
+          "kalimba",
+          "bagpipe",
+          "fiddle",
+          "shanai",
+          "tinkle bell",
+          "agogo",
+          "steel drums",
+          "woodblock",
+          "taiko drum",
+          "melodic tom",
+          "synth drum",
+          "reverse cymbal",
+          "guitar fret noise",
+          "breath noise",
+          "seashore",
+          "bird tweet",
+          "telephone ring",
+          "helicopter",
+          "applause",
+          "gunshot");
+
+  /** How many names an error lists at most */
+  private static final int MOST_NAMES = 8;
+
+  private InstrumentReader() {}
+
+  /** \with { midiInstrument = "violin" } -> Violin, a diana_music Instrument; null without one */
+  static String instrument(LunaParser.WithContext ctx) {
+    LunaParser.FieldContext field = field(ctx);
+    if (field == null) {
+      return null;
+    }
+    return instrument(HeaderReader.words(field, "violin"), field);
+  }
+
+  static LunaParser.FieldContext field(LunaParser.WithContext ctx) {
+    if (ctx == null) {
+      return null;
+    }
+    for (LunaParser.FieldContext field : ctx.field()) {
+      if (field.FIELD_OVERRIDE() == null && field.name.getText().equals(FIELD)) {
+        return field;
+      }
+    }
+    return null;
+  }
+
+  /** \set Staff.midiInstrument = "violin" -> Violin */
+  static String instrument(LunaParser.InstrumentContext ctx) {
+    return instrument(SymbolReader.words(ctx.name), ctx);
+  }
+
+  private static String instrument(String name, ParserRuleContext ctx) {
+    if (!NAMES.contains(name)) {
+      throw CompileError.at(ctx, "there is no instrument \"" + name + "\": " + advice(name));
+    }
+    // electric guitar (jazz) -> ElectricGuitarJazz
+    String rust = "";
+    for (String word : name.split("[^a-z0-9]+")) {
+      rust += word.substring(0, 1).toUpperCase() + word.substring(1);
+    }
+    return rust;
+  }
+
+  /** What to write instead: names that share a word with this one, or else a few of all names */
+  private static String advice(String wrong) {
+    String name = wrong.toLowerCase();
+    if (NAMES.contains(name)) {
+      return "write it as \"" + name + "\"";
+    }
+    if (name.contains("piano")) {
+      return "a piano is an \"acoustic grand\", and there are also \"electric piano 1\" and"
+          + " \"honky-tonk\"";
+    }
+    List<String> similar = new ArrayList<String>();
+    for (String word : name.split("[^a-z]+")) {
+      for (String other : NAMES) {
+        boolean isSimilar = word.length() > 2 && other.contains(word);
+        if (isSimilar && !similar.contains(other) && similar.size() < MOST_NAMES) {
+          similar.add(other);
+        }
+      }
+    }
+    if (similar.isEmpty()) {
+      return "it needs a name of General MIDI, such as \"acoustic grand\", \"violin\", \"cello\","
+          + " \"flute\", \"trumpet\", \"church organ\" or \"acoustic guitar (nylon)\"";
+    }
+    return "there is \"" + String.join("\", \"", similar) + "\"";
+  }
+}

@@ -3,16 +3,22 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import luna.Music.Clef;
 import luna.Music.Key;
 import luna.Music.Length;
 import luna.Music.Pitch;
 import luna.Music.Tempo;
+import luna.Music.TextPart;
 import luna.Music.Time;
+import org.antlr.v4.runtime.CommonToken;
 import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.tree.TerminalNode;
 
 /** Reads what is written with one sign or word: a pitch, length, key, clef, time or tempo */
 final class SymbolReader {
@@ -58,8 +64,9 @@ final class SymbolReader {
   /** What \clef may have after it, and the constants of the diana_music Clef */
   private static final Map<String, String> CLEFS = new HashMap<String, String>();
 
-  /** What may be after such a name, all of it between quotes, and how many octaves higher it is */
-  private static final Map<String, Integer> CLEF_NUMBERS = new HashMap<String, Integer>();
+  /** What may be after such a name, all of it between quotes: _8, ^15, _(8) or ^[8] */
+  private static final Pattern CLEF_NUMBER =
+      Pattern.compile("([_^])(8|15|\\(8\\)|\\(15\\)|\\[8\\]|\\[15\\])$");
 
   /** What \key may have after its tonic, and the diana_music Mode; two modes have two names */
   private static final Map<String, String> MODES = new HashMap<String, String>();
@@ -69,6 +76,8 @@ final class SymbolReader {
     CLEFS.put("violin", "TREBLE");
     CLEFS.put("G", "TREBLE");
     CLEFS.put("G2", "TREBLE");
+    CLEFS.put("GG", "DOUBLE_G");
+    CLEFS.put("tenorG", "TENOR_G");
     CLEFS.put("french", "FRENCH");
     CLEFS.put("soprano", "SOPRANO");
     CLEFS.put("mezzosoprano", "MEZZO_SOPRANO");
@@ -82,11 +91,6 @@ final class SymbolReader {
     CLEFS.put("subbass", "SUBBASS");
     CLEFS.put("percussion", "PERCUSSION");
     CLEFS.put("varpercussion", "PERCUSSION_BOX");
-
-    CLEF_NUMBERS.put("_8", -1);
-    CLEF_NUMBERS.put("^8", 1);
-    CLEF_NUMBERS.put("_15", -2);
-    CLEF_NUMBERS.put("^15", 2);
 
     MODES.put("\\major", "Major");
     MODES.put("\\ionian", "Major");
@@ -156,14 +160,19 @@ final class SymbolReader {
               : "with this * it is too short: it lasts at least as long as a 256th");
     }
     // 4/6 is the same as 2/3, and 3/3 is nothing
-    int common = times;
-    int rest = part;
+    int common = commonDivisor(times, part);
+    return length.multiplied(times / common, part / common);
+  }
+
+  static int commonDivisor(int one, int other) {
+    int common = one;
+    int rest = other;
     while (rest > 0) {
       int next = common % rest;
       common = rest;
       rest = next;
     }
-    return length.multiplied(times / common, part / common);
+    return common;
   }
 
   static int factor(String digits) {
@@ -181,31 +190,52 @@ final class SymbolReader {
       throw CompileError.at(ctx, "this must be a pitch like c', not a drum like " + ctx.getText());
     }
     Token name = ctx.NOTE_NAME().getSymbol();
-    return new Pitch(letter(name), accidental(name), octave);
+    return new Pitch(NoteName.letter(name), NoteName.accidental(name), octave);
   }
 
   /** 4. -> a dotted quarter */
   static Length written(LunaParser.LengthContext ctx) {
-    String number = ctx.duration.getText();
+    List<Token> dots = new ArrayList<Token>();
+    for (TerminalNode dot : ctx.DOT()) {
+      dots.add(dot.getSymbol());
+    }
+    return written(ctx.duration, ctx.duration.getText(), dots);
+  }
+
+  /** The same for 4.*2/3 after a syllable, which is only one token */
+  static Length ofSyllable(Token token) {
+    String[] parts = token.getText().split("\\*");
+    String number = parts[0].trim().replace(".", "");
+    List<Token> dots = Collections.nCopies(parts[0].trim().length() - number.length(), token);
+    Length length = written(token, number, dots);
+    if (parts.length == 1) {
+      return length;
+    }
+    CommonToken factor = new CommonToken(token);
+    factor.setText(parts[1].trim());
+    return multiplied(length, factor);
+  }
+
+  /** The length of a number such as 4, or \breve, with these dots */
+  static Length written(Token written, String number, List<Token> dots) {
     String duration = Music.DURATIONS.get(number);
     if (duration == null) {
       throw CompileError.at(
-          ctx.duration,
+          written,
           "duration "
               + number
               + " is not supported: use \\longa, \\breve, 1, 2, 4, 8, 16, 32, 64, 128 or 256");
     }
-    if (ctx.DOT().size() > MAX_DOTS) {
-      throw CompileError.at(
-          ctx.DOT(MAX_DOTS).getSymbol(), "at most " + MAX_DOTS + " dots, like d4..");
+    if (dots.size() > MAX_DOTS) {
+      throw CompileError.at(dots.get(MAX_DOTS), "at most " + MAX_DOTS + " dots, like d4..");
     }
-    if (duration.equals("HundredTwentyEighth") && ctx.DOT().size() > 1) {
-      throw CompileError.at(ctx.DOT(1).getSymbol(), "a 128th has at most one dot, like d128.");
+    if (duration.equals("HundredTwentyEighth") && dots.size() > 1) {
+      throw CompileError.at(dots.get(1), "a 128th has at most one dot, like d128.");
     }
-    if (duration.equals("TwoHundredFiftySixth") && !ctx.DOT().isEmpty()) {
-      throw CompileError.at(ctx.DOT(0).getSymbol(), "a 256th has no dots, like d256");
+    if (duration.equals("TwoHundredFiftySixth") && !dots.isEmpty()) {
+      throw CompileError.at(dots.get(0), "a 256th has no dots, like d256");
     }
-    return new Length(duration, ctx.DOT().size());
+    return new Length(duration, dots.size());
   }
 
   /** "Allegro" -> what is between the quotes */
@@ -241,7 +271,7 @@ final class SymbolReader {
   }
 
   /** 4. = 60; its beat is not a length for the notes after it */
-  static Tempo tempo(String words, LunaParser.SpeedContext ctx) {
+  static Tempo tempo(List<TextPart> words, LunaParser.SpeedContext ctx) {
     Length beat = written(ctx.beat);
     if (beat.duration.equals("Longa") || Music.TICKS.get(beat.duration) < TICKS_PER_32ND) {
       throw CompileError.at(
@@ -314,7 +344,7 @@ final class SymbolReader {
     }
   }
 
-  /** \bar "||" -> Double */
+  /** \bar "||" -> Double, and \bar "" -> Hidden: no line, but a line of music may end there */
   static String barline(LunaParser.BarlineContext ctx) {
     if (ctx.SECTION() != null) {
       return "Double";
@@ -333,13 +363,22 @@ final class SymbolReader {
         return "Dotted";
       case "'":
         return "Tick";
+      case "":
+        return "Hidden";
+      case ".|:":
+        return "RepeatStart";
+      case ":|.":
+        return "RepeatEnd";
+      case ":..:":
+        return "RepeatBoth";
       default:
         throw CompileError.at(
             ctx.kind,
             "\\bar "
                 + text
-                + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots"
-                + " or \"'\" for a tick; repeat signs come from \\repeat volta 2 { }");
+                + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots,"
+                + " \"'\" for a tick, \"\" for none, or \".|:\", \":|.\" or \":..:\" for repeat"
+                + " signs that are only drawn, as \\repeat volta 2 { } plays them");
     }
   }
 
@@ -352,28 +391,41 @@ final class SymbolReader {
             ctx.CLEF_NAME().getSymbol(),
             "a clef with a number needs quotes, like \\clef \"" + name + "\"");
       }
-      return new Clef(CLEFS.get(ctx.CLEF_NAME().getText()), 0);
+      return new Clef(CLEFS.get(ctx.CLEF_NAME().getText()), 0, "Plain");
     }
     String written = ctx.name.getText();
     String name = written.substring(1, written.length() - 1);
     int octaves = 0;
-    for (Map.Entry<String, Integer> number : CLEF_NUMBERS.entrySet()) {
-      if (name.endsWith(number.getKey())) {
-        name = name.substring(0, name.length() - number.getKey().length());
-        octaves = number.getValue();
-        break;
+    String look = "Plain";
+    Matcher number = CLEF_NUMBER.matcher(name);
+    if (number.find()) {
+      name = name.substring(0, number.start());
+      octaves = number.group(2).contains("8") ? 1 : 2;
+      if (number.group(1).equals("_")) {
+        octaves = -octaves;
+      }
+      if (number.group(2).startsWith("(")) {
+        look = "InParentheses";
+      } else if (number.group(2).startsWith("[")) {
+        look = "InBrackets";
       }
     }
     if (!CLEFS.containsKey(name)) {
       throw CompileError.at(ctx.name, "clef " + written + LunaError.UNKNOWN_CLEF);
     }
-    return new Clef(CLEFS.get(name), octaves);
+    return new Clef(CLEFS.get(name), octaves, look);
   }
 
   /** \key d \major -> D major */
   static Key key(LunaParser.KeySignatureContext ctx) {
     Token tonic = ctx.NOTE_NAME().getSymbol();
-    return new Key(letter(tonic), accidental(tonic), MODES.get(ctx.SCALE().getText()));
+    Pitch pitch = new Pitch(NoteName.letter(tonic), NoteName.accidental(tonic), 0);
+    if (pitch.isBetweenKeys()) {
+      throw CompileError.at(
+          tonic,
+          "a key cannot start on " + tonic.getText() + ": no key signature has quarter tones");
+    }
+    return new Key(pitch.letter, pitch.accidental, MODES.get(ctx.SCALE().getText()));
   }
 
   static Time time(LunaParser.TimeSignatureContext ctx) {
@@ -432,19 +484,20 @@ final class SymbolReader {
     }
   }
 
-  /** fis -> F */
-  private static String letter(Token name) {
-    return name.getText().substring(0, 1).toUpperCase();
-  }
-
-  /** fis -> Sharp, bes -> Flat, d -> Natural */
-  private static String accidental(Token name) {
-    return Music.ACCIDENTALS.get(name.getText().substring(1));
-  }
-
-  /** \accidentalStyle modern-cautionary -> ModernCautionary */
-  static String accidentalStyle(LunaParser.AccidentalStyleContext ctx) {
+  /**
+   * \accidentalStyle modern-cautionary -> ModernCautionary
+   *
+   * @param isInPiano whether other staves of a piano are joined to this one
+   */
+  static String accidentalStyle(LunaParser.AccidentalStyleContext ctx, boolean isInPiano) {
     String text = ctx.getText().replace("\"", "");
+    if (text.contains("Staff.piano")) {
+      throw CompileError.at(
+          ctx, "a piano style is for all staves of its piano: write it without the Staff.");
+    }
+    if (text.contains("piano") && !isInPiano) {
+      throw CompileError.at(ctx, "a piano style is only for the staves of a \\new PianoStaff");
+    }
     String name = text.replaceFirst("\\\\accidentalStyle\\s+", "").replaceFirst("^Staff\\.", "");
     if (name.equals("default")) {
       return "Default";
@@ -452,6 +505,16 @@ final class SymbolReader {
       return "Modern";
     } else if (name.equals("modern-cautionary")) {
       return "ModernCautionary";
+    } else if (name.equals("neo-modern")) {
+      return "NeoModern";
+    } else if (name.equals("neo-modern-cautionary")) {
+      return "NeoModernCautionary";
+    } else if (name.equals("teaching")) {
+      return "Teaching";
+    } else if (name.equals("piano")) {
+      return "Piano";
+    } else if (name.equals("piano-cautionary")) {
+      return "PianoCautionary";
     } else if (name.equals("forget")) {
       return "Forget";
     } else if (name.equals("dodecaphonic")) {

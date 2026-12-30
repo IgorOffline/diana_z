@@ -13,7 +13,7 @@ use super::system::System;
 use crate::{Engraver, smufl};
 
 /// A rest for more bars than these is a thick line
-const MOST_BARS_IN_SIGNS: u32 = 10;
+pub(super) const MOST_BARS_IN_SIGNS: u32 = 10;
 /// All in staff spaces: between two signs, and between the number and what is under it
 const SIGN_GAP: f32 = 2.0;
 const NUMBER_CLEARANCE: f32 = 0.4;
@@ -60,6 +60,12 @@ fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
     for part in parts {
         for voice in &part.voices {
             let events = &voice.placed.events;
+            // A syllable that comes while they go on needs a bar of its own
+            for (_, placed) in events.range(start..bar.end) {
+                if !placed.event.laters().is_empty() {
+                    return false;
+                }
+            }
             // The music of a staff may be over before that of others is
             if events.range(start..bar.end).next().is_none() {
                 continue;
@@ -70,7 +76,9 @@ fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
             let Some(is_asked) = placed.event.rest_goes_on() else {
                 return false;
             };
-            if placed.event.chord_name().is_some() {
+            let has_lyrics =
+                !placed.event.syllables().is_empty() || !placed.event.verse_numbers().is_empty();
+            if placed.event.chord_name().is_some() || has_lyrics {
                 return false;
             }
             is_compressed |= is_asked;
@@ -106,7 +114,7 @@ impl Engraver {
         (left, right): (f32, f32),
         voice: &mut Voice,
     ) -> Option<()> {
-        let lines = system.lines;
+        let lines = system.lines_of(layout.placed.staff);
         let rest = &layout.placed.event;
         let mut width = self.bar_rest_width(lines, rest)?;
         if rest.bar_count() > MOST_BARS_IN_SIGNS {
@@ -122,7 +130,11 @@ impl Engraver {
         } else {
             self.event(canvas, system, layout, at, voice)?;
         }
-        voice.boxes.last_mut()?.start = start.x;
+        let rest_box = voice.boxes.last_mut()?;
+        rest_box.start = start.x;
+        // They are where the bar starts, not under the rest in its middle
+        rest_box.syllables.clear();
+        rest_box.verse_numbers.clear();
         Some(())
     }
 
@@ -138,6 +150,9 @@ impl Engraver {
         let rest = &layout.placed.event;
         let scale = scale_of(rest);
         let mut rest_box = EventBox::new(lines, layout, at, width);
+        if lines.is_row() {
+            return Some(rest_box);
+        }
         let y = lines.y(at.staff, lines.middle_position() + layout.rest_position);
         if rest.bar_count() > MOST_BARS_IN_SIGNS {
             canvas.line(at.x, at.x + width, y, LINE_THICKNESS * space);

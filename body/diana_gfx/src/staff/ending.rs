@@ -23,7 +23,7 @@ const DOT_SCALE: f32 = 0.5;
 const NUMBER_GAP: f32 = 0.6;
 
 /// Where an ending is, in ticks
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct EndingSpan {
     pub(super) ending: Ending,
     pub(super) start: u32,
@@ -50,7 +50,7 @@ pub(super) fn endings(parts: &[Part]) -> BTreeMap<u32, EndingSpan> {
             let end = tick + placed.event.ticks();
             if let Some(ending) = placed.event.ending() {
                 open.push(EndingSpan {
-                    ending,
+                    ending: ending.clone(),
                     start: tick,
                     end,
                     depth: open.len(),
@@ -117,8 +117,8 @@ impl Engraver {
     ) -> Option<()> {
         let lines = system.lines;
         let space = lines.space;
-        let staff_top = system.staves[0] + lines.height();
-        let mut hook_end = staff_top + STAFF_CLEARANCE * space;
+        let staff_top = system.top_line(system.top());
+        let mut hook_end = system.barline_top(system.top()) + STAFF_CLEARANCE * space;
         for bracket in brackets {
             let under = highest(
                 &top.voices[0].boxes,
@@ -132,9 +132,13 @@ impl Engraver {
         let thickness = THICKNESS * space;
         for bracket in brackets {
             canvas.line(bracket.left, bracket.right, y, thickness);
-            if let Some(ending) = bracket.number {
+            if let Some(ending) = &bracket.number {
                 canvas.rect(bracket.left, hook_end, thickness, HOOK * space);
-                self.passes(canvas, ending, bracket.left + NUMBER_LEFT * space, y, space)?;
+                let x = bracket.left + NUMBER_LEFT * space;
+                let width = self.passes(&mut Canvas::new(), ending, 0.0, 0.0, space, 1.0)?;
+                let room = bracket.right - x - NUMBER_UNDER * space;
+                let scale = if width > room { room / width } else { 1.0 };
+                self.passes(canvas, ending, x, y, space, scale)?;
             }
             if bracket.has_right_hook {
                 let x = bracket.right - thickness;
@@ -151,48 +155,65 @@ impl Engraver {
         Some(())
     }
 
-    /// 1. for one pass, 1. 2. for two, and 1.–3. for more, from `x` and under the line at `y`
+    /// Draws 1. for one pass, 1. 2. for two, and 1.–3. for more that follow each other, or
+    /// 1.–3. 5. with others after them, from `x` and under the line at `y`; returns where they end
     fn passes(
         &self,
         canvas: &mut Canvas,
-        ending: Ending,
+        ending: &Ending,
         x: f32,
         y: f32,
         space: f32,
-    ) -> Option<()> {
-        let end = self.pass(canvas, ending.first, x, y, space)?;
-        if ending.last == ending.first {
-            return Some(());
+        scale: f32,
+    ) -> Option<f32> {
+        let mut end = x;
+        let mut start = x;
+        let gap = scale * NUMBER_GAP * space;
+        for &(first, last) in ending.ranges() {
+            end = self.pass(canvas, first, start, y, space, scale)?;
+            start = end + gap;
+            if last == first {
+                continue;
+            }
+            if last > first + 1 {
+                let bounds = self.outline(smufl::small_digits(1)[0])?.bounds;
+                let height = scale * (bounds.y_max - bounds.y_min);
+                let middle = y - NUMBER_UNDER * space - height / 2.0;
+                let digit_gap = scale * DIGIT_GAP * space;
+                let thickness = scale * THICKNESS * space;
+                canvas.line(end + digit_gap, start - digit_gap, middle, thickness);
+            }
+            end = self.pass(canvas, last, start, y, space, scale)?;
+            start = end + gap;
         }
-        let next = end + NUMBER_GAP * space;
-        if ending.last > ending.first + 1 {
-            let bounds = self.outline(smufl::small_digits(1)[0])?.bounds;
-            let middle = y - NUMBER_UNDER * space - (bounds.y_max - bounds.y_min) / 2.0;
-            canvas.line(
-                end + DIGIT_GAP * space,
-                next - DIGIT_GAP * space,
-                middle,
-                THICKNESS * space,
-            );
-        }
-        self.pass(canvas, ending.last, next, y, space)?;
-        Some(())
+        Some(end)
     }
 
-    fn pass(&self, canvas: &mut Canvas, pass: u32, x: f32, y: f32, space: f32) -> Option<f32> {
+    /// The number of one pass and its dot; returns where that ends
+    fn pass(
+        &self,
+        canvas: &mut Canvas,
+        pass: u32,
+        x: f32,
+        y: f32,
+        space: f32,
+        scale: f32,
+    ) -> Option<f32> {
         let mut end = x;
         let mut base = y;
         for digit in smufl::small_digits(pass) {
-            base = y - NUMBER_UNDER * space - self.outline(digit)?.bounds.y_max;
-            end += canvas.glyph(self, digit, end, base)? + DIGIT_GAP * space;
+            base = y - NUMBER_UNDER * space - scale * self.outline(digit)?.bounds.y_max;
+            let width = canvas.scaled_glyph(self, digit, end, base, scale)?;
+            end += width + scale * DIGIT_GAP * space;
         }
         let dot = self.outline(smufl::TEMPO_DOT)?.bounds;
+        let dot_scale = scale * DOT_SCALE;
         let width = canvas.scaled_glyph(
             self,
             smufl::TEMPO_DOT,
             end,
-            base - DOT_SCALE * dot.y_min,
-            DOT_SCALE,
+            base - dot_scale * dot.y_min,
+            dot_scale,
         )?;
         Some(end + width)
     }
@@ -228,7 +249,11 @@ fn brackets(system: &System, edges: &BTreeMap<u32, Edge>, line_end: f32) -> Vec<
         brackets.push(Bracket {
             left,
             right,
-            number: starts_here.then_some(span.ending),
+            number: if starts_here {
+                Some(span.ending.clone())
+            } else {
+                None
+            },
             has_right_hook: ends_here && goes_back,
             depth: span.depth,
         });

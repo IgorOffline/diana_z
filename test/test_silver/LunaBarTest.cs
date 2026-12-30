@@ -16,8 +16,42 @@ public class LunaBarTest : LunaTranslatorTest
     [TestCase(@"\break c1", @"1:11: a \break comes after a bar of music, not at the start")]
     [TestCase(
         @"c2 \break c",
-        @"1:14: a \break must be at the end of a bar: this one comes 2/4 into a 4/4 bar")]
+        @"1:14: a \break must be at the end of a bar, or at a barline such as \bar """" inside it:"
+            + " this one comes 2/4 into a 4/4 bar")]
+    // Inside a bar where it has a barline of its own, but not inside a tuplet
+    [TestCase(@"c2 \bar """" \break c", "C3 Half // then Hidden, C3 Half")]
+    [TestCase(@"c2 \break \bar ""|"" c", "C3 Half // then Single, C3 Half")]
+    [TestCase(
+        @"\tuplet 3/2 { c4 \bar """" \break d e } f2",
+        @"1:36: a \break cannot be inside a tuplet")]
     public void Break(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // \noBreak at the end of a bar: the line goes on, and \noPageBreak: the page goes on; one with
+    // a \break or \pageBreak at the same place gets a clear error
+    [TestCase(
+        @"c1 \noBreak d \noPageBreak e \noPageBreak \break f",
+        "C3 Whole no //, D3 Whole no // page, E3 Whole // no // page, F3 Whole")]
+    [TestCase(@"c2 \bar ""||"" \noBreak d", "C3 Half no // then Double, D3 Half")]
+    [TestCase(
+        @"c2 \noBreak d",
+        @"1:14: a \noBreak must be at the end of a bar, or at a barline such as \bar"
+            + @" """" inside it: this one comes 2/4 into a 4/4 bar")]
+    [TestCase(@"\noBreak c1", @"1:11: a \noBreak comes after a bar of music, not at the start")]
+    [TestCase(
+        @"c1 \break \noBreak d",
+        @"1:21: the line cannot both end and go on here: write \break or \noBreak")]
+    [TestCase(
+        @"c1 \noPageBreak \pageBreak d",
+        @"1:27: the page cannot both end and go on here: write \pageBreak or"
+            + @" \noPageBreak")]
+    [TestCase(
+        @"c8[ d \noBreak e f] g2",
+        @"1:17: a \noBreak must be at the end of a bar, or at a barline such as \bar"
+            + @" """" inside it: this one comes 1/4 into a 4/4 bar")]
+    public void NoBreak(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
@@ -31,7 +65,8 @@ public class LunaBarTest : LunaTranslatorTest
     [TestCase(@"\pageBreak c1", @"1:11: a \pageBreak comes after a bar of music, not at the start")]
     [TestCase(
         @"c2 \pageBreak c",
-        @"1:14: a \pageBreak must be at the end of a bar: this one comes 2/4 into a 4/4 bar")]
+        @"1:14: a \pageBreak must be at the end of a bar, or at a barline such as \bar """" inside"
+            + " it: this one comes 2/4 into a 4/4 bar")]
     [TestCase(@"\cadenzaOn c8[ d \pageBreak e]", @"1:28: a \pageBreak cannot be under a beam")]
     [TestCase(
         @"\cadenzaOn \tuplet 3/2 { c8 \pageBreak d e }",
@@ -206,10 +241,32 @@ public class LunaBarTest : LunaTranslatorTest
         @"\repeat volta 2 { c1 } \alternative { { d1 \bar ""||"" } { e1 } }",
         @"1:54: there is a repeat sign here already, in place of this \bar")]
     [TestCase(
-        @"c1 \bar "".|:"" d1",
-        @"1:19: \bar "".|:"" is not supported: use ""|"", ""||"", ""|."", ""!"" for dashes,"
-            + @" "";"" for dots or ""'"" for a tick; repeat signs come from \repeat volta 2 { }")]
+        @"c1 \bar "":|:"" d1",
+        @"1:19: \bar "":|:"" is not supported: use ""|"", ""||"", ""|."", ""!"" for dashes, "";"""
+            + @" for dots, ""'"" for a tick, """" for none, or "".|:"", "":|."" or "":..:"" for"
+            + @" repeat signs that are only drawn, as \repeat volta 2 { } plays them")]
     public void Barlines(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // \bar "" has no line at all, but a line of music may end there; the repeat signs .|:, :|. and
+    // :..: are only drawn, and join those of a \repeat volta at the same place
+    [TestCase(
+        @"c1 \bar """" d2 \bar """" e | f1 \bar """"",
+        "C3 Whole then Hidden, D3 Half then Hidden, E3 Half, F3 Whole then Hidden")]
+    [TestCase(
+        @"c1 \bar "".|:"" d1 \bar "":|."" e2 \bar "":..:"" f",
+        "C3 Whole then RepeatStart, D3 Whole then RepeatEnd, E3 Half then"
+            + " RepeatBoth, F3 Half")]
+    [TestCase(
+        @"c1 \bar "".|:"" \repeat volta 2 { d1 \bar "":|."" } e1",
+        "C3 Whole then RepeatStart, |: D3 Whole then RepeatEnd :| 2, E3 Whole")]
+    [TestCase(
+        @"c1 \repeat volta 2 { d1 \bar "":..:"" } \repeat volta 2 { e1 }",
+        "C3 Whole, |: D3 Whole then RepeatBoth :| 2, |: E3 Whole :| 2")]
+    [TestCase(@"\bar "".|:"" c1", @"1:11: a \bar comes after a note or rest, not at the start")]
+    public void HiddenBarlinesAndRepeatSignsByHand(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
@@ -290,8 +347,24 @@ public class LunaBarTest : LunaTranslatorTest
         "C3 Whole Segno(1), |: D3 Whole by segno jump 'D.S. 2 V.' :| 3, E3 Whole")]
     [TestCase(
         @"c1 \repeat segno 2 { d1 } \alternative { { e1 } { f1 } } g",
-        "C3 Whole Segno(1), |: D3 Whole by segno Coda(1) jump 'D.S. al Coda',"
-            + " [1/2 E3 Whole ] by segno Coda(2), [2/2 F3 Whole ] by segno, G3 Whole")]
+        "C3 Whole Segno(1), |: D3 Whole by segno Coda(1),"
+            + " [1/2 E3 Whole ] by segno Coda(2) jump 'D.S. al Coda', [2/2 F3 Whole ] by segno,"
+            + " G3 Whole")]
+    // Each ending but the last goes back, the first one of these twice
+    [TestCase(
+        @"c1 \repeat segno 4 { d1 } \alternative { { e1 } { f1 } { g1 } }",
+        "C3 Whole Segno(1), |: D3 Whole by segno Coda(1),"
+            + " [1-2/4 E3 Whole ] by segno Coda(2) jump 'D.S. 2 V. e poi la Coda',"
+            + " [3/4 F3 Whole ] by segno Coda(3) jump 'D.S. al Coda', [4/4 G3 Whole ] by segno")]
+    [TestCase(
+        @"\repeat segno 3 { c1 } \alternative { \volta 1,2 { d1 } \volta 3 { e1 } }",
+        "|: C3 Whole by segno Coda(1),"
+            + " [1-2/3 D3 Whole ] by segno Coda(2) jump 'D.C. 2 V. e poi la Coda',"
+            + " [3/3 E3 Whole ] by segno")]
+    [TestCase(
+        @"\repeat segno 3 { c1 } \alternative { \volta 1 { d1 } \volta 2,3 { e1 } }",
+        @"1:49: the endings of a \repeat segno are for one pass each, in order, but the first one"
+            + @" may be for more: write \volta 1,2")]
     [TestCase(
         @"c4 \repeat segno 2 { d2. }",
         @"1:22: a \repeat segno starts a bar: this one starts 1/4 into a 4/4 bar")]
@@ -474,7 +547,7 @@ public class LunaBarTest : LunaTranslatorTest
         "|: C3 Whole, [1/2 D3 Whole ], [2/2 E3 Half. in 3/4 ], F3 Half.")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { \time 3/4 d2. } { e1 } }",
-        @"1:51: among the endings only the last one can have a \time")]
+        @"1:51: among the endings only the one of just the last pass can have a \time")]
     [TestCase(
         @"\repeat volta 2 { c2 } \alternative { { d2 } { e2 } }",
         @"1:34: \alternative must come at the start of a bar: this one comes 2/4 into a 4/4 bar")]
@@ -496,7 +569,7 @@ public class LunaBarTest : LunaTranslatorTest
         @"1:65: a \repeat has at most one \alternative")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { d1 e1 }",
-        "1:49: mismatched input 'd' expecting {'}', MUSIC_LBRACE, MUSIC_NAME}")]
+        "1:49: mismatched input 'd' expecting {'}', MUSIC_LBRACE, '\\volta', MUSIC_NAME}")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { d1 } }",
         @"1:34: \alternative needs two endings or more, like { { d4 } { e4 } }")]
@@ -521,14 +594,14 @@ public class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { \repeat volta 2 { d } \alternative { { e } {"
             + @" \time 3/4 f2. } } } { g1 } }",
-        @"1:96: among the endings only the last one can have a \time")]
+        @"1:96: among the endings only the one of just the last pass can have a \time")]
     // Tempos
     [TestCase(
         @"\repeat volta 2 { c1 \tempo 4 = 90 } \alternative { { d1 } { e1 } }",
         @"1:32: a \tempo right before the endings goes into each of them")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { d1 \tempo 4 = 90 } { e1 } }",
-        @"1:54: a \tempo at the end of an ending is only for the last one")]
+        @"1:54: a \tempo at the end of an ending is only for the one of just the last pass")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { d1 } { e1 \tempo 4 = 90 } } f1",
         "|: C3 Whole, [1/2 D3 Whole ], [2/2 E3 Whole ], F3 Whole at 90 Quarter")]
@@ -541,6 +614,140 @@ public class LunaBarTest : LunaTranslatorTest
         @"1:11: the tempo changes during the \repeat volta after this \tempo: write this one"
             + @" inside its { }, so that every pass starts with it")]
     public void EndingsOfARepeat(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Each ending with a list of its passes
+    [TestCase(
+        @"\repeat volta 3 { c1 } \alternative { \volta 1,2 { d1 } \volta 3 { e1 } }",
+        "|: C3 Whole, [1-2/3 D3 Whole ], [3/3 E3 Whole ]")]
+    [TestCase(
+        @"\repeat volta 5 { c1 \alternative { \volta 1, 2, 3, 5 { d1 } \volta 4 { e1 } } } f1",
+        "|: C3 Whole, [1-3,5/5 D3 Whole ], [4/5 E3 Whole ], F3 Whole")]
+    // In any order inside a list, and with the later endings in any order
+    [TestCase(
+        @"\repeat volta 4 { c1 } \alternative { \volta 3,1 { d1 } \volta 4 { e1 } \volta 2 {"
+            + " f1 } }",
+        "|: C3 Whole, [1,3/4 D3 Whole ], [4/4 E3 Whole ], [2/4 F3 Whole ]")]
+    [TestCase(
+        @"\repeat unfold 3 { c1 } \alternative { \volta 1,3 { d1 } \volta 2 { e1 } } f1",
+        "C3 Whole, D3 Whole, C3 Whole, E3 Whole, C3 Whole, D3 Whole, F3 Whole")]
+    [TestCase(
+        @"<< { \repeat volta 3 { c'1 } \alternative { \volta 1 { d'1 } \volta 2,3 { e'1 } } } \\ {"
+            + " c1 d e } >>",
+        "|: C4 Whole with {C3 Whole}, [1/3 D4 Whole ] with {D3 Whole},"
+            + " [2-3/3 E4 Whole ] with {E3 Whole}")]
+    [TestCase(
+        @"\repeat volta 3 { c1 } \alternative { \volta 1 { d1 } \volta 3 { e1 } }",
+        @"1:34: pass 2 has no ending: write it after the \volta of one of them")]
+    [TestCase(
+        @"\repeat volta 3 { c1 } \alternative { \volta 1,2 { d1 } \volta 2,3 { e1 } }",
+        "1:74: pass 2 has its ending already: each pass ends in one of them")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { \volta 1 { d1 } \volta 2,3 { e1 } }",
+        @"1:74: the \repeat has the passes 1 to 2, but no 3")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { \volta 0 { d1 } \volta 2 { e1 } }",
+        @"1:56: the \repeat has the passes 1 to 2, but no 0")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { \volta 2 { d1 } \volta 1 { e1 } }",
+        @"1:49: the ending for the first pass comes first, as in \volta 1,3 { ... }")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { \volta 1 { d1 } { e1 } }",
+        @"1:65: this ending needs a \volta too, as others have one: \volta 2 { ... }")]
+    // The last one goes back too, when it is for more than the last pass
+    [TestCase(
+        @"\repeat volta 3 { c1 } \alternative { \volta 1 { d1 } \volta 2,3 { \time 3/4 e2. } }",
+        @"1:78: among the endings only the one of just the last pass can have a \time")]
+    [TestCase(
+        @"\repeat volta 3 { c1 } \alternative { \volta 1 { d1 } \volta 2,3 { e1 \bar ""||"" } }",
+        @"1:81: there is a repeat sign here already, in place of this \bar")]
+    public void EndingsForSeveralPasses(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Repeats of any kind, written out
+    [TestCase(
+        @"\unfoldRepeats { \repeat volta 2 { c2 } d1 }", "C3 Half, C3 Half, D3 Whole")]
+    [TestCase(
+        @"\unfoldRepeats \repeat volta 2 { c1 } \alternative { { d1 } { e1 } } f1",
+        "C3 Whole, D3 Whole, C3 Whole, E3 Whole, F3 Whole")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat percent 2 { c4 d } } \repeat percent 2 { c4 d }",
+        "C3 Quarter, D3 Quarter, C3 Quarter, D3 Quarter, C3 Quarter, D3 Quarter,"
+            + " - Slashes1_2of2")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat tremolo 2 { c8 e } \repeat tremolo 2 g8 <c e>4 }",
+        "C3 Eighth, E3 Eighth, C3 Eighth, E3 Eighth, G3 Eighth, G3 Eighth, <C3 E3> Quarter")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat volta 2 { c4 \repeat volta 2 { d8 } } c4:16 }",
+        "C3 Quarter, D3 Eighth, D3 Eighth, C3 Quarter, D3 Eighth, D3 Eighth,"
+            + " C3 Quarter by Sixteenth")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat segno 3 { c1 } \alternative { { d1 } { e1 } } }",
+        "C3 Whole, D3 Whole, C3 Whole, D3 Whole, C3 Whole, E3 Whole")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat segno 2 { c1 d \volta 2 \fine \volta 1 { e1 } } }",
+        "C3 Whole, D3 Whole, E3 Whole, C3 Whole, D3 Whole fine then Final")]
+    [TestCase(
+        @"\unfoldRepeats { << { \repeat volta 2 { c'2 } } \\ { \repeat volta 2 { e2 } } >> } d1",
+        "C4 Half with {E3 Half, E3 Half}, C4 Half, D3 Whole")]
+    [TestCase(
+        @"\unfoldRepeats \relative { \repeat volta 2 { c'4 g' } }",
+        "C4 Quarter, G4 Quarter, C4 Quarter, G4 Quarter")]
+    [TestCase(
+        @"\unfoldRepeats volta { \repeat volta 2 { c2 } }",
+        @"1:26: an \unfoldRepeats is for repeats of every kind: leave out this volta")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat volta 2 { c1 } } \alternative { { d1 } { e1 } }",
+        "1:53: " + Misplaced)]
+    [TestCase(
+        @"\unfoldRepeats { \repeat tremolo 2 { c8 e } \alternative { { d1 } { e1 } } }",
+        @"1:55: a \repeat tremolo has no \alternative")]
+    [TestCase(
+        @"\unfoldRepeats { \repeat volta 9999 { \repeat volta 9999 { \repeat volta 9999 {"
+            + " c1 } } } }",
+        "1:49: this music is too long: it may last 20000 whole notes, with repeats")]
+    [TestCase(
+        @"\repeat unfold 9999 { \repeat unfold 9999 { \repeat unfold 9999 { c1 } } }",
+        "1:33: this music is too long: it may last 20000 whole notes, with repeats")]
+    public void UnfoldedRepeats(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Words under the staff that end at a barline
+    [TestCase(@"c1 \jump ""D.S."" d1", "C3 Whole jump 'D.S.', D3 Whole")]
+    [TestCase(
+        @"c1 \jump ""D.S."" d1 \jump ""Fine"" \break e",
+        "C3 Whole jump 'D.S.', D3 Whole // jump 'Fine', E3 Whole")]
+    [TestCase(
+        @"c2 \jump ""D.S."" \bar ""||"" d", "C3 Half jump 'D.S.' then Double, D3 Half")]
+    [TestCase(
+        @"<< { c'1 } \\ { e1 \jump ""D.S."" } >> d1",
+        "C4 Whole with {E3 Whole jump 'D.S.'}, D3 Whole")]
+    [TestCase(@"\repeat volta 2 { c1 \jump ""x"" } d", "|: C3 Whole jump 'x' :| 2, D3 Whole")]
+    [TestCase(
+        @"\jump ""D.S."" c1", @"1:11: a \jump comes after a bar of music, not at the start")]
+    [TestCase(
+        @"c4 \jump ""D.S."" d2.",
+        @"1:14: a \jump must be at the end of a bar, or at a barline such as \bar ""||"" inside it:"
+            + " this one comes 1/4 into a 4/4 bar")]
+    [TestCase(
+        @"c1 \jump ""a"" \jump ""b"" d1",
+        @"1:24: there are other words under this barline already: write all in one \jump")]
+    [TestCase(
+        @"<< { c'1 \jump ""a"" } \\ { e1 \jump ""b"" } >>",
+        @"1:20: there are other words under this barline already: write all in one \jump")]
+    [TestCase(
+        @"\repeat segno 2 { c1 \jump ""a"" } d1",
+        @"1:11: this has a D.C. where it goes back: leave out the \jump there")]
+    [TestCase(
+        @"c1 \jump """" d1",
+        @"1:20: there are no words between these quotes, as in ""Allegro""")]
+    public void JumpWords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }

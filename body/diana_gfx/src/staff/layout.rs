@@ -3,8 +3,7 @@
 use std::slice;
 
 use diana_music::{
-    Event, HeadShape, Omission, Pedal, Pitch, ShownAccidental, Side, SyllableEnd, Technique,
-    TremoloPlace,
+    Event, HeadShape, Omission, Pedal, Pitch, ShownAccidental, Side, Technique, TremoloPlace,
 };
 
 use super::accidental::AccidentalMemory;
@@ -16,7 +15,6 @@ use super::chord_name::NAME_GAP;
 use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
 use super::line::{LineGroup, Reading, staff_position};
-use super::lyrics::{HYPHEN_ROOM, WORD_GAP};
 use super::note::{OPEN_TIE_ROOM, Spot, dot_positions, rest_position};
 use super::other_pedal::{PedalMove, PedalReach};
 use super::outer_mark::fermata_reach;
@@ -36,6 +34,8 @@ const WHOLE_TREMOLO_ROOM: f32 = 3.0;
 /// Between an accidental and what is to the right of it, in staff spaces
 const ACCIDENTAL_GAP: f32 = 0.2;
 const PARENTHESIS_GAP: f32 = 0.15;
+/// Between a natural and the accidental after it
+const NATURAL_GAP: f32 = 0.1;
 /// Accidentals this many staff positions apart fit above each other
 pub(super) const ACCIDENTAL_HEIGHT: i32 = 6;
 
@@ -97,9 +97,12 @@ pub(super) struct Head {
 
 pub(super) struct Sign {
     pub(super) glyph: char,
+    /// There is a natural in front of it
+    pub(super) has_natural: bool,
     pub(super) has_parentheses: bool,
     /// Smaller than 1 in front of a small note
     pub(super) scale: f32,
+    pub(super) is_hidden: bool,
     pub(super) position: i32,
     /// From its column, so below 0; with parentheses it is where the left one starts
     pub(super) x: f32,
@@ -157,7 +160,7 @@ impl Engraver {
             head
         };
         if let Some(dynamic) = placed.event.dynamic() {
-            let bounds = self.outline(smufl::dynamic(dynamic))?.bounds;
+            let bounds = self.dynamic_bounds(dynamic)?;
             let width = scale * (bounds.x_max - bounds.x_min);
             room = room.max((width - over) / 2.0);
             marks_end = (width + over) / 2.0;
@@ -262,20 +265,21 @@ impl Engraver {
             lyrics_right = over;
         }
         // The syllables of lyrics are centered under it, with room for a hyphen after them
-        for syllable in placed.event.syllables() {
-            let width = self.syllable_width(lines, &syllable.text)?;
-            let after = match syllable.end {
-                SyllableEnd::Hyphen => HYPHEN_ROOM,
-                _ => WORD_GAP,
-            };
-            room = room.max((width - over) / 2.0);
-            let right = (width + over) / 2.0;
-            marks_end = marks_end.max(right + after * lines.space);
-            lyrics_right = lyrics_right.max(right + WORD_GAP * lines.space);
+        if let Some(syllables) = self.syllable_room(lines, &placed.event, over)? {
+            room = room.max(syllables.room);
+            marks_end = marks_end.max(syllables.marks_end);
+            lyrics_right = lyrics_right.max(syllables.right);
         }
         let verse_numbers = self.verse_numbers_reach(lines, &placed.event, over)?;
-        // A chord name over it starts where it does
-        if let Some(name) = placed.event.chord_name() {
+        if placed.event.has_room_for_words() {
+            for words in [placed.event.texts_over(), placed.event.texts_under()] {
+                for parts in words {
+                    marks_end = marks_end.max(self.words_width(lines, parts, scale)?);
+                }
+            }
+        }
+        // Chord names over or under it start where it does
+        for (_, name) in placed.event.chord_names() {
             let width = self.chord_name_width(lines, name)?;
             marks_end = marks_end.max(width + NAME_GAP * lines.space);
         }
@@ -291,7 +295,7 @@ impl Engraver {
         Some(Layout {
             x: 0.0,
             rest_position: rest_position(lines, &placed),
-            dots: if placed.side == Some(Side::Below) {
+            dots: if dots_side(&placed) == Some(Side::Below) {
                 lower_voice_dots(&heads)
             } else {
                 dot_positions(&heads)
@@ -344,7 +348,7 @@ impl Engraver {
         pitches.sort_by_key(|pitch| {
             (
                 staff_position(reading, *pitch),
-                pitch.accidental.semitones(),
+                pitch.accidental.quarter_tones(),
             )
         });
         let head = self.head_width(event)?;
@@ -369,7 +373,9 @@ impl Engraver {
             let shown = shown_accidental(event, pitch);
             let is_tied_in = tied_in.contains(&pitch);
             seen.push(pitch);
-            if let Some(sign) = written.next(pitch, is_tied_in, shown.is_some()) {
+            if !reading.is_rhythmic()
+                && let Some(sign) = written.next(pitch, is_tied_in, shown.is_some())
+            {
                 let has_parentheses =
                     sign.has_parentheses || shown.is_some_and(|shown| shown.has_parentheses);
                 if event.omits(Omission::Accidental) && !has_parentheses {
@@ -377,14 +383,17 @@ impl Engraver {
                 }
                 signs.push(Sign {
                     glyph: sign.glyph,
+                    has_natural: sign.has_natural,
                     has_parentheses,
                     scale: scale_of(event),
+                    // Those in parentheses are signs of another kind
+                    is_hidden: event.hides(Omission::Accidental) && !has_parentheses,
                     position: staff_position(reading, pitch),
                     x: 0.0,
                 });
             }
         }
-        written.hear(&seen);
+        written.hear(&seen, tied_in, event.ticks());
         let room = self.place_signs(lines, &mut signs, left)?;
         let room = room.max(self.parentheses_reach(lines, event, &heads, &signs)?);
         Some((heads, signs, room))
@@ -431,6 +440,9 @@ impl Engraver {
 
     fn sign_width(&self, lines: LineGroup, sign: &Sign) -> Option<f32> {
         let mut width = self.width(sign.glyph)?;
+        if sign.has_natural {
+            width += self.width(smufl::NATURAL)? + NATURAL_GAP * lines.space;
+        }
         if sign.has_parentheses {
             width += self.width(smufl::LEFT_PARENTHESIS)? + self.width(smufl::RIGHT_PARENTHESIS)?;
             width += 2.0 * PARENTHESIS_GAP * lines.space;
@@ -438,7 +450,8 @@ impl Engraver {
         Some(sign.scale * width)
     }
 
-    /// Draws an accidental, with its parentheses if it has them, for a head whose column is at `at`
+    /// Draws an accidental, with its natural and its parentheses if it has them, for a head whose
+    /// column is at `at`
     pub(super) fn draw_sign(
         &self,
         canvas: &mut Canvas,
@@ -451,9 +464,16 @@ impl Engraver {
         let scale = scale * sign.scale;
         let y = lines.y(at.staff, sign.position);
         let gap = PARENTHESIS_GAP * lines.space;
+        if sign.is_hidden {
+            return Some(());
+        }
         if sign.has_parentheses {
             canvas.scaled_glyph(self, smufl::LEFT_PARENTHESIS, x, y, scale)?;
             x += scale * (self.width(smufl::LEFT_PARENTHESIS)? + gap);
+        }
+        if sign.has_natural {
+            canvas.scaled_glyph(self, smufl::NATURAL, x, y, scale)?;
+            x += scale * (self.width(smufl::NATURAL)? + NATURAL_GAP * lines.space);
         }
         canvas.scaled_glyph(self, sign.glyph, x, y, scale)?;
         if sign.has_parentheses {
@@ -462,6 +482,11 @@ impl Engraver {
         }
         Some(())
     }
+}
+
+/// The side of the dots of notes on lines, by a sign of the event itself or by its voice
+pub(super) fn dots_side(placed: &PlacedEvent) -> Option<Side> {
+    placed.event.side(diana_music::Sign::Dots).or(placed.side)
 }
 
 /// Whether something goes on after its heads and dots, for which there must be room
@@ -489,7 +514,7 @@ fn heads(
         heads.push(Head {
             pitch,
             shape: event.head_shape(pitch),
-            is_hidden: event.hides_head(pitch),
+            is_hidden: event.hides_head(pitch) || event.omits(Omission::NoteHead),
             position: staff_position(reading, pitch),
             x: 0.0,
         });

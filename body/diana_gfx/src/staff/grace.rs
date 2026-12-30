@@ -1,7 +1,7 @@
 //! Grace notes: small notes in front of the note they belong to, or at its end, with their stems
 //! up, or in one of several voices on its side
 
-use diana_music::{BeamGroup, Event, HeadShape, Length, Pitch, Side, Technique};
+use diana_music::{BeamGroup, BeamPlace, Event, HeadShape, Length, Pitch, Side, Technique};
 
 use super::System;
 use super::accidental::AccidentalMemory;
@@ -43,6 +43,8 @@ const MAX_SLUR_SLANT: f32 = 0.5;
 pub(super) struct GraceLayout {
     notes: Vec<GraceNote>,
     beams: Vec<BeamGroup>,
+    /// Those of the notes under each of the beams
+    places: Vec<Vec<BeamPlace>>,
     is_slashed: bool,
     is_slurred: bool,
     stem_up: bool,
@@ -132,7 +134,9 @@ impl GraceLayout {
                 right: left + SCALE * note.head_width,
                 dynamic: note.event.dynamic(),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
+                hides_dynamic: false,
                 hairpin: HairpinStyle::of(&note.event),
+                hides_hairpin: false,
                 hairpin_side: note.event.side(diana_music::Sign::Hairpin),
                 ends_hairpin: note.event.ends_hairpin(),
                 texts_over: note.event.texts_over().to_vec(),
@@ -178,9 +182,15 @@ impl Engraver {
             });
             if let (Some(placed), Some(grace)) = (placed, grace) {
                 own = &grace.notes;
+                let beams = grace.beams();
+                let mut places: Vec<Vec<BeamPlace>> = Vec::new();
+                for beam in &beams {
+                    places.push(grace.beam_places(beam));
+                }
                 layout = Some(GraceLayout {
                     notes: Vec::new(),
-                    beams: grace.beams(),
+                    beams,
+                    places,
                     is_slashed: grace.is_slashed,
                     is_slurred: grace.is_slurred,
                     stem_up: placed.side != Some(Side::Below),
@@ -191,6 +201,7 @@ impl Engraver {
             voices.push(layout);
         }
         let columns = grace_columns(&events);
+        written.set_small(true);
         for column in &columns {
             let before = written.clone();
             let mut pitches: Vec<Pitch> = Vec::new();
@@ -227,6 +238,13 @@ impl Engraver {
                 let next = events[index].get(note + 1).or(main);
                 let small_head = SCALE * head_width;
                 let mut line_end = self.small_hairpin_end(lines, event, small_head, next)?;
+                if event.has_room_for_words() {
+                    for words in [event.texts_over(), event.texts_under()] {
+                        for parts in words {
+                            line_end = line_end.max(self.words_width(lines, parts, 1.0)?);
+                        }
+                    }
+                }
                 // Ties between chords are beside the heads
                 let is_chord = |event: &Event| event.pitches().len() > 1;
                 if event.has_tie() && (is_chord(event) || next.is_some_and(is_chord)) {
@@ -254,6 +272,7 @@ impl Engraver {
             self.share_grace_signs(lines, &mut voices, column)?;
             make_front_room(lines, &mut voices, column);
         }
+        written.set_small(false);
         Some(GraceGroup { voices, columns })
     }
 
@@ -440,12 +459,13 @@ impl Engraver {
         at: Spot,
         slide: Option<SlideEnd>,
     ) -> Option<Option<GraceRoom>> {
-        let lines = system.lines;
+        let staff = layout.placed.staff;
+        let lines = system.lines_of(staff);
         let grace = match &layout.grace {
             Some(grace) => grace,
             None => return Some(None),
         };
-        let mut room = self.grace_notes(canvas, system, grace, at, slide)?;
+        let mut room = self.grace_notes(canvas, system, staff, grace, at, slide)?;
         if !grace.is_slurred {
             self.grace_marks(canvas, lines, grace, at, &mut room)?;
             return Some(Some(room));
@@ -501,17 +521,18 @@ impl Engraver {
         Some(())
     }
 
-    /// Draws these grace notes in front of `at`, without a slur, and the slide that comes to them;
-    /// returns the room they take, for the slurs too
+    /// Draws these grace notes of this staff in front of `at`, without a slur, and the slide that
+    /// comes to them; returns the room they take, for the slurs too
     pub(super) fn grace_notes(
         &self,
         canvas: &mut Canvas,
         system: &System,
+        staff: usize,
         grace: &GraceLayout,
         at: Spot,
         mut slide: Option<SlideEnd>,
     ) -> Option<GraceRoom> {
-        let lines = system.lines;
+        let lines = system.lines_of(staff);
         let mut ties: Vec<TieStart> = Vec::new();
         let small = SCALE * lines.space;
         let mut around = ChangeBox {
@@ -540,6 +561,7 @@ impl Engraver {
                 heads: &note.heads,
                 stem_up: grace.stem_up,
                 x,
+                lines,
                 staff: at.staff,
                 head: SCALE * note.head_width,
                 right: SCALE * dots_right(lines, note),
@@ -719,6 +741,7 @@ impl Engraver {
             stem_up: grace.stem_up,
             is_rest: false,
             is_hidden: note.event.is_hidden(),
+            has_beam: true,
             is_placed: false,
             from_y: lines.y(at.staff, from) + from_head,
             stem_y: lines.y(at.staff, to) + to_head,
@@ -726,8 +749,9 @@ impl Engraver {
             joined_beams: note.length.duration.beams(),
             has_stem: true,
             omits_stem: false,
+            hides_stem: false,
             tremolo_lines: note.event.tremolo_lines(),
-            points_back: grace.points_back(index),
+            place: grace.beam_place(index),
             event_box: 0,
         })
     }
@@ -913,17 +937,14 @@ impl GraceLayout {
         false
     }
 
-    /// Whether the short beams of a note are before its stem: they point to the neighbor that has
-    /// more beams
-    fn points_back(&self, index: usize) -> bool {
-        for beam in &self.beams {
-            if index > beam.start && index < beam.end {
-                let before = self.notes[index - 1].length.duration.beams();
-                return index + 1 == beam.end
-                    || before >= self.notes[index + 1].length.duration.beams();
+    /// How the beams at this note go on; those of a note without any have no meaning
+    fn beam_place(&self, index: usize) -> BeamPlace {
+        for (beam, places) in self.beams.iter().zip(&self.places) {
+            if index >= beam.start && index < beam.end {
+                return places[index - beam.start];
             }
         }
-        false
+        BeamPlace::ALONE
     }
 }
 

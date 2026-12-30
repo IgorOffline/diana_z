@@ -10,6 +10,8 @@ struct Repeat {
     /// The ending that it is in now, and where that starts
     ending: Option<Ending>,
     ending_start: usize,
+    /// The endings before it, each with what is played in it
+    endings: Vec<(Ending, Vec<usize>)>,
 }
 
 impl Repeat {
@@ -19,12 +21,42 @@ impl Repeat {
             body: Vec::new(),
             ending: None,
             ending_start: 0,
+            endings: Vec::new(),
         }
+    }
+
+    /// Whether every pass has had its ending
+    fn has_all_endings(&self) -> bool {
+        let mut count = 0;
+        let mut passes = 0;
+        for (ending, _) in &self.endings {
+            count += ending.count();
+            passes = ending.passes();
+        }
+        count >= passes
+    }
+
+    /// What is played before each ending and in it, pass by pass
+    fn all_passes(&self) -> Vec<usize> {
+        let mut all: Vec<usize> = Vec::new();
+        let mut passes = 0;
+        for (ending, _) in &self.endings {
+            passes = ending.passes();
+        }
+        for pass in 1..=passes {
+            for (ending, once) in &self.endings {
+                if ending.plays(pass) {
+                    all.extend_from_slice(&self.body);
+                    all.extend_from_slice(once);
+                }
+            }
+        }
+        all
     }
 }
 
 /// The events in the order they are played: everything between two repeat signs as often as the
-/// second one says, each ending after the passes it is for, and without any signs, also those of
+/// second one says, in each pass the ending that is for it, and without any signs, also those of
 /// [`Event::again_sign`]
 pub(crate) fn unfolded(events: &[Event]) -> Vec<Event> {
     let mut played: Vec<Event> = Vec::new();
@@ -57,12 +89,10 @@ fn played_through(events: &[Event]) -> Vec<usize> {
     for (index, event) in events.iter().enumerate() {
         if let Some(ending) = event.ending() {
             let mut repeat = repeats.pop().unwrap_or(Repeat::new(last_end));
-            if ending.first == 1 {
+            if ending.is_first() {
                 repeat.body = played[repeat.start..].to_vec();
-            } else {
-                played.extend_from_slice(&repeat.body);
             }
-            repeat.ending = Some(ending);
+            repeat.ending = Some(ending.clone());
             repeat.ending_start = played.len();
             repeats.push(repeat);
         }
@@ -76,20 +106,19 @@ fn played_through(events: &[Event]) -> Vec<usize> {
         let mut ending_ends = event.ending_ends();
         while ending_ends > 0 || passes.len() > 0 {
             let mut repeat = repeats.pop().unwrap_or(Repeat::new(last_end));
-            if let Some(ending) = repeat.ending
-                && ending_ends > 0
+            if ending_ends > 0
+                && let Some(ending) = repeat.ending.take()
             {
                 ending_ends -= 1;
                 let once = played[repeat.ending_start..].to_vec();
-                for _ in ending.first..ending.last {
-                    played.extend_from_slice(&repeat.body);
-                    played.extend_from_slice(&once);
-                }
-                if ending.goes_back() {
-                    repeat.ending = None;
+                repeat.endings.push((ending, once));
+                if !repeat.has_all_endings() {
                     repeats.push(repeat);
                     break;
                 }
+                // Until here each ending is there once, as it is written
+                played.truncate(repeat.start);
+                played.extend(repeat.all_passes());
             } else if repeat.ending.is_none()
                 && let Some(&passes) = passes.next()
             {

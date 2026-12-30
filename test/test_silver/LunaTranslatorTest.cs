@@ -9,8 +9,9 @@ public abstract class LunaTranslatorTest : BatchedTest
 
     protected const string UnknownClef =
         " is not supported: use treble, french, soprano, mezzosoprano, alto, tenor, baritone,"
-        + " varbaritone, bass, subbass, percussion or varpercussion, or one of them with _8, ^8,"
-        + " _15 or ^15 between quotes, like \\clef \"treble_8\"";
+        + " varbaritone, bass, subbass, percussion, varpercussion, \"GG\" or tenorG, or one of"
+        + " them with _8, ^8, _15 or ^15 between quotes, like \\clef \"treble_8\", or with _(8) or"
+        + " _[8]";
 
     protected const string NotInMusic =
         " is not allowed in music: write notes like d4 fis8. bes'2~,"
@@ -39,16 +40,18 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" bar checks |,"
         + @" barlines like \bar ""||"", \breathe, \caesura, \break, \pageBreak,"
         + @" \tempo ""Allegro"" 4 = 90, \mark \default, \segnoMark \default, \codaMark \default,"
-        + @" \textMark ""Trio"", \textEndMark ""Fine"", \key d \major, \clef bass,"
-        + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \slurDashed, \tieDotted, \autoBeamOff, \arpeggioArrowDown, \xNotesOn, \harmonicsOff, \improvisationOn, \hideNotes,"
+        + @" \textMark ""Trio"", \textEndMark ""Fine"", \jump ""D.S."", \key d \major, \clef bass,"
+        + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \slurDashed, \tieDotted, \crescTextCresc, \autoBeamOff, \arpeggioArrowDown, \xNotesOn, \harmonicsOff, \improvisationOn, \hideNotes,"
         + @" \tiny, \normalsize, \omit Stem, \time 3/4, \time 2,2,3 7/8,"
         + @" \partial 4,"
-        + @" \numericTimeSignature, \accidentalStyle modern, \cadenzaOn, \repeat unfold 2 { },"
+        + @" \numericTimeSignature, \accidentalStyle modern, \set Staff.midiInstrument = ""violin"","
+        + @" \set Staff.shortInstrumentName = ""Vln."", \set Timing.beatStructure = 3,2,2,"
+        + @" \set subdivideBeams = ##t, \transposition bes, \cadenzaOn, \repeat unfold 2 { },"
         + @" \repeat volta 2 { } \alternative { { } { } },"
         + @" \repeat percent 2 { }, \repeat tremolo 4 { c16 e },"
-        + @" \repeat segno 2 { c d \volta 2 \fine \volta 1 { e } }, \fine, \section,"
+        + @" \repeat segno 2 { c d \volta 2 \fine \volta 1 { e } }, \unfoldRepeats { }, \chordmode { c4 g:7 }, \fine, \section,"
         + @" \sectionLabel ""Trio"","
-        + @" \tuplet 3/2 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
+        + @" \tuplet 3/2 { }, \scaleDurations 2/3 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
         + @" \after 4 \f c2,"
         + @" << { c'4 } \\ { e4 } >>,"
         + @" \relative { }, \fixed c' { }, \transpose c d { }, \change Staff = ""left"","
@@ -70,8 +73,8 @@ public abstract class LunaTranslatorTest : BatchedTest
 
     protected static string Unsupported(string fraction)
     {
-        return @"1:19: \tuplet " + fraction + " is not supported: use 2 to 10, 12, 14, 15 or 16"
-            + @" notes in the time of 1 to 16, like \tuplet 3/2 or \tuplet 5/4";
+        return @"1:19: \tuplet " + fraction + " is not supported: use 2 to 64"
+            + @" notes in the time of 1 to 64, like \tuplet 3/2 or \tuplet 5/4";
     }
 
     protected static string NotBeforeGrace(string direction, string what)

@@ -28,6 +28,18 @@ public class VoiceDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
+    // Also for the notes that started before them and go on, but not for those that come later
+    [TestCase(@"<< { d1 } \\ { c,4 r r2 } >>", "quarter rest: -2")]
+    [TestCase(@"<< { f1 } \\ { g,4 r r2 } >>", "quarter rest: 0")]
+    [TestCase(@"<< { d4 r r2 } \\ { g1 } >>", "quarter rest: 10")]
+    [TestCase(@"<< { r4 a a2 } \\ { c,8 g' g2. } >>", "quarter rest: 8")]
+    public void RestsMakeRoomForNotesThatGoOn(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new StepReader("quarter rest"), CMajor, "4/4", notes),
+            Is.EqualTo(expected));
+    }
+
     [Test]
     public void OfTwoVoicesOnOneStaffTheFirstOneHasStemsUp_BeamsOfTwoVoices()
     {
@@ -86,6 +98,51 @@ public class VoiceDrawingTest : DrawingTest
     public void DotsOfTheSecondVoiceAreUnderItsLines(string notes, string expected)
     {
         Assert.That(Draw(new StepReader("dot"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A dot at a line moves to the space that the music says
+    [TestCase(@"\dotsUp a4. r8 \dotsDown a4. r8", "dot: 9 7")]
+    [TestCase(@"\voiceTwo a4. r8 \voiceOne a4. r8", "dot: 7 9")]
+    [TestCase(@"<< { a4. } \\ { \dotsUp d } >> r8 r2", "dot: 9 5")]
+    public void DotsOnTheSideThatTheMusicSays(string notes, string expected)
+    {
+        Assert.That(Draw(new StepReader("dot"), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A voice on its own has everything on its side, up to a \oneVoice
+    [TestCase(@"\voiceOne f4 f \voiceTwo c, c", "2 quarter stem up, 2 quarter stem down")]
+    [TestCase(@"\voiceThree f4 f \voiceFour c, c", "2 quarter stem up, 2 quarter stem down")]
+    [TestCase(@"\voiceOne f4 f \oneVoice f f", "2 quarter stem up, 2 quarter stem down")]
+    [TestCase(@"\voiceOne f4 \stemDown f \voiceOne f f", "3 quarter stem up, 1 quarter stem down")]
+    public void VoiceOnItsOwn(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void VoiceOnItsOwn_RestIsHigh()
+    {
+        Assert.That(
+            Draw(
+                new StepReader("quarter rest"),
+                CMajor,
+                "4/4",
+                @"\voiceOne r4 \voiceTwo r \oneVoice r2"),
+            Is.EqualTo("quarter rest: 8 0"));
+    }
+
+    // Each \shiftOn moves the notes of its voice aside, and a \shiftOff back
+    [TestCase(@"<< { a4 } \\ { c, } \\ { f } >> r4 r2", "0: -4 8, 0.5: 6")]
+    [TestCase(@"<< { a4 } \\ { c, } \\ { \shiftOff f } >> r4 r2", "0: -4 6 8")]
+    [TestCase(
+        @"<< { a4 } \\ { c, } \\ { \shiftOnn f } \\ { \shiftOnn e } >> r4 r2",
+        "0: 5, 0.5: -4 8, 1: 6")]
+    [TestCase(@"<< { f4 } \\ { \shiftOn e } >> r4 r2", "0: 6, 1: 5")]
+    [TestCase(@"<< { f4 } \\ { e } >> r4 r2", "0: 6, 1: 5")]
+    [TestCase(@"\shiftOn a4 r r2", "0: 8")]
+    public void ShiftedVoices(string notes, string expected)
+    {
+        Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // Dynamics are under both, and so is a pedal

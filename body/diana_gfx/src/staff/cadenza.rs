@@ -1,5 +1,5 @@
 //! Free music without bars: only its own barlines and line breaks divide it, so that a long one can
-//! go on in the next system
+//! go on in the next system; a line that breaks at a barline inside a bar divides that bar too
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,8 @@ use super::Part;
 use super::part::all_events;
 
 /// The bars, with those that have a cadenza cut where the cadenza has a barline or a line break,
-/// but not under a beam or inside a tuplet; the last one ends with the music when it has one
+/// but not under a beam or inside a tuplet, and any bar where a line breaks at its own barline, as
+/// after \bar ""; the last one ends with the music when it has one
 pub(super) fn bar_parts(
     meter: &Meter,
     parts: &[Part],
@@ -24,6 +25,11 @@ pub(super) fn bar_parts(
             if is_inside && tick < music_end && !is_joined(parts, tick) {
                 cuts.insert(tick);
             }
+        }
+    }
+    for &tick in line_breaks {
+        if barlines.contains_key(&tick) && tick < music_end {
+            cuts.insert(tick);
         }
     }
     let mut cut_bars: Vec<Bar> = Vec::new();

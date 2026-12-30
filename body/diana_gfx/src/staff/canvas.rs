@@ -115,6 +115,7 @@ pub(super) struct Wedge {
 
 /// The paths drawn so far, in font units with y going up,
 /// and the box around all of them
+#[derive(Clone)]
 pub(super) struct Canvas {
     paths: Vec<String>,
     is_hiding: bool,
@@ -511,6 +512,23 @@ impl Canvas {
         let edge = radius + thickness / 2.0;
         self.include(x - edge, y - edge);
         self.include(x + edge, y + edge);
+    }
+
+    /// A box between these two corners, which are the middle of its line; its own corners are round
+    /// when they have a radius
+    pub(super) fn frame(
+        &mut self,
+        (left, low): (f32, f32),
+        (right, high): (f32, f32),
+        radius: f32,
+        thickness: f32,
+    ) {
+        let (from_x, to_x) = (left + radius, right - radius);
+        let (from_y, to_y) = (low + radius, high - radius);
+        self.draw(format!(
+            r#"<path fill="none" stroke="currentColor" stroke-width="{thickness}" d="M {from_x} {low} L {to_x} {low} Q {right} {low} {right} {from_y} L {right} {to_y} Q {right} {high} {to_x} {high} L {from_x} {high} Q {left} {high} {left} {to_y} L {left} {from_y} Q {left} {low} {from_x} {low} Z"/>"#
+        ));
+        self.include_line((left, low), (right, high), thickness);
     }
 
     /// A U whose round end is at the height `low`; it is upside down when that is over `high`

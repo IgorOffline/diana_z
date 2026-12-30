@@ -3,17 +3,17 @@
 
 use diana_music::{Event, Pitch, Side};
 
-use super::Part;
 use super::accidental::AccidentalMemory;
 use super::arpeggio::{front_gaps, reach_of};
 use super::beam::own_stem_length;
-use super::grace::GracePlace;
+use super::grace::{GraceGroup, GracePlace};
 use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign, has_line_after};
 use super::line::LineGroup;
 use super::note::rest_glyph;
 use super::placed::PlacedEvent;
 use super::size::rest_scale;
 use super::trill_head::has_same_line;
+use super::{Part, System};
 use crate::{Engraver, smufl};
 
 /// From the middle of the nearest head of another voice to a rest, at least, in staff positions
@@ -34,30 +34,47 @@ const CROSSED_STEMS: f32 = 0.34;
 const CROSSED_STEMS_WITH_DOTS: f32 = 0.2;
 
 impl Engraver {
-    /// What starts at this tick in each voice of the part; `written` has the accidentals of every
-    /// staff
-    pub(super) fn part_layouts(
+    /// The grace notes in front of what starts at this tick in the part, for each staff; `written`
+    /// has the accidentals of every staff
+    pub(super) fn part_graces(
         &self,
-        lines: LineGroup,
+        system: &System,
         part: &Part,
         tick: u32,
         written: &mut [AccidentalMemory],
-    ) -> Option<Vec<Option<Layout>>> {
-        let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
-        for voice in &part.voices {
-            placed.push(voice.placed.events.get(&tick));
-        }
-        let mut layouts: Vec<Option<Layout>> = Vec::new();
-        layouts.resize_with(placed.len(), || None);
+    ) -> Option<Vec<GraceGroup>> {
+        let mut graces: Vec<GraceGroup> = Vec::new();
         for (staff, written) in written.iter_mut().enumerate() {
-            let mut on_staff = placed.clone();
-            for each in &mut on_staff {
-                *each = each.filter(|placed| placed.staff == staff);
-            }
+            let placed = events_on(part, tick, staff);
+            graces.push(self.graces(
+                system.lines_of(staff),
+                &placed,
+                GracePlace::InFront,
+                written,
+            )?);
+        }
+        Some(graces)
+    }
+
+    /// What starts at this tick in each voice of the part, with these grace notes
+    pub(super) fn part_layouts(
+        &self,
+        system: &System,
+        part: &Part,
+        tick: u32,
+        graces: Vec<GraceGroup>,
+        written: &mut [AccidentalMemory],
+    ) -> Option<Vec<Option<Layout>>> {
+        let mut layouts: Vec<Option<Layout>> = Vec::new();
+        layouts.resize_with(part.voices.len(), || None);
+        for ((staff, written), graces) in written.iter_mut().enumerate().zip(graces) {
+            let on_staff = events_on(part, tick, staff);
             if on_staff.iter().all(Option::is_none) {
                 continue;
             }
-            let on_staff = self.layouts(lines, &on_staff, written)?;
+            let sounding = sounding_on(part, tick, staff);
+            let lines = system.lines_of(staff);
+            let on_staff = self.layouts(lines, &on_staff, &sounding, graces, written)?;
             for (layout, on_staff) in layouts.iter_mut().zip(on_staff) {
                 if on_staff.is_some() {
                     *layout = on_staff;
@@ -67,15 +84,16 @@ impl Engraver {
         Some(layouts)
     }
 
-    /// The same for those that are on one staff
+    /// The same for those that are on one staff, where the notes of `sounding` go on
     fn layouts(
         &self,
         lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
+        sounding: &[&PlacedEvent],
+        mut graces: GraceGroup,
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
-        let mut graces = self.graces(lines, placed, GracePlace::InFront, written)?;
-        let mut layouts = self.layouts_without_graces(lines, placed, written)?;
+        let mut layouts = self.layouts_without_graces(lines, placed, sounding, written)?;
         let mut reach = 0.0_f32;
         let mut places: Vec<f32> = Vec::new();
         for layout in &layouts {
@@ -97,6 +115,7 @@ impl Engraver {
         &self,
         lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
+        sounding: &[&PlacedEvent],
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
         let before = written.clone();
@@ -122,11 +141,22 @@ impl Engraver {
             written.add_voice(&own, &notes, &pitches);
             pitches.extend(notes);
         }
-        self.make_room(lines, &mut layouts)?;
+        // Their accidentals are written already, so what these add to the memory does not count
+        let mut going_on: Vec<Layout> = Vec::new();
+        for &placed in sounding {
+            going_on.push(self.layout(lines, placed.clone(), &mut before.clone())?);
+        }
+        self.make_room(lines, &mut layouts, &going_on)?;
         Some(layouts)
     }
 
-    fn make_room(&self, lines: LineGroup, layouts: &mut [Option<Layout>]) -> Option<()> {
+    /// `going_on` are the notes that started before and still sound: only rests make room for them
+    fn make_room(
+        &self,
+        lines: LineGroup,
+        layouts: &mut [Option<Layout>],
+        going_on: &[Layout],
+    ) -> Option<()> {
         let mut notes: Vec<&mut Layout> = Vec::new();
         let mut rests: Vec<&mut Layout> = Vec::new();
         for layout in layouts.iter_mut().flatten() {
@@ -141,10 +171,17 @@ impl Engraver {
             }
         }
         if notes.is_empty() {
-            return self.stack_rests(lines, &mut rests);
+            self.stack_rests(lines, &mut rests)?;
         }
-        for rest in rests {
-            self.move_rest(lines, rest, &notes)?;
+        let mut in_the_way: Vec<&Layout> = Vec::new();
+        for note in &notes {
+            in_the_way.push(note);
+        }
+        in_the_way.extend(going_on);
+        if !in_the_way.is_empty() {
+            for rest in rests {
+                self.move_rest(lines, rest, &in_the_way)?;
+            }
         }
         if notes.len() < 2 {
             return Some(());
@@ -169,7 +206,7 @@ impl Engraver {
 
     /// Moves notes to the right, so that no heads or stems touch: the first and the second voice
     /// make room for each other, and then the third one stands to the right of these two, and the
-    /// fourth one to the left
+    /// fourth one to the left; a \\shiftOn or the like changes who is next to whom
     fn stand_aside(&self, notes: &mut [&mut Layout]) -> Option<()> {
         let mut up: Vec<usize> = Vec::new();
         let mut down: Vec<usize> = Vec::new();
@@ -180,6 +217,9 @@ impl Engraver {
                 down.push(index);
             }
         }
+        // Those that are equally far aside keep the order of their voices
+        up.sort_by_key(|&index| place_aside(notes[index]));
+        down.sort_by_key(|&index| place_aside(notes[index]));
         if let (Some(&up), Some(&down)) = (up.first(), down.first()) {
             let shift = shift(notes[up], notes[down]);
             if shift > 0.0 {
@@ -194,12 +234,14 @@ impl Engraver {
             };
             let other = others.first().copied();
             let head = self.head_width(&notes[other.unwrap_or(first)].placed.event)?;
+            let mut before = first;
             for &index in rest {
-                notes[index].x = if is_inner(notes[index]) && !is_inner(notes[first]) {
-                    beyond(notes, first, other, index, toward, head)
+                notes[index].x = if place_aside(notes[index]) > place_aside(notes[before]) {
+                    beyond(notes, before, other, index, toward, head)
                 } else {
-                    notes[first].x
+                    notes[before].x
                 };
+                before = index;
             }
         }
         let mut left = f32::INFINITY;
@@ -212,9 +254,9 @@ impl Engraver {
         Some(())
     }
 
-    /// Moves a rest away from the notes of the other voices, by whole spaces while it is on the
+    /// Moves a rest away from these notes of the other voices, by whole spaces while it is on the
     /// staff
-    fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&mut Layout]) -> Option<()> {
+    fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&Layout]) -> Option<()> {
         let bounds = self.outline(rest_glyph(&rest.placed.event))?.bounds;
         let middle = lines.middle_position();
         let is_above = rest.placed.side == Some(Side::Above);
@@ -239,7 +281,8 @@ impl Engraver {
         }
         least += 2.0 * toward_notes / lines.space;
         let mut position = rest.rest_position.abs().max(least.ceil() as i32);
-        if position <= middle + 1 && position % 2 != 0 {
+        // On the staff it stays between the same lines
+        if position <= middle + 1 && (position - rest.rest_position.abs()) % 2 != 0 {
             position += 1;
         }
         rest.rest_position = position * rest.rest_position.signum();
@@ -322,15 +365,45 @@ impl Engraver {
     }
 }
 
-/// Whether it is in the third or the fourth voice, which stand beside the first two
-fn is_inner(layout: &Layout) -> bool {
-    layout.placed.voice >= 2
+/// What starts at this tick on this staff in each voice of the part
+fn events_on(part: &Part, tick: u32, staff: usize) -> Vec<Option<&PlacedEvent>> {
+    let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
+    for voice in &part.voices {
+        let event = voice.placed.events.get(&tick);
+        placed.push(event.filter(|placed| placed.staff == staff));
+    }
+    placed
+}
+
+/// The notes and chords on this staff that started before this tick and go on after it
+fn sounding_on(part: &Part, tick: u32, staff: usize) -> Vec<&PlacedEvent> {
+    let mut sounding: Vec<&PlacedEvent> = Vec::new();
+    for voice in &part.voices {
+        if let Some((&start, placed)) = voice.placed.events.range(..tick).next_back()
+            && start + placed.event.ticks() > tick
+            && placed.staff == staff
+            && !placed.event.pitches().is_empty()
+        {
+            sounding.push(placed);
+        }
+    }
+    sounding
+}
+
+/// How far aside it stands among those with their stems on the same side: 1 for the third and the
+/// fourth voice, which stand beside the first two, unless the music says otherwise
+fn place_aside(layout: &Layout) -> u8 {
+    match layout.placed.event.shift() {
+        Some(shift) => shift,
+        None if layout.placed.voice >= 2 => 1,
+        None => 0,
+    }
 }
 
 /// Where the note at `index` goes: to the right when `toward` is above 0, as in the third voice,
 /// and to the left when it is below 0, as in the fourth; half a head from the `first` one on its
-/// side, or a whole one when they would touch, and no nearer than the first `other` one with its
-/// stem on the other side
+/// side, which is the one before it, or a whole one when they would touch, and no nearer than the
+/// first `other` one with its stem on the other side
 fn beyond(
     notes: &[&mut Layout],
     first: usize,
@@ -402,7 +475,8 @@ fn stand_in_front(visitor: &mut Layout, own: &Layout) {
 
 fn has_same(signs: &[(usize, Sign)], voice: usize, wanted: &Sign) -> bool {
     for (owner, sign) in signs {
-        if *owner != voice && sign.position == wanted.position && sign.glyph == wanted.glyph {
+        let is_same = sign.glyph == wanted.glyph && sign.has_natural == wanted.has_natural;
+        if *owner != voice && sign.position == wanted.position && is_same {
             return true;
         }
     }
@@ -502,7 +576,8 @@ fn place_dots(notes: &mut [&mut Layout]) {
         right = right.max(note.x + note.dots_left);
     }
     let mut heads: Vec<Vec<i32>> = Vec::new();
-    let mut is_over = true;
+    // Next to only one other voice, the lower one may have its dots as if it were alone
+    let mut is_over = notes.len() == 2;
     for (index, note) in notes.iter_mut().enumerate() {
         let moved = right - note.x - note.dots_left;
         note.dots_left += moved;
@@ -528,7 +603,10 @@ fn place_dots(notes: &mut [&mut Layout]) {
         note.dots = dots_in_spaces(heads, &mut taken);
     }
     for (note, heads) in notes.iter_mut().zip(&heads) {
-        let is_over = is_over || is_upper(note);
+        let is_over = match note.placed.event.side(diana_music::Sign::Dots) {
+            Some(side) => side == Side::Above,
+            None => is_over || is_upper(note),
+        };
         let mut dots = dots_at_lines(heads, is_over, &mut taken);
         note.dots.append(&mut dots);
     }

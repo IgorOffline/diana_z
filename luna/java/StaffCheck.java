@@ -13,13 +13,31 @@ import org.antlr.v4.runtime.Token;
  * Checks each \change Staff, \key, \clef and \ottava, and what else is for a staff from there on
  */
 final class StaffCheck {
-  /** The \key, \clef or \ottava that this is, which is for a single staff; null for all else */
+  static final String NO_VOICES_IN_DYNAMICS =
+      "a \\new Dynamics has no voices: write its skips right in its { }";
+
+  /** The \key, \clef, \ottava and so on that this is, for a single staff; null for all else */
   static ParserRuleContext staffSign(Item item) {
     if (item.key != null) {
       return item.key.ctx;
     }
     if (item.accidentalStyle != null) {
       return item.accidentalStyle;
+    }
+    if (item.staffLook != null) {
+      return item.staffLook.ctx;
+    }
+    if (item.instrument != null) {
+      return item.instrument;
+    }
+    if (item.transposition != null) {
+      return item.transposition;
+    }
+    if (item.nameChange != null) {
+      return item.nameChange;
+    }
+    if (item.beamChange != null && BeamReader.isForStaff(item.beamChange)) {
+      return item.beamChange;
     }
     return item.clef != null ? item.clef : item.ottava;
   }
@@ -36,10 +54,132 @@ final class StaffCheck {
               + change.name.getText()
               + " { }");
     }
-    if (settings.isForDrums || settings.drumStaves.contains(change.name.getText())) {
-      throw CompileError.at(change, "a voice cannot go to or from a \\new DrumStaff");
+    if (settings.isForDrums
+        || settings.isRhythmic
+        || settings.isDynamics
+        || settings.stavesWithoutPitches.contains(change.name.getText())) {
+      throw CompileError.at(
+          change,
+          "a voice cannot go to or from a \\new DrumStaff, \\new RhythmicStaff or \\new Dynamics");
     }
     return place;
+  }
+
+  /** A \key and a \clef are allowed where only the rhythm counts, and cannot be seen */
+  static void checkRhythmicStaff(List<Item> items) {
+    for (Item item : items) {
+      Token sign = null;
+      if (item.ottava != null) {
+        sign = item.ottava.start;
+      } else if (!item.marks.pedalsDown.isEmpty()) {
+        sign = item.marks.pedalsDown.get(0);
+      } else if (!item.marks.pedalsUp.isEmpty()) {
+        sign = item.marks.pedalsUp.get(0);
+      }
+      if (sign != null) {
+        throw CompileError.at(
+            sign, "a \\new RhythmicStaff shows only the rhythm, so it has no " + sign.getText());
+      }
+      for (List<Item> voice : item.otherVoices) {
+        checkRhythmicStaff(voice);
+      }
+    }
+  }
+
+  /**
+   * A \new Dynamics has skips with dynamics, words and pedals; what is for all staves, such as a
+   * \tempo or \break, may be between them
+   */
+  static void checkDynamics(List<Item> items) {
+    for (Item item : items) {
+      if (!item.otherVoices.isEmpty()) {
+        Token start = firstStart(item.otherVoices.get(0));
+        if (start != null) {
+          throw CompileError.at(start, NO_VOICES_IN_DYNAMICS);
+        }
+      }
+      if (item.event != null) {
+        checkDynamics(item);
+      }
+      Token sign = notInDynamics(item);
+      if (sign != null) {
+        throw CompileError.at(
+            sign,
+            "a \\new Dynamics cannot have a "
+                + sign.getText()
+                + ": write it in the music of a staff");
+      }
+    }
+  }
+
+  private static void checkDynamics(Item item) {
+    MarkTokenGroup marks = item.marks;
+    if (!(item.event instanceof Music.Skip)) {
+      Token start = marks.start == null ? marks.again : marks.start;
+      String what = start == null ? "" : ", not " + start.getText();
+      throw CompileError.at(
+          start == null ? marks.barRest : start,
+          "a \\new Dynamics has only skips, as in \\new Dynamics { s2\\p s2\\f }" + what);
+    }
+    Token[] others = {
+      marks.fermata,
+      marks.trill.start,
+      marks.trill.end,
+      marks.words.start,
+      marks.words.end,
+      marks.melismaStart,
+      marks.melismaEnd
+    };
+    for (Token other : others) {
+      if (other != null) {
+        throw CompileError.at(
+            other,
+            "a \\new Dynamics has only dynamics, hairpins, words and pedals, not "
+                + other.getText());
+      }
+    }
+  }
+
+  /** What only a staff with notes has, or null */
+  private static Token notInDynamics(Item item) {
+    ParserRuleContext[] all = {
+      // A \set may be for the name of the piano around it
+      item.nameChange == null ? staffSign(item) : null,
+      item.time,
+      item.timeStyle,
+      item.pickup,
+      item.barline,
+      item.staffChange,
+      item.jumpSign,
+      item.jump,
+    };
+    for (ParserRuleContext each : all) {
+      if (each != null) {
+        return each.start;
+      }
+    }
+    if (item.grace != null) {
+      return item.grace.start;
+    }
+    if (item.smallNotes != null) {
+      return firstStart(item.smallNotes);
+    }
+    for (Token each : new Token[] {item.cadenza, item.breath, item.fine, item.voiceNumber}) {
+      if (each != null) {
+        return each;
+      }
+    }
+    boolean isScale = item.direction != null && item.direction.getType() == LunaLexer.SIZE;
+    return isScale ? item.direction : null;
+  }
+
+  private static Token firstStart(List<Item> items) {
+    for (Item item : items) {
+      if (item.marks.start != null) {
+        return item.marks.start;
+      }
+    }
+    return null;
   }
 
   /** Drums have a clef of their own, and nothing that is only for pitches */
@@ -60,6 +200,12 @@ final class StaffCheck {
       }
       if (item.ottava != null) {
         throw onDrumStaff(item.ottava);
+      }
+      if (item.instrument != null) {
+        throw CompileError.at(item.instrument, InstrumentReader.NOT_FOR_DRUMS);
+      }
+      if (item.transposition != null) {
+        throw onDrumStaff(item.transposition);
       }
       if (item.clef != null) {
         checkDrumClef(item.clef);
@@ -278,11 +424,66 @@ final class StaffCheck {
         last = item.timeStyle;
       } else if (item.accidentalStyle != null) {
         last = item.accidentalStyle;
+      } else if (item.staffLook != null) {
+        last = item.staffLook.ctx;
       }
     }
     if (last != null) {
       throw nothingFollows(last);
     }
+  }
+
+  /**
+   * There is one instrument at a time, for all voices of the staff, and one transposition; a note
+   * or rest must follow each \set and \transposition
+   */
+  static void checkSounds(List<Item> items, boolean isTransposition) {
+    Map<Integer, ParserRuleContext> sounds = new HashMap<Integer, ParserRuleContext>();
+    addSounds(items, 0, isTransposition, sounds);
+    int position = 0;
+    ParserRuleContext last = null;
+    for (Item item : items) {
+      for (List<Item> voice : item.otherVoices) {
+        addSounds(voice, position, isTransposition, sounds);
+      }
+      position += item.ticks();
+      if (item.event != null) {
+        last = null;
+      } else if (sound(item, isTransposition) != null) {
+        last = sound(item, isTransposition);
+      }
+    }
+    if (last != null) {
+      throw nothingFollows(last);
+    }
+  }
+
+  private static void addSounds(
+      List<Item> items,
+      int position,
+      boolean isTransposition,
+      Map<Integer, ParserRuleContext> sounds) {
+    for (Item item : items) {
+      ParserRuleContext sound = sound(item, isTransposition);
+      if (sound != null) {
+        ParserRuleContext before = sounds.put(position, sound);
+        if (before != null && !soundName(before).equals(soundName(sound))) {
+          throw anotherOne(before, sound);
+        }
+      }
+      position += item.ticks();
+    }
+  }
+
+  private static ParserRuleContext sound(Item item, boolean isTransposition) {
+    return isTransposition ? item.transposition : item.instrument;
+  }
+
+  private static String soundName(ParserRuleContext sound) {
+    if (sound instanceof LunaParser.InstrumentContext) {
+      return InstrumentReader.instrument((LunaParser.InstrumentContext) sound);
+    }
+    return SymbolReader.absolute(((LunaParser.TranspositionContext) sound).pitch()).toString();
   }
 
   /** Two \key or two \clef at the same time that do not agree */

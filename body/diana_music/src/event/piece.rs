@@ -1,7 +1,7 @@
 //! An event as several: its parts across barlines, and the strokes of its tremolo
 
 use super::{Event, SlurPoint, find};
-use crate::{Later, Length, Pitch, Sign, SyllableEnd};
+use crate::{Later, Length, Omission, Pitch, Sign, SyllableEnd};
 
 impl Event {
     /// Every stroke of its tremolo as an event of its own; only the event itself when it has none,
@@ -16,6 +16,7 @@ impl Event {
         let last = Length {
             duration: each,
             dots: 0,
+            exact_ticks: 0,
             ..self.length
         };
         let count = self.ticks() / stroke.ticks();
@@ -100,6 +101,7 @@ impl Event {
             pieces.push(Event {
                 pitches: self.pitches.clone(),
                 drums: self.drums.clone(),
+                drum_style: self.drum_style,
                 length,
                 bar_rest: None,
                 bar_count: 1,
@@ -124,10 +126,17 @@ impl Event {
                 staff: if is_first { self.staff } else { None },
                 time: if is_first { self.time } else { None },
                 numeric_times: if is_first { self.numeric_times } else { None },
+                instrument: if is_first { self.instrument } else { None },
+                transposition: if is_first { self.transposition } else { None },
                 accidental_style: if is_first {
                     self.accidental_style
                 } else {
                     None
+                },
+                staff_signs: if is_first {
+                    self.staff_signs.clone()
+                } else {
+                    Vec::new()
                 },
                 ottava: if is_first { self.ottava } else { None },
                 grace: if is_first { self.grace.clone() } else { None },
@@ -146,7 +155,7 @@ impl Event {
                 } else {
                     Vec::new()
                 },
-                ending: if is_first { self.ending } else { None },
+                ending: if is_first { self.ending.clone() } else { None },
                 ending_ends: if is_last { self.ending_ends } else { 0 },
                 by_segno: self.by_segno,
                 is_fine: self.is_fine && is_last,
@@ -158,6 +167,8 @@ impl Event {
                 breath: if is_last { self.breath } else { None },
                 has_line_break: self.has_line_break && is_last,
                 has_page_break: self.has_page_break && is_last,
+                has_no_break: self.has_no_break && is_last,
+                has_no_page_break: self.has_no_page_break && is_last,
                 sign_after: if is_last { self.sign_after } else { None },
                 words_after: if is_last {
                     self.words_after.clone()
@@ -179,6 +190,10 @@ impl Event {
                 hides_rest: self.hides_rest,
                 size: self.size,
                 omissions: self.omissions.clone(),
+                hidden_signs: self.hidden_signs.clone(),
+                voice_side: self.voice_side,
+                shift: self.shift,
+                has_room_for_words: self.has_room_for_words,
                 harmonics: self.harmonics.clone(),
                 crosses: self.crosses.clone(),
                 arpeggio: if is_first { self.arpeggio } else { None },
@@ -198,6 +213,7 @@ impl Event {
                 starts_beam: self.starts_beam && is_first,
                 ends_beam: self.ends_beam && is_last,
                 has_no_beam: self.has_no_beam,
+                beam_rule: self.beam_rule,
                 slur_starts,
                 slur_ends,
                 starts_trill_line: self.starts_trill_line && is_first,
@@ -273,10 +289,10 @@ impl Event {
                 } else {
                     Vec::new()
                 },
-                chord_name: if is_first {
-                    self.chord_name.clone()
+                chord_names: if is_first {
+                    self.chord_names.clone()
                 } else {
-                    None
+                    Vec::new()
                 },
                 held_verses: if is_first {
                     self.held_verses.clone()
@@ -323,7 +339,7 @@ impl Event {
     }
 
     /// Gives a piece what comes so many ticks after its start; what comes right at its start
-    /// becomes its own dynamic or hairpin
+    /// becomes its own dynamic, hairpin or syllable
     fn add_later(&mut self, later: &Later, ticks: u32) {
         let marks = &later.marks;
         if ticks > 0 {
@@ -333,10 +349,21 @@ impl Event {
             });
             return;
         }
+        self.add_syllables(marks);
         self.dynamic = marks.dynamic;
         self.hairpin = marks.hairpin;
         self.hairpin_word = marks.hairpin_word;
         self.has_hairpin_end = marks.has_hairpin_end;
+        for sign in [Omission::DynamicText, Omission::Hairpin] {
+            self.omissions.retain(|&each| each != sign);
+            self.hidden_signs.retain(|&each| each != sign);
+            if marks.omits(sign) {
+                self.omissions.push(sign);
+            }
+            if marks.hides(sign) {
+                self.hidden_signs.push(sign);
+            }
+        }
         let mut sides = marks.sides.clone();
         for &(sign, side) in &self.sides {
             if sign != Sign::Dynamic && sign != Sign::Hairpin {
@@ -358,6 +385,8 @@ impl Event {
             breath: last.breath,
             has_line_break: last.has_line_break,
             has_page_break: last.has_page_break,
+            has_no_break: last.has_no_break,
+            has_no_page_break: last.has_no_page_break,
             sign_after: last.sign_after,
             words_after: last.words_after.clone(),
             jump_after: last.jump_after.clone(),

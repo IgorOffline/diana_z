@@ -1,6 +1,6 @@
 //! Articulations, such as the dot of a staccato, at the heads of their notes
 
-use diana_music::{Articulation, Event, Side, Sign};
+use diana_music::{Articulation, Event, Omission, Side, Sign};
 
 use super::canvas::Canvas;
 use super::head::beyond_head;
@@ -34,7 +34,8 @@ impl Engraver {
     ) -> Option<Option<f32>> {
         let event = &layout.placed.event;
         let signs = articulations_on(event, layout.stem_up, side);
-        let has_tie = event.has_tie() || !layout.placed.tied_in.is_empty();
+        let has_tie =
+            event.has_tie() && !event.omits(Omission::Tie) || !layout.placed.tied_in.is_empty();
         let row = ArticulationRow {
             signs: &signs,
             heads: &layout.heads,
@@ -80,7 +81,7 @@ impl Engraver {
             let mut center = edge + clearance + height / 2.0;
             let in_space = row.scale * IN_SPACE;
             if is_small(articulation) && edge + in_space < half_staff {
-                center = space_from(edge + in_space);
+                center = space_from(edge + in_space, middle);
             } else {
                 center = center.max(half_staff + clearance + height / 2.0);
             }
@@ -111,10 +112,12 @@ pub(super) struct ArticulationRow<'a> {
     pub(super) scale: f32,
 }
 
-/// The first middle of a space at `position` or farther from the middle line:
-/// the spaces are at the odd positions
-fn space_from(position: f32) -> f32 {
-    ((position - 1.0) / 2.0).ceil() * 2.0 + 1.0
+/// The first middle of a space at `position` or farther from the middle of the staff: with a line
+/// there the spaces are at the odd positions, and otherwise, as on four lines, at the even ones;
+/// `middle` is the position of that middle, counted from the bottom line
+fn space_from(position: f32, middle: i32) -> f32 {
+    let first = if middle % 2 == 0 { 1.0 } else { 0.0 };
+    ((position - first) / 2.0).ceil() * 2.0 + first
 }
 
 /// Those of the event and of single notes in its chord on this side, from the head away; where the
@@ -122,7 +125,11 @@ fn space_from(position: f32) -> f32 {
 pub(super) fn articulations_on(event: &Event, stem_up: bool, side: Side) -> Vec<Articulation> {
     let usual = if stem_up { Side::Below } else { Side::Above };
     let mut here: Vec<Articulation> = Vec::new();
-    for &each in event.articulations() {
+    let mut own = event.articulations().to_vec();
+    if !event.omits(Omission::Script) {
+        own.extend(event.drum_articulations());
+    }
+    for each in own {
         if event.side(Sign::Articulation(each)).unwrap_or(usual) == side {
             here.push(each);
         }

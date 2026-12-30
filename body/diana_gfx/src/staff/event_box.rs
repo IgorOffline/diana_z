@@ -138,7 +138,9 @@ pub(super) struct SmallSign {
     pub(super) right: f32,
     pub(super) dynamic: Option<Dynamic>,
     pub(super) dynamic_side: Option<Side>,
+    pub(super) hides_dynamic: bool,
     pub(super) hairpin: Option<HairpinStyle>,
+    pub(super) hides_hairpin: bool,
     pub(super) hairpin_side: Option<Side>,
     pub(super) ends_hairpin: bool,
     pub(super) texts_over: Vec<Vec<TextPart>>,
@@ -181,11 +183,12 @@ pub(super) struct EventBox {
     pub(super) signs_after: Vec<SmallSign>,
     /// Those that come while it goes on, from left to right
     pub(super) signs_later: Vec<SmallSign>,
-    /// What the brackets of tuplets and the slurs take right at these
-    pub(super) room_later: Vec<ChangeBox>,
+    /// What the slurs take from one note to the next, and the brackets of tuplets right at
+    /// `signs_later`
+    pub(super) room_between: Vec<ChangeBox>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
-    pub(super) tempo_words: Option<String>,
+    pub(super) tempo_words: Option<Vec<TextPart>>,
     /// None for a rest
     pub(super) stem_up: Option<bool>,
     pub(super) beam: Option<BeamRole>,
@@ -198,6 +201,8 @@ pub(super) struct EventBox {
     /// Whether a tuplet that starts here has no number, or no bracket
     pub(super) omits_tuplet_number: bool,
     pub(super) omits_tuplet_bracket: bool,
+    pub(super) hides_tuplet_number: bool,
+    pub(super) hides_tuplet_bracket: bool,
     pub(super) slur_starts: Vec<OpenSlur>,
     pub(super) slur_ends: Vec<Sign>,
     pub(super) slur_heads: SlurHeads,
@@ -234,6 +239,12 @@ pub(super) struct EventBox {
     pub(super) texts_over: Vec<Vec<TextPart>>,
     /// The same under it
     pub(super) texts_under: Vec<Vec<TextPart>>,
+    /// Whether these are not drawn, but have their room
+    pub(super) hides_scripts: bool,
+    pub(super) hides_fingers: bool,
+    pub(super) hides_texts: bool,
+    pub(super) hides_dynamic: bool,
+    pub(super) hides_hairpin: bool,
     /// Where the head of a note or chord, or a rest, is: lyrics are centered under it
     pub(super) head_left: f32,
     pub(super) head_right: f32,
@@ -242,7 +253,8 @@ pub(super) struct EventBox {
     pub(super) held_verses: Vec<usize>,
     pub(super) held_after: Vec<usize>,
     /// Drawn over the staff from `head_left`
-    pub(super) chord_name: Option<ChordName>,
+    /// Each with the place of its line
+    pub(super) chord_names: Vec<(usize, ChordName)>,
 }
 
 impl EventBox {
@@ -258,7 +270,8 @@ impl EventBox {
         if !layout.heads.is_empty() {
             lowest = lines.y(at.staff, layout.heads[0].position);
             highest = lines.y(at.staff, layout.heads[layout.heads.len() - 1].position);
-            let has_tie = event.has_tie() || !layout.placed.tied_in.is_empty();
+            let has_tie =
+                event.has_tie() && !event.omits(Omission::Tie) || !layout.placed.tied_in.is_empty();
             half_height = if has_tie {
                 HALF_TIED_HEIGHT
             } else {
@@ -288,14 +301,14 @@ impl EventBox {
             },
             signs_after: Vec::new(),
             signs_later: Vec::new(),
-            room_later: Vec::new(),
+            room_between: Vec::new(),
             right: at.x + width,
             low: lowest - half_height * lines.space,
             high: highest + half_height * lines.space,
             heads_low: lowest - half_height * lines.space,
             heads_high: highest + half_height * lines.space,
             tempo: event.tempo(),
-            tempo_words: event.tempo_words().map(str::to_string),
+            tempo_words: event.tempo_words().map(<[TextPart]>::to_vec),
             stem_up: (!event.is_rest()).then_some(layout.stem_up),
             beam: layout.placed.beam,
             side: layout.placed.side,
@@ -304,6 +317,8 @@ impl EventBox {
             tuplet_side: event.side(Sign::Tuplet),
             omits_tuplet_number: event.omits(Omission::TupletNumber),
             omits_tuplet_bracket: event.omits(Omission::TupletBracket),
+            hides_tuplet_number: event.hides(Omission::TupletNumber),
+            hides_tuplet_bracket: event.hides(Omission::TupletBracket),
             slur_starts: layout.placed.slur_starts.clone(),
             slur_ends: event.slur_ends(),
             slur_heads: SlurHeads::of(lines, event, &layout.heads, at, width, 1.0),
@@ -329,14 +344,22 @@ impl EventBox {
             marks_under: outer_marks(event, layout.stem_up, Side::Below),
             texts_over: event.texts_over().to_vec(),
             texts_under: event.texts_under().to_vec(),
+            hides_scripts: event.hides(Omission::Script),
+            hides_fingers: event.hides(Omission::Fingering),
+            hides_texts: event.hides(Omission::TextScript),
+            hides_dynamic: event.hides(Omission::DynamicText),
+            hides_hairpin: event.hides(Omission::Hairpin),
             head_left: at.x,
             head_right: at.x + width,
             syllables: event.syllables().to_vec(),
             verse_numbers: event.verse_numbers().to_vec(),
             held_verses: event.held_verses().to_vec(),
             held_after: layout.placed.held_after.clone(),
-            chord_name: event.chord_name().cloned(),
+            chord_names: event.chord_names().to_vec(),
         };
+        if lines.is_row() {
+            (event_box.low, event_box.high) = (middle, middle);
+        }
         // A flag is where the end of its stem would be
         let has_flag = event.length().duration.beams() > 0 && !event.omits(Omission::Flag);
         let has_own_stem = !event.is_rest()
@@ -370,7 +393,7 @@ impl EventBox {
                 high: self.signs_high,
             });
         }
-        room.extend_from_slice(&self.room_later);
+        room.extend_from_slice(&self.room_between);
         room
     }
 
@@ -393,7 +416,7 @@ impl EventBox {
         (self.left + self.right) / 2.0
     }
 
-    /// The middle of its stem: at the right of a head when it goes up, and else at the left
+    /// The middle of its stem: at the right of a head when it goes up, and otherwise at the left
     pub(super) fn stem_x(&self, lines: LineGroup) -> f32 {
         let half = STEM_THICKNESS / 2.0 * lines.space;
         if self.stem_up == Some(true) {

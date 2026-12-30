@@ -11,6 +11,12 @@ public class DrumTest : MusicTest
     [TestCase("hhc4 hh hhp hhs hho hhho", "10: 42 42 44 44 46 46")]
     [TestCase("cymca4 cymc cymcb cymra cymr cymrb", "10: 49 49 57 51 51 59")]
     [TestCase("cymch4 rb cyms cb vibs", "10: 52 53 55 56 58")]
+    [TestCase("ssh4 ssl tamb hc", "10: 37 37 54 39")]
+    [TestCase("bohm4 boh boho bolm bol bolo", "10: 60 60 60 61 61 61")]
+    [TestCase("cghm4 cglm cgh cgho cgl cglo", "10: 62 62 63 63 64 64")]
+    [TestCase("timh4 timl agh agl cab mar", "10: 65 66 67 68 69 70")]
+    [TestCase("whs4 whl guis guil gui cl", "10: 71 72 73 74 74 75")]
+    [TestCase("wbh4 wbl cuim cuio trim tri trio", "10: 76 77 78 79 80 81 81")]
     public void EveryDrumHasANumber(string drums, string expected)
     {
         Assert.That(PlayDrums(drums), Is.EqualTo(expected));
@@ -28,24 +34,8 @@ public class DrumTest : MusicTest
         Assert.That(PlayDrums(drums), Is.EqualTo(expected));
     }
 
-    // No note with a pitch goes to channel 10, where it would sound as a drum
-    [Test]
-    public void NotesArePlayedOnAllOtherChannels()
-    {
-        Assert.That(
-            PlayedChannels("c4"),
-            Is.EqualTo("1: 48, 2: 48, 3: 48, 4: 48, 5: 48, 6: 48, 7: 48, 8: 48, 9: 48, 11: 48,"
-                + " 12: 48, 13: 48, 14: 48, 15: 48, 16: 48"));
-    }
-
     private string PlayDrums(string drums)
     {
         return PlayedChannels(@"\drummode { " + drums + " }");
-    }
-
-    /// <summary>Each channel that notes are struck on, and their numbers</summary>
-    private string PlayedChannels(string notes)
-    {
-        return Answer("channels(" + LunaMusic.Meter("4/4") + ", " + music.Part(notes) + ")");
     }
 }

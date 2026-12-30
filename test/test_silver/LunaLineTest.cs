@@ -255,6 +255,87 @@ public class LunaLineTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
+    // Other names for the same: any end is for any of them
+    [TestCase(
+        @"c4\cr d\endcr e\decr f\enddecr",
+        "C3 Quarter <, D3 Quarter !, E3 Quarter >, F3 Quarter !")]
+    [TestCase(
+        @"c4\cresc d\endcresc e\dim f\enddim",
+        "C3 Quarter cresc., D3 Quarter !, E3 Quarter dim., F3 Quarter !")]
+    [TestCase(
+        @"c4\decresc d\enddecresc e\< f\enddim",
+        "C3 Quarter decresc., D3 Quarter !, E3 Quarter <, F3 Quarter !")]
+    [TestCase(
+        @"\after 8 \cr c4 \after 8 \endcr d",
+        "C3 Quarter later {s Eighth <}, D3 Quarter later {s Eighth !}")]
+    [TestCase(
+        @"c4\cr d",
+        @"1:13: this \cr never ends: a later note or rest needs a \! or a dynamic,"
+            + @" like d4\< e\f")]
+    [TestCase(
+        @"c4\endcresc",
+        @"1:13: this \endcresc ends no hairpin: an earlier note or rest needs a \< or \>,"
+            + @" like d4\< e\!")]
+    public void HairpinsByTheirNames(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // From a \crescTextCresc on, each \< is written as a word, and from a \dimTextDim on each \>
+    [TestCase(
+        @"\crescTextCresc c4\< d\! e\> f\!",
+        "C3 Quarter cresc., D3 Quarter !, E3 Quarter >, F3 Quarter !")]
+    [TestCase(
+        @"\dimTextDim c4\< d\! e\> f\!",
+        "C3 Quarter <, D3 Quarter !, E3 Quarter dim., F3 Quarter !")]
+    [TestCase(
+        @"\dimTextDecresc c4\> d\! \dimTextDecr e\decr f\!",
+        "C3 Quarter decresc., D3 Quarter !, E3 Quarter decr., F3 Quarter !")]
+    // One that has started stays as it is
+    [TestCase(
+        @"c4\< \crescTextCresc d\! e\cr f\!",
+        "C3 Quarter <, D3 Quarter !, E3 Quarter cresc., F3 Quarter !")]
+    [TestCase(
+        @"\crescTextCresc \dimTextDim c4\< d\! \crescHairpin e\< f\> r1\!",
+        "C3 Quarter cresc., D3 Quarter !, E3 Quarter <, F3 Quarter dim., - Whole !")]
+    [TestCase(
+        @"\dimTextDim c4\> d\! \dimHairpin e\> f\!",
+        "C3 Quarter dim., D3 Quarter !, E3 Quarter >, F3 Quarter !")]
+    // The words of their own stay
+    [TestCase(
+        @"\dimTextDim c4\decresc d\! \dimHairpin e\dim f\!",
+        "C3 Quarter decresc., D3 Quarter !, E3 Quarter dim., F3 Quarter !")]
+    [TestCase(@"\crescTextCresc \dynamicUp c4\< d\!", "C3 Quarter cresc. (above), D3 Quarter !")]
+    [TestCase(@"\crescTextCresc r4\< d\!", "- Quarter cresc., D3 Quarter !")]
+    [TestCase(@"\crescTextCresc \grace c8\< d4\!", "{C3 Eighth cresc.} D3 Quarter !")]
+    [TestCase(
+        @"\dimTextDecr \afterGrace c4 { d16\> } e4\!",
+        "C3 Quarter ends with {D3 Sixteenth decr.}, E3 Quarter !")]
+    [TestCase(
+        @"\dimTextDecr \after 8 \> c4 d\!",
+        "C3 Quarter later {s Eighth decr.}, D3 Quarter !")]
+    // It is only for its own voice, which may go on after the others
+    [TestCase(
+        @"<< { \crescTextCresc c'4\< d'\! } \\ { e4\< f\! } >> c4\< d\!",
+        "C4 Quarter cresc. with {E3 Quarter <, F3 Quarter !}, D4 Quarter !, C3 Quarter <,"
+            + " D3 Quarter !")]
+    [TestCase(
+        @"\crescTextCresc << { c'4\< d'\! } \\ { e4 f } >> c4\< d\!",
+        "C4 Quarter < with {E3 Quarter, F3 Quarter}, D4 Quarter !, C3 Quarter cresc.,"
+            + " D3 Quarter !")]
+    [TestCase(
+        @"\crescTextCresc << { \voiceOne c'4\< d'\! } \new Voice { \voiceTwo e4\< f\! } >>"
+            + @" \oneVoice c4\< d\!",
+        "C4 Quarter cresc. with {E3 Quarter <, F3 Quarter !}, D4 Quarter !, C3 Quarter cresc.,"
+            + " D3 Quarter !")]
+    [TestCase(
+        @"\repeat unfold 2 { c4\< d\! \crescTextCresc }",
+        "C3 Quarter <, D3 Quarter !, C3 Quarter cresc., D3 Quarter !")]
+    public void HairpinStyles(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
     // Stems, slurs and ties by hand, until a neutral one; two voices have their own, and what was
     // before them holds again after them
     private static readonly TestCaseData[] StemsSlursAndTiesByHandCases =
@@ -280,6 +361,28 @@ public class LunaLineTest : LunaTranslatorTest
             @"\stemUp << { \slurDown c'4( d') } \\ { \stemUp e4 \stemDown f } >> c'2",
             "C4 Quarter( (below) with {E3 Quarter stem (above), F3 Quarter stem (below)},"
                 + " D4 Quarter), C4 Half stem (above)"),
+        new TestCaseData(
+            @"\dotsUp c4. d8 \dotsDown r4. d4. \dotsNeutral d8 d4.",
+            "C3 Quarter. dots (above), D3 Eighth, - Quarter., D3 Quarter. dots (below),"
+                + " D3 Eighth, D3 Quarter."),
+        new TestCaseData(
+            @"\shiftOn c4 r \shiftOnn d \shiftOnnn e \shiftOff f",
+            "C3 Quarter shift 1, - Quarter, D3 Quarter shift 2, E3 Quarter shift 3,"
+                + " F3 Quarter shift 0"),
+        // A \voiceOne in a voice of its own has everything on one side
+        new TestCaseData(
+            @"c4 \voiceOne d r \voiceTwo e \voiceThree f \voiceFour g \oneVoice a",
+            "C3 Quarter, D3 Quarter voice (above), - Quarter voice (above),"
+                + " E3 Quarter voice (below), F3 Quarter voice (above), G3 Quarter voice (below), A3 Quarter"),
+        // It ends the directions before it, and those after it win
+        new TestCaseData(
+            @"\stemDown \shiftOn c4 \voiceOne d \stemDown e \oneVoice f",
+            "C3 Quarter stem (below) shift 1, D3 Quarter voice (above),"
+                + " E3 Quarter stem (below) voice (above), F3 Quarter"),
+        new TestCaseData(
+            @"\voiceOne c4 \stemNeutral d",
+            @"1:24: a \stemNeutral after this \voiceOne is not supported yet: write a \oneVoice"
+                + " before it"),
         // At the end there is nothing left for it to change
         new TestCaseData(@"c1 \stemUp", "C3 Whole"),
         new TestCaseData(@"<< { c'2 \stemDown } \\ { e } >> c'", "C4 Half with {E3 Half}, C4 Half"),

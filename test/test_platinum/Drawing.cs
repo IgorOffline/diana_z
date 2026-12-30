@@ -179,6 +179,9 @@ public class Drawing
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L (\S+) ([^"" ]+)""");
     static readonly Regex bendPath = new Regex(
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) C \S+ \S+ \S+ \S+ (\S+) ([^"" ]+)""/>");
+    static readonly Regex framePath = new Regex(
+        @"<path fill=""none"" [^>]*d=""M \S+ (\S+) L \S+ \S+ Q (\S+) \S+ \S+ \S+ L \S+ \S+"
+        + @" Q \S+ (\S+) \S+ \S+ L \S+ \S+ Q (\S+) ");
     static readonly Regex circle = new Regex(
         @"<circle fill=""none"" [^>]*cx=""(\S+)"" cy=""(\S+)"" r=""([^""]+)""/>");
     // A filled sign that starts with its dots: a fermata or a signum congruentiae
@@ -253,6 +256,8 @@ public class Drawing
     /// <summary>Around the numbers of strings: the middle of each, how high it is, and its radius
     /// </summary>
     public readonly List<double[]> Circles = new List<double[]>();
+    /// <summary>The left, lower, right and upper edges of the boxes around words</summary>
+    public readonly List<double[]> Frames = new List<double[]>();
 
     /// <summary>The upper edge of the picture; the SVG measures down, and the glyphs up</summary>
     public readonly double Top;
@@ -336,6 +341,13 @@ public class Drawing
         foreach (Match match in ringPath.Matches(svg))
         {
             AddSign("thumb", (Number(match, 1) + Number(match, 3)) / 2, Number(match, 2));
+        }
+        foreach (Match match in framePath.Matches(svg))
+        {
+            Frames.Add(new double[]
+            {
+                Number(match, 4), Number(match, 1), Number(match, 2), Number(match, 3),
+            });
         }
         foreach (Match match in circle.Matches(svg))
         {
@@ -602,6 +614,10 @@ public class Drawing
             case "right parenthesis": return "E26B";
             case "double sharp": return "E263";
             case "double flat": return "E264";
+            case "half flat": return "E280";
+            case "flat and a half": return "E281";
+            case "half sharp": return "E282";
+            case "sharp and a half": return "E283";
             case "natural flat": return "E267";
             case "natural sharp": return "E268";
             case "whole rest": return "E4E3";

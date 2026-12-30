@@ -2,21 +2,38 @@
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Accidental {
     DoubleFlat,
+    /// Three quarter tones lower
+    FlatAndHalf,
     Flat,
+    /// A quarter tone lower
+    HalfFlat,
     Natural,
+    /// A quarter tone higher
+    HalfSharp,
     Sharp,
+    /// Three quarter tones higher
+    SharpAndHalf,
     DoubleSharp,
 }
 
 impl Accidental {
-    /// 1 for a sharp, -1 for a flat, 0 for a natural
-    pub const fn semitones(self) -> i32 {
+    /// 2 for a sharp, which is a semitone, -2 for a flat, 0 for a natural
+    pub const fn quarter_tones(self) -> i32 {
         match self {
-            Accidental::DoubleFlat => -2,
-            Accidental::Flat => -1,
+            Accidental::DoubleFlat => -4,
+            Accidental::FlatAndHalf => -3,
+            Accidental::Flat => -2,
+            Accidental::HalfFlat => -1,
             Accidental::Natural => 0,
-            Accidental::Sharp => 1,
-            Accidental::DoubleSharp => 2,
+            Accidental::HalfSharp => 1,
+            Accidental::Sharp => 2,
+            Accidental::SharpAndHalf => 3,
+            Accidental::DoubleSharp => 4,
         }
+    }
+
+    /// Whether it is between two keys of a piano
+    pub const fn is_between_keys(self) -> bool {
+        self.quarter_tones() % 2 != 0
     }
 }

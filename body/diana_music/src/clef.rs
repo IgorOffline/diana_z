@@ -9,10 +9,23 @@ pub enum ClefSign {
     C,
     /// The F under middle C
     F,
+    /// Two for G next to each other: the G under middle C
+    DoubleG,
+    /// The same, but with one of them and an old sign for C
+    TenorG,
     /// Two thick strokes, for drums; a note with a pitch is where the C clef on its line has it
     Percussion,
     /// The same as a tall box
     PercussionBox,
+}
+
+/// What is around the small number at a clef
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClefNumber {
+    Plain,
+    /// The octave is up to the player
+    InParentheses,
+    InBrackets,
 }
 
 /// The sign at the start of a staff, or where it changes, which says which line each note sits on
@@ -24,10 +37,14 @@ pub struct Clef {
     /// How many octaves higher its notes are than without the small number at the sign:
     /// -1 with an 8 under it, 2 with a 15 over it, and 0 without one
     pub octaves: i32,
+    /// How that number is written
+    pub number: ClefNumber,
 }
 
 impl Clef {
     pub const TREBLE: Clef = Clef::new(ClefSign::G, 2);
+    pub const DOUBLE_G: Clef = Clef::new(ClefSign::DoubleG, 2);
+    pub const TENOR_G: Clef = Clef::new(ClefSign::TenorG, 2);
     pub const FRENCH: Clef = Clef::new(ClefSign::G, 0);
     pub const SOPRANO: Clef = Clef::new(ClefSign::C, 0);
     pub const MEZZO_SOPRANO: Clef = Clef::new(ClefSign::C, 2);
@@ -47,6 +64,7 @@ impl Clef {
             sign,
             line,
             octaves: 0,
+            number: ClefNumber::Plain,
         }
     }
 
@@ -56,6 +74,17 @@ impl Clef {
             sign: self.sign,
             line: self.line,
             octaves,
+            number: self.number,
+        }
+    }
+
+    /// The same clef with this around its small number
+    pub const fn with_number(self, number: ClefNumber) -> Clef {
+        Clef {
+            sign: self.sign,
+            line: self.line,
+            octaves: self.octaves,
+            number,
         }
     }
 
@@ -63,6 +92,7 @@ impl Clef {
     pub const fn bottom_line(self) -> i32 {
         let named = match self.sign {
             ClefSign::G => Pitch::new(Letter::G, Accidental::Natural, 4),
+            ClefSign::DoubleG | ClefSign::TenorG => Pitch::new(Letter::G, Accidental::Natural, 3),
             ClefSign::C | ClefSign::Percussion | ClefSign::PercussionBox => {
                 Pitch::new(Letter::C, Accidental::Natural, 4)
             }

@@ -171,16 +171,21 @@ public abstract class DrawingTest : BatchedTest
         ) -> String {
             let staves = clefs.iter().zip(parts).map(|(clef, events)| Staff {
                 name: InstrumentName::default(),
+                kind: StaffKind::Usual,
+                when_empty: WhenEmpty::Kept,
+                instrument: Instrument::AcousticGrand,
                 clef: *clef,
                 key,
                 time: meter.time,
                 pickup: meter.pickup,
+                verses_over: 0,
                 events: events.to_vec(),
             }).collect();
             let pianos = pianos.iter().map(|&(first, last)| PianoStaff {
                 first,
                 last,
                 name: InstrumentName::default(),
+                stays_together: true,
             }).collect();
             svg_of(&Score {
                 heading: Heading::default(),

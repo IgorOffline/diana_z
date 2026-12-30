@@ -1,11 +1,13 @@
 //! Notes, chords and rests: their glyphs, stems, ledger lines, dots, ties and slides
 
 use diana_music::{
-    CurveStyle, Duration, Event, HeadShape, Omission, Pitch, Side, Technique, TremoloPlace,
+    BeamPlace, CurveStyle, Duration, Event, HeadShape, Omission, Pitch, Side, Technique,
+    TremoloPlace,
 };
 
 use super::again::again_glyph;
 use super::arpeggio::{arpeggio, schleifer_heads};
+use super::bar_rest::MOST_BARS_IN_SIGNS;
 use super::beam::{
     BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, extra_stem, own_stem_length,
     tremolo_from_end,
@@ -15,7 +17,7 @@ use super::canvas::Canvas;
 use super::event_box::{EventBox, is_across};
 use super::head::{HeadColumn, beyond_head, stem_from_head, stem_length_from_head};
 use super::layout::{Head, Layout};
-use super::line::{LineGroup, staff_position};
+use super::line::{LineGroup, from_middle, staff_position};
 use super::placed::PlacedEvent;
 use super::size::{rest_scale, scale_of};
 use super::slide::{SlideEnd, slides};
@@ -60,6 +62,8 @@ pub(super) struct TieStart {
     stem_up: bool,
     /// Whether its head is above the middle line, which decides when the stems go different ways
     is_high: bool,
+    /// It has its room, but is not drawn
+    is_hidden: bool,
     /// Whether its note is in a chord, where ties go beside the heads and not over them
     in_chord: bool,
     /// That of one of several voices, which decides before all else
@@ -89,23 +93,23 @@ impl Engraver {
     ) -> Option<f32> {
         if layout.heads.is_empty() {
             let event = &layout.placed.event;
-            let lines = system.lines;
+            let lines = system.lines_of(layout.placed.staff);
             canvas.hide(event.is_hidden());
             let mut width = self.rest(canvas, lines, layout, at)?;
             canvas.hide(false);
             let bounds = self.outline(rest_glyph(event))?.bounds;
             let scale = rest_scale(event);
             let (low, high) = (scale * bounds.y_min, scale * bounds.y_max);
-            let right = scale * bounds.x_max + self.more_slashes(system.lines, event);
-            let mut event_box = EventBox::new(system.lines, layout, at, right);
-            let y = rest_y(system.lines, layout, at);
+            let right = scale * bounds.x_max + self.more_slashes(lines, event);
+            let mut event_box = EventBox::new(lines, layout, at, right);
+            let y = rest_y(lines, layout, at);
             let dots_end = self.dots_end(lines, event, right);
             for pair in self.parentheses(lines, event, (&[], &[]), right, dots_end)? {
                 let middle = y + (low + high) / 2.0;
                 self.pair_at(canvas, &pair, at.x, middle, 1.0)?;
                 width = width.max(pair.end);
             }
-            if !event.is_skip() {
+            if !event.is_skip() && !lines.is_row() {
                 event_box.include(y + low);
                 event_box.include(y + high);
             }
@@ -123,6 +127,7 @@ impl Engraver {
                     stem_up: role.stem_up,
                     is_rest: true,
                     is_hidden: event.is_hidden(),
+                    has_beam: !event.has_no(Omission::Beam),
                     is_placed: event.rest_pitch().is_some(),
                     from_y: y + near,
                     stem_y: y + near,
@@ -130,8 +135,9 @@ impl Engraver {
                     joined_beams: event.length().duration.beams(),
                     has_stem: false,
                     omits_stem: false,
+                    hides_stem: false,
                     tremolo_lines: 0,
-                    points_back: false,
+                    place: role.place,
                     event_box: voice.boxes.len() - 1,
                 });
             }
@@ -148,7 +154,7 @@ impl Engraver {
         at: Spot,
         voice: &mut Voice,
     ) -> Option<f32> {
-        let lines = system.lines;
+        let lines = system.lines_of(layout.placed.staff);
         let space = lines.space;
         let event = &layout.placed.event;
         let scale = scale_of(event);
@@ -169,6 +175,9 @@ impl Engraver {
         for each in &layout.heads {
             left = left.min(each.x);
             right = right.max(each.x + head);
+            if event.omits(Omission::NoteHead) {
+                continue;
+            }
             ledger_lines(
                 canvas,
                 lines,
@@ -228,9 +237,11 @@ impl Engraver {
             if has_stem_on(&layout.placed.event, layout.stem_up, side) {
                 continue;
             }
+            canvas.hide(event.hides(Omission::Script));
             if let Some(reach) = self.articulations(canvas, lines, layout, at, head, side)? {
                 event_box.include(reach);
             }
+            canvas.hide(false);
         }
         voice.boxes.push(event_box);
         canvas.hide(is_hidden);
@@ -243,6 +254,7 @@ impl Engraver {
         if has_dots {
             let dot_x = at.x + layout.dots_left + scale * DOT_GAP * space;
             let mut end = dot_x;
+            canvas.hide(is_hidden || event.hides(Omission::Dots));
             for &position in &layout.dots {
                 let y = lines.y(at.staff, position);
                 end = self.dots(canvas, event, dot_x, y, space)?;
@@ -330,7 +342,7 @@ impl Engraver {
         draw_ties(canvas, system, &voice.ties, &ends);
         voice.ties.clear();
         for each in &layout.heads {
-            if !layout.placed.event.ties(each.pitch) {
+            if !event.ties(each.pitch) || event.omits(Omission::Tie) {
                 continue;
             }
             voice.ties.push(TieStart {
@@ -346,6 +358,7 @@ impl Engraver {
                 in_chord,
                 side: layout.placed.event.side(diana_music::Sign::Tie),
                 style: layout.placed.event.curve_style(diana_music::Sign::Tie),
+                is_hidden: event.hides(Omission::Tie),
                 system: system.index,
             });
         }
@@ -361,13 +374,16 @@ impl Engraver {
         at: Spot,
         voice: &mut Voice,
     ) -> Option<f32> {
-        let lines = system.lines;
+        let lines = system.lines_of(layout.placed.staff);
         let duration = layout.placed.event.length().duration;
         let tremolo_lines = layout.placed.event.tremolo_lines();
         let is_plain = layout.heads.len() == 1 && layout.heads[0].shape == HeadShape::Normal;
         let event = &layout.placed.event;
         let scale = scale_of(event);
-        let is_whole = !event.omits(Omission::Stem) && !event.omits(Omission::Flag);
+        let mut is_whole = true;
+        for sign in [Omission::Stem, Omission::Flag] {
+            is_whole &= !event.omits(sign) && !event.hides(sign);
+        }
         let is_one_glyph = is_plain
             && duration != Duration::Longa
             && scale == 1.0
@@ -444,6 +460,7 @@ impl Engraver {
         let thickness = STEM_THICKNESS * lines.space;
         let event = &layout.placed.event;
         if !stem.omits_stem {
+            canvas.hide(stem.hides_stem);
             canvas.rect(
                 stem.stem_x,
                 stem.from_y.min(end),
@@ -451,6 +468,7 @@ impl Engraver {
                 (end - stem.from_y).abs(),
             );
         }
+        canvas.hide(stem.hides_stem || event.hides(Omission::Flag));
         let mut reach = thickness;
         if let Some(flag) = smufl::flag(event.length().duration, layout.stem_up)
             && !event.omits(Omission::Flag)
@@ -465,6 +483,7 @@ impl Engraver {
             };
             reach = canvas.scaled_glyph(self, flag, stem.stem_x, flag_y, scale)?;
         }
+        canvas.hide(event.is_hidden());
         let tremolo = self.tremolo_on_stem(canvas, lines, &stem, (end, false), 1.0)?;
         Some(stem.stem_x + reach.max(tremolo) - at.x)
     }
@@ -557,7 +576,7 @@ impl Engraver {
         let space = lines.space;
         let glyph = rest_glyph(event);
         let scale = rest_scale(event);
-        if event.is_skip() {
+        if event.is_skip() || lines.is_row() {
             return Some(scale * self.width(glyph)?);
         }
         let y = rest_y(lines, layout, at);
@@ -594,11 +613,8 @@ impl Engraver {
             0.0
         };
         // Between two lines the dot is right next to it
-        let lower = if layout.rest_position % 2 == 0 {
-            0.0
-        } else {
-            0.5
-        };
+        let position = lines.middle_position() + layout.rest_position;
+        let lower = if position % 2 == 0 { 0.0 } else { 0.5 };
         let dot_y = y - under + (dot_space - lower) * space;
         let end = self.dots(canvas, event, dot_x, dot_y, space)?;
         Some(width.max(end - at.x))
@@ -625,29 +641,100 @@ pub(super) fn rest_glyph(rest: &Event) -> char {
     }
 }
 
-/// How far a rest is over the middle line, in staff positions: a whole one hangs from the line
-/// above it, and the others are centered on it; that of one of several voices is higher or lower
+/// How far a rest is over the middle of the staff, in staff positions, where a whole one hangs from
+/// a line and a half one lies on one; that of one of several voices is higher or lower
 ///
-/// One as high as a note is where that would be, and there a whole one hangs a space higher too
+/// One as high as a note is where that would be, and there a whole one hangs a space higher
 pub(super) fn rest_position(lines: LineGroup, placed: &PlacedEvent) -> i32 {
     if placed.event.again_sign().is_some() {
         return 0;
     }
-    let hangs = if placed.event.bar_count() > 1 {
-        0
-    } else if rest_glyph(&placed.event) == smufl::staff_rest(Duration::Whole) {
-        2
-    } else {
-        0
-    };
+    let mut shape = RestShape::of(rest_glyph(&placed.event));
+    if placed.event.bar_count() > 1 {
+        if placed.side.is_none() && placed.event.bar_count() <= MOST_BARS_IN_SIGNS {
+            // The whole one among its signs hangs from the line that it always does
+            return middle_rest(lines, RestShape::Whole) - 2;
+        }
+        shape = RestShape::Short;
+    }
     if let Some(pitch) = placed.event.rest_pitch() {
-        return staff_position(placed.reading, pitch) - lines.middle_position() + hangs;
+        let hangs = if shape == RestShape::Whole { 2 } else { 0 };
+        let position = if placed.reading.is_rhythmic() {
+            from_middle(placed.reading, pitch)
+        } else {
+            staff_position(placed.reading, pitch) - lines.middle_position()
+        };
+        return position + hangs;
     }
     match placed.side {
-        Some(Side::Above) => VOICE_REST,
-        Some(Side::Below) => -VOICE_REST,
-        None => hangs,
+        Some(side) => voice_rest(lines, shape, side),
+        None => middle_rest(lines, shape),
     }
+}
+
+/// How a rest is on the lines of its staff
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestShape {
+    /// It hangs from a line
+    Whole,
+    /// It lies on a line
+    Half,
+    /// It is between two lines
+    Long,
+    /// It can be anywhere
+    Short,
+}
+
+impl RestShape {
+    fn of(glyph: char) -> RestShape {
+        if glyph == smufl::staff_rest(Duration::Whole) {
+            RestShape::Whole
+        } else if glyph == smufl::staff_rest(Duration::Half) {
+            RestShape::Half
+        } else if glyph == smufl::staff_rest(Duration::DoubleWhole)
+            || glyph == smufl::staff_rest(Duration::Longa)
+        {
+            RestShape::Long
+        } else {
+            RestShape::Short
+        }
+    }
+}
+
+/// Where a rest of the only voice is: on the middle line, or on those around the middle where no
+/// line is there
+fn middle_rest(lines: LineGroup, shape: RestShape) -> i32 {
+    let has_middle_line = lines.middle_position() % 2 == 0;
+    match shape {
+        RestShape::Short => 0,
+        // All of these are at the only line
+        RestShape::Long if lines.count == 1 => -2,
+        RestShape::Whole | RestShape::Half if lines.count == 1 => 0,
+        RestShape::Whole if has_middle_line => 2,
+        RestShape::Whole => 1,
+        RestShape::Half | RestShape::Long if has_middle_line => 0,
+        RestShape::Half | RestShape::Long => -1,
+    }
+}
+
+/// Where a rest of one of several voices is: a long one is on the outer line of its side, or beyond
+/// that where so few lines leave no room for those of both sides
+fn voice_rest(lines: LineGroup, shape: RestShape, side: Side) -> i32 {
+    let toward = if side == Side::Above { 1 } else { -1 };
+    if shape == RestShape::Short {
+        return toward * VOICE_REST;
+    }
+    let hangs_above = shape == RestShape::Whole && side == Side::Above;
+    let position = match lines.count {
+        2 if hangs_above => 5,
+        2 if shape != RestShape::Whole && side == Side::Below => 5,
+        2 => 1,
+        3 if hangs_above => 6,
+        3 => 2,
+        4 => 3,
+        _ => VOICE_REST,
+    };
+    toward * position
 }
 
 /// Where a long rest needs short lines of its own, as it touches none of the staff: one that a
@@ -666,7 +753,7 @@ fn rest_lines(lines: LineGroup, glyph: char, position: i32) -> Vec<i32> {
         Vec::new()
     };
     for &each in &touched {
-        if each % 2 == 0 && each.abs() <= lines.middle_position() {
+        if (each + lines.middle_position()) % 2 == 0 && each.abs() <= lines.middle_position() {
             return Vec::new();
         }
     }
@@ -678,7 +765,7 @@ fn rest_y(lines: LineGroup, layout: &Layout, at: Spot) -> f32 {
 }
 
 /// How many beams of a tremolo between two notes touch their stems: all of them between half notes,
-/// which would look like quarters otherwise, and else those that the notes have anyway
+/// which would otherwise look like quarters, and elsewhere those that the notes have anyway
 fn beams_on_stems(written: Duration, each: Duration) -> u32 {
     if written == Duration::Half {
         each.beams()
@@ -704,14 +791,15 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
     let to_head =
         scale * stem_length_from_head(duration, first.shape, layout.stem_up) * lines.space;
     let omits_stem = event.omits(Omission::Stem);
+    let hides_stem = event.is_hidden() || event.hides(Omission::Stem);
     let (beams, joined_beams) = match (event.tremolo_place(), event.tremolo()) {
         (Some(_), Some(each)) => (each.beams(), beams_on_stems(duration, each)),
         _ => (duration.beams(), duration.beams()),
     };
     let tremolo_lines = layout.placed.event.tremolo_lines();
-    let points_back = match layout.placed.beam {
-        Some(role) => role.points_back,
-        None => false,
+    let place = match layout.placed.beam {
+        Some(role) => role.place,
+        None => BeamPlace::ALONE,
     };
     // The beams of whole notes are between their heads, and have no stems to be at
     let has_stem = duration.has_stem();
@@ -727,6 +815,7 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
             stem_up: true,
             is_rest: false,
             is_hidden: event.is_hidden(),
+            has_beam: !event.has_no(Omission::Beam),
             is_placed: false,
             from_y: lowest + from_head,
             stem_y: highest + to_head,
@@ -734,8 +823,9 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
             joined_beams,
             has_stem,
             omits_stem,
+            hides_stem,
             tremolo_lines,
-            points_back,
+            place,
             event_box,
         }
     } else {
@@ -744,6 +834,7 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
             stem_up: false,
             is_rest: false,
             is_hidden: event.is_hidden(),
+            has_beam: !event.has_no(Omission::Beam),
             is_placed: false,
             from_y: highest - from_head,
             stem_y: lowest - to_head,
@@ -751,8 +842,9 @@ fn stem(lines: LineGroup, layout: &Layout, at: Spot, head: f32, event_box: usize
             joined_beams,
             has_stem,
             omits_stem,
+            hides_stem,
             tremolo_lines,
-            points_back,
+            place,
             event_box,
         }
     }
@@ -829,7 +921,8 @@ pub(super) struct SmallTieNote<'a> {
     pub(super) heads: &'a [Head],
     pub(super) stem_up: bool,
     pub(super) x: f32,
-    /// The height of its staff
+    /// The lines and the height of its staff
+    pub(super) lines: LineGroup,
     pub(super) staff: f32,
     /// How wide one of its heads is, and how far they and the dots reach to the right of `x`
     pub(super) head: f32,
@@ -848,7 +941,7 @@ pub(super) fn small_ties(
     let mut ends: Vec<TieEnd> = Vec::new();
     let mut next: Vec<TieStart> = Vec::new();
     for each in note.heads {
-        let y = system.lines.y(note.staff, each.position);
+        let y = note.lines.y(note.staff, each.position);
         ends.push(TieEnd {
             pitch: each.pitch,
             position: each.position,
@@ -870,7 +963,8 @@ pub(super) fn small_ties(
                 y,
                 taller: 0.0,
                 stem_up: note.stem_up,
-                is_high: is_high(system.lines, note.staff, each.position),
+                is_high: is_high(note.lines, note.staff, each.position),
+                is_hidden: false,
                 in_chord,
                 side: note.event.side(diana_music::Sign::Tie),
                 style: note.event.curve_style(diana_music::Sign::Tie),
@@ -952,7 +1046,9 @@ fn draw_ties(canvas: &mut Canvas, system: &System, starts: &[TieStart], ends: &[
         } else {
             None
         };
+        canvas.hide(pair.start.is_hidden);
         draw_tie(canvas, system, pair.start, pair.end, above);
+        canvas.hide(false);
     }
 }
 

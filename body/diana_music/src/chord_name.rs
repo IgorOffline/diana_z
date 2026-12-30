@@ -1,16 +1,17 @@
-use crate::{Accidental, Duration, Event, Length, Letter, Passage};
+use crate::{Accidental, Duration, Event, Length, Passage};
 
-/// How a chord is named over the staff, such as Dm⁷ or C/E; one without a root is N.C., for no
-/// chord
+/// How a chord is named over or under a staff, such as Dm⁷ or C/E; one without a root is N.C., for
+/// no chord
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ChordName {
-    pub root: Option<(Letter, Accidental)>,
+    /// Its name, such as D or Re, and what is after that
+    pub root: Option<(String, Accidental)>,
     /// Right after the root: m for minor, + for augmented, or nothing
     pub quality: String,
     /// Smaller and higher after that, one after another
     pub raised: Vec<ChordRaised>,
     /// The note in the bass, after a slash
-    pub bass: Option<(Letter, Accidental)>,
+    pub bass: Option<(String, Accidental)>,
 }
 
 /// What is written smaller and higher after the root of a chord name
@@ -18,6 +19,12 @@ pub struct ChordName {
 pub enum ChordRaised {
     Words(String),
     Sign(ChordSign),
+    /// A step with an accidental between its words and its number, such as add♭9
+    Step {
+        words: String,
+        accidental: Accidental,
+        number: String,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -31,9 +38,9 @@ pub enum ChordSign {
 }
 
 impl ChordName {
-    pub fn of(letter: Letter, accidental: Accidental) -> ChordName {
+    pub fn of(root: &str, accidental: Accidental) -> ChordName {
         ChordName {
-            root: Some((letter, accidental)),
+            root: Some((root.to_string(), accidental)),
             quality: String::new(),
             raised: Vec::new(),
             bass: None,
@@ -64,8 +71,22 @@ impl ChordName {
         self
     }
 
-    pub fn over(mut self, letter: Letter, accidental: Accidental) -> ChordName {
-        self.bass = Some((letter, accidental));
+    pub fn with_raised_step(
+        mut self,
+        words: &str,
+        accidental: Accidental,
+        number: &str,
+    ) -> ChordName {
+        self.raised.push(ChordRaised::Step {
+            words: words.to_string(),
+            accidental,
+            number: number.to_string(),
+        });
+        self
+    }
+
+    pub fn over(mut self, bass: &str, accidental: Accidental) -> ChordName {
+        self.bass = Some((bass.to_string(), accidental));
         self
     }
 }

@@ -592,6 +592,28 @@ score hidden_and_small \header { title = "Hidden and Small Notes" composer = "An
   >>
 >>
 
+music find_the_barlines {
+  \relative { e''4\f( d) c-. b-. | a8 b c d e2\fermata | r4 g,-1 a-2 b-3 | c8\p\< d e f g2\! | }
+}
+
+score left_out \header { title = "Signs That Are Left Out" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff \with { \omit TimeSignature } {
+      \clef treble \key c \major \time 4/4
+      \omit Staff.BarLine \find_the_barlines \undo \omit Staff.BarLine \break
+      \omit Slur \omit Script \omit Fingering \omit DynamicText \hide Hairpin \omit Beam \find_the_barlines \break
+      \undo \omit Slur \undo \omit Script \undo \omit Fingering \undo \omit DynamicText \undo \hide Hairpin \undo \omit Beam
+      \once \omit Score.BarNumber \omit Staff.Clef \hide NoteHead \hide Rest \find_the_barlines \bar "|." |
+    }
+    \new Staff {
+      \clef bass \key c \major
+      c2 g, | a, e | f, g, | c1 |
+      c2 g, | \once \hide Staff.BarLine a, e | f, g, | c1 |
+      c2 g, | a, e | f, g, | c1 |
+    }
+  >>
+>>
+
 score later_dynamic \header { title = "Louder and Softer on One Note" composer = "An exercise" } <<
   \new PianoStaff <<
     \new Staff {
@@ -717,11 +739,108 @@ score tuplet_sides \header { title = "Sides of Tuplets" composer = "An exercise"
 score accidentals \header { title = "Accidentals" composer = "B-A-C-H in German note names, and scales" } <<
   \new Staff {
     \clef treble \key c \major \time 4/4
-    \relative { bes'2 a | c b | bes?4 a! c? b! | } \break
-    \relative { c'8 cis d dis e eis fis fisis | gis a ais b bis cis d dis | } \break
+    \language "deutsch" \relative { b'2 a | c h | b?4 a! c? h! | } \break
+    \language "nederlands" \relative { c'8 cis d dis e eis fis fisis | gis a ais b bis cis d dis | } \break
     \relative { e''8 es d des c ces bes beses | as g ges f fes es eses des | } \break
     \key fis \major \relative { fis'4 fisis gis gisis | ais bes, bis! cisis? | }
     \transpose c des { <c' e' g'>2 <c'! es'! ges'! bes'!> | }
+  }
+>>
+
+score small_directions \header { title = "Small Directions" composer = "An exercise" } <<
+  \new PianoStaff <<
+    \new Staff {
+      \clef treble \key g \major \time 4/4 \accidentalStyle piano-cautionary
+      \voiceOne b'4 a' \voiceTwo b' c'' | \oneVoice \dotsUp d''4. c''8 \dotsDown d''4. c''8 | \break
+      << { b'2 a' } \\ { d'2 d' } \\ { \shiftOff g'2 \shiftOn fis' } >> |
+      \textLengthOn c''4^"with room" b'^"for words" \textLengthOff a'2 | \break
+      \tupletSpan 4 \tuplet 3/2 { b'8 c'' d'' c'' b' a' } \once \hide Stem g'2 |
+      cis''4 b' c'' b' | g'1 \bar "|." |
+    }
+    \new Staff {
+      \clef "GG" \key g \major
+      g4 fis g a | \clef "tenorG" b2 g | \break
+      \clef "bass_(8)" g,2 d, | \clef bass a,2 d | \break
+      g2 b, | g4 f d cis | g,1 |
+    }
+  >>
+>>
+
+score few_lines \header { title = "Few Lines" composer = "A groove" } <<
+  \new RhythmicStaff \with { instrumentName = "Clap" } {
+    \time 4/4 \repeat volta 2 { c4 c8 c r c c4 | c8. c16 c4 r2 | } \break
+    c4-. c-> \tuplet 3/2 { c8 c c } c4\fermata | c1 \bar "|." |
+  }
+  \new StaffGroup <<
+    \new DrumStaff \with {
+      instrumentName = "Bongos" drumStyleTable = #bongos-style
+      \override StaffSymbol.line-count = #2
+    } \drummode {
+      \repeat volta 2 { boh8 boh bol4 boho8 bolo bohm4 | ssh8 ssh ssl4 <boh bol>2 | }
+      r2 boh16 boh bol bol bol4 | bol1 |
+    }
+    \new DrumStaff \with {
+      instrumentName = "Timbales" drumStyleTable = #timbales-style
+      \override StaffSymbol.line-count = #2
+    } \drummode {
+      \repeat volta 2 { timh4 ssh timl8 timl cb4 | cb8 cb timh4 timl4. timh8 | }
+      R1 | timl1 |
+    }
+  >>
+  \new DrumStaff \with {
+    instrumentName = "Congas" drumStyleTable = #congas-style
+  } \drummode {
+    \repeat volta 2 { cghm8 cgh cgho4 cglm8 cgl cglo4 | cgh4. cgl8 cgh2 | }
+    << { cgh4 cgh cgh8 cgh cgh4 } \\ { cgl2 cgl } >> | cgl1 |
+  }
+  \new DrumStaff \with {
+    instrumentName = "Percussion" drumStyleTable = #percussion-style
+    \override StaffSymbol.line-count = #1
+  } \drummode {
+    \repeat volta 2 { tri4 trio trim8 trim tri4 | guis8 guis guil4 tamb8 tamb cl4 | }
+    mar8 mar cab4 r cb | tamb1 |
+  }
+>>
+
+score quarter_tones \header { title = "Quarter Tones" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 4/4
+    \relative {
+      g'4 gih gis gisih | a aeh aes aeseh | g-. gih( a) beh | \break
+      fis fih f2 | <g beh d>2 <g beh d>4 <a cih e> | cisih4 cih c?2 | \break
+      gih4\glissando beh \grace cih8 d4 beh\mordent | \tuplet 3/2 { cih8 beh aih } g4 ~ g2 \bar "|." |
+    }
+  }
+  \new Staff {
+    \clef bass \key g \major
+    g2 d | f d | g,1 | \break
+    d2 g, | g2. a4 | d2 dih | \break
+    eeh2 d | <d fih>4 <g, d> <g, d>2 |
+  }
+>>
+
+score instruments \header { title = "Instruments" composer = "An exercise" } <<
+  \new StaffGroup \with { instrumentName = "Winds" } <<
+    \new Staff \with { instrumentName = "Flute" midiInstrument = "flute" } {
+      \clef treble \key f \major \time 3/4 \tempo "Andante" 4 = 84
+      c''4\mf( f'' e'' | d''2 c''4) | r2 c''8 d'' | f''2.\p \bar "|." |
+    }
+    \new Staff \with { instrumentName = "Oboe" midiInstrument = "oboe" } {
+      \clef treble \key f \major
+      r2 c''8\mf bes' | a'4( bes' g') | \set Staff.midiInstrument = "english horn"
+      a'4^"English horn"( g' f') | a'2.\p |
+    }
+  >>
+  \new PianoStaff \with { instrumentName = "Harp" midiInstrument = "orchestral harp" } <<
+    \new Staff {
+      \clef treble \key f \major
+      a'8 c'' f'' c'' a' c'' | bes'8 d'' f'' d'' g' bes' | a'8 c'' f'' c'' a' c'' | <a' c'' f''>2. |
+    }
+    \new Staff { \clef bass \key f \major f,2. | bes,2 c4 | f,2 c4 | f,2. | }
+  >>
+  \new Staff \with { instrumentName = "Cello" midiInstrument = "pizzicato strings" } {
+    \clef bass \key f \major
+    f4^"pizz." r c | bes,4 r c | \set Staff.midiInstrument = "cello" f2^"arco"( c4) | f,2.\p |
   }
 >>
 
@@ -748,8 +867,9 @@ score barlines \header { title = "Barlines and free music" composer = "Chant, 13
     \clef treble \key d \dorian \time 4/4
     \cadenzaOn f'4 e' f' d' \bar "'" e' c' d' d' \cadenzaOff \bar "||" \break
     f'4 e' \bar "!" f' d' | e' c' \bar ";" d'2 | f'4 e' \bar "|" f' d' | \break
-    \numericTimeSignature \time 4/4 e'4 c' d' d' \bar "||"
-    \defaultTimeSignature \time 2/2 e'2 c' | d' d' | d'1 \bar "|." |
+    \numericTimeSignature \time 4/4 e'4 c' d' d' \bar "||" \break
+    \defaultTimeSignature \time 2/2 e'2 c' | d' d' \bar ".|:" | f' e' | f' \bar "" \break
+    d' \bar ":..:" | e' c' | d' d' \noBreak | d'1 \bar ":|." |
   }
 >>
 
@@ -816,7 +936,8 @@ score dynamics_over \header { title = "Dynamics over the Staff" composer = "An e
     \relative {
       f'4\p g a\< bes | c2\f a\trill\mf | d4\cresc c bes a | g2\f\> c,\pp | \break
       a'4\p^"dolce" bes c d | f2\ff\fermata r4 a,8\mp( bes) |
-      \dynamicNeutral c4\f a f^\p g_\mf | f1^\pp \bar "|."
+      \dynamicNeutral c4\f a f^\p g_\mf | f1^\pp | \break
+      \crescTextCresc \dimTextDecr f4\spp\< g a bes\sff | a\sp\> g f2\n \bar "|."
     }
   }
   \addlyrics { Sing it soft -- ly, loud -- er, now a lit -- tle, then rest.
@@ -830,6 +951,46 @@ score heads \header { title = "Shapes of Note Heads" composer = "An exercise" } 
     <d' g'\harmonic>4 <e' a'\harmonic>8 <fis' b'\harmonic> <g' c''\harmonic>2 |
     \harmonicsOn d''4 g''8 b'' a''2 | <a' b'>4 \harmonicsOff b'\harmonic
     << { d''4 c'' } \\ { \deadNotesOn d''4 fis' } >> | <g d'\harmonic>1 \bar "|."
+  }
+>>
+
+score jazz \header { title = "Chords by Their Steps" composer = "An exercise" } <<
+  \new ChordNames \chordmode {
+    d2:m9 g:13 | c1:maj9 | f2:maj7.11+ b:m7.5- | e1:7.5+.9+ |
+    a2:m7+ a:m7/g | d:9^7 g:7.9-/b | c1:6.9 |
+  }
+  \new Staff {
+    \clef treble \key c \major
+    \chordmode {
+      d2:m9 g:13 | c1:maj9 | f2:maj7.11+ b:m7.5- | e1:7.5+.9+ |
+      a2:m7+ a:m7/g | d:9^7 g:7.9-/b | c1:6.9 |
+    } \bar "|."
+  }
+>>
+
+score markup \header { title = "Boxes, Circles and Columns" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key d \major \time 4/4
+    \tempo \markup { \box "Lento" \normal-weight \italic "e dolce" } 4 = 66
+    \relative {
+      \mark \markup \box "A"
+      d'4^\markup \circle "1" fis a^\markup \underline "cantabile" d |
+      cis2^\markup \column { "first time" \italic "second time" } a_\markup \concat { "8" \super "va" } |
+      \mark \markup \circle \bold "2"
+      b4_\markup { \dynamic p \small \rounded-box "solo" } a g fis | e1^\markup \fontsize #3 "Fine" \bar "|."
+    }
+  }
+>>
+
+score passes \header { title = "Endings for Several Passes" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \key g \major \time 3/4
+    \relative {
+      \repeat volta 4 { g'4 b d | c8 b a g fis a | }
+      \alternative { \volta 1,3 { g4 b d | b2. | } \volta 2 { a4 fis e | d2. | } \volta 4 { g2. | } } \break
+      \unfoldRepeats { \repeat volta 2 { d'4 c } \repeat percent 2 { b8 a } } \jump "Fine" |
+      \unfoldRepeats { \repeat tremolo 6 { d16 fis } } | g2. \jump "D.C. al Fine" \bar "||" |
+    }
   }
 >>
 
@@ -937,6 +1098,123 @@ score choir \header { title = "Choir and Piano" composer = "Louis Bourgeois: Old
     \new Staff { \clef treble \key g \major r4 | <b d' g'>1 | <d' g' b'> | <d' g' b'> | <e' g' c''>2 <d' fis' a'> | }
     \new Staff { \clef bass \key g \major r4 | <g, g>1 | q | q | <c g>2 <d, d> | }
   >>
+>>
+
+score more_lyrics \header { title = "More Lyrics" composer = "An exercise" } <<
+  \new ChoirStaff <<
+    \new Lyrics = "high"
+    \new Staff <<
+      \new Voice = "soprano" {
+        \voiceOne \key f \major \time 3/4 \tempo 4 = 92
+        c''4 a' bes' | c''4\melisma d'' c''\melismaEnd | bes'4 g' a' | f'2. | \break
+        c''4 a' bes' | c''4\melisma r d''\melismaEnd | c''4( bes') g' | f'2. \bar "|." |
+      }
+      \new Voice = "alto" {
+        \voiceTwo
+        f'2 g'4 | a'2 f'4 | e'2 e'4 | c'2. |
+        f'2 g'4 | a'2 f'4 | e'2 e'4 | c'2. |
+      }
+    >>
+    \new Lyrics = "low"
+    \new Staff {
+      \clef bass \key f \major
+      f2. | f | c | f, |
+      f2. | f | c | f, |
+    }
+    \new Lyrics \lyricmode {
+      \set stanza = "Speaker" soft4 -- ly now | hear2 it4 | \skip 2. | \markup { \italic pp }2. |
+      \repeat unfold 2 { tick8 tock } tick4 | \repeat unfold 2 { tick4. } | \skip 2. | hush2. |
+    }
+    \context Lyrics = "high" \lyricsto "soprano" {
+      \repeat unfold 2 { la -- li -- lo la __ } |
+      Sing a new song __ \markup \italic so I sing
+    }
+    \context Lyrics = "low" \lyricsto "alto" {
+      \repeat unfold 3 { mm \skip 1 } mm | \repeat unfold 3 { ah __ _ } \markup { \italic oh "!" }
+    }
+  >>
+>>
+
+score orchestra \header { title = "Brackets and Empty Staves" composer = "An exercise" } <<
+  \new StaffGroup \with { instrumentName = "Winds" \RemoveEmptyStaves } <<
+    \new Staff \with { instrumentName = "Flute" shortInstrumentName = "Fl." } {
+      \time 3/4 \tempo 4 = 100
+      c''4\p e'' g'' | f''2 d''4 | e''4 c'' d'' | c''2. | \break
+      R2.*4 | \break
+      g''4\f e'' c'' | d''2 b'4 | c''2. | c''2. \bar "|." |
+    }
+    \new StaffGroup \with { instrumentName = "Horns" shortInstrumentName = "Hn." } <<
+      \new Staff { e'2.\p | f' | g'4 e' f' | e'2. | R2.*4 | g'2.\f | f' | e' | e' | }
+      \new Staff { R2.*8 | e'2.\f | d' | c' | c' | }
+    >>
+  >>
+  \new PianoStaff \with { instrumentName = "Piano" shortInstrumentName = "Pno." } <<
+    \new Staff {
+      c''4 g' e' | d''4 a' f' | e''4 g' b' | c''2. |
+      e''8 d'' c'' b' a' g' | a'4 c'' f'' | e''8 c'' d'' b' c'' g' | c''2. |
+      e''4 g'' e'' | d''4 f'' d'' | c''4 e'' g'' | c'''2. |
+    }
+    \new Dynamics {
+      s2.\p | s4 s2\< | s2.\mf | s2.\> | s2.\p | s2.^"dolce" | s2.\cresc | s2. | s2.\f | s2. | s2. | s2.\ff |
+    }
+    \new Staff {
+      \clef bass
+      c2. | f | g | c | c4 e g | f2. | g2 g,4 | c2. | c2. | g, | c4 g, e, | c,2. |
+    }
+  >>
+>>
+
+score clarinets \header { title = "Players with Two Instruments" composer = "An exercise" } <<
+  \new StaffGroup \with { instrumentName = \markup \bold "Winds" } <<
+    \new Staff \with { instrumentName = "Flute" shortInstrumentName = "Fl." midiInstrument = "flute" } {
+      \time 3/4 \tempo 4 = 108 \key f \major
+      c''4 f'' a'' | g''2 e''4 | f''4 d'' bes' | c''2. | \break
+      \set Staff.midiInstrument = "piccolo" \set Staff.shortInstrumentName = "Picc."
+      \transposition c''
+      a'8 bes' c'' d'' e'' f'' | g''4 e'' c'' | f''2. \bar "|." |
+    }
+    \new Staff \with {
+      instrumentName = \markup \center-column { "Clarinet" "in B flat" }
+      shortInstrumentName = "Cl." midiInstrument = "clarinet"
+    } {
+      \transposition bes \key g \major
+      b'4 g' d'' | e''2 fis''4 | g''4 e'' c'' | b'2. |
+      \set Staff.shortInstrumentName = \markup \center-column { "Cl." "in A" }
+      \transposition a \key aes \major
+      c''4 aes' ees'' | bes'2 g'4 | aes'2. |
+    }
+  >>
+>>
+
+score beam_beats \header { title = "Beams by the Beat" composer = "An exercise" } <<
+  \new Staff \with { midiInstrument = "clarinet" } {
+    \time 7/8 \tempo 4 = 96 \key g \major
+    \set Timing.beatStructure = 3,2,2
+    g'8 a' b' c'' d'' e'' fis'' |
+    \set Timing.beatStructure = 2,2,3
+    g''8 fis'' e'' d'' c'' b' a' | \break
+    \time 4/4 \set subdivideBeams = ##t
+    g'16[ a' b' c'' d'' c'' b' a'] g'32 a' b' c'' d'' c'' b' a' \tuplet 6/4 { g'16 b' d'' g'' d'' b' } |
+    \tuplet 13/8 { g'16 a' b' c'' d'' e'' fis'' g'' fis'' e'' d'' c'' b' }
+    \tuplet 11/8 { a'16 b' c'' d'' e'' fis'' e'' d'' c'' b' a' } | \break
+    \set Timing.beamExceptions = #'()
+    g'8 b' a' c'' b' d'' c'' e'' |
+    \scaleDurations 2/3 { d''8 e'' fis'' } \featherDurations 2/3 { g''16[ fis'' e'' d''] } g'2 \bar "|." |
+  }
+>>
+
+score signs_in_words \header { title = "Signs in Words" composer = "An exercise" } <<
+  \new ChordNames { \germanChords \chordmode { bes1 b:7 } \italianChords <c e g>1 <d f a c'> }
+  \new ChordNames { <c e g>1 <e g c'> \chordmode { fis1:m7 g:7/b } }
+  \new Staff \with { midiInstrument = "flute" } {
+    \tempo \markup { \note { 4. } #1 = \note { 4 } #1 }
+    d''1^\markup { in B \flat or F \sharp } |
+    \textMark \markup \italic "with a mute"
+    dis''1^\markup \center-align "centered" |
+    cis''2_\markup \smallCaps "Small Capitals" e''^\markup \parenthesize { \natural "ad lib." } | \break
+    g''2^\markup { \musicglyph "scripts.segno" to \musicglyph "scripts.coda" } f'' \bar "|." |
+  }
+  \new ChordNames { \frenchChords <c e g>1 <b dis' fis' a'> <a cis' e'> <g b d'> }
 >>
 
 score strings \header { title = "Strings" composer = "An exercise" } <<

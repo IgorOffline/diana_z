@@ -13,26 +13,39 @@ final class TupletReader {
 
   private final long total;
 
+  /** How long each one is, as it is written; null for only one */
+  private final LunaParser.LengthContext written;
+
   /** How long each one lasts, when a new one starts that often */
   private final long span;
 
-  TupletReader(LunaParser.TupletContext ctx, int notes, int normal, long total) {
+  TupletReader(
+      LunaParser.TupletContext ctx,
+      int notes,
+      int normal,
+      long total,
+      LunaParser.LengthContext written) {
     this.ctx = ctx;
     this.notes = notes;
     this.normal = normal;
     this.total = total;
     // This length is not repeated by the notes, so it is not kept as theirs
-    this.span = ctx.span == null ? total : SymbolReader.written(ctx.span).ticks();
+    this.written = written;
+    this.span = written == null ? total : SymbolReader.written(written).ticks();
   }
 
   /**
-   * The same items in it. A voice that is there for only a part of a tuplet does not show its
-   * number: the first voice does, which has all of it
+   * The same items in it. Not all of them may last a whole number of ticks there, so each one goes
+   * up to the last tick before its end, and all together are as long as the tuplet. A voice that is
+   * there for only a part of a tuplet does not show its number: the first voice does, which has all
+   * of it
    *
-   * @param start where they start in it
+   * @param start where they start in it, as it is written
    */
   List<Item> inTuplet(List<Item> plain, long start) {
-    long voiceEnd = start + (long) Item.ticks(plain) * normal / notes;
+    long voiceEnd = start + Item.ticks(plain);
+    // In parts of a tick, so that nothing is rounded
+    long part = span * notes;
     List<Item> items = new ArrayList<Item>();
     long position = start;
     for (Item item : plain) {
@@ -45,20 +58,23 @@ final class TupletReader {
         items.add(item);
         continue;
       }
-      long end = position + (long) item.ticks() * normal / notes;
-      boolean isLast = end == voiceEnd || end % span == 0;
+      long end = position + item.ticks();
+      boolean isLast = end == voiceEnd || end * normal % part == 0;
       Tuplet inner = item.event.length.tuplet;
-      if (position / span != (end - 1) / span || isLast && inner != null && !inner.isLast) {
+      boolean isCut = position * normal / part != (end * normal - 1) / part;
+      if (isCut || isLast && inner != null && !inner.isLast) {
         throw CompileError.at(
-            ctx.span,
+            ctx.span == null ? ctx.start : ctx.span.start,
             "a new tuplet starts every "
-                + ctx.span.getText()
+                + written.getText()
                 + " here, but a note, rest or tuplet goes on past the start of one");
       }
-      long tupletStart = position - position % span;
-      boolean hasAll = tupletStart >= start && Math.min(tupletStart + span, total) <= voiceEnd;
+      long tupletStart = position * normal / part * part;
+      long tupletEnd = Math.min(tupletStart + part, total * notes);
+      boolean hasAll = tupletStart >= start * normal && tupletEnd <= voiceEnd * normal;
       Tuplet tuplet = new Tuplet(notes, normal, isLast, !hasAll);
-      items.add(item.inTuplet(ctx.start, tuplet));
+      int ticks = (int) (end * normal / notes - position * normal / notes);
+      items.add(item.inTuplet(ctx.start, tuplet, ticks));
       position = end;
     }
     return items;

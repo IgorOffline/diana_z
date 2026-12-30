@@ -20,6 +20,8 @@ const HEIGHT_PER_SPACE: f32 = 0.06;
 const MAX_HEIGHT: f32 = 2.0;
 const MAX_HEIGHT_OVER_NOTES: f32 = 3.0;
 const BESIDE_STEM: f32 = 0.2;
+/// How long each part of it is whose room is measured
+const ROOM_STEP: f32 = 0.5;
 /// How far it reaches out in front of the first note, when it comes from the system before
 const FROM_BEFORE: f32 = 1.2;
 
@@ -119,6 +121,7 @@ fn small_note(
             sign,
             side: side.unwrap_or(Side::Below),
             style: small.event.curve_style(sign),
+            is_hidden: false,
         }),
         ends: small.event.slur_ends().contains(&sign),
         start_head: small.slur_heads.start(sign),
@@ -198,6 +201,8 @@ pub(super) struct OpenSlur {
     pub(super) sign: Sign,
     pub(super) side: Side,
     pub(super) style: CurveStyle,
+    /// It has its room, but is not drawn
+    pub(super) is_hidden: bool,
 }
 
 pub(super) struct SlurGroup<'a> {
@@ -279,7 +284,7 @@ pub(super) fn slurs(
         // The boxes reach these only after all of them, so that none gets out of the way of the
         // one next to it
         let mut reached: Vec<(SlurNote, f32)> = Vec::new();
-        let mut curves: Vec<Curve> = Vec::new();
+        let mut curves: Vec<(Vec<SlurNote>, Curve)> = Vec::new();
         for (index, span) in left.iter().enumerate() {
             let notes = slur_notes(span.slur.sign, events);
             if is_around_another(index, &left, notes.len()) {
@@ -294,42 +299,50 @@ pub(super) fn slurs(
             let curve = slur(canvas, space, joined, &beside, span.slur, start, end);
             if !(system.is_trial && is_across(joined)) {
                 reached.extend(reach(system.lines, joined, &curve));
-                curves.push(curve);
+                curves.push((joined.to_vec(), curve));
             }
         }
         for (note, y) in reached {
             note.include(events, y);
         }
-        for curve in &curves {
-            add_room_later(events, curve, system.lines.space);
+        for (joined, curve) in &curves {
+            add_room(events, joined, curve, system.lines.space);
         }
         left = later;
     }
     open
 }
 
-/// Adds what this slur takes where a dynamic comes while a note goes on
-fn add_room_later(events: &mut [EventBox], curve: &Curve, space: f32) {
-    for event in events {
-        for sign in &event.signs_later {
-            if sign.center <= curve.from_x || sign.center >= curve.to_x {
-                continue;
-            }
-            let left = sign.center - space;
-            let right = sign.center + space;
-            let mut room = ChangeBox {
-                left,
-                right,
-                low: curve.y(sign.center),
-                high: curve.y(sign.center),
-            };
-            for x in [left, right] {
-                room.low = room.low.min(curve.y(x));
-                room.high = room.high.max(curve.y(x));
-            }
-            event.room_later.push(room);
+/// Adds what this slur takes to the room of the events nearest to each part of it, for words, for
+/// dynamics that come while a note goes on, and for whatever else is between two notes
+fn add_room(events: &mut [EventBox], joined: &[SlurNote], curve: &Curve, space: f32) {
+    let run = curve.to_x - curve.from_x;
+    let count = (run / (ROOM_STEP * space)).ceil().max(1.0) as u32;
+    let mut left = curve.from_x;
+    for step in 1..=count {
+        let right = curve.from_x + run * step as f32 / count as f32;
+        let mut room = ChangeBox {
+            left,
+            right,
+            low: curve.y(left),
+            high: curve.y(left),
+        };
+        room.include(curve.y(right));
+        let index = nearest(joined, (left + right) / 2.0);
+        events[index].room_between.push(room);
+        left = right;
+    }
+}
+
+/// The event that is nearest to `x`, by its index among all events
+fn nearest(joined: &[SlurNote], x: f32) -> usize {
+    let mut nearest = &joined[0];
+    for note in joined {
+        if (note.center() - x).abs() < (nearest.center() - x).abs() {
+            nearest = note;
         }
     }
+    nearest.index
 }
 
 /// Those that start, end or go on here, some more than once
@@ -669,6 +682,8 @@ fn slur(
         height: toward * height,
     };
     curve.height *= curve.steepness();
+    canvas.hide(open_slur.is_hidden);
     canvas.slur(&curve, space, open_slur.style);
+    canvas.hide(false);
     curve
 }

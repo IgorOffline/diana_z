@@ -93,6 +93,28 @@ public class PageDrawingTest : DrawingTest
         @"\new StaffGroup << \new Staff { c'1 \break d' } \new Staff { c'1 d' } >>",
         "2 at -14.18",
         Description = "bar number over a bracket")]
+    // A line has the name that is set at its start or before it
+    [TestCase(
+        @"\new Staff " + Violin + @"{ c'1 \break \set Staff.shortInstrumentName = ""Vla"" d' }",
+        "Violin at 2, 2 at -5.78, Vla at -9",
+        Description = "another name from a line on")]
+    [TestCase(
+        @"\new Staff " + Violin + @"{ c'1 \break d'2 \set Staff.shortInstrumentName = ""Vla"" d' }",
+        "Violin at 2, 2 at -5.78, Vln at -9",
+        Description = "another name too late for the line")]
+    [TestCase(
+        @"\new Staff " + Violin + @"{ \partial 4 c'4 c'1 \break"
+            + @" \set Staff.shortInstrumentName = ""Vla"" d' }",
+        "Violin at 2, 2 at -5.78, Vla at -9",
+        Description = "another name after a pickup")]
+    [TestCase(
+        @"\new Staff " + Violin + @"{ c'1 \break \set Staff.shortInstrumentName = """" d' }",
+        "Violin at 2, 2 at -5.78",
+        Description = "no name any more")]
+    [TestCase(
+        @"\new Staff \with { instrumentName = \markup \column { ""One"" ""Two"" } } { c'1 }",
+        "One at 3.5, Two at 0.5",
+        Description = "name on two lines")]
     public void NamesOfStaves(string staves, string expected)
     {
         Assert.That(DrawScore(new WordsReader(), staves), Is.EqualTo(expected));
@@ -115,6 +137,11 @@ public class PageDrawingTest : DrawingTest
         @"\new Staff { \repeat unfold 9 { c'1 } }",
         "5 at -5.78, 9 at -16.78",
         Description = "bar numbers")]
+    [TestCase(
+        @"\new Staff { \once \omit Score.BarNumber \repeat unfold 4 { c'1 } \once \hide"
+            + @" Score.BarNumber \repeat unfold 5 { c'1 } }",
+        "9 at -16.78",
+        Description = "a bar number that is hidden")]
     [TestCase(
         @"\new Staff { \partial 4 c'4 \repeat unfold 5 { c'1 } }",
         "5 at -5.78",
@@ -179,6 +206,28 @@ public class PageDrawingTest : DrawingTest
         "1 lines, 0 from the margin",
         Description = "a \\pageBreak")]
     public void Pages_Page(int page, string staves, string expected)
+    {
+        Assert.That(DrawPage(new PageReader(), page, staves), Is.EqualTo(expected));
+    }
+
+    private const string NoPageBreak =
+        @"\new Staff { d1 \break d1 \noPageBreak \break d1 \break d1 }";
+
+    // After a \noPageBreak the page goes on, so it ends a line earlier; where it cannot, as on a
+    // page whose lines all ask for that, it ends where it would without them
+    [TestCase(
+        0, NoPageBreak, "1 lines, 0 from the margin", Description = "a page that ends earlier")]
+    [TestCase(
+        1,
+        NoPageBreak,
+        "2 lines, 0 from the margin",
+        Description = "the lines on both sides on one page")]
+    [TestCase(
+        0,
+        @"\new Staff { d1 \noPageBreak \break d1 \noPageBreak \break d1 }",
+        "2 lines, 0 from the margin",
+        Description = "a page that cannot end earlier")]
+    public void Pages_NoPageBreak(int page, string staves, string expected)
     {
         Assert.That(DrawPage(new PageReader(), page, staves), Is.EqualTo(expected));
     }

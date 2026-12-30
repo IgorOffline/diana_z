@@ -1,15 +1,16 @@
-//! The names of chords over a staff, such as Dm⁷ or C/E, on one line over all else that is there
+//! The names of chords, such as Dm⁷ or C/E, in lines over all else that is at a staff, or under it
 
-use diana_music::{Accidental, ChordName, ChordRaised, ChordSign, Event, Letter};
+use diana_music::{Accidental, ChordName, ChordRaised, ChordSign, Event};
 
 use super::canvas::Canvas;
-use super::event_box::{ChangeBox, highest};
+use super::event_box::{ChangeBox, highest, lowest};
 use super::line::LineGroup;
 use super::part::Part;
 use super::text::{TextBox, sized_text};
 use crate::{Engraver, smufl};
 
-/// All in staff spaces: between the names and what is under them, and the size of their letters
+/// All in staff spaces: between the names and the staff with all that is there, and the size of
+/// their letters
 const CLEARANCE: f32 = 1.0;
 const LETTER_SIZE: f32 = 2.6;
 /// How far a tall letter reaches over the line it stands on, and a p under it
@@ -23,8 +24,20 @@ const ACCIDENTAL_SCALE: f32 = 0.8;
 const SIGN_SCALE: f32 = 0.5;
 const ACCIDENTAL_RAISED_BY: f32 = 0.7;
 const GAP: f32 = 0.15;
+/// Around the accidental of a root such as Do, which is this much higher too, and between such a
+/// root and what is after it
+const SYLLABLE_GAP: f32 = 0.35;
+const SYLLABLE_RAISED_BY: f32 = 0.4;
+const AFTER_SYLLABLE: f32 = 0.4;
 /// Between a name and the next one
 pub(super) const NAME_GAP: f32 = 0.8;
+
+/// A line of names at a staff, by its place among all of the score
+#[derive(Clone, Copy)]
+pub(super) struct ChordRow {
+    pub(super) place: usize,
+    pub(super) is_under: bool,
+}
 
 impl Engraver {
     /// How wide a chord name is
@@ -35,8 +48,8 @@ impl Engraver {
         )
     }
 
-    /// Draws the chord names of the staff whose bottom line is at `staff`, over all that is
-    /// there in this system up to `end`, and adds their room to `room`
+    /// Draws the chord names of the staff whose bottom line is at `staff`, over all that is there
+    /// in this system up to `end`, or under it, and adds their room to `room`
     pub(super) fn chord_names(
         &self,
         canvas: &mut Canvas,
@@ -47,29 +60,49 @@ impl Engraver {
         end: f32,
     ) -> Option<()> {
         let space = lines.space;
-        let Some(main) = part.voices.first() else {
-            return Some(());
-        };
-        if main.boxes.iter().all(|each| each.chord_name.is_none()) {
-            return Some(());
-        }
-        let mut under = (staff + lines.height()).max(highest(&[], room, 0.0, end));
+        let mut high = (staff + lines.height()).max(highest(&[], room, 0.0, end));
+        let mut low = staff.min(lowest(&[], room, 0.0, end));
         for voice in &part.voices {
-            under = under.max(highest(&voice.boxes, &[], 0.0, end));
+            high = high.max(highest(&voice.boxes, &[], 0.0, end));
+            low = low.min(lowest(&voice.boxes, &[], 0.0, end));
         }
-        let bottom = under + CLEARANCE * space;
-        let base = bottom + DESCENT * space;
-        for event in &main.boxes {
-            if let Some(name) = &event.chord_name {
-                self.chord_name(canvas, lines, name, event.head_left, base)?;
+        high += CLEARANCE * space;
+        low -= CLEARANCE * space;
+        // The last of those over the staff is nearest to it, and so is the first under it
+        for line in part.chord_lines.iter().rev() {
+            if !line.is_under && has_names(part, line.place) {
+                self.chord_line(canvas, lines, part, line.place, high + DESCENT * space)?;
+                high += (DESCENT + ASCENT) * space;
+                room.push(room_of_line(high, space, end));
             }
         }
-        room.push(ChangeBox {
-            left: 0.0,
-            right: end,
-            low: bottom,
-            high: base + ASCENT * space,
-        });
+        for line in &part.chord_lines {
+            if line.is_under && has_names(part, line.place) {
+                self.chord_line(canvas, lines, part, line.place, low - ASCENT * space)?;
+                room.push(room_of_line(low, space, end));
+                low -= (DESCENT + ASCENT) * space;
+            }
+        }
+        Some(())
+    }
+
+    /// Draws the names of the line at this place, all on a line at `base`
+    fn chord_line(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        part: &Part,
+        place: usize,
+        base: f32,
+    ) -> Option<()> {
+        let main = part.voices.first()?;
+        for event in &main.boxes {
+            for (line, name) in &event.chord_names {
+                if *line == place {
+                    self.chord_name(canvas, lines, name, event.head_left, base)?;
+                }
+            }
+        }
         Some(())
     }
 
@@ -84,11 +117,14 @@ impl Engraver {
     ) -> Option<TextBox> {
         let space = lines.space;
         let font = self.fonts.text.as_ref();
-        let Some((letter, accidental)) = name.root else {
+        let Some((root, accidental)) = &name.root else {
             return sized_text(canvas, font, "N.C.", x, base, space, LETTER_SIZE);
         };
-        let mut right = self.note_name(canvas, lines, letter, accidental, x, base)?;
+        let mut right = self.note_name(canvas, lines, root, *accidental, x, base)?;
         if !name.quality.is_empty() {
+            if is_syllable(root) && *accidental == Accidental::Natural {
+                right += AFTER_SYLLABLE * space;
+            }
             right = sized_text(canvas, font, &name.quality, right, base, space, LETTER_SIZE)?.right;
         }
         let raised = base + RAISED_BY * space;
@@ -105,45 +141,111 @@ impl Engraver {
                     let left = right + GAP * space;
                     left + canvas.scaled_glyph(self, glyph, left, raised, SIGN_SCALE)?
                 }
+                ChordRaised::Step {
+                    words,
+                    accidental,
+                    number,
+                } => {
+                    let size = RAISED_SIZE;
+                    let mut end = right;
+                    if !words.is_empty() {
+                        end = sized_text(canvas, font, words, end, raised, space, size)?.right;
+                    }
+                    end = self.accidental_after(canvas, *accidental, end, raised, space, size)?;
+                    sized_text(canvas, font, number, end, raised, space, size)?.right
+                }
             };
         }
-        if let Some((letter, accidental)) = name.bass {
+        if let Some((bass, accidental)) = &name.bass {
             right = sized_text(canvas, font, "/", right, base, space, LETTER_SIZE)?.right;
-            right = self.note_name(canvas, lines, letter, accidental, right, base)?;
+            right = self.note_name(canvas, lines, bass, *accidental, right, base)?;
         }
         Some(TextBox {
+            left: x,
             right,
             low: base - DESCENT * space,
             high: base + ASCENT * space,
         })
     }
 
-    /// A letter such as F, with its accidental after it; returns where it ends
+    /// A name such as F or Fa, with its accidental after it; returns where it ends
     fn note_name(
         &self,
         canvas: &mut Canvas,
         lines: LineGroup,
-        letter: Letter,
+        name: &str,
         accidental: Accidental,
         x: f32,
         base: f32,
     ) -> Option<f32> {
         let space = lines.space;
         let font = self.fonts.text.as_ref();
-        let letter = format!("{letter:?}");
-        let right = sized_text(canvas, font, &letter, x, base, space, LETTER_SIZE)?.right;
+        let right = sized_text(canvas, font, name, x, base, space, LETTER_SIZE)?.right;
+        if !is_syllable(name) || accidental == Accidental::Natural {
+            return self.accidental_after(canvas, accidental, right, base, space, LETTER_SIZE);
+        }
+        let left = right + SYLLABLE_GAP * space;
+        let raised = base + SYLLABLE_RAISED_BY * space;
+        self.accidental_after(canvas, accidental, left, raised, space, LETTER_SIZE)
+    }
+
+    /// An accidental that starts at `x`, for text of this size; returns where it ends
+    fn accidental_after(
+        &self,
+        canvas: &mut Canvas,
+        accidental: Accidental,
+        x: f32,
+        base: f32,
+        space: f32,
+        size: f32,
+    ) -> Option<f32> {
         let Some(glyph) = accidental_glyph(accidental) else {
-            return Some(right);
+            return Some(x);
         };
-        let left = right + GAP * space;
-        let y = base + ACCIDENTAL_RAISED_BY * space;
-        Some(left + canvas.scaled_glyph(self, glyph, left, y, ACCIDENTAL_SCALE)? + GAP * space)
+        let ratio = size / LETTER_SIZE;
+        let gap = ratio * GAP * space;
+        let y = base + ratio * ACCIDENTAL_RAISED_BY * space;
+        let width = canvas.scaled_glyph(self, glyph, x + gap, y, ratio * ACCIDENTAL_SCALE)?;
+        Some(x + gap + width + gap)
     }
 }
 
-const fn accidental_glyph(accidental: Accidental) -> Option<char> {
+/// Do or Re, for example, whose accidental needs more room than that of a single letter
+fn is_syllable(name: &str) -> bool {
+    name.chars().count() > 1
+}
+
+fn has_names(part: &Part, place: usize) -> bool {
+    let Some(main) = part.voices.first() else {
+        return false;
+    };
+    for event in &main.boxes {
+        for (line, _) in &event.chord_names {
+            if *line == place {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// That of a whole line of names under this height
+fn room_of_line(high: f32, space: f32, end: f32) -> ChangeBox {
+    ChangeBox {
+        left: 0.0,
+        right: end,
+        low: high - (DESCENT + ASCENT) * space,
+        high,
+    }
+}
+
+pub(super) const fn accidental_glyph(accidental: Accidental) -> Option<char> {
     match accidental {
         Accidental::Natural => None,
+        Accidental::HalfFlat => Some(smufl::HALF_FLAT),
+        Accidental::FlatAndHalf => Some(smufl::FLAT_AND_HALF),
+        Accidental::HalfSharp => Some(smufl::HALF_SHARP),
+        Accidental::SharpAndHalf => Some(smufl::SHARP_AND_HALF),
         Accidental::Flat => Some(smufl::FLAT),
         Accidental::Sharp => Some(smufl::SHARP),
         Accidental::DoubleFlat => Some(smufl::DOUBLE_FLAT),
@@ -159,9 +261,9 @@ const fn sign_glyph(sign: ChordSign) -> char {
     }
 }
 
-/// The events of a staff with the names of the chords over it, each on the event that starts
-/// where its chord does; one that starts where no event does is left out
-pub(super) fn with_chord_names(events: &[Event], chords: &[Event]) -> Vec<Event> {
+/// The events of a staff with the names of the chords in the line at this place, each on the event
+/// that starts where its chord does; one that starts where no event does is left out
+pub(super) fn with_chord_names(events: &[Event], chords: &[Event], line: usize) -> Vec<Event> {
     let mut named: Vec<Event> = Vec::new();
     let mut at = 0;
     let mut chord_at = 0;
@@ -176,7 +278,7 @@ pub(super) fn with_chord_names(events: &[Event], chords: &[Event]) -> Vec<Event>
             && chord_at == at
             && let Some(name) = chords[next].chord_name()
         {
-            event = event.with_chord_name(name.clone());
+            event = event.with_chord_name_in(line, name.clone());
         }
         at += event.ticks();
         named.push(event);

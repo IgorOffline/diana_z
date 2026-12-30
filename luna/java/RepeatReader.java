@@ -131,16 +131,18 @@ final class RepeatReader {
   }
 
   /**
-   * The words at the end of a \repeat segno: D.S. goes back to the segno, and D.C. to the start of
-   * the music; 2 V. says to go back twice
+   * The words at the end of a \repeat segno, or of an ending of it: D.S. goes back to the segno,
+   * and D.C. to the start of the music; 2 V. says to go back twice
+   *
+   * @param times how many times it goes back there
    */
-  static String jumpWords(int passes, boolean hasEndings, boolean hasFine, boolean isAtStart) {
+  static String jumpWords(int times, boolean isEnding, boolean hasFine, boolean isAtStart) {
     String words = isAtStart ? "D.C." : "D.S.";
-    if (hasEndings) {
-      return words + " al Coda";
+    if (times > 1) {
+      words += " " + times + " V.";
     }
-    if (passes > 2) {
-      words += " " + (passes - 1) + " V.";
+    if (isEnding) {
+      return words + (times > 1 ? " e poi la Coda" : " al Coda");
     }
     if (hasFine) {
       words += " al Fine";
@@ -154,7 +156,11 @@ final class RepeatReader {
     if (!ctx.event().isEmpty()) {
       inside = endingsOf(ctx, ctx.event().get(ctx.event().size() - 1));
     }
-    LunaParser.EndingsContext after = endingsOf(ctx, sibling(ctx.getParent(), 1));
+    ParserRuleContext event = ctx.getParent();
+    while (isAloneUnfolded(event.getParent())) {
+      event = event.getParent().getParent();
+    }
+    LunaParser.EndingsContext after = endingsOf(ctx, sibling(event, 1));
     if (inside != null && after != null) {
       throw CompileError.at(after, "a \\repeat has at most one \\alternative");
     }
@@ -179,6 +185,12 @@ final class RepeatReader {
     return endings;
   }
 
+  /** unfoldRepeats \repeat volta 2 { c1 }, without braces around the repeat */
+  private static boolean isAloneUnfolded(ParserRuleContext ctx) {
+    return ctx instanceof LunaParser.UnfoldedContext
+        && ((LunaParser.UnfoldedContext) ctx).MUSIC_LBRACE() == null;
+  }
+
   /** This event as the \alternative of this \repeat; null when it is something else */
   private static LunaParser.EndingsContext endingsOf(
       LunaParser.RepeatContext repeat, ParseTree event) {
@@ -196,7 +208,7 @@ final class RepeatReader {
     ParserRuleContext event = endings.getParent();
     ParseTree before = sibling(event, -1);
     if (before instanceof LunaParser.EventContext) {
-      LunaParser.RepeatContext repeat = ((LunaParser.EventContext) before).repeat();
+      LunaParser.RepeatContext repeat = repeatIn((LunaParser.EventContext) before);
       if (repeat != null) {
         return repeat;
       }
@@ -208,16 +220,114 @@ final class RepeatReader {
     return null;
   }
 
+  /** This \repeat, or the one of an unfoldRepeats without braces; null for anything else */
+  private static LunaParser.RepeatContext repeatIn(LunaParser.EventContext event) {
+    LunaParser.UnfoldedContext unfolded = event.unfolded();
+    if (unfolded != null && unfolded.MUSIC_LBRACE() == null) {
+      return repeatIn(unfolded.event(0));
+    }
+    return event.repeat();
+  }
+
   private static ParseTree sibling(ParserRuleContext ctx, int places) {
     ParserRuleContext parent = ctx.getParent();
     int index = parent.children.indexOf(ctx) + places;
     return index >= 0 && index < parent.children.size() ? parent.children.get(index) : null;
   }
 
-  /** The first ending is for all passes that the others leave */
-  static Ending ending(int index, int count, int passes) {
-    int last = passes - count + 1 + index;
-    return new Ending(index == 0 ? 1 : last, last, passes);
+  /** The passes of each ending in the \alternative of this \repeat; none without one */
+  static List<Ending> endingPasses(LunaParser.RepeatContext repeat) {
+    LunaParser.EndingsContext ctx = endings(repeat);
+    if (ctx == null) {
+      return new ArrayList<Ending>();
+    }
+    List<Ending> usual = usualPasses(ctx.ending().size(), passes(repeat));
+    boolean hasLists = false;
+    for (LunaParser.EndingContext ending : ctx.ending()) {
+      hasLists |= ending.IN_PASSES() != null;
+    }
+    if (!hasLists) {
+      return usual;
+    }
+    List<Ending> written = writtenPasses(ctx, passes(repeat));
+    for (int i = 0; isSegno(repeat) && i < written.size(); i++) {
+      if (!written.get(i).isSame(usual.get(i))) {
+        throw CompileError.at(
+            ctx.ending(i),
+            "the endings of a \\repeat segno are for one pass each, in order, but the first one may"
+                + " be for more: write "
+                + volta(usual.get(i)));
+      }
+    }
+    return written;
+  }
+
+  /** Without lists of passes, the first ending is for all that the others leave */
+  private static List<Ending> usualPasses(int count, int passes) {
+    List<Ending> endings = new ArrayList<Ending>();
+    int pass = 1;
+    for (int i = 0; i < count; i++) {
+      Ending ending = new Ending(passes);
+      int last = passes - count + 1 + i;
+      while (pass <= last) {
+        ending.add(pass);
+        pass++;
+      }
+      endings.add(ending);
+    }
+    return endings;
+  }
+
+  /** \volta 1,3 { d4 } \volta 2 { e4 }: each pass is in one of the lists */
+  private static List<Ending> writtenPasses(LunaParser.EndingsContext ctx, int passes) {
+    List<Ending> endings = new ArrayList<Ending>();
+    TreeSet<Integer> all = new TreeSet<Integer>();
+    for (LunaParser.EndingContext written : ctx.ending()) {
+      if (written.IN_PASSES() == null) {
+        throw CompileError.at(
+            written, "this ending needs a \\volta too, as others have one: \\volta 2 { ... }");
+      }
+      TreeSet<Integer> own = new TreeSet<Integer>();
+      for (Token token : written.passes) {
+        int pass = number(token);
+        if (pass < 1 || pass > passes) {
+          throw CompileError.at(
+              token, "the \\repeat has the passes 1 to " + passes + ", but no " + token.getText());
+        }
+        if (!all.add(pass)) {
+          throw CompileError.at(
+              token, "pass " + pass + " has its ending already: each pass ends in one of them");
+        }
+        own.add(pass);
+      }
+      if (endings.isEmpty() && !own.contains(1)) {
+        throw CompileError.at(
+            written, "the ending for the first pass comes first, as in \\volta 1,3 { ... }");
+      }
+      Ending ending = new Ending(passes);
+      for (Integer pass : own) {
+        ending.add(pass);
+      }
+      endings.add(ending);
+    }
+    for (int pass = 1; pass <= passes; pass++) {
+      if (!all.contains(pass)) {
+        throw CompileError.at(
+            ctx, "pass " + pass + " has no ending: write it after the \\volta of one of them");
+      }
+    }
+    return endings;
+  }
+
+  /** \volta 1,2, for error messages */
+  private static String volta(Ending ending) {
+    String passes = "";
+    for (int[] range : ending.ranges) {
+      for (int pass = range[0]; pass <= range[1]; pass++) {
+        passes += (passes.isEmpty() ? "" : ",") + pass;
+      }
+    }
+    return "\\volta " + passes;
   }
 
   /**
@@ -239,13 +349,14 @@ final class RepeatReader {
   }
 
   /**
-   * No \time in an ending but the last: the next ending would go back to the \time from before the
-   * endings without a sign for it
+   * No \time in an ending that goes back: what comes next would go back to the \time from before
+   * the endings without a sign for it
    */
   static void checkNoTime(List<Item> ending) {
     for (Item item : ending) {
       if (item.time != null) {
-        throw CompileError.at(item.time, "among the endings only the last one can have a \\time");
+        throw CompileError.at(
+            item.time, "among the endings only the one of just the last pass can have a \\time");
       }
     }
   }
@@ -263,6 +374,7 @@ final class RepeatReader {
         open.add(volta);
       } else if (item.endingStart != null) {
         open.get(open.size() - 1).endings.add(position);
+        open.get(open.size() - 1).passes.add(item.endingStart);
       } else if (item.repeatEnd != null) {
         open.remove(open.size() - 1).end = position;
       }
@@ -272,13 +384,17 @@ final class RepeatReader {
 
   /**
    * The staves go back together, so each one that is still playing has the same repeats: a repeat
-   * sign is drawn on every staff, so every staff that is still playing must have it
+   * sign is drawn on every staff, so every staff that is still playing must have it. Only a \new
+   * Dynamics may go without, as it is not played, unless it has a \tempo, which is
    */
-  static void checkSameRepeats(List<List<Item>> music) {
+  static void checkSameRepeats(List<List<Item>> music, List<LunaParser.StaffContext> staves) {
     for (List<Item> staff : music) {
       for (Volta volta : voltas(staff)) {
         for (int other = 0; other < music.size(); other++) {
-          if (Item.ticks(music.get(other)) > volta.start
+          boolean isPlayed =
+              !StaffReader.isDynamics(staves.get(other)) || hasTempo(music.get(other));
+          if (isPlayed
+              && Item.ticks(music.get(other)) > volta.start
               && !hasAsMany(music.get(other), staff, volta)) {
             throw CompileError.at(
                 volta.ctx,
@@ -290,6 +406,15 @@ final class RepeatReader {
         }
       }
     }
+  }
+
+  private static boolean hasTempo(List<Item> items) {
+    for (Item item : items) {
+      if (item.tempo != null) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -306,6 +431,9 @@ final class RepeatReader {
         } else {
           // An ending goes back where the next one starts
           repeatSigns.addAll(volta.endings.subList(1, volta.endings.size()));
+          if (volta.lastGoesBack()) {
+            repeatSigns.add(volta.end);
+          }
         }
       }
     }
@@ -339,7 +467,8 @@ final class RepeatReader {
             item.barline,
             "a " + item.barline.start.getText() + " comes after a note or rest, not at the start");
       }
-      if (repeatSigns.contains(position)) {
+      // A repeat sign by hand joins the one of a \repeat volta, as .|: and :|. make :..:
+      if (repeatSigns.contains(position) && !kind.startsWith("Repeat")) {
         throw CompileError.at(
             item.barline,
             "there is a repeat sign here already, in place of this "
@@ -374,7 +503,7 @@ final class RepeatReader {
           new TreeMap<Integer, LunaParser.TimeSignatureContext>();
       BarReader.addTimes(music.get(i), own);
       for (Integer ticks : endings.keySet()) {
-        boolean isFirst = endings.get(ticks).endingStart.first == 1;
+        boolean isFirst = endings.get(ticks).endingStart.isFirst();
         if (!isFirst && times.containsKey(ticks) && !own.containsKey(ticks)) {
           throw CompileError.at(
               times.get(ticks),

@@ -39,6 +39,8 @@ public class ChordNameDrawingTest : DrawingTest
     [TestCase(@"\chords { bes1:m7.5- }", "letter B", "flat", "chord half diminished")]
     [TestCase(@"\chords { e1:dim7 }", "letter E", "chord diminished", "letter 7")]
     [TestCase(@"\chords { c1:maj7/e }", "letter C", "chord major seventh", "letter /", "letter E")]
+    [TestCase(@"\chords { c1:7.9- }", "letter C", "letter 7", "flat", "letter 9")]
+    [TestCase(@"\chords { c1:sus4.9- }", "letter C", "letter 4", "letter a", "flat", "letter 9")]
     [TestCase(@"\chords { r1 }", "letter N", "letter C")]
     public void ChordNameIsInOrder(string chords, params string[] names)
     {
@@ -50,6 +52,7 @@ public class ChordNameDrawingTest : DrawingTest
     [TestCase(@"\chords { g1:7 }", "letter 7", "letter G")]
     [TestCase(@"\chords { d1:sus4 }", "letter s", "letter D")]
     [TestCase(@"\chords { b1:dim }", "chord diminished", "letter B")]
+    [TestCase(@"\chords { g1:7.9- }", "letter 9", "letter G")]
     public void RaisedIsSmallerAndHigher(string chords, string name, string root)
     {
         Assert.That(
@@ -76,5 +79,43 @@ public class ChordNameDrawingTest : DrawingTest
     public void StaffUnderChordNamesMovesDown(string staves, string expected)
     {
         Assert.That(DrawScore(new StaffDistanceReader(), staves), Is.EqualTo(expected));
+    }
+
+    // Those after the last staff are under it, and under its lyrics
+    [TestCase(@"\new Staff { c'1 } \chords { g1 }", "under all")]
+    [TestCase(@"\new Staff { a4-> b\fermata c d } \chords { g1 }", "under all")]
+    public void ChordNameIsUnderTheLastStaff(string staves, string expected)
+    {
+        Assert.That(DrawScore(new UnderReader("letter G"), staves), Is.EqualTo(expected));
+    }
+
+    // Lines of names are in the order that they are written in
+    [TestCase(
+        @"\chords { a1 } \chords { g1 } \new Staff { c'1 }",
+        "letter A", "letter G", "2.5 over")]
+    [TestCase(
+        @"\new Staff { c'1 } \chords { a1 } \chords { g1 }",
+        "letter A", "letter G", "2.5 over")]
+    [TestCase(
+        @"\new Staff { c'1 } \addlyrics { b } \chords { g1 }",
+        "letter b", "letter G", "over")]
+    public void LinesOfNamesAreInOrder(string staves, string upper, string lower, string expected)
+    {
+        Assert.That(DrawScore(new LineOrderReader(upper, lower), staves), Does.EndWith(expected));
+    }
+
+    // Do and Re are names too, with their accidentals after them
+    [TestCase(@"\chords { \italianChords cis1:m }", "letter D", "letter o", "sharp", "letter m")]
+    [TestCase(
+        @"\chords { \germanChords b1:7/dis }",
+        "letter H", "letter 7", "letter /", "letter i")]
+    [TestCase(
+        @"\new ChordNames { <c e gis b>1 }",
+        "letter C", "chord major seventh", "sharp", "letter 5")]
+    public void NamesOfOtherCountriesAreInOrder(string chords, params string[] names)
+    {
+        Assert.That(
+            DrawScore(new OrderReader(names), chords + @" \new Staff { c'1 }"),
+            Does.StartWith("in order"));
     }
 }

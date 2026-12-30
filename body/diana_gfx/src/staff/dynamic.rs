@@ -1,6 +1,7 @@
 //! Dynamics, such as p and mf, and hairpins or words such as cresc., under their notes
 //! or over them
 
+use diana_glyph_spi::Bounds;
 use diana_music::{Dynamic, Event, Hairpin, HairpinWord, Side};
 
 use super::System;
@@ -54,15 +55,17 @@ impl HairpinStyle {
 pub(super) struct OpenHairpin {
     style: HairpinStyle,
     side: Side,
+    is_hidden: bool,
 }
 
 struct DynamicText {
-    glyph: char,
+    dynamic: Dynamic,
     scale: f32,
     left: f32,
     right: f32,
     /// How far they reach under the line they stand on, so below 0
     low: f32,
+    is_hidden: bool,
 }
 
 /// Dynamics and hairpins that follow each other, all at one height
@@ -73,6 +76,8 @@ struct Row {
     staff: Option<usize>,
     letters: Vec<DynamicText>,
     wedges: Vec<Wedge>,
+    /// Those that have only their room
+    hidden_wedges: Vec<Wedge>,
     dashed: Vec<Dashed>,
 }
 
@@ -83,6 +88,7 @@ impl Row {
             staff: None,
             letters: Vec::new(),
             wedges: Vec::new(),
+            hidden_wedges: Vec::new(),
             dashed: Vec::new(),
         }
     }
@@ -117,6 +123,7 @@ struct Open {
     scale: f32,
     from_x: f32,
     is_from_before: bool,
+    is_hidden: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -134,9 +141,11 @@ struct Stop {
     /// How large its dynamic and a word in place of a hairpin are
     scale: f32,
     dynamic: Option<Dynamic>,
+    hides_dynamic: bool,
     dynamic_side: Option<Side>,
     center: f32,
     hairpin: Option<HairpinStyle>,
+    hides_hairpin: bool,
     hairpin_side: Option<Side>,
     /// Where a hairpin starts that has no dynamic before it
     start: f32,
@@ -159,9 +168,11 @@ impl Stop {
             staff: event.staff,
             scale: event.scale,
             dynamic: event.dynamic,
+            hides_dynamic: event.hides_dynamic,
             dynamic_side: event.dynamic_side,
             center: event.dynamic_center(),
             hairpin: event.hairpin,
+            hides_hairpin: event.hides_hairpin,
             hairpin_side: event.hairpin_side,
             start: event.start,
             ends_hairpin: event.ends_hairpin,
@@ -186,9 +197,11 @@ impl Stop {
             staff: event.staff,
             scale: sign.scale,
             dynamic: sign.dynamic,
+            hides_dynamic: sign.hides_dynamic,
             dynamic_side: sign.dynamic_side,
             center: sign.center,
             hairpin: sign.hairpin,
+            hides_hairpin: sign.hides_hairpin,
             hairpin_side: sign.hairpin_side,
             start: sign.left,
             ends_hairpin: sign.ends_hairpin,
@@ -224,6 +237,7 @@ impl Engraver {
             scale: 1.0,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
+            is_hidden: open.is_hidden,
         });
         let mut over = Row::new(Side::Above);
         let mut under = Row::new(Side::Below);
@@ -271,7 +285,8 @@ impl Engraver {
                 }
             }
             let mut from_x = stop.start;
-            if let Some(letters) = letters {
+            if let Some(mut letters) = letters {
+                letters.is_hidden = stop.hides_dynamic;
                 from_x = letters.right + gap;
                 row_on(dynamic_side, &mut over, &mut under)
                     .letters
@@ -284,6 +299,8 @@ impl Engraver {
                     scale: stop.scale,
                     from_x,
                     is_from_before: false,
+                    // A word such as cresc. is a different sign from a wedge
+                    is_hidden: stop.hides_hairpin && matches!(hairpin, HairpinStyle::Wedge(_)),
                 });
             }
             if open.is_none() {
@@ -306,6 +323,7 @@ impl Engraver {
         Some(open.map(|open| OpenHairpin {
             style: open.hairpin,
             side: open.side,
+            is_hidden: open.is_hidden,
         }))
     }
 
@@ -396,8 +414,12 @@ impl Engraver {
     ) -> Option<()> {
         match open.hairpin {
             HairpinStyle::Wedge(hairpin) => {
-                row.wedges
-                    .push(wedge(open, hairpin, to_x, ends_here, lines.space));
+                let wedge = wedge(open, hairpin, to_x, ends_here, lines.space);
+                if open.is_hidden {
+                    row.hidden_wedges.push(wedge);
+                } else {
+                    row.wedges.push(wedge);
+                }
             }
             HairpinStyle::Word(_) if open.is_from_before => row.dashed.push(Dashed {
                 word: None,
@@ -422,16 +444,36 @@ impl Engraver {
         Some(())
     }
 
+    /// Around all glyphs of a dynamic, when the first one is drawn at 0
+    pub(super) fn dynamic_bounds(&self, dynamic: Dynamic) -> Option<Bounds> {
+        let mut all: Option<Bounds> = None;
+        let mut x = 0.0;
+        for glyph in smufl::dynamic(dynamic).chars() {
+            let own = self.outline(glyph)?.bounds;
+            all = Some(match all {
+                None => own,
+                Some(before) => Bounds {
+                    x_min: before.x_min.min(x + own.x_min),
+                    y_min: before.y_min.min(own.y_min),
+                    x_max: before.x_max.max(x + own.x_max),
+                    y_max: before.y_max.max(own.y_max),
+                },
+            });
+            x += self.advance(glyph)?;
+        }
+        all
+    }
+
     fn letters(&self, dynamic: Dynamic, center: f32, scale: f32) -> Option<DynamicText> {
-        let glyph = smufl::dynamic(dynamic);
-        let bounds = self.outline(glyph)?.bounds;
+        let bounds = self.dynamic_bounds(dynamic)?;
         let half_width = scale * (bounds.x_max - bounds.x_min) / 2.0;
         Some(DynamicText {
-            glyph,
+            dynamic,
             scale,
             left: center - half_width,
             right: center + half_width,
             low: scale * bounds.y_min,
+            is_hidden: false,
         })
     }
 
@@ -448,19 +490,23 @@ impl Engraver {
         let Some(staff) = row.staff else {
             return Some(());
         };
-        if row.letters.is_empty() && row.wedges.is_empty() && row.dashed.is_empty() {
+        if row.letters.is_empty()
+            && row.wedges.is_empty()
+            && row.hidden_wedges.is_empty()
+            && row.dashed.is_empty()
+        {
             return Some(());
         }
         // The f is the tallest letter: with room for it everywhere, all of them stand equally low
         // under equal notes
-        let tallest = self.outline(smufl::dynamic(Dynamic::F))?.bounds;
+        let tallest = self.dynamic_bounds(Dynamic::F)?;
         let letter_height = tallest.y_max;
         let wedge_low = (HAIRPIN_MIDDLE - HAIRPIN_OPEN / 2.0) * space;
         let mut things: Vec<(f32, f32, f32)> = Vec::new();
         for letters in &row.letters {
             things.push((letters.left, letters.right, letters.low));
         }
-        for wedge in &row.wedges {
+        for wedge in row.wedges.iter().chain(&row.hidden_wedges) {
             things.push((wedge.from_x, wedge.to_x, wedge_low));
         }
         for dashed in &row.dashed {
@@ -469,10 +515,18 @@ impl Engraver {
 
         let bottom_line = system.staves[staff];
         let mut y = match row.side {
-            Side::Above => bottom_line + system.lines.height() + OVER_STAFF * space,
+            Side::Above => system.top_line(staff) + OVER_STAFF * space,
             Side::Below => bottom_line - FROM_STAFF * space,
         };
+        let is_row = system.lines_of(staff).is_row();
+        if is_row {
+            // There all of them are at one height, whatever else is there
+            y = bottom_line - HAIRPIN_MIDDLE * space;
+        }
         for &(left, right, _) in &things {
+            if is_row {
+                break;
+            }
             y = match row.side {
                 Side::Above => {
                     let high = highest(&[], &room[staff], left, right);
@@ -485,10 +539,15 @@ impl Engraver {
             };
         }
         for letters in &row.letters {
-            let bounds = self.outline(letters.glyph)?.bounds;
+            let bounds = self.dynamic_bounds(letters.dynamic)?;
             let scale = letters.scale;
-            let x = letters.left - scale * bounds.x_min;
-            canvas.scaled_glyph(self, letters.glyph, x, y, scale)?;
+            let mut x = letters.left - scale * bounds.x_min;
+            canvas.hide(letters.is_hidden);
+            for glyph in smufl::dynamic(letters.dynamic).chars() {
+                canvas.scaled_glyph(self, glyph, x, y, scale)?;
+                x += scale * self.advance(glyph)?;
+            }
+            canvas.hide(false);
         }
         for wedge in &row.wedges {
             let middle = y + HAIRPIN_MIDDLE * space;

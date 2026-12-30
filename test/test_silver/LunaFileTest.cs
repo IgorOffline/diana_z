@@ -22,11 +22,11 @@ public class LunaFileTest : LunaTranslatorTest
         "% a {\nmusic a %{ b %} { d }\nmusic a { d } %", "3:1: 'a' already defined on line 2")]
     [TestCase("%{ music a { d }", "1:1: this %{ comment never ends: close it with %}")]
     [TestCase("music a { d }\nmusic a { d }", "2:1: 'a' already defined on line 1")]
-    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score'}")]
+    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score', LANGUAGE}")]
     [TestCase(
         @"score s << \new Staff { d4 r } >>",
         """
-        use diana_music::{Accidental, Clef, Duration, Event, Heading, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, Time};
+        use diana_music::{Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, StaffKind, Time, WhenEmpty};
 
         pub fn s() -> Score {
             Score {
@@ -34,10 +34,14 @@ public class LunaFileTest : LunaTranslatorTest
                 staves: vec![
                     Staff {
                         name: InstrumentName::default(),
+                        kind: StaffKind::Usual,
+                        when_empty: WhenEmpty::Kept,
+                        instrument: Instrument::AcousticGrand,
                         clef: Clef::TREBLE,
                         key: Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major },
                         time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                         pickup: None,
+                        verses_over: 0,
                         events: vec![
                             Event::note(Pitch::new(Letter::D, Accidental::Natural, 3), Length::new(Duration::Quarter, 0)),
                             Event::rest(Length::new(Duration::Quarter, 0)),

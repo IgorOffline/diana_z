@@ -2,7 +2,7 @@ use crate::chord_name::played_chords;
 use crate::passage::passages;
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
-use crate::{Event, Heading, InstrumentName, Meter, Passage, Staff, TempoChange};
+use crate::{Event, Heading, InstrumentName, Meter, Passage, Staff, StaffKind, TempoChange};
 
 /// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
 /// their barlines
@@ -13,12 +13,16 @@ pub struct PianoStaff {
     pub last: usize,
     /// For all of its staves, which may have names of their own
     pub name: InstrumentName,
+    /// Whether its staves are only left out of a system together, when all of them are empty: the
+    /// two hands of a pianist stay next to each other
+    pub stays_together: bool,
 }
 
 /// The staves of a choir or of other players who belong together: a bracket joins them
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StaffGroup {
-    /// The places of its top and bottom staff, as in a [`PianoStaff`], which may be in a group
+    /// The places of its top and bottom staff, as in a [`PianoStaff`]; pianos and other groups may
+    /// be in it
     pub first: usize,
     pub last: usize,
     pub name: InstrumentName,
@@ -26,11 +30,12 @@ pub struct StaffGroup {
     pub joins_barlines: bool,
 }
 
-/// The names of chords over a staff; their chords are played too
+/// The names of chords over or under a staff; their chords are played too
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ChordLine {
-    /// The place of the staff that they are over, from 0
+    /// The place of the staff that they are at, from 0
     pub staff: usize,
+    pub is_under: bool,
     /// A chord or a rest for each name, from [`Event::with_chord_name`], and skips where there is
     /// none
     ///
@@ -45,9 +50,9 @@ pub struct Score {
     pub staves: Vec<Staff>,
     /// From the top down; a staff is in one of them at most
     pub pianos: Vec<PianoStaff>,
-    /// From the top down; a staff is in one of them at most
+    /// From the top down; one that is inside of another one is after it
     pub groups: Vec<StaffGroup>,
-    /// From the top down; a staff has one at most
+    /// From the top down, those of each staff too
     pub chord_lines: Vec<ChordLine>,
 }
 
@@ -122,6 +127,7 @@ impl Score {
         for line in &self.chord_lines {
             chord_lines.push(ChordLine {
                 staff: line.staff,
+                is_under: line.is_under,
                 events: played_chords(&line.events, &passages),
             });
         }
@@ -135,10 +141,13 @@ impl Score {
     /// Where the music that [`Score::unfolded`] writes out is in this score, one passage after
     /// another as they are played; empty without staves
     pub fn passages(&self) -> Vec<Passage> {
-        match self.staves.first() {
-            Some(staff) => passages(&staff.events),
-            None => Vec::new(),
+        for staff in &self.staves {
+            // A row of dynamics does not need to have the repeats of the others
+            if staff.kind != StaffKind::Dynamics {
+                return passages(&staff.events);
+            }
         }
+        Vec::new()
     }
 
     /// Every tempo of the score, in order: whichever staff it is written in, it is for all of them

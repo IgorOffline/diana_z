@@ -337,7 +337,17 @@ public class FontTest : BatchedTest
     [TestCase(@"c4\rfz", "noteQuarterUp dynamicRinforzando2")]
     [TestCase(@"c4\fp", "noteQuarterUp dynamicFortePiano")]
     [TestCase(@"c4\sfp", "noteQuarterUp dynamicSforzandoPiano")]
+    [TestCase(@"c4\n", "noteQuarterUp dynamicNiente")]
     public void EachDynamicIsOneGlyph(string notes, string expected)
+    {
+        Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
+    }
+
+    // The font has no glyph for all of these
+    [TestCase(@"c4\sp", "noteQuarterUp dynamicSforzando dynamicPiano")]
+    [TestCase(@"c4\spp", "noteQuarterUp dynamicSforzando dynamicPP")]
+    [TestCase(@"c4\sff", "noteQuarterUp dynamicSforzando dynamicFF")]
+    public void DynamicOfTwoGlyphs(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
@@ -376,6 +386,7 @@ public class FontTest : BatchedTest
     [TestCase(@"c4\sostenutoOn", "noteQuarterUp S o s t period P e d")]
     [TestCase(@"c4\cresc d\!", "noteQuarterUp noteQuarterDown c r e s period")]
     [TestCase(@"c4\decresc d\!", "noteQuarterUp noteQuarterDown d e c r s period")]
+    [TestCase(@"\dimTextDecr c4\> d\!", "noteQuarterUp noteQuarterDown d e c r period")]
     [TestCase(@"c4\dim d\!", "noteQuarterUp noteQuarterDown d i m period")]
     [TestCase(@"c4\sustainOn", "noteQuarterUp keyboardPedalPed")]
     [TestCase(
@@ -615,7 +626,7 @@ public class FontTest : BatchedTest
 
         /// The same music on two staves of a piano
         fn drawn_for_piano(events: &[Event]) -> String {
-            let piano = PianoStaff { first: 0, last: 1, name: InstrumentName::default() };
+            let piano = PianoStaff { first: 0, last: 1, name: InstrumentName::default(), stays_together: true };
             drawn_with(events, 2, vec![piano])
         }
 
@@ -636,10 +647,14 @@ public class FontTest : BatchedTest
         fn score_of(events: &[Event], count: usize, pianos: Vec<PianoStaff>) -> Score {
             let staff = Staff {
                 name: InstrumentName::default(),
+                kind: StaffKind::Usual,
+                when_empty: WhenEmpty::Kept,
+                instrument: Instrument::AcousticGrand,
                 clef: Clef::BASS,
                 key: Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major },
                 time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                 pickup: None,
+                verses_over: 0,
                 events: events.to_vec(),
             };
             Score {

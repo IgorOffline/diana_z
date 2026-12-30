@@ -69,6 +69,14 @@ public abstract class MusicTest : BatchedTest
         return Answer("beams(" + LunaMusic.Meter(meter) + ", " + music.Part(notes) + ")");
     }
 
+    /// <summary>How many beams go from each note to the next one, for one group after the
+    /// other</summary>
+    protected string BeamsBetween(string meter, string notes)
+    {
+        return Answer(
+            "beams_between(" + LunaMusic.Meter(meter) + ", " + music.Part(notes) + ")");
+    }
+
     protected string Play(string notes)
     {
         return PlayInTime("4/4", notes);
@@ -96,6 +104,19 @@ public abstract class MusicTest : BatchedTest
     protected string PlayChords(string staves)
     {
         return Answer("plays_chords(" + music.Score(staves) + ")");
+    }
+
+    /// <summary>Each channel that notes are struck on, and their numbers</summary>
+    protected string PlayedChannels(string notes)
+    {
+        return Answer(
+            "channels(&score(" + LunaMusic.Meter("4/4") + ", &[" + music.Part(notes) + "]))");
+    }
+
+    /// <summary>The same for the staves of a score</summary>
+    protected string PlayedChannelsOfScore(string staves)
+    {
+        return Answer("channels(" + music.Score(staves) + ")");
     }
 
     protected string PlaySecondVoice(string notes)
@@ -164,9 +185,33 @@ public abstract class MusicTest : BatchedTest
             notes.join(" ")
         }
 
+        fn beams_between(meter: Meter, part: &[Event]) -> String {
+            let meter = whole(meter, &[part]);
+            let groups = beam_groups(part, &meter, &[]);
+            let mut all: Vec<String> = Vec::new();
+            for (group, places) in groups.iter().zip(beam_places(part, 0, &groups, &meter)) {
+                let mut counts: Vec<String> = Vec::new();
+                for index in group.start..group.end - 1 {
+                    let own = part[index].length().duration.beams();
+                    let next = part[index + 1].length().duration.beams();
+                    let most = places[index - group.start].most_after;
+                    counts.push(own.min(next).min(most).to_string());
+                }
+                all.push(counts.join(" "));
+            }
+            all.join(", ")
+        }
+
         fn words(parts: &[TextPart]) -> String {
-            let words: Vec<&str> = parts.iter().map(|part| part.words.as_str()).collect();
-            words.join(" ")
+            let mut all: Vec<String> = Vec::new();
+            for part in parts {
+                all.push(if part.parts.is_empty() {
+                    part.words.clone()
+                } else {
+                    words(&part.parts)
+                });
+            }
+            all.join(" ")
         }
 
         fn marked(note: &str, mark: char) -> String {
@@ -291,7 +336,7 @@ public abstract class MusicTest : BatchedTest
                 lines += if event.ends_trill_line() { "\\stopTrillSpan" } else { "" };
                 lines += if event.starts_trill_line() { "\\startTrillSpan" } else { "" };
                 if let Some(second) = event.trill_note() {
-                    let number = second.pitch.midi_note_number();
+                    let number = second.pitch.midi_note().number;
                     lines += &format!("(with {number})");
                 }
                 lines += if event.ends_words_line() { "\\stopTextSpan" } else { "" };
@@ -328,8 +373,8 @@ public abstract class MusicTest : BatchedTest
                     }
                     None => String::new(),
                 };
-                let words = match event.tempo_words() {
-                    Some(words) => format!("\"{words}\" "),
+                let tempo_words = match event.tempo_words() {
+                    Some(parts) => format!("\"{}\" ", words(parts)),
                     None => String::new(),
                 };
                 let speed = match event.tempo() {
@@ -337,19 +382,32 @@ public abstract class MusicTest : BatchedTest
                     None => String::new(),
                 };
                 let mark = match event.mark() {
-                    Some(mark) => format!("\\mark {} ", mark.text()),
+                    Some(mark) => format!("\\mark {} ", words(&mark.parts())),
                     None => String::new(),
                 };
                 let has_tempo = event.tempo_words().is_some() || event.tempo().is_some();
-                let tempo = if has_tempo { format!("\\tempo {words}{speed}") } else { String::new() };
+                let tempo = if has_tempo {
+                    format!("\\tempo {tempo_words}{speed}")
+                } else {
+                    String::new()
+                };
                 let from = "|: ".repeat(event.repeat_starts() as usize);
                 let mut to = String::new();
                 for passes in event.repeat_passes() {
                     to.push_str(&format!(" :| {passes}"));
                 }
                 let ending = match event.ending() {
-                    Some(ending) if ending.first == ending.last => format!("[{} ", ending.first),
-                    Some(ending) => format!("[{}-{} ", ending.first, ending.last),
+                    Some(ending) => {
+                        let mut passes: Vec<String> = Vec::new();
+                        for &(first, last) in ending.ranges() {
+                            passes.push(if first == last {
+                                first.to_string()
+                            } else {
+                                format!("{first}-{last}")
+                            });
+                        }
+                        format!("[{} ", passes.join(","))
+                    }
                     None => String::new(),
                 };
                 let to = " ]".repeat(event.ending_ends() as usize) + &to;
@@ -358,11 +416,11 @@ public abstract class MusicTest : BatchedTest
                     None => to,
                 };
                 let to = match event.words_after() {
-                    Some(words) => format!("{to} until {words}"),
+                    Some(words) => format!("{to} until {}", words[0].words),
                     None => to,
                 };
                 let to = match event.words_before() {
-                    Some(words) => format!("{to} from {words}"),
+                    Some(words) => format!("{to} from {}", words[0].words),
                     None => to,
                 };
                 let length = match event.fills_bar_of() {
@@ -385,6 +443,10 @@ public abstract class MusicTest : BatchedTest
                 Accidental::Natural => "",
                 Accidental::Sharp => "is",
                 Accidental::DoubleSharp => "isis",
+                Accidental::HalfSharp => "ih",
+                Accidental::SharpAndHalf => "isih",
+                Accidental::HalfFlat => "eh",
+                Accidental::FlatAndHalf => "eseh",
             };
             let up = "'".repeat((pitch.octave - 3).max(0) as usize);
             let down = ",".repeat((3 - pitch.octave).max(0) as usize);
@@ -416,6 +478,13 @@ public abstract class MusicTest : BatchedTest
                 match message[0] {
                     0x90 => self.0.lock().unwrap().push(format!("on {}", message[1])),
                     0x80 => self.0.lock().unwrap().push(format!("off {}", message[1])),
+                    0xC0 => {
+                        // What a staff starts with goes without saying when it is a grand piano
+                        let mut sent = self.0.lock().unwrap();
+                        if !sent.is_empty() || message[1] != 0 {
+                            sent.push(format!("instrument {}", message[1]));
+                        }
+                    }
                     0xB0 => {
                         let name = match message[1] {
                             64 => "pedal",
@@ -447,28 +516,86 @@ public abstract class MusicTest : BatchedTest
             }
         }
 
-        /// Keeps the notes that are struck on each of the 16 channels
+        /// Keeps the notes that are struck on each of the 16 channels, and the instruments there
         #[derive(Clone, Default)]
         struct ChannelLog(Arc<Mutex<[Vec<String>; 16]>>);
 
         impl diana_midi_spi::MidiSink for ChannelLog {
             fn send(&mut self, message: &[u8]) -> Result<(), String> {
-                if message[0] & 0xF0 == 0x90 {
-                    let channel = (message[0] & 0x0F) as usize;
-                    self.0.lock().unwrap()[channel].push(message[1].to_string());
+                let channel = (message[0] & 0x0F) as usize;
+                match message[0] & 0xF0 {
+                    0x90 => self.0.lock().unwrap()[channel].push(message[1].to_string()),
+                    0xC0 if message[1] != 0 => {
+                        self.0.lock().unwrap()[channel].push(format!("(instrument {})", message[1]))
+                    }
+                    _ => {}
                 }
                 Ok(())
             }
         }
 
-        /// The notes on each channel that has any, counted from 1
-        fn channels(meter: Meter, part: &[Event]) -> String {
-            let log = ChannelLog::default();
-            let player = diana_audio::MidiPlayer::new(Some(Box::new(log.clone())));
+        /// Keeps what is sent to the first channel, and to the last one, which has the raised notes
+        #[derive(Clone, Default)]
+        struct PairLog(Arc<Mutex<Vec<String>>>);
+
+        impl diana_midi_spi::MidiSink for PairLog {
+            fn send(&mut self, message: &[u8]) -> Result<(), String> {
+                let raised = match message[0] & 0x0F {
+                    0 => "",
+                    15 => "+",
+                    _ => return Ok(()),
+                };
+                let sent = match message[0] & 0xF0 {
+                    0x90 => format!("on {}{raised}", message[1]),
+                    0x80 => format!("off {}{raised}", message[1]),
+                    0xE0 => format!("bend{raised} {}", message[2]),
+                    _ => return Ok(()),
+                };
+                self.0.lock().unwrap().push(sent);
+                Ok(())
+            }
+        }
+
+        /// What music with quarter tones sends to one usual channel and to one that is bent
+        fn quarter_tones(meter: Meter, part: &[Event]) -> String {
+            let log = PairLog::default();
+            let played = score(meter, &[part]).unfolded();
+            let channels = diana_audio::channels(&played)[0];
+            let mut last = diana_audio::MidiPlayer::new(Some(Box::new(log.clone())), channels);
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(log.clone())), channels);
             let mut clock = Clock { moments: Vec::new(), goes_on: true };
-            let part = voices(part, 0)[0].events.clone();
-            diana_audio::Musician::new("test", part, meter, Vec::new(), Vec::new(), Vec::new(), player)
+            let events = voices(&played.staves[0].events, 0)[0].events.clone();
+            let meter = played.meter().expect("one staff agrees with itself");
+            let changes = diana_audio::StaffChanges::of(&played.staves[0]);
+            diana_audio::Musician::new("test", events, meter, Vec::new(), changes, player)
                 .play(&mut clock);
+            last.straighten();
+            log.0.lock().unwrap().join(", ")
+        }
+
+        /// The notes on each channel that has any, counted from 1, of all voices and chord names
+        fn channels(score: &Score) -> String {
+            let log = ChannelLog::default();
+            let all = diana_audio::channels(score);
+            let played = score.unfolded();
+            let meter = played.meter().expect("the staves agree");
+            let mut parts: Vec<(Vec<Event>, usize, diana_audio::StaffChanges)> = Vec::new();
+            for (index, staff) in played.staves.iter().enumerate() {
+                for voice in voices(&staff.events, index) {
+                    let changes = diana_audio::StaffChanges::of(&played.staves[voice.staff]);
+                    parts.push((voice.events, voice.staff, changes));
+                }
+            }
+            for (index, line) in played.chord_lines.iter().enumerate() {
+                let changes = diana_audio::StaffChanges::of_chords(&played.staves[line.staff]);
+                parts.push((line.events.clone(), played.staves.len() + index, changes));
+            }
+            for (events, part, changes) in parts {
+                let player = diana_audio::MidiPlayer::new(Some(Box::new(log.clone())), all[part]);
+                let mut clock = Clock { moments: Vec::new(), goes_on: true };
+                diana_audio::Musician::new("test", events, meter.clone(), Vec::new(), changes, player)
+                    .play(&mut clock);
+            }
             let mut channels: Vec<String> = Vec::new();
             for (index, notes) in log.0.lock().unwrap().iter().enumerate() {
                 if !notes.is_empty() {
@@ -478,14 +605,30 @@ public abstract class MusicTest : BatchedTest
             channels.join(", ")
         }
 
+        /// Those of the only staff of a score
+        fn first_channels() -> diana_audio::Channels {
+            let meter = Meter {
+                time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
+                pickup: None,
+                changes: Vec::new(),
+                partials: Vec::new(),
+                cadenzas: Vec::new(),
+            };
+            diana_audio::channels(&score(meter, &[&[]]))[0]
+        }
+
         fn score(meter: Meter, staves: &[&[Event]]) -> Score {
             let key = Key { letter: Letter::C, accidental: Accidental::Natural, mode: Mode::Major };
             let staves = staves.iter().map(|events| Staff {
                 name: InstrumentName::default(),
+                kind: StaffKind::Usual,
+                when_empty: WhenEmpty::Kept,
+                instrument: Instrument::AcousticGrand,
                 clef: Clef::BASS,
                 key,
                 time: meter.time,
                 pickup: meter.pickup,
+                verses_over: 0,
                 events: events.to_vec(),
             }).collect();
             Score { heading: Heading::default(), staves, pianos: Vec::new(), groups: Vec::new(), chord_lines: Vec::new() }
@@ -527,10 +670,11 @@ public abstract class MusicTest : BatchedTest
         /// How hard the notes of one voice of this staff are struck
         fn strikes(meter: Meter, part: &[Event], voice: usize) -> String {
             let strikes = StrikeLog::default();
-            let player = diana_audio::MidiPlayer::new(Some(Box::new(strikes.clone())));
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(strikes.clone())), first_channels());
             let mut clock = Clock { moments: Vec::new(), goes_on: true };
+            let changes = diana_audio::StaffChanges::of(&score(meter.clone(), &[part]).staves[0]);
             let part = voices(part, 0)[voice].events.clone();
-            diana_audio::Musician::new("test", part, meter, Vec::new(), Vec::new(), Vec::new(), player)
+            diana_audio::Musician::new("test", part, meter, Vec::new(), changes, player)
                 .play(&mut clock);
             strikes.0.lock().unwrap().join(" ")
         }
@@ -581,10 +725,10 @@ public abstract class MusicTest : BatchedTest
             let mut now = Now(Arc::new(Mutex::new("0".to_string())));
             let notes = Arc::new(Mutex::new(Vec::new()));
             let timed = NoteLog { now: now.clone(), notes: notes.clone() };
-            let player = diana_audio::MidiPlayer::new(Some(Box::new(timed)));
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(timed)), first_channels());
             let tempos = played.tempo_changes();
-            let keys = played.staves[0].key_changes();
-            diana_audio::Musician::new("test", part.to_vec(), meter, tempos, Vec::new(), keys, player)
+            let changes = diana_audio::StaffChanges::of(&played.staves[0]);
+            diana_audio::Musician::new("test", part.to_vec(), meter, tempos, changes, player)
                 .play(&mut now);
             notes.lock().unwrap().join(", ")
         }
@@ -600,18 +744,17 @@ public abstract class MusicTest : BatchedTest
 
         fn plays_chords(score: &Score) -> String {
             let recorder = Recorder::default();
-            let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())));
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())), first_channels());
             let played = score.unfolded();
             let meter = played.meter().expect("the staves agree");
             let line = &played.chord_lines[0];
-            let keys = played.staves[line.staff].key_changes();
+            let changes = diana_audio::StaffChanges::of_chords(&played.staves[line.staff]);
             let mut musician = diana_audio::Musician::new(
                 "test",
                 line.events.clone(),
                 meter,
                 played.tempo_changes(),
-                Vec::new(),
-                keys,
+                changes,
                 player,
             );
             let lasts = seconds(musician.duration());
@@ -623,15 +766,14 @@ public abstract class MusicTest : BatchedTest
 
         fn plays_voice(meter: Meter, staves: &[&[Event]], voice: usize, goes_on: bool) -> String {
             let recorder = Recorder::default();
-            let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())));
+            let player = diana_audio::MidiPlayer::new(Some(Box::new(recorder.clone())), first_channels());
             let played = score(meter, staves).unfolded();
             let meter = played.meter().expect("the staves agree");
             let tempos = played.tempo_changes();
             let part = voices(&played.staves[0].events, 0)[voice].events.clone();
-            let pedals = diana_music::pedal_changes(&played.staves[0].events);
-            let keys = played.staves[0].key_changes();
+            let changes = diana_audio::StaffChanges::of(&played.staves[0]);
             let mut musician =
-                diana_audio::Musician::new("test", part, meter, tempos, pedals, keys, player);
+                diana_audio::Musician::new("test", part, meter, tempos, changes, player);
             let lasts = seconds(musician.duration());
             let mut clock = Clock { moments: Vec::new(), goes_on };
             musician.play(&mut clock);

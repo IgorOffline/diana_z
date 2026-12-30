@@ -1,8 +1,8 @@
 use std::time::Instant;
 
-use diana_audio::{Ensemble, MidiPlayer, Musician, page_times};
+use diana_audio::{Channels, Ensemble, MidiPlayer, Musician, StaffChanges, channels, page_times};
 use diana_midir::MidirOut;
-use diana_music::{Score, pedal_changes, voices};
+use diana_music::{Score, StaffKind, voices};
 use diana_std_clock::ThreadScheduler;
 use diana_ui_spi::{Screen, Sheet, SheetMusic, TimedTurn, Ui};
 
@@ -46,12 +46,24 @@ pub fn show_and_play(score: &Score, parts: &[&str]) -> Result<(), String> {
         });
     }
     // Playing stops when the window is closed
-    let _ensemble = Ensemble::perform(musicians, &ThreadScheduler);
-    ui().show(Screen::SheetMusic(SheetMusic {
+    let mut ensemble = Ensemble::perform(musicians, &ThreadScheduler);
+    let shown = ui().show(Screen::SheetMusic(SheetMusic {
         pages,
         turns,
         close_at: None,
-    }))
+    }));
+    ensemble.stop();
+    for channels in channels(score) {
+        if channels.has_raised() {
+            player(channels).straighten();
+        }
+    }
+    shown
+}
+
+/// With a MIDI connection of its own
+fn player(channels: Channels) -> MidiPlayer {
+    MidiPlayer::new(MidirOut::connect("diana"), channels)
 }
 
 /// They play the events of their voice, dots and ties included, each with a MIDI connection of
@@ -61,8 +73,13 @@ fn musicians(score: &Score, parts: &[&str]) -> Result<Vec<Musician>, String> {
     let meter = played
         .meter()
         .ok_or("the staves of the score must have the same bars")?;
+    let channels = channels(score);
     let mut musicians: Vec<Musician> = Vec::new();
     for (index, part) in parts.iter().enumerate() {
+        // The dynamics of such a row are only for the eyes
+        if played.staves[index].kind == StaffKind::Dynamics {
+            continue;
+        }
         for voice in voices(&played.staves[index].events, index) {
             let name = format!("Musician {} ({part})", musicians.len() + 1);
             musicians.push(Musician::new(
@@ -70,13 +87,12 @@ fn musicians(score: &Score, parts: &[&str]) -> Result<Vec<Musician>, String> {
                 voice.events,
                 meter.clone(),
                 played.tempo_changes(),
-                pedal_changes(&played.staves[voice.staff].events),
-                played.staves[voice.staff].key_changes(),
-                MidiPlayer::new(MidirOut::connect("diana")),
+                StaffChanges::of(&played.staves[voice.staff]),
+                player(channels[voice.staff]),
             ));
         }
     }
-    for line in &played.chord_lines {
+    for (index, line) in played.chord_lines.iter().enumerate() {
         let name = format!(
             "Musician {} (chords over {})",
             musicians.len() + 1,
@@ -87,9 +103,8 @@ fn musicians(score: &Score, parts: &[&str]) -> Result<Vec<Musician>, String> {
             line.events.clone(),
             meter.clone(),
             played.tempo_changes(),
-            Vec::new(),
-            played.staves[line.staff].key_changes(),
-            MidiPlayer::new(MidirOut::connect("diana")),
+            StaffChanges::of_chords(&played.staves[line.staff]),
+            player(channels[parts.len() + index]),
         ));
     }
     Ok(musicians)

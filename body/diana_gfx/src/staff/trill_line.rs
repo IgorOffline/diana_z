@@ -107,7 +107,7 @@ impl Engraver {
         let bottom_line = system.staves[part.trill.staff];
         let bottom = match part.trill.side {
             Side::Above => {
-                let top_line = bottom_line + system.lines.height();
+                let top_line = system.top_line(part.trill.staff);
                 highest(&[], room, left, right).max(top_line) + CLEARANCE * space
             }
             Side::Below => {

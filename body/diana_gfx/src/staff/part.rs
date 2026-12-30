@@ -2,18 +2,24 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Pedal};
+use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Omission, Pedal};
 
 use super::AfterBarline;
 use super::accidental::AccidentalMemory;
 use super::beam::BeamedNote;
+use super::breath::Breath;
+use super::chord_name::ChordRow;
 use super::dynamic::OpenHairpin;
 use super::event_box::{ChangeBox, EventBox};
+use super::group::{GroupMap, StaffRange};
+use super::line::Reading;
+use super::lyrics::SungBox;
 use super::note::TieStart;
 use super::other_pedal::PedalMove;
 use super::placed::{Placed, PlacedEvent, ReadingGroup};
 use super::slide::SlideEnd;
 use super::slur::OpenSlur;
+use super::system::System;
 use super::trill_line::OpenTrill;
 use super::words_line::OpenText;
 
@@ -53,6 +59,24 @@ impl Voice {
             words_line: None,
             hairpin: None,
         }
+    }
+
+    /// Whether all of its events in this system are on staves without lines; one without events is
+    /// on the staff of its part, at `own`
+    pub(super) fn is_on_rows(&self, system: &System, own: usize) -> bool {
+        if self.boxes.is_empty() {
+            return system.lines_of(own).is_row();
+        }
+        let mut staves = self.boxes.iter().map(|each| each.staff);
+        staves.all(|staff| system.lines_of(staff).is_row())
+    }
+
+    /// The same for staves that are left out
+    pub(super) fn is_left_out(&self, system: &System, own: usize) -> bool {
+        if self.boxes.is_empty() {
+            return system.is_left_out(own);
+        }
+        self.boxes.iter().all(|each| system.is_left_out(each.staff))
     }
 
     /// Adds what its events take to the room of the staves that they are on
@@ -96,11 +120,20 @@ pub(super) struct Part {
     pub(super) pedal_end: f32,
     /// Where the syllables end, for the number of a verse after them
     pub(super) lyrics_end: f32,
+    /// From the top down
+    pub(super) chord_lines: Vec<ChordRow>,
+    /// How many verses are over the staff
+    pub(super) verses_over: usize,
+    /// The syllables of the system that come while a note goes on, or at a rest for a whole bar
+    pub(super) sung: Vec<SungBox>,
     /// Whether the middle pedal is down where the next system starts
     pub(super) is_sostenuto_down: bool,
     /// How far the system that was drawn last reaches over the top line and under the bottom one
     pub(super) over: f32,
     pub(super) under: f32,
+    /// All that is on the staff in that system, counted from its bottom line; empty for a row that
+    /// has nothing
+    pub(super) outline: Vec<ChangeBox>,
 }
 
 /// Tells every event that has a barline right in front of it where that is
@@ -119,8 +152,24 @@ pub(super) fn note_barlines(parts: &mut [Part], after_barlines: &[AfterBarline])
 }
 
 impl Part {
+    /// How its notes are written where it is drawn now
+    pub(super) fn reading(&self) -> Reading {
+        Reading {
+            clef: self.clef,
+            ..self.readings.at(0)
+        }
+    }
+
+    /// Whether only the rhythm counts: it has no clef, key or accidentals
+    pub(super) fn is_rhythmic(&self) -> bool {
+        self.readings.at(0).is_rhythmic()
+    }
+
     /// The key that starts at this tick, in any voice; None when none does
     pub(super) fn key_at(&self, tick: u32) -> Option<Key> {
+        if self.is_rhythmic() {
+            return None;
+        }
         for voice in &self.voices {
             if let Some(placed) = voice.placed.events.get(&tick)
                 && placed.event.key().is_some()
@@ -168,20 +217,25 @@ impl Part {
         next.map(|(_, moves)| moves)
     }
 
-    /// The breath marks after what ends at this tick, with their staves and sizes
-    pub(super) fn breaths_at(&self, tick: u32) -> Vec<(usize, BreathMark, i8)> {
-        let mut breaths: Vec<(usize, BreathMark, i8)> = Vec::new();
+    /// The breath marks after what ends at this tick
+    pub(super) fn breaths_at(&self, tick: u32) -> Vec<Breath> {
+        let mut breaths: Vec<Breath> = Vec::new();
         for voice in &self.voices {
             if let Some(placed) = voice.placed.ended_at(tick)
                 && let Some(breath) = placed.event.breath()
             {
                 // One is as large as what comes after it, and a caesura is for everyone
                 let next = voice.placed.events.get(&tick).unwrap_or(placed);
-                let size = match breath {
-                    BreathMark::Comma => next.event.size(),
-                    BreathMark::Caesura => 0,
-                };
-                breaths.push((placed.staff, breath, size));
+                let is_comma = breath == BreathMark::Comma;
+                if is_comma && placed.event.omits(Omission::BreathingSign) {
+                    continue;
+                }
+                breaths.push(Breath {
+                    staff: placed.staff,
+                    mark: breath,
+                    size: if is_comma { next.event.size() } else { 0 },
+                    is_hidden: is_comma && placed.event.hides(Omission::BreathingSign),
+                });
             }
         }
         breaths
@@ -275,6 +329,22 @@ pub(super) fn page_breaks(parts: &[Part]) -> BTreeSet<u32> {
     breaks
 }
 
+/// The ticks where the music asks that the line go on, and where it asks that the page go on
+pub(super) fn no_breaks(parts: &[Part]) -> (BTreeSet<u32>, BTreeSet<u32>) {
+    let mut lines: BTreeSet<u32> = BTreeSet::new();
+    let mut pages: BTreeSet<u32> = BTreeSet::new();
+    for (start, placed) in all_events(parts) {
+        let end = start + placed.event.ticks();
+        if placed.event.has_no_break() {
+            lines.insert(end);
+        }
+        if placed.event.has_no_page_break() {
+            pages.insert(end);
+        }
+    }
+    (lines, pages)
+}
+
 /// The events of every voice of these parts with the ticks they start at, one voice after another
 pub(super) fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
     let mut all: Vec<(u32, &PlacedEvent)> = Vec::new();
@@ -288,8 +358,47 @@ pub(super) fn all_events(parts: &[Part]) -> Vec<(u32, &PlacedEvent)> {
     all
 }
 
-/// Which notes have accidentals, for every staff by the ticks from which on that holds
-pub(super) fn accidental_styles(parts: &[Part]) -> Vec<BTreeMap<u32, AccidentalStyle>> {
+/// Which notes have accidentals, for every staff by the tick from which each style holds; a style
+/// for pianos is for all staves of its piano, except those that have had another one of their own
+pub(super) fn accidental_styles(
+    parts: &[Part],
+    groups: &GroupMap,
+) -> Vec<BTreeMap<u32, AccidentalStyle>> {
+    let own = own_accidental_styles(parts);
+    let mut all: Vec<BTreeMap<u32, AccidentalStyle>> = Vec::new();
+    for (staff, own) in own.iter().enumerate() {
+        let mut styles: BTreeMap<u32, AccidentalStyle> = BTreeMap::new();
+        for (&start, &style) in own {
+            if !is_for_pianos(style) {
+                styles.insert(start, style);
+            }
+        }
+        let first_own = styles.keys().next().copied().unwrap_or(u32::MAX);
+        let piano = groups.piano_of(staff).unwrap_or(StaffRange {
+            first: staff,
+            last: staff,
+        });
+        for other in &own_accidental_styles(&parts[piano.first..=piano.last]) {
+            for (&start, &style) in other {
+                if is_for_pianos(style) && start < first_own {
+                    styles.insert(start, style);
+                }
+            }
+        }
+        all.push(styles);
+    }
+    all
+}
+
+fn is_for_pianos(style: AccidentalStyle) -> bool {
+    matches!(
+        style,
+        AccidentalStyle::Piano | AccidentalStyle::PianoCautionary
+    )
+}
+
+/// The same with only what the music says in each staff
+fn own_accidental_styles(parts: &[Part]) -> Vec<BTreeMap<u32, AccidentalStyle>> {
     let mut all: Vec<BTreeMap<u32, AccidentalStyle>> = Vec::new();
     for part in parts {
         let mut styles: BTreeMap<u32, AccidentalStyle> = BTreeMap::new();

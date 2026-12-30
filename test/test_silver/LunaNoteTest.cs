@@ -648,7 +648,9 @@ public class LunaNoteTest : LunaTranslatorTest
     [TestCase("c*2/3", "1:12: a * is only right after a length, and only once, as in c4*2/3")]
     [TestCase("c4*2/3:16", "1:17: a note with a * cannot have a tremolo")]
     [TestCase(
-        "r2 c1*2/3", "1:14: with its * this crosses a barline: it must stay within one 4/4 bar")]
+        "r2 c1*2/3",
+        "1:14: this lasts longer or shorter than written and crosses a barline: it must stay within"
+            + " one 4/4 bar")]
     [TestCase("c4*2/3 d1", "1:18: " + NoFirstPart)]
     public void LengthsWithAFactor(string music, string expected)
     {
@@ -731,8 +733,11 @@ public class LunaNoteTest : LunaTranslatorTest
     }
 
     // Mistakes in music
-    // Only a and e can drop a vowel
-    [TestCase("cs4", "1:11: 'cs'" + NotInMusic)]
+    // Only a and e can drop a vowel: cs is only C sharp in "english"
+    [TestCase(
+        "cs4",
+        @"1:11: cs is not a note name in ""nederlands"", but it is one in ""english"": write"
+            + @" \language ""english"" before it")]
     [TestCase("c4 cd", "1:14: 'cd'" + NotInMusic)]
     [TestCase(@"\relativec' { c4 }", @"1:11: '\relativec'" + NotInMusic)]
     [TestCase(@"\afterGraces c8 d4", @"1:11: '\afterGraces'" + NotInMusic)]

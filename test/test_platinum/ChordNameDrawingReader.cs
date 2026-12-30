@@ -44,3 +44,23 @@ class RaisedReader : IDrawingReader
         return size + ", " + height;
     }
 }
+
+/// <summary>How many staff spaces one glyph is over another</summary>
+class LineOrderReader : IDrawingReader
+{
+    readonly string upper;
+    readonly string lower;
+
+    public LineOrderReader(string upper, string lower)
+    {
+        this.upper = upper;
+        this.lower = lower;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        double up = drawing.Glyphs(upper)[0].Y - drawing.Glyphs(lower)[0].Y;
+        double spaces = Math.Round(Math.Abs(up) / Drawing.StaffSpace, 2);
+        return spaces + (up > 0 ? " over" : " under");
+    }
+}

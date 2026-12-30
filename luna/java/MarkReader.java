@@ -115,6 +115,8 @@ final class MarkReader {
     marks.startsBeam = tokens.beamStart != null;
     marks.endsBeam = tokens.beamEnd != null;
     marks.hasNoBeam = tokens.noBeam != null;
+    marks.startsMelisma = tokens.melismaStart != null;
+    marks.endsMelisma = tokens.melismaEnd != null;
     marks.endsHairpin = tokens.hairpinEnd != null;
     for (Token pedal : tokens.pedalsDown) {
       marks.pressedPedals.add(pedal(pedal));
@@ -160,10 +162,10 @@ final class MarkReader {
       addPluck(marks.notePlucks, marks.sides, 0, tokens.pluck);
     }
     for (LunaParser.TextContext text : tokens.textsOver) {
-      marks.textsOver.add(MarkupReader.parts(text));
+      marks.textsOver.add(MarkupReader.parts(text, tokens.areTextsItalic));
     }
     for (LunaParser.TextContext text : tokens.textsUnder) {
-      marks.textsUnder.add(MarkupReader.parts(text));
+      marks.textsUnder.add(MarkupReader.parts(text, tokens.areTextsItalic));
     }
     for (Token technique : tokens.techniques) {
       String name = technique(technique);
@@ -649,6 +651,14 @@ final class MarkReader {
           before = marks.noBeam;
           marks.noBeam = token;
           break;
+        case LunaLexer.MELISMA_START:
+          before = marks.melismaStart;
+          marks.melismaStart = token;
+          break;
+        case LunaLexer.MELISMA_END:
+          before = marks.melismaEnd;
+          marks.melismaEnd = token;
+          break;
         case LunaLexer.HAIRPIN_END:
           before = marks.hairpinEnd;
           marks.hairpinEnd = token;
@@ -806,6 +816,8 @@ final class MarkReader {
       case LunaLexer.TRILL_END:
       case LunaLexer.LINE_START:
       case LunaLexer.LINE_END:
+      case LunaLexer.MELISMA_START:
+      case LunaLexer.MELISMA_END:
         return true;
       default:
         return false;

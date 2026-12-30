@@ -221,25 +221,28 @@ public class LunaScoreTest : LunaTranslatorTest
                 + InC.Replace("beats: 4", "beats: 3")
                 + "D3 Half.\npiano from 1 to 1"),
         new TestCaseData(
-            @"\new PianoStaff << >>", @"1:31: mismatched input '>>' expecting {'\new', DRUMS}"),
+            @"\new PianoStaff << >>",
+            @"1:31: mismatched input '>>' expecting {LANGUAGE, '\new', DRUMS}"),
         new TestCaseData(
             @"\new PianoStaff { c1 }", "1:28: mismatched input '{' expecting {'<<', WITH}"),
         new TestCaseData(
             @"\new PianoStaff << { c1 } >>",
-            @"1:31: mismatched input '{' expecting {'\new', DRUMS}"),
+            @"1:31: mismatched input '{' expecting {LANGUAGE, '\new', DRUMS}"),
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
-            "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff'}"),
+            "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff',"
+                + " 'RhythmicStaff', 'Dynamics'}"),
         new TestCaseData(
             @"\new GrandStaff << \new Staff { c1 } \new Staff { d1 } >>",
-            InC + "C3 Whole\n" + InC + "D3 Whole\npiano from 0 to 1"),
+            InC + "C3 Whole\n" + InC + "D3 Whole\ngrand staff from 0 to 1"),
         new TestCaseData(
-            @"\new RhythmicStaff << \new Staff { c1 } >>",
-            @"1:17: \new RhythmicStaff is not supported: use \new Staff { },"
-                + @" \new DrumStaff \drummode { } for drums, \new PianoStaff << >> with"
+            @"\new TabStaff << \new Staff { c1 } >>",
+            @"1:17: \new TabStaff is not supported: use \new Staff { },"
+                + @" \new DrumStaff \drummode { } for drums, \new RhythmicStaff { } where only"
+                + @" the rhythm counts, \new PianoStaff << >> with"
                 + @" the staves of a piano, \new ChoirStaff << >> or \new StaffGroup << >>"
-                + @" with those of singers or other players, or \new ChordNames \chordmode { }"
-                + " over a staff"),
+                + @" with those of singers or other players, \new ChordNames \chordmode { }"
+                + @" over a staff, or \new Dynamics { } between two staves"),
     };
 
     [TestCaseSource(nameof(StavesOfAPianoAreAmongTheOthersCases))]
@@ -267,14 +270,21 @@ public class LunaScoreTest : LunaTranslatorTest
         InC + "C3 Whole\nchords over 0: <C4 E4 G4> Whole C\ngroup from 0 to 0")]
     [TestCase(
         @"\chords { c1 } \new StaffGroup << \chords { c1 } \new Staff { c1 } >>",
-        "1:46: a staff has one line of chord names at most: join these to the ones before")]
+        InC + "C3 Whole\nchords over 0: <C4 E4 G4> Whole C\nchords over 0: <C4 E4 G4> Whole C"
+            + "\ngroup from 0 to 0")]
     [TestCase(
         @"\new ChoirStaff << \new Staff { c1 } \chords { c1 } >> \new Staff { c1 }",
-        "1:49: chord names go right before the staff that they are over, not after it")]
+        InC + "C3 Whole\n" + InC + "C3 Whole\nchords over 1: <C4 E4 G4> Whole C"
+            + "\nchoir from 0 to 0")]
+    // A group inside another one comes after it
     [TestCase(
-        @"\new StaffGroup << \new Staff { c1 } \new ChoirStaff << \new Staff { c1 } >> >>",
-        @"1:49: a \new ChoirStaff inside a \new StaffGroup is not supported: only"
-            + @" \new Staff { }, \new PianoStaff << >> and chord names are")]
+        @"\new StaffGroup << \new Staff { c1 } \new ChoirStaff << \new Staff { d1 } >> >>",
+        InC + "C3 Whole\n" + InC + "D3 Whole\ngroup from 0 to 1\nchoir from 1 to 1")]
+    [TestCase(
+        @"\new ChoirStaff << \new StaffGroup << \new PianoStaff << \new Staff { c1 } >> >> >>"
+            + @" \new StaffGroup << \new Staff { d1 } >>",
+        InC + "C3 Whole\n" + InC + "D3 Whole\npiano from 0 to 0\nchoir from 0 to 0\ngroup from 0"
+            + " to 0\ngroup from 1 to 1")]
     public void GroupsHaveStavesAndPianos(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
@@ -320,7 +330,8 @@ public class LunaScoreTest : LunaTranslatorTest
             + " subsubtitle, poet, instrument, composer, meter, arranger, piece, opus, copyright or"
             + " tagline")]
     [TestCase(
-        @"\header { opus = 1 }" + OneStaff, "1:26: " + InQuotes)]
+        @"\header { opus = 1 }" + OneStaff,
+        "1:19: opus needs words between quotes, as in opus = \"Op. 1\"")]
     [TestCase(
         @"\header { opus }" + OneStaff,
         @"1:19: opus needs words between quotes, as in opus = ""Op. 1""")]
@@ -331,7 +342,9 @@ public class LunaScoreTest : LunaTranslatorTest
         @"\header { composer = }" + OneStaff,
         @"1:19: composer needs words between quotes, as in composer = ""Anna Example""")]
     [TestCase(@"\header { title = Waltz }" + OneStaff, "1:27: " + InQuotes)]
-    [TestCase(@"\header { title = \markup { Waltz } }" + OneStaff, "1:27: " + InQuotes)]
+    [TestCase(
+        @"\header { title = \markup { Waltz } }" + OneStaff,
+        @"1:19: title needs words between quotes, as in title = ""Little Waltz""")]
     [TestCase(
         @"\header { title = "" "" }" + OneStaff,
         @"1:27: there are no words between these quotes, as in ""Allegro""")]
@@ -344,8 +357,10 @@ public class LunaScoreTest : LunaTranslatorTest
             + @" ""Little Waltz"" } << >>")]
     [TestCase(
         @"<< \new Staff \with { instrumentname = ""A"" } { c1 } >>",
-        @"1:31: 'instrumentname' is not supported in a \with: only instrumentName and"
-            + @" shortInstrumentName are")]
+        @"1:31: 'instrumentname' is not supported in a \with: only instrumentName,"
+            + @" shortInstrumentName, midiInstrument, drumStyleTable,"
+            + @" \override StaffSymbol.line-count, \RemoveEmptyStaves, \RemoveAllEmptyStaves and"
+            + @" \omit or \hide are")]
     [TestCase(@"<< \new Staff \with { instrumentName = Violin } { c1 } >>", "1:48: " + InQuotes)]
     [TestCase(
         @"<< \new Staff \with { instrumentName = ""A"" instrumentName = ""B"" } { c1 } >>",
@@ -492,6 +507,19 @@ public class LunaScoreTest : LunaTranslatorTest
         new TestCaseData(
             @"\new Staff { \clef treble \numericTimeSignature \key c \major \partial 4 c4 }",
             InC.Replace("None", "Some(Length::new(Duration::Quarter, 0))") + "numbers C3 Quarter"),
+        // What a \with leaves out is left out from the first note on
+        new TestCaseData(
+            @"\new Staff \with { \omit TimeSignature \hide Clef } { \undo \hide Staff.Clef c1 }",
+            InC + "Omitted TimeSignature FromHere Hidden Clef FromHere Hidden Clef UntilHere"
+                + " C3 Whole"),
+        new TestCaseData(
+            @"\new Staff \with { \omit Stem } { c1 }",
+            @"1:31: '\omit Stem' is not supported in a \with: only Clef, KeySignature,"
+                + @" KeyCancellation, TimeSignature and BarLine are, as in \omit Clef; for other"
+                + " signs write it in the music"),
+        new TestCaseData(
+            @"\new PianoStaff \with { \omit Clef } << \new Staff { c1 } \new Staff { c1 } >>",
+            @"1:36: \omit Clef is for a single staff: write it in the \with of that one"),
         new TestCaseData(
             @"\new Staff { \accidentalStyle modern \clef treble c1 }",
             InC + "accidentals Modern C3 Whole"),

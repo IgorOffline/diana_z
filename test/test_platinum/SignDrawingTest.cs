@@ -629,6 +629,41 @@ public class SignDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", music), Is.EqualTo(expected));
     }
 
+    // An accidental other than that of the key is there again, but not right after itself
+    [TestCase(@"neo-modern cis4 cis d cis", "2 sharp, 0 natural, 0 left parenthesis")]
+    [TestCase(@"neo-modern cis4 r cis2", "2 sharp")]
+    [TestCase(@"neo-modern-cautionary cis4 d cis2", "2 sharp, 1 left parenthesis")]
+    [TestCase(@"modern cis4 d cis2", "1 sharp")]
+    [TestCase(@"teaching cis4 d cis cis", "2 sharp, 1 left parenthesis")]
+    [TestCase(@"teaching cis2 c c1", "1 sharp, 1 natural, 0 left parenthesis")]
+    [TestCase(@"teaching cis1 c1", "1 sharp, 1 natural, 1 left parenthesis")]
+    public void StylesThatWriteAccidentalsAgain(string notes, string expected)
+    {
+        string music = @"\accidentalStyle " + notes;
+        Assert.That(Count(expected, CMajor, "4/4", music), Is.EqualTo(expected));
+    }
+
+    // The notes of the other hand count too, for both of them, but not those at the same time
+    [TestCase(@"\accidentalStyle piano cis'2 c'", "s2 c'2", "1 sharp, 2 natural")]
+    [TestCase(@"cis'2 c'", @"\accidentalStyle piano s2 c'2", "1 sharp, 2 natural")]
+    [TestCase(@"cis'2 c'", "s2 c'2", "1 sharp, 1 natural")]
+    [TestCase(@"\accidentalStyle modern cis'2 r", "s2 c'2", "1 sharp, 0 natural")]
+    [TestCase(
+        @"\accidentalStyle piano cis'2 r",
+        @"\accidentalStyle default s2 c'2",
+        "1 sharp, 0 natural")]
+    [TestCase(@"\accidentalStyle piano cis'1", "c'1", "1 sharp, 0 natural")]
+    [TestCase(
+        @"\accidentalStyle piano-cautionary cis'2 r",
+        "s2 c'2",
+        "1 sharp, 1 natural, 1 left parenthesis")]
+    public void StyleOfAccidentalsForAPiano(string right, string left, string expected)
+    {
+        Assert.That(
+            DrawPiano(new CountReader(expected), right, left),
+            Is.EqualTo(expected));
+    }
+
     [Test]
     public void StyleOfAccidentalsIsForItsStaff()
     {

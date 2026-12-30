@@ -3,7 +3,7 @@
 //! They start on the beat, and with the written note unless their sign says otherwise, as a turn
 //! starts on the note above it
 
-use diana_music::{Event, KeyChange, Meter, Pitch, Technique};
+use diana_music::{Event, KeyChange, Meter, MidiNote, Pitch, Technique};
 
 /// How long each fast note of an ornament is, in seconds, when there is time enough: a short note
 /// has faster ones
@@ -27,19 +27,18 @@ enum Figure {
 /// slide is on the lowest one
 pub(crate) struct Ornament {
     figure: Figure,
-    /// As MIDI note numbers
-    pub(crate) note: u8,
-    above: u8,
-    below: u8,
+    pub(crate) note: MidiNote,
+    above: MidiNote,
+    below: MidiNote,
     /// Two notes below it
-    lowest: u8,
+    lowest: MidiNote,
 }
 
 /// The ornament sounds this note from this tick on
 #[derive(Clone, Copy)]
 pub(crate) struct OrnamentNote {
     pub(crate) at: f64,
-    pub(crate) number: u8,
+    pub(crate) note: MidiNote,
 }
 
 impl Ornament {
@@ -87,18 +86,18 @@ impl Ornament {
     }
 
     fn add(&self, notes: &mut Vec<OrnamentNote>, at: f64, step: i32) {
-        let number = match step {
+        let note = match step {
             0 => self.note,
             1 => self.above,
             -1 => self.below,
             _ => self.lowest,
         };
         if let Some(last) = notes.last()
-            && last.number == number
+            && last.note == note
         {
             return;
         }
-        notes.push(OrnamentNote { at, number });
+        notes.push(OrnamentNote { at, note });
     }
 }
 
@@ -152,7 +151,7 @@ pub(crate) fn ornaments(
         if let (Some(Figure::Trill), Some((first, second))) = (figure, pair)
             && first == note
         {
-            above = second.midi_note_number();
+            above = second.midi_note();
         }
         last_trill = match figure {
             Some(Figure::Trill) => Some(note),
@@ -160,7 +159,7 @@ pub(crate) fn ornaments(
         };
         ornaments.push(figure.map(|figure| Ornament {
             figure,
-            note: note.midi_note_number(),
+            note: note.midi_note(),
             above,
             below: neighbor(events, &starts, index, meter, keys, note.natural_step(-1)),
             lowest: neighbor(events, &starts, index, meter, keys, note.natural_step(-2)),
@@ -259,7 +258,7 @@ fn figure_of(technique: Technique) -> Option<Figure> {
     })
 }
 
-/// The MIDI note number of a note next to that of the event at `index`: as the last one of its
+/// The note, as MIDI has it, next to that of the event at `index`: as the last one of its
 /// voice on the same line or space in the same bar, or else as the key has it
 fn neighbor(
     events: &[Event],
@@ -268,7 +267,7 @@ fn neighbor(
     meter: &Meter,
     keys: &[KeyChange],
     natural: Pitch,
-) -> u8 {
+) -> MidiNote {
     let bar_start = meter.bar_at(meter.start() + starts[index]).start;
     for before in (0..index).rev() {
         if meter.start() + starts[before] < bar_start {
@@ -276,13 +275,13 @@ fn neighbor(
         }
         for pitch in events[before].pitches() {
             if pitch.diatonic_index() == natural.diatonic_index() {
-                return pitch.midi_note_number();
+                return pitch.midi_note();
             }
         }
         if let Some(trill) = events[before].trill_note()
             && trill.pitch.diatonic_index() == natural.diatonic_index()
         {
-            return trill.pitch.midi_note_number();
+            return trill.pitch.midi_note();
         }
     }
     let mut alteration = 0;
@@ -291,5 +290,5 @@ fn neighbor(
             alteration = change.key.alteration(natural.letter);
         }
     }
-    (i32::from(natural.midi_note_number()) + alteration).clamp(0, 127) as u8
+    MidiNote::from_quarter_tones(natural.midi_note().quarter_tones() + 2 * alteration)
 }

@@ -61,7 +61,8 @@ impl Engraver {
                     continue;
                 };
                 if again.sign == AgainSign::TwoBars {
-                    let middle = system.staves[placed.staff] + system.lines.height() / 2.0;
+                    let middle =
+                        system.staves[placed.staff] + system.lines_of(placed.staff).height() / 2.0;
                     let scale = scale_of(&placed.event);
                     let left = barline - scale * self.width(glyph)? / 2.0;
                     canvas.scaled_glyph(self, glyph, left, middle, scale)?;
