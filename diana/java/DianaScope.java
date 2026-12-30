@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.antlr.v4.runtime.Token;
 
@@ -43,8 +44,8 @@ final class DianaScope {
   }
 
   void checkFree(Token at, String name) {
-    DianaVal val = vals.get(DianaType.base(name));
-    if (val != null) {
+    if (vals.containsKey(DianaType.base(name))) {
+      DianaVal val = vals.get(DianaType.base(name));
       String kind = val.isVar ? "var" : "val";
       throw CompileError.at(at, "there already is a " + kind + " '" + val.name + "'");
     }
@@ -52,8 +53,8 @@ final class DianaScope {
 
   /** The val with exactly this name, which is not read with its type here */
   DianaVal find(String name, Token at, String kind) {
-    DianaVal val = vals.get(DianaType.base(name));
-    if (val == null || !val.name.equals(name)) {
+    Optional<DianaVal> val = Optional.ofNullable(vals.get(DianaType.base(name)));
+    if (!val.isPresent() || !val.get().name.equals(name)) {
       throw CompileError.at(
           at,
           "unknown "
@@ -61,15 +62,17 @@ final class DianaScope {
               + " '"
               + name
               + "'"
-              + (val == null ? "" : ", there only is '" + val.name + "'"));
+              + (val.isPresent() ? ", there only is '" + val.get().name + "'" : ""));
     }
-    return val;
+    return val.get();
   }
 
   /** Notes a new val or var, and gives its name in the Rust */
   String put(String name, String type, boolean isVar) {
     String rust = RustName.of(DianaType.base(name));
-    vals.put(DianaType.base(name), new DianaVal(name, type, rust, isVar));
+    vals.put(
+        DianaType.base(name),
+        new DianaVal.Builder().name(name).type(type).rust(rust).isVar(isVar).build());
     return rust;
   }
 
@@ -79,8 +82,8 @@ final class DianaScope {
    */
   DianaVal read(DianaParser.ReadValueContext read) {
     String text = read.getText();
-    DianaVal whole = vals.get(DianaType.base(text));
-    if (whole != null) {
+    if (vals.containsKey(DianaType.base(text))) {
+      DianaVal whole = vals.get(DianaType.base(text));
       throw CompileError.at(
           read, "'" + text + "' is read with its type: " + DianaType.write(whole.name, whole.type));
     }
@@ -93,14 +96,14 @@ final class DianaScope {
     }
     String plain = DianaType.base(text);
     String name = plain.substring(0, Math.max(0, plain.lastIndexOf('_')));
-    DianaVal val = vals.get(name);
-    if (val == null) {
+    if (!vals.containsKey(name)) {
       throw CompileError.at(
           read,
           sharedNames.contains(name)
               ? "'" + name + "' is written further down, so it cannot be read yet"
               : "unknown value '" + text + "'");
     }
+    DianaVal val = vals.get(name);
     if (!DianaType.write(val.name, val.type).equals(text)) {
       throw CompileError.at(
           read, "'" + val.name + "' is " + val.type + ", so it is not read as " + text);

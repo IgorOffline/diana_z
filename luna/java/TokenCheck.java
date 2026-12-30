@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import java.util.Optional;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
@@ -14,11 +15,11 @@ final class TokenCheck {
 
   private TokenCheck() {}
 
-  static boolean isLengthEnd(Token token) {
-    if (token == null) {
+  static boolean isLengthEnd(Optional<Token> token) {
+    if (!token.isPresent()) {
       return false;
     }
-    int type = token.getType();
+    int type = token.get().getType();
     return type == LunaLexer.NUMBER
         || type == LunaLexer.BREVE
         || type == LunaLexer.LONGA
@@ -26,18 +27,19 @@ final class TokenCheck {
   }
 
   /** Stops where the = or the value after a \set for beams is not what it can be */
-  static void checkBeamChange(Token beforeThat, Token before, Token token) {
-    if (before == null) {
+  static void checkBeamChange(Optional<Token> beforeThat, Optional<Token> last, Token token) {
+    if (!last.isPresent()) {
       return;
     }
+    Token before = last.get();
     boolean isAfterEquals =
-        beforeThat != null
-            && isBeamChange(beforeThat.getType())
+        beforeThat.isPresent()
+            && isBeamChange(beforeThat.get().getType())
             && before.getType() == LunaLexer.EQUALS;
     if (!isAfterEquals && !isBeamChange(before.getType())) {
       return;
     }
-    int set = isAfterEquals ? beforeThat.getType() : before.getType();
+    int set = isAfterEquals ? beforeThat.get().getType() : before.getType();
     int value = LunaLexer.NUMBER;
     String example = BeamReader.EXAMPLE;
     if (set == LunaLexer.SET_DIVIDED) {
@@ -83,9 +85,10 @@ final class TokenCheck {
     String sign = words[words.length - 1];
     if (!LunaError.OMITTED_SIGNS.contains(sign)) {
       String name = words[words.length - 2];
-      String ofStaff = StaffLook.ofStaff(sign);
-      if (ofStaff != null) {
-        throw CompileError.at(token, sign + " is not for one voice: write " + name + " " + ofStaff);
+      Optional<String> ofStaff = StaffLook.ofStaff(sign);
+      if (ofStaff.isPresent()) {
+        throw CompileError.at(
+            token, sign + " is not for one voice: write " + name + " " + ofStaff.get());
       }
       String ofVoice = sign.replaceFirst("^(Voice|Staff|Score)\\.", "");
       if (LunaError.OMITTED_SIGNS.contains(ofVoice)) {
@@ -185,12 +188,12 @@ final class TokenCheck {
   }
 
   /** A ! or ? is between a note's name with its octave and its length, as in cis'!4 */
-  static void checkShown(Token before, Token token) {
+  static void checkShown(Optional<Token> before, Token token) {
     boolean isMisplaced;
     if (isShown(token)) {
-      isMisplaced = before == null || !(isName(before) || isShown(before));
+      isMisplaced = !before.isPresent() || !(isName(before.get()) || isShown(before.get()));
     } else {
-      isMisplaced = isOctave(token) && isShown(before);
+      isMisplaced = isOctave(token) && before.isPresent() && isShown(before.get());
     }
     if (isMisplaced) {
       throw CompileError.at(
@@ -201,9 +204,7 @@ final class TokenCheck {
   }
 
   private static boolean isShown(Token token) {
-    return token != null
-        && (token.getType() == LunaLexer.SHOWN
-            || token.getType() == LunaLexer.SHOWN_IN_PARENTHESES);
+    return token.getType() == LunaLexer.SHOWN || token.getType() == LunaLexer.SHOWN_IN_PARENTHESES;
   }
 
   private static boolean isName(Token token) {

@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.MarkGroup;
 import luna.Marking.SlurPoint;
 import luna.Marking.Syllable;
@@ -71,11 +73,11 @@ final class LyricsReader {
   private static void addLine(
       int verse, LyricsLine line, List<Event> events, boolean hasVoices, BarCounter bars) {
     if (line.voice < 0) {
-      addTimed(verse, line.written, events, bars);
+      addTimed(verse, line.written.get(), events, bars);
       return;
     }
     List<Event> sung = line.voice == 0 ? events : otherVoice(events, line.voice - 1);
-    addVerse(verse, line.written.syllable(), sung, hasVoices, bars);
+    addVerse(verse, line.written.get().syllable(), sung, hasVoices, bars);
   }
 
   /**
@@ -92,36 +94,36 @@ final class LyricsReader {
     int place = 0;
     int start = 0;
     int position = 0;
-    Length length = null;
-    Syllable last = null;
-    Token hyphen = null;
-    Token lineAfter = null;
+    Optional<Length> length = Optional.empty();
+    Optional<Syllable> last = Optional.empty();
+    Optional<Token> hyphen = Optional.empty();
+    Optional<Token> lineAfter = Optional.empty();
     // Whether the last one was a skip or a |, which no line comes after
     boolean isAfterSkip = false;
-    LunaParser.VerseNumberContext number = null;
+    Optional<LunaParser.VerseNumberContext> number = Optional.empty();
     for (LunaParser.SyllableContext syllable : new SyllableList(line.syllable()).all) {
-      if (syllable.verseNumber() != null) {
-        number = syllable.verseNumber();
+      if (Tree.has(syllable.verseNumber())) {
+        number = Optional.ofNullable(syllable.verseNumber());
         continue;
       }
-      if (syllable.LYRICS_BAR_CHECK() != null) {
+      if (Tree.has(syllable.LYRICS_BAR_CHECK())) {
         BarCheck.checkBar(syllable.start, bars.start + position, bars);
         isAfterSkip = true;
         continue;
       }
-      if (syllable.HYPHEN() != null || syllable.EXTENDER() != null) {
-        checkLine(syllable.start, last == null || lineAfter != null || isAfterSkip);
-        lineAfter = syllable.start;
+      if (Tree.has(syllable.HYPHEN()) || Tree.has(syllable.EXTENDER())) {
+        checkLine(syllable.start, !last.isPresent() || lineAfter.isPresent() || isAfterSkip);
+        lineAfter = Optional.of(syllable.start);
         // No line is drawn for a syllable that has a length and not a note
-        if (syllable.HYPHEN() != null) {
-          last.end = "Hyphen";
-          hyphen = syllable.start;
+        if (Tree.has(syllable.HYPHEN())) {
+          last.get().end = "Hyphen";
+          hyphen = Optional.of(syllable.start);
         }
         continue;
       }
       SyllableList.checkSkip(syllable);
-      if (syllable.SYLLABLE_SKIP() == null) {
-        length = SyllableList.length(syllable, length);
+      if (!Tree.has(syllable.SYLLABLE_SKIP())) {
+        length = Optional.of(SyllableList.length(syllable, length));
       }
       if (position >= total) {
         throw CompileError.at(
@@ -134,23 +136,24 @@ final class LyricsReader {
       }
       Event event = events.get(place);
       isAfterSkip = SyllableList.isSkip(syllable);
-      if (position > start && (number != null || !isAfterSkip)) {
+      if (position > start && (number.isPresent() || !isAfterSkip)) {
         event = later(event, position - start);
       }
-      if (number != null) {
-        event.verseNumbers.add(verseNumber(verse, number));
-        number = null;
+      if (number.isPresent()) {
+        event.verseNumbers.add(verseNumber(verse, number.get()));
+        number = Optional.empty();
       }
-      lineAfter = null;
+      lineAfter = Optional.empty();
       if (!isAfterSkip) {
-        last = new Syllable(verse, parts(syllable));
-        event.syllables.add(last);
-        hyphen = null;
+        Syllable sung = new Syllable(verse, parts(syllable));
+        event.syllables.add(sung);
+        last = Optional.of(sung);
+        hyphen = Optional.empty();
       }
-      Length lasts = length;
-      if (syllable.SYLLABLE_SKIP() != null) {
-        lasts = SyllableList.length(syllable, null);
-      }
+      Length lasts =
+          Tree.has(syllable.SYLLABLE_SKIP())
+              ? SyllableList.length(syllable, Optional.<Length>empty())
+              : length.get();
       position += lasts.ticks();
     }
     checkEnd(number, hyphen);
@@ -181,17 +184,19 @@ final class LyricsReader {
   /**
    * Refuses what is still open at the end of a verse
    *
-   * @param number the number of a verse without a syllable after it, or null
-   * @param hyphen a -- without one, or null
+   * @param number the number of a verse without a syllable after it, if any
+   * @param hyphen a -- without one, if any
    */
-  private static void checkEnd(LunaParser.VerseNumberContext number, Token hyphen) {
-    if (number != null) {
+  private static void checkEnd(
+      Optional<LunaParser.VerseNumberContext> number, Optional<Token> hyphen) {
+    if (number.isPresent()) {
       throw CompileError.at(
-          number,
+          number.get(),
           "the number of a verse goes in front of a syllable, as in \\set stanza = \"1.\" Twin");
     }
-    if (hyphen != null) {
-      throw CompileError.at(hyphen, "a -- goes between two syllables: one must come after it");
+    if (hyphen.isPresent()) {
+      throw CompileError.at(
+          hyphen.get(), "a -- goes between two syllables: one must come after it");
     }
   }
 
@@ -230,8 +235,8 @@ final class LyricsReader {
       }
       boolean isSung = hasVoices || !event.isInVoices;
       List<String> slursBefore = new ArrayList<String>(slurs);
-      if (event.changes.grace != null) {
-        for (Event note : event.changes.grace.notes) {
+      if (event.changes.grace.isPresent()) {
+        for (Event note : event.changes.grace.get().notes) {
           // A slur that starts at a grace note does not take the syllable of the note after it
           endSlurs(note, slursBefore);
           followSlurs(note, slurs);
@@ -242,8 +247,8 @@ final class LyricsReader {
         sung.add(i);
       }
       followSlurs(event, slurs);
-      if (event.changes.afterGrace != null) {
-        for (Event note : event.changes.afterGrace.notes) {
+      if (event.changes.afterGrace.isPresent()) {
+        for (Event note : event.changes.afterGrace.get().notes) {
           followSlurs(note, slurs);
         }
       }
@@ -279,21 +284,22 @@ final class LyricsReader {
     List<Integer> sung = sungNotes(events, hasVoices);
     // The place of the note of each syllable, and of each _, in the order they are written
     List<Integer> places = new ArrayList<Integer>();
-    List<Syllable> syllables = new ArrayList<Syllable>();
-    Syllable last = null;
+    // Empty for a _
+    List<Optional<Syllable>> syllables = new ArrayList<Optional<Syllable>>();
+    Optional<Syllable> last = Optional.empty();
     // Whether the last one was a skip or a |, which no line comes after
     boolean isAfterSkip = false;
     // The -- or __ right before, and a -- that waits for its second syllable
-    Token lastLine = null;
-    Token hyphen = null;
-    LunaParser.VerseNumberContext number = null;
+    Optional<Token> lastLine = Optional.empty();
+    Optional<Token> hyphen = Optional.empty();
+    Optional<LunaParser.VerseNumberContext> number = Optional.empty();
     for (LunaParser.SyllableContext syllable : new SyllableList(written).all) {
       Token token = syllable.start;
-      if (syllable.verseNumber() != null) {
-        number = syllable.verseNumber();
+      if (Tree.has(syllable.verseNumber())) {
+        number = Optional.ofNullable(syllable.verseNumber());
         continue;
       }
-      if (syllable.LYRICS_BAR_CHECK() != null) {
+      if (Tree.has(syllable.LYRICS_BAR_CHECK())) {
         // The bar starts at the next note that is sung, if any
         if (places.size() < sung.size()) {
           BarCheck.checkBar(token, startOf(events, sung.get(places.size()), bars), bars);
@@ -301,11 +307,13 @@ final class LyricsReader {
         isAfterSkip = true;
         continue;
       }
-      if (syllable.HYPHEN() != null || syllable.EXTENDER() != null) {
-        checkLine(token, last == null || lastLine != null || isAfterSkip);
-        last.end = syllable.HYPHEN() != null ? "Hyphen" : "Extender";
-        hyphen = syllable.HYPHEN() != null ? token : hyphen;
-        lastLine = token;
+      if (Tree.has(syllable.HYPHEN()) || Tree.has(syllable.EXTENDER())) {
+        checkLine(token, !last.isPresent() || lastLine.isPresent() || isAfterSkip);
+        last.get().end = Tree.has(syllable.HYPHEN()) ? "Hyphen" : "Extender";
+        if (Tree.has(syllable.HYPHEN())) {
+          hyphen = Optional.of(token);
+        }
+        lastLine = Optional.of(token);
         continue;
       }
       SyllableList.refuseLength(syllable);
@@ -318,26 +326,26 @@ final class LyricsReader {
       }
       int note = sung.get(places.size());
       places.add(note);
-      if (number != null) {
-        events.get(note).verseNumbers.add(verseNumber(verse, number));
-        number = null;
+      if (number.isPresent()) {
+        events.get(note).verseNumbers.add(verseNumber(verse, number.get()));
+        number = Optional.empty();
       }
-      lastLine = null;
+      lastLine = Optional.empty();
       isAfterSkip = SyllableList.isSkip(syllable);
       if (isAfterSkip) {
-        syllables.add(null);
+        syllables.add(Optional.<Syllable>empty());
         continue;
       }
-      hyphen = null;
-      last = new Syllable(verse, parts(syllable));
+      hyphen = Optional.empty();
+      last = Optional.of(new Syllable(verse, parts(syllable)));
       syllables.add(last);
     }
     checkEnd(number, hyphen);
     for (int i = 0; i < places.size(); i++) {
-      Syllable syllable = syllables.get(i);
-      if (syllable == null) {
+      if (!syllables.get(i).isPresent()) {
         continue;
       }
+      Syllable syllable = syllables.get(i).get();
       int place = places.get(i);
       events.get(place).syllables.add(syllable);
       if ("Extender".equals(syllable.end)
@@ -367,7 +375,7 @@ final class LyricsReader {
       int place,
       List<Integer> sung,
       List<Integer> places,
-      List<Syllable> syllables,
+      List<Optional<Syllable>> syllables,
       boolean hasVoices) {
     boolean isHeld = false;
     // The rests since the last note that holds it on: the line goes on under them to a later one
@@ -383,7 +391,7 @@ final class LyricsReader {
       }
       // A note that the verse has no syllable for, as it ended before it, ends the line too
       int written = places.indexOf(i);
-      boolean isSkip = written >= 0 && syllables.get(written) == null;
+      boolean isSkip = written >= 0 && !syllables.get(written).isPresent();
       if (written >= 0 && !isSkip || written < 0 && sung.contains(i)) {
         break;
       }
@@ -399,10 +407,10 @@ final class LyricsReader {
 
   /** "a_b" is a b, quotes keep what is between them, and a \markup may have styles */
   private static List<TextPart> parts(LunaParser.SyllableContext syllable) {
-    if (syllable.markup() != null) {
+    if (Tree.has(syllable.markup())) {
       return MarkupReader.parts(syllable.markup(), new TextStyle());
     }
-    if (syllable.STRING() != null) {
+    if (Tree.has(syllable.STRING())) {
       return MarkupReader.plain(syllable.STRING().getSymbol(), new TextStyle());
     }
     List<TextPart> parts = new ArrayList<TextPart>();

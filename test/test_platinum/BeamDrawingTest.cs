@@ -275,7 +275,10 @@ public class BeamDrawingTest : DrawingTest
         string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("tuplet 5", "triplet"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("tuplet 5")
+                .Other("triplet")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 
@@ -323,7 +326,10 @@ public class BeamDrawingTest : DrawingTest
     public void SideOfATupletInsideAnotherByHand(string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("tuplet 5", "triplet"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("tuplet 5")
+                .Other("triplet")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 

@@ -2,11 +2,13 @@ package diana;
 
 import compiler.CompileError;
 import compiler.RustName;
+import compiler.Tree;
 import diana.DianaFunction.Signature;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -114,7 +116,7 @@ final class DianaProgram {
       defined.put(function.name, function.at.getLine());
     }
     // The first hook or slide, which needs a gfx_main to run in
-    DianaParser.FunctionContext firstHook = null;
+    Optional<DianaParser.FunctionContext> firstHook = Optional.empty();
     boolean hasGfxMain = false;
     for (DianaParser.DefContext def : ctx.def()) {
       visitor.calculation.functions.define(def);
@@ -132,8 +134,8 @@ final class DianaProgram {
               DianaHeader.title(fn.header()), "unknown gfx hook '" + name + "', expected " + known);
         }
         visitor.hooks.add(name);
-        if (firstHook == null) {
-          firstHook = fn;
+        if (!firstHook.isPresent()) {
+          firstHook = Optional.of(fn);
         }
       }
       if (fn.header() instanceof DianaParser.SlideHeaderContext) {
@@ -142,18 +144,18 @@ final class DianaProgram {
               DianaHeader.title(fn.header()), "names starting with gfx_ are kept for gfx");
         }
         visitor.slides.add(name);
-        if (firstHook == null) {
-          firstHook = fn;
+        if (!firstHook.isPresent()) {
+          firstHook = Optional.of(fn);
         }
       }
       if (fn.header() instanceof DianaParser.GfxHeaderContext) {
         hasGfxMain = true;
       }
     }
-    if (firstHook != null && !hasGfxMain) {
-      String name = DianaHeader.name(firstHook);
+    if (firstHook.isPresent() && !hasGfxMain) {
+      String name = DianaHeader.name(firstHook.get());
       String what = visitor.slides.contains(name) ? "gfx_slide '" + name + "'" : name;
-      throw CompileError.at(firstHook, what + " needs a gfx_main in the same file to run in");
+      throw CompileError.at(firstHook.get(), what + " needs a gfx_main in the same file to run in");
     }
     if (visitor.hooks.contains("gfx_render") && !visitor.slides.isEmpty()) {
       throw CompileError.at(ctx, "a file draws with either gfx_render or gfx_slide, not both");
@@ -206,18 +208,28 @@ final class DianaProgram {
   void gfxMain(DianaParser.FunctionContext ctx, String title) {
     DianaHeader.expectEnd(ctx, "gfx_main", "main");
     List<DianaParser.StatementContext> statements = ctx.statement();
-    DianaParser.CallContext closeAfter =
-        statements.isEmpty() ? null : statements.get(statements.size() - 1).call();
-    if (closeAfter == null || !closeAfter.title.getText().equals("gfx_close_after")) {
+    boolean isClosed =
+        !statements.isEmpty()
+            && Tree.has(statements.get(statements.size() - 1).call())
+            && statements
+                .get(statements.size() - 1)
+                .call()
+                .title
+                .getText()
+                .equals("gfx_close_after");
+    if (!isClosed) {
       throw CompileError.at(
           statements.isEmpty() ? ctx.end : statements.get(statements.size() - 1).start,
           "gfx_main must end with call gfx_close_after with ms: ..._u32, which closes its window");
     }
+    DianaParser.CallContext closeAfter = statements.get(statements.size() - 1).call();
     List<DianaParser.ArgContext> args = DianaBuiltin.checkArgs(closeAfter);
     DianaParser.ValueContext ms = args.get(0).value();
-    DianaParser.ValueContext nextSlideMs =
-        visitor.slides.size() > 1 ? DianaBuiltin.nextSlideAfter(ctx) : null;
-    int own = statements.size() - (nextSlideMs == null ? 1 : 2);
+    Optional<DianaParser.ValueContext> nextSlideMs =
+        visitor.slides.size() > 1
+            ? Optional.of(DianaBuiltin.nextSlideAfter(ctx))
+            : Optional.<DianaParser.ValueContext>empty();
+    int own = statements.size() - (nextSlideMs.isPresent() ? 2 : 1);
 
     visitor.line(
         (visitor.module ? "pub fn " : "fn ") + "gfx_main() -> " + DianaBuiltin.SPI + "Program {");
@@ -227,8 +239,8 @@ final class DianaProgram {
       visitor.visit(statement);
     }
     visitor.calculation.requireType(ms, "ms", "u32");
-    if (nextSlideMs != null) {
-      visitor.calculation.requireType(nextSlideMs, "ms", "u32");
+    if (nextSlideMs.isPresent()) {
+      visitor.calculation.requireType(nextSlideMs.get(), "ms", "u32");
     }
     List<String> shown = new ArrayList<String>();
     if (visitor.hooks.contains("gfx_render")) {
@@ -243,14 +255,14 @@ final class DianaProgram {
     visitor.line("slides: &[" + String.join(", ", shown) + "],");
     visitor.line(
         "next_slide_after_ms: "
-            + (nextSlideMs == null ? "0u32" : visitor.calculation.rust(nextSlideMs))
+            + (nextSlideMs.isPresent() ? visitor.calculation.rust(nextSlideMs.get()) : "0u32")
             + ",");
     visitor.line("close_after_ms: " + visitor.calculation.rust(ms) + ",");
     visitor.line(
         "key_down: "
             + (visitor.hooks.contains("gfx_key_down") ? "Some(gfx_key_down)" : "None")
             + ",");
-    if (closeAfter.DI() != null) {
+    if (Tree.has(closeAfter.DI())) {
       DianaBuiltin.expectCallEnd(closeAfter);
       visitor.line("on_close: Box::new(move || {");
       visitor.block(closeAfter.statement());

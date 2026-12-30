@@ -103,7 +103,7 @@ public class BarlineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("digit 2", "repeat dot"),
+                new LeftReader.Builder().Name("digit 2").Other("repeat dot").Build(),
                 CMajor,
                 "4/4",
                 @"\time 2/4 r2 r2 r2 r2 \repeat volta 2 { r2 }"),
@@ -367,7 +367,7 @@ public class BarlineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("small 3", "small 2"),
+                new HeightReader.Builder().Name("small 3").Other("small 2").Build(),
                 CMajor,
                 "4/4",
                 @"\repeat volta 4 { r1 } \alternative { { \repeat volta 2 { r1 } \alternative {"
@@ -429,7 +429,7 @@ public class BarlineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("small G clef", "repeat dot"),
+                new LeftReader.Builder().Name("small G clef").Other("repeat dot").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \repeat volta 2 { \clef treble r1 }"),
@@ -441,7 +441,7 @@ public class BarlineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("repeat dot", "sharp"),
+                new LeftReader.Builder().Name("repeat dot").Other("sharp").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \repeat volta 2 { \key g \major r1 }"),
@@ -453,7 +453,7 @@ public class BarlineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("repeat dot", "digit 2"),
+                new LeftReader.Builder().Name("repeat dot").Other("digit 2").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \repeat volta 2 { \time 2/4 r2 }"),

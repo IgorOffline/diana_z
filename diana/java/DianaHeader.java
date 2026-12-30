@@ -1,6 +1,7 @@
 package diana;
 
 import compiler.CompileError;
+import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
@@ -42,23 +43,26 @@ final class DianaHeader {
 
   /** Whether ctx sits, at any depth, in the body of the gfx hook with this name */
   static boolean insideHook(ParserRuleContext ctx, String hook) {
-    DianaParser.FunctionContext fn = function(ctx);
-    return fn != null
-        && name(fn).equals(hook)
-        && fn.header() instanceof DianaParser.PlainHeaderContext;
+    Optional<DianaParser.FunctionContext> fn = function(ctx);
+    return fn.isPresent()
+        && name(fn.get()).equals(hook)
+        && fn.get().header() instanceof DianaParser.PlainHeaderContext;
   }
 
   static boolean insideSlide(ParserRuleContext ctx) {
-    DianaParser.FunctionContext fn = function(ctx);
-    return fn != null && fn.header() instanceof DianaParser.SlideHeaderContext;
+    Optional<DianaParser.FunctionContext> fn = function(ctx);
+    return fn.isPresent() && fn.get().header() instanceof DianaParser.SlideHeaderContext;
   }
 
-  /** The program, hook or slide ctx sits in, at any depth; null in a def */
-  private static DianaParser.FunctionContext function(ParserRuleContext ctx) {
-    ParserRuleContext p = ctx;
-    while (p != null && !(p instanceof DianaParser.FunctionContext)) {
-      p = p.getParent();
+  /** The program, hook or slide ctx sits in, at any depth; empty in a def */
+  private static Optional<DianaParser.FunctionContext> function(ParserRuleContext ctx) {
+    // getParent() of the root of the tree is null: that is where ANTLR's tree ends
+    Optional<ParserRuleContext> p = Optional.of(ctx);
+    while (p.isPresent() && !(p.get() instanceof DianaParser.FunctionContext)) {
+      p = Optional.ofNullable(p.get().getParent());
     }
-    return (DianaParser.FunctionContext) p;
+    return p.isPresent()
+        ? Optional.of((DianaParser.FunctionContext) p.get())
+        : Optional.<DianaParser.FunctionContext>empty();
   }
 }

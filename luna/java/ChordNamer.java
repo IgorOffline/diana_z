@@ -3,6 +3,7 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Music.Note;
 import luna.Music.Pitch;
 import luna.Sheet.ChordName;
@@ -22,28 +23,29 @@ final class ChordNamer {
    * @param style the \germanChords, for example, that the names of its notes follow
    */
   static ChordName name(Note chord, String style, Token at) {
-    List<Pitch> pitches = chord.marks.namedNotes;
-    if (pitches == null) {
-      pitches = sorted(chord.pitches);
-    }
+    List<Pitch> pitches =
+        chord.marks.namedNotes.isPresent() ? chord.marks.namedNotes.get() : sorted(chord.pitches);
     Pitch root = pitches.get(0);
     List<ChordStep> steps = new ArrayList<ChordStep>();
     for (Pitch pitch : pitches.subList(1, pitches.size())) {
-      ChordStep step = ChordStep.between(root, pitch);
-      if (step == null) {
+      Optional<ChordStep> step = ChordStep.between(root, pitch);
+      if (!step.isPresent()) {
         throw CompileError.at(
             at,
             "there is no name for this chord, whose lowest note is " + root + ", with " + pitch);
       }
-      steps.add(step);
+      steps.add(step.get());
     }
     String[] named = NoteName.inChord(root, style, false);
-    ChordName name = new ChordName(named[0], named[1]);
-    Pitch bass = chord.marks.namedBass;
-    if (bass != null) {
-      String[] low = NoteName.inChord(bass, style, true);
-      name.bass = low[0];
-      name.bassAccidental = low[1];
+    ChordName name =
+        new ChordName.Builder()
+            .root(Optional.of(named[0]))
+            .accidental(Optional.of(named[1]))
+            .build();
+    if (chord.marks.namedBass.isPresent()) {
+      String[] low = NoteName.inChord(chord.marks.namedBass.get(), style, true);
+      name.bass = Optional.of(low[0]);
+      name.bassAccidental = Optional.of(low[1]);
     }
     addSteps(name, steps);
     return name;
@@ -69,33 +71,36 @@ final class ChordNamer {
     List<ChordStep> added = new ArrayList<ChordStep>();
     List<ChordStep> suspended = new ArrayList<ChordStep>();
     for (int number = 2; number <= 4; number += 2) {
-      ChordStep step = ChordStep.find(steps, number);
-      if (step == null) {
+      Optional<ChordStep> step = ChordStep.find(steps, number);
+      if (!step.isPresent()) {
         continue;
       }
-      ChordStep third = ChordStep.find(steps, 3);
-      if (third != null) {
-        added.add(third);
+      Optional<ChordStep> third = ChordStep.find(steps, 3);
+      if (third.isPresent()) {
+        added.add(third.get());
         ChordStep.removeAll(steps, 3);
       }
-      suspended.add(0, step);
+      suspended.add(0, step.get());
     }
-    ChordStep third = ChordStep.find(steps, 3);
-    if (third != null && third.change == -1) {
+    Optional<ChordStep> third = ChordStep.find(steps, 3);
+    if (third.isPresent() && third.get().change == -1) {
       name.quality = "m";
     }
-    ChordStep main = mainStep(steps);
+    Optional<ChordStep> found = mainStep(steps);
     List<ChordStep> stacked = new ArrayList<ChordStep>();
     splitUpper(steps, stacked, added);
-    stacked.remove(main);
-    added.remove(main);
-    // 7, 9 and 11 are called 11
-    if (main != null && main.number == 7 && main.change == 0 && areNaturalOverSeven(stacked)) {
-      main = stacked.get(stacked.size() - 1);
-      stacked.clear();
-    }
-    if (main != null && (main.change != 0 || main.number != 3 && main.number != 5)) {
-      addStep(name, "", main);
+    if (found.isPresent()) {
+      ChordStep main = found.get();
+      stacked.remove(main);
+      added.remove(main);
+      // 7, 9 and 11 are called 11
+      if (main.number == 7 && main.change == 0 && areNaturalOverSeven(stacked)) {
+        main = stacked.get(stacked.size() - 1);
+        stacked.clear();
+      }
+      if (main.change != 0 || main.number != 3 && main.number != 5) {
+        addStep(name, "", main);
+      }
     }
     for (int i = 0; i < stacked.size(); i++) {
       ChordStep step = stacked.get(i);
@@ -139,14 +144,14 @@ final class ChordNamer {
   }
 
   /** The 7 when there is one, otherwise the 6, 5, 4 or 3 */
-  private static ChordStep mainStep(List<ChordStep> steps) {
+  private static Optional<ChordStep> mainStep(List<ChordStep> steps) {
     for (int number = 7; number >= 3; number--) {
-      ChordStep step = ChordStep.find(steps, number);
-      if (step != null) {
+      Optional<ChordStep> step = ChordStep.find(steps, number);
+      if (step.isPresent()) {
         return step;
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** Those from step 5 on: the ones that are a third apart from the first on, and all others */
@@ -184,7 +189,12 @@ final class ChordNamer {
     } else if (step.change == 0) {
       name.raised.add(RaisedStep.words(before + step.number));
     } else {
-      name.raised.add(new RaisedStep(before, step.accidental(), "" + step.number));
+      name.raised.add(
+          new RaisedStep.Builder()
+              .before(before)
+              .accidental(Optional.of(step.accidental()))
+              .number(Optional.of("" + step.number))
+              .build());
     }
   }
 }

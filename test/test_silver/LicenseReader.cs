@@ -13,7 +13,7 @@ class LicenseReader
 
     readonly Queue<string> words = new Queue<string>();
 
-    public LicenseReader(
+    private LicenseReader(
         string license, HashSet<string> allowed, HashSet<string> allowedExceptions)
     {
         this.allowed = allowed;
@@ -22,6 +22,43 @@ class LicenseReader
         foreach (Match match in Regex.Matches(license, @"[()/]|[^\s()/]+"))
         {
             words.Enqueue(match.Value);
+        }
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? license;
+        HashSet<string>? allowed;
+        HashSet<string>? allowedExceptions;
+
+        public Builder License(string license)
+        {
+            this.license = license;
+            return this;
+        }
+
+        public Builder Allowed(HashSet<string> allowed)
+        {
+            this.allowed = allowed;
+            return this;
+        }
+
+        public Builder AllowedExceptions(HashSet<string> allowedExceptions)
+        {
+            this.allowedExceptions = allowedExceptions;
+            return this;
+        }
+
+        public LicenseReader Build()
+        {
+            if (license is null || allowed is null || allowedExceptions is null)
+            {
+                throw new InvalidOperationException(
+                    "a LicenseReader needs its license, allowed and allowedExceptions");
+            }
+            return new LicenseReader(license, allowed, allowedExceptions);
         }
     }
 

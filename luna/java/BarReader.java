@@ -3,6 +3,7 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import luna.Sheet.Time;
@@ -18,27 +19,27 @@ final class BarReader {
    */
   static void findPickup(List<Item> items, StaffSetup settings) {
     boolean isAtStart = true;
-    LunaParser.PickupContext last = settings.pickup;
+    Optional<LunaParser.PickupContext> last = settings.pickup;
     for (Item item : items) {
-      if (item.event != null) {
+      if (item.event.isPresent()) {
         isAtStart = false;
-        last = null;
+        last = Optional.empty();
       }
-      if (item.pickup == null) {
+      if (!item.pickup.isPresent()) {
         continue;
       }
-      if (last != null) {
+      if (last.isPresent()) {
         throw CompileError.at(
-            item.pickup,
-            "\\partial given twice in one staff, first on line " + last.start.getLine());
+            item.pickup.get(),
+            "\\partial given twice in one staff, first on line " + last.get().start.getLine());
       }
       last = item.pickup;
       if (isAtStart) {
         settings.pickup = item.pickup;
       }
     }
-    if (last != null && !isAtStart) {
-      throw StaffCheck.nothingFollows(last);
+    if (last.isPresent() && !isAtStart) {
+      throw StaffCheck.nothingFollows(last.get());
     }
   }
 
@@ -53,14 +54,16 @@ final class BarReader {
       int position = 0;
       for (Item item : staff) {
         position += item.ticks();
-        if (item.pickup == null || position == 0) {
+        if (!item.pickup.isPresent() || position == 0) {
           continue;
         }
-        LunaParser.PickupContext other = partials.get(position);
-        if (other != null && ticks(other) != ticks(item.pickup)) {
-          throw anotherPartial(item.pickup);
+        boolean isOther =
+            partials.containsKey(position)
+                && ticks(partials.get(position)) != ticks(item.pickup.get());
+        if (isOther) {
+          throw anotherPartial(item.pickup.get());
         }
-        partials.put(position, item.pickup);
+        partials.put(position, item.pickup.get());
       }
     }
     return partials;
@@ -82,21 +85,21 @@ final class BarReader {
     }
   }
 
-  /** The \time that the staves start with, null when none of them gives one */
-  static LunaParser.TimeSignatureContext sharedTime(List<StaffSetup> settings) {
-    LunaParser.TimeSignatureContext shared = null;
+  /** The \time that the staves start with, empty when none of them gives one */
+  static Optional<LunaParser.TimeSignatureContext> sharedTime(List<StaffSetup> settings) {
+    Optional<LunaParser.TimeSignatureContext> shared = Optional.empty();
     for (StaffSetup staff : settings) {
-      if (staff.time == null) {
+      if (!staff.time.isPresent()) {
         continue;
       }
-      Time time = SymbolReader.time(staff.time);
-      if (shared != null && !time.isSame(SymbolReader.time(shared))) {
+      Time time = SymbolReader.time(staff.time.get());
+      if (shared.isPresent() && !time.isSame(SymbolReader.time(shared.get()))) {
         throw CompileError.at(
-            staff.time,
+            staff.time.get(),
             "\\time "
                 + time.written()
                 + " after \\time "
-                + SymbolReader.time(shared).written()
+                + SymbolReader.time(shared.get()).written()
                 + " in another staff: all staves of a score share one");
       }
       shared = staff.time;
@@ -111,33 +114,37 @@ final class BarReader {
   static void addTimes(List<Item> items, TreeMap<Integer, LunaParser.TimeSignatureContext> times) {
     addTimesFrom(0, items, times);
     int position = 0;
-    LunaParser.TimeSignatureContext last = null;
+    Optional<LunaParser.TimeSignatureContext> last = Optional.empty();
     for (Item item : items) {
       for (List<Item> voice : item.otherVoices) {
         addTimesFrom(position, voice, times);
       }
-      if (item.event != null) {
-        last = null;
-      } else if (item.time != null) {
+      if (item.event.isPresent()) {
+        last = Optional.empty();
+      } else if (item.time.isPresent()) {
         last = item.time;
       }
       position += item.ticks();
     }
-    if (last != null) {
-      throw StaffCheck.nothingFollows(last);
+    if (last.isPresent()) {
+      throw StaffCheck.nothingFollows(last.get());
     }
   }
 
   private static void addTimesFrom(
       int position, List<Item> items, TreeMap<Integer, LunaParser.TimeSignatureContext> times) {
     for (Item item : items) {
-      if (item.time != null) {
-        LunaParser.TimeSignatureContext other = times.put(position, item.time);
-        if (other != null && !SymbolReader.time(other).isSame(SymbolReader.time(item.time))) {
+      if (item.time.isPresent()) {
+        Optional<LunaParser.TimeSignatureContext> other =
+            Optional.ofNullable(times.put(position, item.time.get()));
+        boolean isOther =
+            other.isPresent()
+                && !SymbolReader.time(other.get()).isSame(SymbolReader.time(item.time.get()));
+        if (isOther) {
           throw CompileError.at(
-              item.time,
+              item.time.get(),
               "another \\time starts at the same time, on line "
-                  + other.start.getLine()
+                  + other.get().start.getLine()
                   + ": all staves of a score share one");
         }
       }
@@ -173,34 +180,36 @@ final class BarReader {
 
   private static List<Cadenza> cadenzas(List<Item> items) {
     List<Cadenza> cadenzas = new ArrayList<Cadenza>();
-    Cadenza open = null;
+    Optional<Cadenza> open = Optional.empty();
     int position = 0;
     for (Item item : items) {
       position += item.ticks();
       if (item.startsCadenza()) {
-        if (open != null) {
+        if (open.isPresent()) {
           throw CompileError.at(
-              item.cadenza,
+              item.cadenza.get(),
               "this \\cadenzaOn is inside the cadenza from line "
-                  + open.token.getLine()
+                  + open.get().token.getLine()
                   + ": that one must end with a \\cadenzaOff first");
         }
-        open = new Cadenza(item.cadenza, position);
-        cadenzas.add(open);
+        Cadenza started = new Cadenza(item.cadenza.get(), position);
+        cadenzas.add(started);
+        open = Optional.of(started);
       } else if (item.endsCadenza()) {
-        if (open == null) {
+        if (!open.isPresent()) {
           throw CompileError.at(
-              item.cadenza, "this \\cadenzaOff ends nothing: a \\cadenzaOn must be before it");
+              item.cadenza.get(),
+              "this \\cadenzaOff ends nothing: a \\cadenzaOn must be before it");
         }
-        if (position == open.start) {
-          throw emptyCadenza(open);
+        if (position == open.get().start) {
+          throw emptyCadenza(open.get());
         }
-        open.end = position;
-        open = null;
+        open.get().end = position;
+        open = Optional.empty();
       }
     }
-    if (open != null && position == open.start) {
-      throw emptyCadenza(open);
+    if (open.isPresent() && position == open.get().start) {
+      throw emptyCadenza(open.get());
     }
     return cadenzas;
   }
@@ -226,7 +235,7 @@ final class BarReader {
       TreeMap<Integer, Item> endings,
       List<Cadenza> cadenzas,
       TreeMap<Integer, LunaParser.PickupContext> partials,
-      Length pickup) {
+      Optional<Length> pickup) {
     BarCounter bars = new BarCounter(firstTime(times), pickup);
     for (Cadenza cadenza : cadenzas) {
       boolean isOpen = cadenza.end == BarCounter.OPEN_END;
@@ -270,11 +279,11 @@ final class BarReader {
 
   private static void addEnding(BarCounter bars, int position, Item ending) {
     Time time = bars.time(position);
-    if (!ending.endingStart.isFirst()) {
+    if (!ending.endingStart.get().isFirst()) {
       bars.change(position, time);
     } else if (bars.intoBar(position) != 0) {
       throw CompileError.at(
-          ending.endings,
+          ending.endings.get(),
           "\\alternative must come at the start of a bar: this one comes "
               + BarCheck.fraction(bars.intoBar(position), time)
               + " into a "
@@ -287,25 +296,25 @@ final class BarReader {
     int position = 0;
     for (Item item : items) {
       position += item.ticks();
-      if (item.endingStart != null) {
+      if (item.endingStart.isPresent()) {
         endings.put(position, item);
       }
     }
   }
 
-  /** The \partial of the staves, null when none of them gives one */
-  static Length sharedPickup(List<StaffSetup> settings, Time time) {
-    Length shared = null;
+  /** The \partial of the staves, empty when none of them gives one */
+  static Optional<Length> sharedPickup(List<StaffSetup> settings, Time time) {
+    Optional<Length> shared = Optional.empty();
     for (StaffSetup staff : settings) {
-      if (staff.pickup == null) {
+      if (!staff.pickup.isPresent()) {
         continue;
       }
-      Length pickup = SymbolReader.written(staff.pickup.length());
-      if (shared != null && pickup.ticks() != shared.ticks()) {
-        throw anotherPartial(staff.pickup);
+      Length pickup = SymbolReader.written(staff.pickup.get().length());
+      if (shared.isPresent() && pickup.ticks() != shared.get().ticks()) {
+        throw anotherPartial(staff.pickup.get());
       }
-      checkShorterThanBar(staff.pickup, time);
-      shared = pickup;
+      checkShorterThanBar(staff.pickup.get(), time);
+      shared = Optional.of(pickup);
     }
     return shared;
   }

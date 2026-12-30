@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
 
 /** Reads what a staff sounds like: midiInstrument = "violin", in its \with or after a \set */
@@ -153,25 +155,25 @@ final class InstrumentReader {
 
   private InstrumentReader() {}
 
-  /** \with { midiInstrument = "violin" } -> Violin, a diana_music Instrument; null without one */
-  static String instrument(LunaParser.WithContext ctx) {
-    LunaParser.FieldContext field = field(ctx);
-    if (field == null) {
-      return null;
+  /** \with { midiInstrument = "violin" } -> Violin, a diana_music Instrument; empty without one */
+  static Optional<String> instrument(Optional<LunaParser.WithContext> with) {
+    Optional<LunaParser.FieldContext> field = field(with);
+    if (!field.isPresent()) {
+      return Optional.empty();
     }
-    return instrument(HeaderReader.words(field, "violin"), field);
+    return Optional.of(instrument(HeaderReader.words(field.get(), "violin"), field.get()));
   }
 
-  static LunaParser.FieldContext field(LunaParser.WithContext ctx) {
-    if (ctx == null) {
-      return null;
+  static Optional<LunaParser.FieldContext> field(Optional<LunaParser.WithContext> with) {
+    if (!with.isPresent()) {
+      return Optional.empty();
     }
-    for (LunaParser.FieldContext field : ctx.field()) {
-      if (field.FIELD_OVERRIDE() == null && field.name.getText().equals(FIELD)) {
-        return field;
+    for (LunaParser.FieldContext field : with.get().field()) {
+      if (!Tree.has(field.FIELD_OVERRIDE()) && field.name.getText().equals(FIELD)) {
+        return Optional.of(field);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** \set Staff.midiInstrument = "violin" -> Violin */

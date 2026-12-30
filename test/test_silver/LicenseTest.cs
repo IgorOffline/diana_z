@@ -31,11 +31,11 @@ public class LicenseTest
         foreach (Dependency crate in Cargo.Dependencies)
         {
             string answer = "only a license file";
-            if (crate.License != null) answer = Judge(crate.License);
+            if (crate.License is not null) answer = Judge(crate.License);
             if (answer != "allowed")
             {
-                problems.Add(
-                    crate.Name + " " + crate.Version + ": " + answer + ", " + crate.License);
+                problems.Add(crate.Name + " " + crate.Version + ": " + answer + ", "
+                    + (crate.License ?? ""));
             }
         }
 
@@ -92,7 +92,11 @@ public class LicenseTest
     {
         try
         {
-            LicenseReader reader = new LicenseReader(license, allowed, allowedExceptions);
+            LicenseReader reader = new LicenseReader.Builder()
+                .License(license)
+                .Allowed(allowed)
+                .AllowedExceptions(allowedExceptions)
+                .Build();
             return reader.IsAllowed() ? "allowed" : "refused";
         }
         catch (FormatException)

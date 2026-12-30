@@ -29,10 +29,39 @@ class RaisedReader : IDrawingReader
     readonly string name;
     readonly string other;
 
-    public RaisedReader(string name, string other)
+    private RaisedReader(string name, string other)
     {
         this.name = name;
         this.other = other;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? name;
+        string? other;
+
+        public Builder Name(string name)
+        {
+            this.name = name;
+            return this;
+        }
+
+        public Builder Other(string other)
+        {
+            this.other = other;
+            return this;
+        }
+
+        public RaisedReader Build()
+        {
+            if (name is null || other is null)
+            {
+                throw new InvalidOperationException("a RaisedReader needs its name and other");
+            }
+            return new RaisedReader(name, other);
+        }
     }
 
     public string Read(Drawing drawing)
@@ -51,10 +80,39 @@ class LineOrderReader : IDrawingReader
     readonly string upper;
     readonly string lower;
 
-    public LineOrderReader(string upper, string lower)
+    private LineOrderReader(string upper, string lower)
     {
         this.upper = upper;
         this.lower = lower;
+    }
+
+    /// <summary>Names each value as it is given, so that two of one type cannot trade
+    /// places</summary>
+    public class Builder
+    {
+        string? upper;
+        string? lower;
+
+        public Builder Upper(string upper)
+        {
+            this.upper = upper;
+            return this;
+        }
+
+        public Builder Lower(string lower)
+        {
+            this.lower = lower;
+            return this;
+        }
+
+        public LineOrderReader Build()
+        {
+            if (upper is null || lower is null)
+            {
+                throw new InvalidOperationException("a LineOrderReader needs its upper and lower");
+            }
+            return new LineOrderReader(upper, lower);
+        }
     }
 
     public string Read(Drawing drawing)

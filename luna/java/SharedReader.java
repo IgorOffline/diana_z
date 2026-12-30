@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.TextPart;
 import luna.Music.Event;
@@ -28,11 +30,11 @@ final class SharedReader {
   /** The \mark at this tick; one that is there already, in any staff, must be the same */
   RehearsalMark sharedMark(LunaParser.RehearsalMarkContext ctx, int position) {
     RehearsalMark mark = rehearsalMark(ctx);
-    SharedMark shared = musicReader.rehearsalMarks.get(position);
-    if (shared == null) {
+    if (!musicReader.rehearsalMarks.containsKey(position)) {
       musicReader.rehearsalMarks.put(position, new SharedMark(mark, ctx.start));
       return mark;
     }
+    SharedMark shared = musicReader.rehearsalMarks.get(position);
     if (!shared.mark.isSame(mark)) {
       throw CompileError.at(
           ctx.start,
@@ -53,16 +55,17 @@ final class SharedReader {
   }
 
   static RehearsalMark rehearsalMark(LunaParser.RehearsalMarkContext ctx) {
-    if (ctx.words != null) {
-      return new RehearsalMark(MarkupReader.plain(ctx.words, new TextStyle()), 0);
+    if (Tree.has(ctx.words)) {
+      return new RehearsalMark(Optional.of(MarkupReader.plain(ctx.words, new TextStyle())), 0);
     }
-    if (ctx.markup() != null) {
-      return new RehearsalMark(MarkupReader.parts(ctx.markup(), new TextStyle()), 0);
+    if (Tree.has(ctx.markup())) {
+      return new RehearsalMark(Optional.of(MarkupReader.parts(ctx.markup(), new TextStyle())), 0);
     }
-    if (ctx.number == null) {
-      return new RehearsalMark(null, 0);
+    if (!Tree.has(ctx.number)) {
+      return new RehearsalMark(Optional.<List<TextPart>>empty(), 0);
     }
-    return new RehearsalMark(null, markNumber(ctx.number, ctx.start, "an A"));
+    return new RehearsalMark(
+        Optional.<List<TextPart>>empty(), markNumber(ctx.number, ctx.start, "an A"));
   }
 
   /** The number after a \mark, \segnoMark or \codaMark; {@code first} says what its 1 is */
@@ -122,18 +125,18 @@ final class SharedReader {
   /** The sign at this tick; one that is there already, in any staff, must be the same */
   JumpSign sharedSign(LunaParser.JumpSignContext ctx, int position) {
     String kind = ctx.kind.getType() == LunaLexer.SEGNO ? "Segno" : "Coda";
-    int number = ctx.number == null ? 0 : markNumber(ctx.number, ctx.kind, "the first one");
+    int number = Tree.has(ctx.number) ? markNumber(ctx.number, ctx.kind, "the first one") : 0;
     return sharedSign(kind, number, ctx.start, position);
   }
 
   /** The same for a sign of this kind and number, 0 for the next one, written at {@code start} */
   JumpSign sharedSign(String kind, int number, Token start, int position) {
     JumpSign sign = new JumpSign(kind, number);
-    SharedSign shared = musicReader.jumpSigns.get(position);
-    if (shared == null) {
+    if (!musicReader.jumpSigns.containsKey(position)) {
       musicReader.jumpSigns.put(position, new SharedSign(sign, start));
       return sign;
     }
+    SharedSign shared = musicReader.jumpSigns.get(position);
     if (!shared.sign.isSame(sign)) {
       throw CompileError.at(
           start,
@@ -172,12 +175,12 @@ final class SharedReader {
           ctx.start, "a \\textEndMark comes after a note or rest, not at the start");
     }
     checkOnlyWords(musicReader.endWords, ctx.start, position);
-    events.get(events.size() - 1).changes.endWords = words(ctx.words, ctx.markup());
+    events.get(events.size() - 1).changes.endWords = Optional.of(words(ctx.words, ctx.markup()));
   }
 
   /** Those of a \textMark, for example: between quotes, or else in a \markup */
   static List<TextPart> words(Token words, LunaParser.MarkupContext markup) {
-    if (words == null) {
+    if (!Tree.has(words)) {
       return MarkupReader.parts(markup, new TextStyle());
     }
     List<TextPart> parts = new ArrayList<TextPart>();
@@ -192,13 +195,14 @@ final class SharedReader {
   void addJump(LunaParser.JumpContext ctx, int position, List<Event> events) {
     String words = SymbolReader.words(ctx.words);
     ChangeGroup changes = events.get(events.size() - 1).changes;
-    Token other = musicReader.jumps.get(position);
-    if (changes.jumpWords != null
-        || other != null && !other.getText().equals(ctx.words.getText())) {
+    boolean isOther =
+        musicReader.jumps.containsKey(position)
+            && !musicReader.jumps.get(position).getText().equals(ctx.words.getText());
+    if (changes.jumpWords.isPresent() || isOther) {
       throw CompileError.at(
           ctx, "there are other words under this barline already: write all in one \\jump");
     }
-    changes.jumpWords = words;
+    changes.jumpWords = Optional.of(words);
     musicReader.jumps.put(position, ctx.words);
   }
 
@@ -214,27 +218,28 @@ final class SharedReader {
       List<Event> events) {
     ChangeGroup changes = events.get(events.size() - 1).changes;
     String words = RepeatReader.jumpWords(times, isEnding, RepeatReader.hasFine(repeat), isAtStart);
-    if (changes.jumpWords != null) {
+    if (changes.jumpWords.isPresent()) {
       throw CompileError.at(
           repeat, "this has a " + words + " where it goes back: leave out the \\jump there");
     }
-    changes.jumpWords = words;
+    changes.jumpWords = Optional.of(words);
   }
 
   /** A final barline after the last of these events, and with a \volta also the word Fine */
   static void addFine(Item item, List<Event> events) {
     if (events.isEmpty()) {
-      throw CompileError.at(item.fine, "a \\fine comes after a note or rest, not at the start");
+      throw CompileError.at(
+          item.fine.get(), "a \\fine comes after a note or rest, not at the start");
     }
     ChangeGroup changes = events.get(events.size() - 1).changes;
-    changes.barline = "Final";
+    changes.barline = Optional.of("Final");
     changes.isFine = true;
     if (item.isPassFine) {
-      if (changes.jumpWords != null) {
+      if (changes.jumpWords.isPresent()) {
         throw CompileError.at(
-            item.fine, "the word Fine is under this barline: leave out the \\jump there");
+            item.fine.get(), "the word Fine is under this barline: leave out the \\jump there");
       }
-      changes.jumpWords = "Fine";
+      changes.jumpWords = Optional.of("Fine");
     }
   }
 
@@ -255,8 +260,8 @@ final class SharedReader {
 
   /** Adds this \textMark or \textEndMark to those of its kind: there is only one at a time */
   static void checkOnlyWords(Map<Integer, Token> all, Token start, int position) {
-    Token other = all.get(position);
-    if (other != null) {
+    if (all.containsKey(position)) {
+      Token other = all.get(position);
       throw CompileError.at(
           start,
           "another "
@@ -291,7 +296,7 @@ final class SharedReader {
     int last = 0;
     for (SharedMark shared : musicReader.rehearsalMarks.values()) {
       RehearsalMark mark = shared.mark;
-      if (mark.words != null) {
+      if (mark.words.isPresent()) {
         continue;
       }
       if (mark.number == 0) {
@@ -308,11 +313,11 @@ final class SharedReader {
           breath, "a " + breath.getText() + " comes after a note or rest, not at the start");
     }
     ChangeGroup last = events.get(events.size() - 1).changes;
-    if (last.breath != null) {
-      String before = last.breath.equals("Comma") ? "\\breathe" : "\\caesura";
+    if (last.breath.isPresent()) {
+      String before = last.breath.get().equals("Comma") ? "\\breathe" : "\\caesura";
       throw CompileError.at(breath, "there is a " + before + " here already: one is enough");
     }
-    last.breath = breath.getType() == LunaLexer.BREATHE ? "Comma" : "Caesura";
+    last.breath = Optional.of(breath.getType() == LunaLexer.BREATHE ? "Comma" : "Caesura");
   }
 
   /**
@@ -322,32 +327,32 @@ final class SharedReader {
   void checkTemposBeforeRepeats(List<Item> items) {
     List<Volta> voltas = RepeatReader.voltas(items);
     int next = 0;
-    TempoMark before = null;
+    Optional<TempoMark> before = Optional.empty();
     for (Item item : items) {
-      if (item.event != null) {
-        before = null;
-      } else if (item.tempo != null) {
+      if (item.event.isPresent()) {
+        before = Optional.empty();
+      } else if (item.tempo.isPresent()) {
         before = item.tempo;
-      } else if (item.repeatStart != null) {
+      } else if (item.repeatStart.isPresent()) {
         Volta volta = voltas.get(next);
         next++;
-        boolean hasSpeed = before != null && before.tempo.beat != null;
+        boolean hasSpeed = before.isPresent() && before.get().tempo.beat.isPresent();
         if (hasSpeed && hasTempoBetween(volta.start, volta.lastPart())) {
           throw CompileError.at(
-              before.start,
+              before.get().start,
               "the tempo changes during the "
                   + RepeatReader.name(volta.ctx)
                   + " after this \\tempo: write this one"
                   + " inside its { }, so that every pass starts with it");
         }
-        before = null;
+        before = Optional.empty();
       }
     }
   }
 
   private boolean hasTempoBetween(int start, int end) {
     for (int tick : musicReader.tempos.keySet()) {
-      if (tick > start && tick < end && musicReader.tempos.get(tick).tempo.beat != null) {
+      if (tick > start && tick < end && musicReader.tempos.get(tick).tempo.beat.isPresent()) {
         return true;
       }
     }
@@ -361,39 +366,42 @@ final class SharedReader {
   void checkTempos(List<Item> items) {
     addTempos(items, 0);
     int position = 0;
-    TempoMark last = null;
+    Optional<TempoMark> last = Optional.empty();
     for (Item item : items) {
       for (List<Item> voice : item.otherVoices) {
         addTempos(voice, position);
       }
       position += item.ticks();
-      if (item.event != null) {
-        last = null;
-      } else if (item.tempo != null) {
+      if (item.event.isPresent()) {
+        last = Optional.empty();
+      } else if (item.tempo.isPresent()) {
         last = item.tempo;
       }
     }
-    if (last != null) {
+    if (last.isPresent()) {
       throw CompileError.at(
-          last.start, "nothing is played at this \\tempo: a note or rest must follow");
+          last.get().start, "nothing is played at this \\tempo: a note or rest must follow");
     }
   }
 
   private void addTempos(List<Item> items, int position) {
     for (Item item : items) {
       position += item.ticks();
-      if (item.tempo == null) {
+      if (!item.tempo.isPresent()) {
         continue;
       }
-      TempoMark other = musicReader.tempos.get(position);
-      if (other != null && !other.tempo.isSame(item.tempo.tempo)) {
+      boolean isOther =
+          musicReader.tempos.containsKey(position)
+              && !musicReader.tempos.get(position).tempo.isSame(item.tempo.get().tempo);
+      if (isOther) {
+        TempoMark other = musicReader.tempos.get(position);
         throw CompileError.at(
-            item.tempo.start,
+            item.tempo.get().start,
             "another \\tempo starts at the same time, on line "
                 + other.start.getLine()
                 + ": all staves of a score share one");
       }
-      musicReader.tempos.put(position, item.tempo);
+      musicReader.tempos.put(position, item.tempo.get());
     }
   }
 

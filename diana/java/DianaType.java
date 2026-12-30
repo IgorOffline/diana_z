@@ -2,6 +2,7 @@ package diana;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The types of Diana, as the messages write them: i32, str, an array ara_i32, and i32? or ara_i32?
@@ -50,35 +51,59 @@ final class DianaType {
     final String name;
     final String type;
 
-    Read(String name, String type) {
+    private Read(String name, String type) {
       this.name = name;
       this.type = type;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> name = Optional.empty();
+      private Optional<String> type = Optional.empty();
+
+      Builder name(String name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      Builder type(String type) {
+        this.type = Optional.of(type);
+        return this;
+      }
+
+      Read build() {
+        if (!name.isPresent() || !type.isPresent()) {
+          throw new IllegalStateException("a Read needs its name and type");
+        }
+        return new Read(name.get(), type.get());
+      }
     }
   }
 
   /**
    * number_i32 -> number and i32, primes_ara_i32 -> primes_ara and ara_i32, found_i32? -> found?
-   * and i32?; null when there is no type at its end
+   * and i32?; empty when there is no type at its end
    */
-  static Read read(String text) {
+  static Optional<Read> read(String text) {
     String missing = isOptional(text) ? "?" : "";
     String plain = base(text);
     int split = plain.lastIndexOf('_');
     if (split < 1 || plain.contains("?")) {
-      return null;
+      return Optional.empty();
     }
     String name = plain.substring(0, split);
     String type = plain.substring(split + 1);
     boolean isAra = name.endsWith("_ara");
     if (isAra && !isSingle(type)) {
-      return null;
+      return Optional.empty();
     }
     // A str is never missing
     boolean isStr = type.equals("str") && missing.isEmpty();
     if (!isSingle(type) && !isStr) {
-      return null;
+      return Optional.empty();
     }
-    return new Read(name + missing, (isAra ? ara(type) : type) + missing);
+    return Optional.of(
+        new Read.Builder().name(name + missing).type((isAra ? ara(type) : type) + missing).build());
   }
 
   /** found? and i32? -> found_i32? */
@@ -90,14 +115,14 @@ final class DianaType {
         + (isOptional(type) ? "?" : "");
   }
 
-  /** no_i32 -> i32?, no_ara_i32 -> ara_i32?, and null for anything else */
-  static String missing(String text) {
+  /** no_i32 -> i32?, no_ara_i32 -> ara_i32?, and empty for anything else */
+  static Optional<String> missing(String text) {
     if (!text.startsWith("no_")) {
-      return null;
+      return Optional.empty();
     }
     String type = text.substring("no_".length());
     String single = isAra(type) ? element(type) : type;
-    return isSingle(single) ? type + "?" : null;
+    return isSingle(single) ? Optional.of(type + "?") : Optional.<String>empty();
   }
 
   /** Whether the Rust copies it by itself; a str or an array is cloned to be read again */

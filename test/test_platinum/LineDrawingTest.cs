@@ -186,7 +186,7 @@ public class LineDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("fermata", "trill"),
+                new HeightReader.Builder().Name("fermata").Other("trill").Build(),
                 CMajor,
                 "4/4",
                 @"d4\fermata\startTrillSpan e f\stopTrillSpan g"),
@@ -457,6 +457,9 @@ public class LineDrawingTest : DrawingTest
     public void FallsAndRisesHaveRoomOfTheirOwn(
         string notes, string name, string next, string expected)
     {
-        Assert.That(Draw(new BendReader(name, next), CMajor, "4/4", notes), Is.EqualTo(expected));
+        Assert.That(Draw(new BendReader.Builder()
+            .Name(name)
+            .Next(next)
+            .Build(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 }

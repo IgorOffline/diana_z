@@ -306,7 +306,10 @@ public partial class VoiceDrawingTest : DrawingTest
         string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("finger 2", "finger 1"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("finger 2")
+                .Other("finger 1")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 

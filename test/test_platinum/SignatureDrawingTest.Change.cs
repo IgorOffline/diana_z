@@ -27,7 +27,10 @@ public partial class SignatureDrawingTest
     public void ClefsWithANumber_8UnderAClef()
     {
         Assert.That(
-            Draw(new HeightReader("clef 8", "G clef"), CMajor, "4/4", @"\clef ""treble_8"" r1"),
+            Draw(new HeightReader.Builder()
+                .Name("clef 8")
+                .Other("G clef")
+                .Build(), CMajor, "4/4", @"\clef ""treble_8"" r1"),
             Is.EqualTo("under"));
     }
 
@@ -35,7 +38,10 @@ public partial class SignatureDrawingTest
     public void ClefsWithANumber_15OverAClef()
     {
         Assert.That(
-            Draw(new HeightReader("clef 15", "C clef"), CMajor, "4/4", @"\clef ""alto^15"" r1"),
+            Draw(new HeightReader.Builder()
+                .Name("clef 15")
+                .Other("C clef")
+                .Build(), CMajor, "4/4", @"\clef ""alto^15"" r1"),
             Is.EqualTo("over"));
     }
 
@@ -44,7 +50,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("clef 8", "letter A"),
+                new HeightReader.Builder().Name("clef 8").Other("letter A").Build(),
                 CMajor,
                 "4/4",
                 @"\clef ""alto_8"" r1 \break \clef alto \mark \default r1"),
@@ -286,7 +292,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("sharp", "digit 2"),
+                new LeftReader.Builder().Name("sharp").Other("digit 2").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \time 2/4 \key g \major r2"),
@@ -316,7 +322,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "digit 2"),
+                new LeftReader.Builder().Name("tempo quarter").Other("digit 2").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \time 2/4 \tempo 4 = 90 r2"),
@@ -328,7 +334,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "quarter stem down"),
+                new LeftReader.Builder().Name("tempo quarter").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \time 2/4 r4 \tempo 4 = 90 d4"),

@@ -1,6 +1,7 @@
 package luna;
 
 import java.util.List;
+import java.util.Optional;
 import luna.Music.Interval;
 import luna.Music.Pitch;
 
@@ -17,19 +18,42 @@ final class ChordStep {
   /** 1 when it is raised by a semitone, as in 5+, -1 when it is lowered, 0 when it is neither */
   final int change;
 
-  ChordStep(int number, int change) {
+  private ChordStep(int number, int change) {
     this.number = number;
     this.change = change;
   }
 
-  /** That of a note over this root; null when it is changed by a quarter tone, or by too much */
-  static ChordStep between(Pitch root, Pitch pitch) {
+  /** Names each value as it is given, so that two of one type cannot trade places */
+  static final class Builder {
+    private Optional<Integer> number = Optional.empty();
+    private Optional<Integer> change = Optional.empty();
+
+    Builder number(int number) {
+      this.number = Optional.of(number);
+      return this;
+    }
+
+    Builder change(int change) {
+      this.change = Optional.of(change);
+      return this;
+    }
+
+    ChordStep build() {
+      if (!number.isPresent() || !change.isPresent()) {
+        throw new IllegalStateException("a ChordStep needs its number and change");
+      }
+      return new ChordStep(number.get(), change.get());
+    }
+  }
+
+  /** That of a note over this root; empty when it is changed by a quarter tone, or by too much */
+  static Optional<ChordStep> between(Pitch root, Pitch pitch) {
     int steps = pitch.steps() - root.steps();
     int quarterTones = pitch.quarterTones() - root.quarterTones() - 2 * semitones(steps);
     if (quarterTones % 2 != 0 || Math.abs(quarterTones) > Music.MOST_QUARTER_TONES) {
-      return null;
+      return Optional.empty();
     }
-    return new ChordStep(steps + 1, quarterTones / 2);
+    return Optional.of(new ChordStep.Builder().number(steps + 1).change(quarterTones / 2).build());
   }
 
   /** The step 14 is the major one, as only the 7 itself is the minor one */
@@ -47,9 +71,9 @@ final class ChordStep {
   }
 
   static void removeAll(List<ChordStep> steps, int number) {
-    ChordStep step = find(steps, number);
-    while (step != null) {
-      steps.remove(step);
+    Optional<ChordStep> step = find(steps, number);
+    while (step.isPresent()) {
+      steps.remove(step.get());
       step = find(steps, number);
     }
   }
@@ -60,14 +84,14 @@ final class ChordStep {
     return Interval.ofSemitones(steps, semitones(steps) + change);
   }
 
-  /** The step with this number, or null */
-  static ChordStep find(List<ChordStep> steps, int number) {
+  /** The step with this number, if any */
+  static Optional<ChordStep> find(List<ChordStep> steps, int number) {
     for (ChordStep step : steps) {
       if (step.number == number) {
-        return step;
+        return Optional.of(step);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** 5, 5+ or 5-, as it is written, and 5++ for one that no \chordmode can write */

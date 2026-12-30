@@ -1,10 +1,12 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import luna.Marking.MarkGroup;
 import luna.Marking.NoteArticulation;
 import luna.Marking.NotePluck;
@@ -52,14 +54,14 @@ final class MarkReader {
 
   /** :16 -> Sixteenth; it must be shorter than its note and fill it */
   static String tremolo(LunaParser.TremoloContext ctx, Length length) {
-    if (ctx.each == null) {
+    if (!Tree.has(ctx.each)) {
       throw CompileError.at(ctx, "a : needs a number, like c4:16 for repeated sixteenths");
     }
     String number = ctx.each.getText();
-    String each = Music.DURATIONS.get(number);
-    if (each == null || !TREMOLOS.contains(number)) {
+    if (!Music.DURATIONS.containsKey(number) || !TREMOLOS.contains(number)) {
       throw CompileError.at(ctx, "a tremolo is :8, :16, :32 or :64, not :" + number);
     }
+    String each = Music.DURATIONS.get(number);
     if (length.isMultiplied()) {
       throw CompileError.at(ctx, "a note with a * cannot have a tremolo");
     }
@@ -82,15 +84,15 @@ final class MarkReader {
 
   /** \bendAfter -4 -> -4 */
   private static int bend(MarkTokenGroup tokens) {
-    Token other = tokens.slide != null ? tokens.slide : tokens.openTieAfter;
-    if (other != null) {
-      throw twoLinesAfter(tokens.bend, other);
+    Optional<Token> other = tokens.slide.isPresent() ? tokens.slide : tokens.openTieAfter;
+    if (other.isPresent()) {
+      throw twoLinesAfter(tokens.bend.get(), other.get());
     }
-    String steps = tokens.bend.getText().replaceAll("[^-0-9]", "");
+    String steps = tokens.bend.get().getText().replaceAll("[^-0-9]", "");
     int bend = steps.length() > 3 ? Integer.MAX_VALUE : Integer.parseInt(steps);
     if (bend == 0 || Math.abs(bend) > MAX_BEND) {
       throw CompileError.at(
-          tokens.bend,
+          tokens.bend.get(),
           "a \\bendAfter falls by -1 to -"
               + MAX_BEND
               + " steps of the staff or rises by 1 to "
@@ -103,66 +105,66 @@ final class MarkReader {
 
   static MarkGroup marks(MarkTokenGroup tokens) {
     MarkGroup marks = new MarkGroup();
-    marks.isTied = tokens.tie != null;
-    marks.slides = tokens.slide != null;
-    marks.bend = tokens.bend == null ? 0 : bend(tokens);
-    marks.hasOpenTieAfter = tokens.openTieAfter != null;
-    marks.hasOpenTieBefore = tokens.openTieBefore != null;
-    marks.hasArpeggio = tokens.arpeggio != null;
-    if (tokens.harmonic != null) {
+    marks.isTied = tokens.tie.isPresent();
+    marks.slides = tokens.slide.isPresent();
+    marks.bend = !tokens.bend.isPresent() ? 0 : bend(tokens);
+    marks.hasOpenTieAfter = tokens.openTieAfter.isPresent();
+    marks.hasOpenTieBefore = tokens.openTieBefore.isPresent();
+    marks.hasArpeggio = tokens.arpeggio.isPresent();
+    if (tokens.harmonic.isPresent()) {
       marks.harmonics.add(0);
     }
     for (SlurToken slur : tokens.slurs) {
       marks.slurs.add(slur.point);
     }
-    marks.startsBeam = tokens.beamStart != null;
-    marks.endsBeam = tokens.beamEnd != null;
-    marks.hasNoBeam = tokens.noBeam != null;
-    marks.startsMelisma = tokens.melismaStart != null;
-    marks.endsMelisma = tokens.melismaEnd != null;
-    marks.endsHairpin = tokens.hairpinEnd != null;
+    marks.startsBeam = tokens.beamStart.isPresent();
+    marks.endsBeam = tokens.beamEnd.isPresent();
+    marks.hasNoBeam = tokens.noBeam.isPresent();
+    marks.startsMelisma = tokens.melismaStart.isPresent();
+    marks.endsMelisma = tokens.melismaEnd.isPresent();
+    marks.endsHairpin = tokens.hairpinEnd.isPresent();
     for (Token pedal : tokens.pedalsDown) {
       marks.pressedPedals.add(pedal(pedal));
     }
     for (Token pedal : tokens.pedalsUp) {
       marks.liftedPedals.add(pedal(pedal));
     }
-    if (tokens.fermata != null) {
-      marks.fermata = fermata(tokens.fermata);
+    if (tokens.fermata.isPresent()) {
+      marks.fermata = Optional.of(fermata(tokens.fermata.get()));
     }
-    marks.startsTrillLine = tokens.trill.start != null;
-    marks.endsTrillLine = tokens.trill.end != null;
-    addSide(marks.sides, "TrillLine", tokens.sides.get(tokens.trill.start));
-    if (tokens.words.start != null) {
-      marks.wordsWithLine = SymbolReader.words(tokens.wordsWithLine);
+    marks.startsTrillLine = tokens.trill.start.isPresent();
+    marks.endsTrillLine = tokens.trill.end.isPresent();
+    addSide(marks.sides, "TrillLine", tokens.side(tokens.trill.start));
+    if (tokens.words.start.isPresent()) {
+      marks.wordsWithLine = Optional.of(SymbolReader.words(tokens.wordsWithLine.get()));
     }
-    marks.endsWordsLine = tokens.words.end != null;
-    addSide(marks.sides, "WordsLine", tokens.sides.get(tokens.words.start));
-    addSide(marks.sides, "Fermata", tokens.sides.get(tokens.fermata));
-    addSide(marks.sides, "Bow", tokens.sides.get(tokens.bow));
-    if (tokens.bow != null) {
-      marks.bow = bow(tokens.bow);
+    marks.endsWordsLine = tokens.words.end.isPresent();
+    addSide(marks.sides, "WordsLine", tokens.side(tokens.words.start));
+    addSide(marks.sides, "Fermata", tokens.side(tokens.fermata));
+    addSide(marks.sides, "Bow", tokens.side(tokens.bow));
+    if (tokens.bow.isPresent()) {
+      marks.bow = Optional.of(bow(tokens.bow.get()));
     }
-    addSide(marks.sides, "Dynamic", tokens.sides.get(tokens.dynamic));
-    addSide(marks.sides, "Hairpin", tokens.sides.get(tokens.hairpin));
-    if (tokens.dynamic != null) {
-      marks.dynamic = dynamic(tokens.dynamic);
+    addSide(marks.sides, "Dynamic", tokens.side(tokens.dynamic));
+    addSide(marks.sides, "Hairpin", tokens.side(tokens.hairpin));
+    if (tokens.dynamic.isPresent()) {
+      marks.dynamic = Optional.of(dynamic(tokens.dynamic.get()));
     }
-    if (tokens.hairpin != null && tokens.hairpin.getType() == LunaLexer.HAIRPIN_WORD) {
-      marks.hairpinWord = hairpinWord(tokens.hairpin);
-    } else if (tokens.hairpin != null) {
-      boolean isLouder = tokens.hairpin.getType() == LunaLexer.CRESCENDO;
-      marks.hairpin = isLouder ? "Crescendo" : "Decrescendo";
+    if (tokens.hairpin.isPresent() && tokens.hairpin.get().getType() == LunaLexer.HAIRPIN_WORD) {
+      marks.hairpinWord = Optional.of(hairpinWord(tokens.hairpin.get()));
+    } else if (tokens.hairpin.isPresent()) {
+      boolean isLouder = tokens.hairpin.get().getType() == LunaLexer.CRESCENDO;
+      marks.hairpin = Optional.of(isLouder ? "Crescendo" : "Decrescendo");
     }
     for (Token finger : tokens.fingers) {
-      addSide(marks.sides, "Finger(" + marks.fingers.size() + ")", tokens.sides.get(finger));
+      addSide(marks.sides, "Finger(" + marks.fingers.size() + ")", tokens.side(finger));
       marks.fingers.add(finger(finger));
     }
-    if (tokens.stringNumber != null) {
-      addString(marks.noteStrings, marks.sides, 0, tokens.stringNumber);
+    if (tokens.stringNumber.isPresent()) {
+      addString(marks.noteStrings, marks.sides, 0, tokens.stringNumber.get());
     }
-    if (tokens.pluck != null) {
-      addPluck(marks.notePlucks, marks.sides, 0, tokens.pluck);
+    if (tokens.pluck.isPresent()) {
+      addPluck(marks.notePlucks, marks.sides, 0, tokens.pluck.get());
     }
     for (LunaParser.TextContext text : tokens.textsOver) {
       marks.textsOver.add(MarkupReader.parts(text, tokens.areTextsItalic));
@@ -172,14 +174,13 @@ final class MarkReader {
     }
     for (Token technique : tokens.techniques) {
       String name = technique(technique);
-      checkSide(technique, name, tokens.sides.get(technique));
-      addSide(marks.sides, "Technique(Technique::" + name + ")", tokens.sides.get(technique));
+      checkSide(technique, name, tokens.side(technique));
+      addSide(marks.sides, "Technique(Technique::" + name + ")", tokens.side(technique));
       marks.techniques.add(name);
     }
     for (Token articulation : tokens.articulations) {
       String name = articulation(articulation);
-      addSide(
-          marks.sides, "Articulation(Articulation::" + name + ")", tokens.sides.get(articulation));
+      addSide(marks.sides, "Articulation(Articulation::" + name + ")", tokens.side(articulation));
       marks.articulations.add(name);
     }
     return marks;
@@ -194,19 +195,19 @@ final class MarkReader {
     List<Token> articulations = new ArrayList<Token>();
     for (LunaParser.NoteSignContext one : signs) {
       Token sign = one.stop;
-      Boolean isAbove = isAbove(one.start);
+      Optional<Boolean> isAbove = isAbove(one.start);
       switch (sign.getType()) {
         case LunaLexer.FERMATA:
           checkOnce(sign, tokens.fermata, "fermata");
-          tokens.fermata = sign;
-          marks.fermata = fermata(sign);
+          tokens.fermata = Optional.of(sign);
+          marks.fermata = Optional.of(fermata(sign));
           addSide(marks.sides, "Fermata", isAbove);
           break;
         case LunaLexer.DOWN_BOW:
         case LunaLexer.UP_BOW:
           checkOnce(sign, tokens.bow, "bow stroke");
-          tokens.bow = sign;
-          marks.bow = bow(sign);
+          tokens.bow = Optional.of(sign);
+          marks.bow = Optional.of(bow(sign));
           addSide(marks.sides, "Bow", isAbove);
           break;
         case LunaLexer.TECHNIQUE:
@@ -219,7 +220,7 @@ final class MarkReader {
           break;
         default:
           String name = articulation(sign);
-          if (sameKind(articulations, sign) != null) {
+          if (sameKind(articulations, sign).isPresent()) {
             throw CompileError.at(
                 sign, "a note in a chord has at most one " + name.toLowerCase(Locale.ROOT));
           }
@@ -237,7 +238,7 @@ final class MarkReader {
     for (LunaParser.SlurSignContext sign : signs) {
       SlurToken slur = slur(sign, note);
       SlurPoint point = slur.point;
-      if (tokens.slur(point.isStart, point.isPhrase, point.label) != null) {
+      if (tokens.slur(point.isStart, point.isPhrase, point.label).isPresent()) {
         throw CompileError.at(
             slur.token,
             "a chord has at most one "
@@ -253,19 +254,27 @@ final class MarkReader {
   /** \=1^( -> the start of slur 1, over the notes; the note is that in its chord, or below 0 */
   static SlurToken slur(LunaParser.SlurSignContext ctx, int note) {
     Token sign = ctx.stop;
-    Boolean isAbove = null;
-    if (ctx.OVER() != null) {
-      isAbove = true;
-    } else if (ctx.UNDER() != null) {
-      // Null for a -(
+    Optional<Boolean> isAbove = Optional.empty();
+    if (Tree.has(ctx.OVER())) {
+      isAbove = Optional.of(true);
+    } else if (Tree.has(ctx.UNDER())) {
+      // Empty for a -(
       isAbove = isAbove(ctx.UNDER().getSymbol());
     }
-    int label = ctx.SLUR_LABEL() == null ? -1 : label(ctx.SLUR_LABEL().getSymbol());
+    int label = !Tree.has(ctx.SLUR_LABEL()) ? -1 : label(ctx.SLUR_LABEL().getSymbol());
     boolean isPhrase =
         sign.getType() == LunaLexer.PHRASE_START || sign.getType() == LunaLexer.PHRASE_END;
     boolean isStart =
         sign.getType() == LunaLexer.SLUR_START || sign.getType() == LunaLexer.PHRASE_START;
-    return new SlurToken(sign, new SlurPoint(isStart, isPhrase, label, note, isAbove));
+    return new SlurToken(
+        sign,
+        new SlurPoint.Builder()
+            .isStart(isStart)
+            .isPhrase(isPhrase)
+            .label(label)
+            .note(note)
+            .isAbove(isAbove)
+            .build());
   }
 
   /** \=12 -> 12 */
@@ -287,8 +296,8 @@ final class MarkReader {
     return "; overlapping ones need labels, like \\=1" + sign + " and \\=2" + sign;
   }
 
-  private static void checkOnce(Token sign, Token other, String kind) {
-    if (other != null) {
+  private static void checkOnce(Token sign, Optional<Token> other, String kind) {
+    if (other.isPresent()) {
       throw CompileError.at(
           sign, "a chord has at most one " + kind + ", whether it is inside its < > or after them");
     }
@@ -298,31 +307,31 @@ final class MarkReader {
     return token.getType() == LunaLexer.DOWN_BOW ? "Down" : "Up";
   }
 
-  /** Nothing when the side is null, which leaves the sign where it always is */
-  static void addSide(List<SignSide> sides, String sign, Boolean isAbove) {
-    if (isAbove != null) {
-      sides.add(new SignSide(sign, isAbove));
+  /** Nothing when the side is empty, which leaves the sign where it always is */
+  static void addSide(List<SignSide> sides, String sign, Optional<Boolean> isAbove) {
+    if (isAbove.isPresent()) {
+      sides.add(new SignSide(sign, isAbove.get()));
     }
   }
 
-  /** ^ or ^1 -> true, _ or _1 -> false, and null for anything else, such as -1 */
-  static Boolean isAbove(Token token) {
+  /** ^ or ^1 -> true, _ or _1 -> false, and empty for anything else, such as -1 */
+  static Optional<Boolean> isAbove(Token token) {
     switch (token.getText().charAt(0)) {
       case '^':
-        return true;
+        return Optional.of(true);
       case '_':
-        return false;
+        return Optional.of(false);
       default:
-        return null;
+        return Optional.empty();
     }
   }
 
   /** The sign itself, without the ^ or _ in front of it; words are the ^ or _ before them */
   static Token sign(LunaParser.MarkContext mark) {
     boolean isFirst =
-        mark.sided() == null && mark.wordsWithLine() == null && mark.slurSign() == null;
+        !Tree.has(mark.sided()) && !Tree.has(mark.wordsWithLine()) && !Tree.has(mark.slurSign());
     LunaParser.WordsWithLineContext words = wordsWithLine(mark);
-    if (words != null && words.LINE_START() == null) {
+    if (Tree.has(words) && !Tree.has(words.LINE_START())) {
       throw CompileError.at(
           words, "these words need a \\startTextSpan after them, like c4" + WORDS_LINE_EXAMPLE);
     }
@@ -330,13 +339,13 @@ final class MarkReader {
   }
 
   private static LunaParser.WordsWithLineContext wordsWithLine(LunaParser.MarkContext mark) {
-    return mark.sided() == null ? mark.wordsWithLine() : mark.sided().wordsWithLine();
+    return !Tree.has(mark.sided()) ? mark.wordsWithLine() : mark.sided().wordsWithLine();
   }
 
   /** The string in front of this \startTextSpan */
   static Token wordsBefore(LunaParser.MarkContext mark, Token lineStart) {
     LunaParser.WordsWithLineContext ctx = wordsWithLine(mark);
-    if (ctx.STRING() == null) {
+    if (!Tree.has(ctx.STRING())) {
       throw CompileError.at(
           lineStart, "a \\startTextSpan needs words in front of it, like c4" + WORDS_LINE_EXAMPLE);
     }
@@ -351,7 +360,7 @@ final class MarkReader {
       throw CompileError.at(token, "a string is 1 to " + MAX_STRING + ", like c4\\5, not " + text);
     }
     addSide(sides, "NoteString(" + note + ")", isAbove(token));
-    strings.add(new NoteString(note, string));
+    strings.add(new NoteString.Builder().note(note).string(string).build());
   }
 
   /** \rightHandFinger 1 -> 1, the thumb, for the note at this place in its chord */
@@ -367,7 +376,7 @@ final class MarkReader {
               + text);
     }
     addSide(sides, "NotePluck(" + note + ")", isAbove(token));
-    plucks.add(new NotePluck(note, finger));
+    plucks.add(new NotePluck.Builder().note(note).finger(finger).build());
   }
 
   /** -1 -> 1, the first finger; -0 is for none, as on an open string */
@@ -422,13 +431,13 @@ final class MarkReader {
   }
 
   /** The side of some signs says which foot they are for, and one is not on any side */
-  private static void checkSide(Token token, String name, Boolean isAbove) {
-    if (isAbove != null && name.equals("Schleifer")) {
+  private static void checkSide(Token token, String name, Optional<Boolean> isAbove) {
+    if (isAbove.isPresent() && name.equals("Schleifer")) {
       throw CompileError.at(
           token, "a " + token.getText() + " is always in front of its note: leave out the ^ or _");
     }
     boolean isLeft = name.startsWith("Left") && !name.equals("LeftHandPizzicato");
-    if (isAbove != null && (isLeft || name.startsWith("Right"))) {
+    if (isAbove.isPresent() && (isLeft || name.startsWith("Right"))) {
       throw CompileError.at(
           token,
           "a "
@@ -517,13 +526,13 @@ final class MarkReader {
     }
   }
 
-  static Token sameText(List<Token> tokens, Token wanted) {
+  static Optional<Token> sameText(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getText().equals(wanted.getText())) {
-        return token;
+        return Optional.of(token);
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** \sustainOn or \sustainOff -> Sustain */
@@ -553,12 +562,12 @@ final class MarkReader {
     }
   }
 
-  static Token sameKind(List<Token> tokens, Token wanted) {
+  static Optional<Token> sameKind(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getType() == wanted.getType()) {
-        return token;
+        return Optional.of(token);
       }
     }
-    return null;
+    return Optional.empty();
   }
 }

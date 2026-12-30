@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Music.Event;
 import luna.Music.Grace;
 import luna.Music.Note;
@@ -31,13 +33,42 @@ final class BeamReader {
     /** In ticks after the start of the music */
     final int at;
 
-    /** Null for a \time */
-    final LunaParser.BeamChangeContext ctx;
+    /** Empty for a \time */
+    final Optional<LunaParser.BeamChangeContext> ctx;
 
-    Change(int staff, int at, LunaParser.BeamChangeContext ctx) {
+    private Change(int staff, int at, Optional<LunaParser.BeamChangeContext> ctx) {
       this.staff = staff;
       this.at = at;
       this.ctx = ctx;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> staff = Optional.empty();
+      private Optional<Integer> at = Optional.empty();
+      private Optional<LunaParser.BeamChangeContext> ctx = Optional.empty();
+
+      Builder staff(int staff) {
+        this.staff = Optional.of(staff);
+        return this;
+      }
+
+      Builder at(int at) {
+        this.at = Optional.of(at);
+        return this;
+      }
+
+      Builder ctx(Optional<LunaParser.BeamChangeContext> ctx) {
+        this.ctx = ctx;
+        return this;
+      }
+
+      Change build() {
+        if (!staff.isPresent() || !at.isPresent()) {
+          throw new IllegalStateException("a Change needs its staff and at");
+        }
+        return new Change(staff.get(), at.get(), ctx);
+      }
     }
   }
 
@@ -50,14 +81,15 @@ final class BeamReader {
    * Gives the notes of all staves their rules
    *
    * @param music what is in each staff
-   * @param times the \time before all of it, or null, for each staff
+   * @param times the \time before all of it, if there is one, for each staff
    * @param events the notes of each staff
    */
-  static void addRules(List<List<Item>> music, List<Token> times, List<List<Event>> events) {
+  static void addRules(
+      List<List<Item>> music, List<Optional<Token>> times, List<List<Event>> events) {
     BeamReader reader = new BeamReader();
     for (int i = 0; i < music.size(); i++) {
-      if (times.get(i) != null) {
-        reader.add(new Change(-1, 0, null));
+      if (times.get(i).isPresent()) {
+        reader.add(new Change.Builder().staff(-1).at(0).build());
       }
       reader.find(music.get(i), i, 0, times.get(i));
     }
@@ -66,23 +98,30 @@ final class BeamReader {
     }
   }
 
-  private void find(List<Item> items, int staff, int position, Token time) {
+  private void find(List<Item> items, int staff, int position, Optional<Token> time) {
     for (Item item : items) {
-      if (item.time != null) {
-        add(new Change(-1, position, null));
+      if (item.time.isPresent()) {
+        add(new Change.Builder().staff(-1).at(position).build());
       }
-      if (item.beamChange != null && !isForVoice(item.beamChange)) {
-        LunaParser.BeamChangeContext ctx = item.beamChange;
+      if (item.beamChange.isPresent() && !isForVoice(item.beamChange.get())) {
+        LunaParser.BeamChangeContext ctx = item.beamChange.get();
         boolean isForStaff = isForStaff(ctx);
         // The \time at the start of a staff is not one of its items, but may come after this
         boolean isEnded =
-            position == 0 && time != null && ctx.start.getTokenIndex() < time.getTokenIndex();
+            position == 0
+                && time.isPresent()
+                && ctx.start.getTokenIndex() < time.get().getTokenIndex();
         if (isForStaff || !isEnded || isDivision(ctx)) {
-          add(new Change(isForStaff ? staff : -1, position, ctx));
+          add(
+              new Change.Builder()
+                  .staff(isForStaff ? staff : -1)
+                  .at(position)
+                  .ctx(Optional.of(ctx))
+                  .build());
         }
       }
       for (List<Item> voice : item.otherVoices) {
-        find(voice, staff, position, null);
+        find(voice, staff, position, Optional.<Token>empty());
       }
       position += item.ticks();
     }
@@ -114,11 +153,11 @@ final class BeamReader {
   }
 
   /** Small notes share one beam however long they are, so they have no beats */
-  private static void addTo(Grace grace, BeamRule around) {
-    if (grace == null) {
+  private static void addTo(Optional<Grace> grace, BeamRule around) {
+    if (!grace.isPresent()) {
       return;
     }
-    for (Event note : grace.notes) {
+    for (Event note : grace.get().notes) {
       BeamRule rule = new BeamRule();
       if (SpanCheck.isShort(note)) {
         rule.isDivided = note.beamRule.within(around).isDivided;
@@ -135,25 +174,25 @@ final class BeamReader {
       if (change.at > position) {
         break;
       }
-      if (change.ctx == null) {
-        ofAll.beats = null;
-        ofAll.isOnlyByBeat = null;
+      if (!change.ctx.isPresent()) {
+        ofAll.beats = Optional.empty();
+        ofAll.isOnlyByBeat = Optional.empty();
       } else if (change.staff == staff) {
-        change(ofStaff, change.ctx);
+        change(ofStaff, change.ctx.get());
       } else if (change.staff < 0) {
-        change(ofAll, change.ctx);
+        change(ofAll, change.ctx.get());
       }
     }
     return ofStaff.within(ofAll);
   }
 
   static void change(BeamRule rule, LunaParser.BeamChangeContext ctx) {
-    if (ctx.SET_BEATS() != null) {
-      rule.beats = beats(ctx);
+    if (Tree.has(ctx.SET_BEATS())) {
+      rule.beats = Optional.of(beats(ctx));
     } else if (isDivision(ctx)) {
-      rule.isDivided = ctx.ON_OR_OFF().getText().equals("##t");
+      rule.isDivided = Optional.of(ctx.ON_OR_OFF().getText().equals("##t"));
     } else {
-      rule.isOnlyByBeat = true;
+      rule.isOnlyByBeat = Optional.of(true);
     }
   }
 
@@ -175,7 +214,7 @@ final class BeamReader {
   }
 
   private static boolean isDivision(LunaParser.BeamChangeContext ctx) {
-    return ctx.SET_DIVIDED() != null;
+    return Tree.has(ctx.SET_DIVIDED());
   }
 
   /** Whether only the voice that it is written in goes by it */

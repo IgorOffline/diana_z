@@ -41,7 +41,10 @@ public partial class WordDrawingTest
     public void BetweenTwoLinesACodaIsAtTheEndOfTheFirstOne_SegnoAtALineBreak()
     {
         Assert.That(
-            Draw(new LeftReader("segno", "F clef"), CMajor, "4/4", @"d1 d \segnoMark 1 \break d"),
+            Draw(new LeftReader.Builder()
+                .Name("segno")
+                .Other("F clef")
+                .Build(), CMajor, "4/4", @"d1 d \segnoMark 1 \break d"),
             Is.EqualTo("farther left"));
     }
 
@@ -58,7 +61,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter A", "segno"),
+                new HeightReader.Builder().Name("letter A").Other("segno").Build(),
                 CMajor,
                 "4/4",
                 @"d1 \segnoMark 1 \mark \default d"),
@@ -70,7 +73,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("segno", "tempo quarter"),
+                new HeightReader.Builder().Name("segno").Other("tempo quarter").Build(),
                 CMajor,
                 "4/4",
                 @"d1 \segnoMark 3 \tempo 4 = 90 d"),
@@ -82,7 +85,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("segno", "letter e"),
+                new HeightReader.Builder().Name("segno").Other("letter e").Build(),
                 CMajor,
                 "4/4",
                 @"d1 \segnoMark 1 \textEndMark ""Fine"" d"),
@@ -110,7 +113,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "quarter stem down"),
+                new LeftReader.Builder().Name("letter A").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r2 \textMark ""A"" d4 r"),
@@ -122,7 +125,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "F clef"),
+                new LeftReader.Builder().Name("letter A").Other("F clef").Build(),
                 CMajor,
                 "4/4",
                 @"\textMark ""A"" d1",
@@ -143,7 +146,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "letter B"),
+                new LeftReader.Builder().Name("letter A").Other("letter B").Build(),
                 CMajor,
                 "4/4",
                 @"d1 \textMark ""A"" \textEndMark ""B"" d"),
@@ -155,7 +158,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter A", "letter B"),
+                new HeightReader.Builder().Name("letter A").Other("letter B").Build(),
                 CMajor,
                 "4/4",
                 @"d16 \textMark ""AAAAAA"" d \textMark ""B"" d8 d4 d2"),
@@ -167,7 +170,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter F", "quarter stem down"),
+                new LeftReader.Builder().Name("letter F").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r2. r8 \textEndMark ""Fine"" d8 r1",
@@ -265,7 +268,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "common time"),
+                new LeftReader.Builder().Name("letter A").Other("common time").Build(),
                 CMajor,
                 "4/4",
                 @"\tempo ""A"" 4 = 90 c4 r r2"),
@@ -277,7 +280,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "quarter stem down"),
+                new LeftReader.Builder().Name("letter A").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r2. \tempo ""A"" d4"),
@@ -290,7 +293,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "common time"),
+                new LeftReader.Builder().Name("tempo quarter").Other("common time").Build(),
                 CMajor,
                 "4/4",
                 @"\tempo 4 = 90 c4 r r2"),
@@ -302,7 +305,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "quarter stem down"),
+                new LeftReader.Builder().Name("tempo quarter").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r2. \tempo 4 = 90 d4"),
@@ -324,7 +327,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("tempo quarter", "quarter stem down"),
+                new LeftReader.Builder().Name("tempo quarter").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 "r1",

@@ -1,11 +1,13 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -45,15 +47,16 @@ final class VoiceReader {
     Map<String, Integer> lines = new HashMap<String, Integer>();
     for (LunaParser.StaffContext staff : staves) {
       for (LunaParser.VoiceContext voice : staff.voice()) {
-        if (voice.name == null) {
+        if (!Tree.has(voice.name)) {
           continue;
         }
-        Integer before = lines.put(voice.name.getText(), voice.start.getLine());
-        if (before != null) {
+        Optional<Integer> before =
+            Optional.ofNullable(lines.put(voice.name.getText(), voice.start.getLine()));
+        if (before.isPresent()) {
           throw CompileError.at(
               voice.name,
               "the voice on line "
-                  + before
+                  + before.get()
                   + " is "
                   + voice.name.getText()
                   + " already: each needs a name of its own");
@@ -78,14 +81,14 @@ final class VoiceReader {
     }
     items.remove(0);
     for (Item item : items) {
-      if (item.voiceNumber != null) {
-        throw notAtStart(item.voiceNumber);
+      if (item.voiceNumber.isPresent()) {
+        throw notAtStart(item.voiceNumber.get());
       }
     }
   }
 
   private static boolean isNumber(Item item, String expected) {
-    return item.voiceNumber != null && item.voiceNumber.getText().equals(expected);
+    return item.voiceNumber.isPresent() && item.voiceNumber.get().getText().equals(expected);
   }
 
   static CompileError notAtStart(Token number) {
@@ -99,7 +102,7 @@ final class VoiceReader {
 
   /** << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>, not << { } \\ { } >> */
   static boolean isSameVoice(LunaParser.EventContext event) {
-    return event.voices() != null
+    return Tree.has(event.voices())
         && !event.voices().body().isEmpty()
         && !event.voices().voice().isEmpty();
   }
@@ -111,25 +114,25 @@ final class VoiceReader {
    * @param isInVoices whether these events are in one of several voices
    */
   static void checkOneVoice(List<LunaParser.EventContext> events, boolean isInVoices) {
-    LunaParser.EventContext open = null;
+    Optional<LunaParser.EventContext> open = Optional.empty();
     for (LunaParser.EventContext event : events) {
-      if (event.barCheck() != null) {
+      if (Tree.has(event.barCheck())) {
         continue;
       }
-      if (event.oneVoice() == null) {
-        if (open != null) {
-          throw noOneVoice(open);
+      if (!Tree.has(event.oneVoice())) {
+        if (open.isPresent()) {
+          throw noOneVoice(open.get());
         }
-      } else if (open == null && isInVoices) {
+      } else if (!open.isPresent() && isInVoices) {
         throw CompileError.at(
             event,
             "a \\oneVoice comes right after several voices, as in << { \\voiceOne c''4 } \\new"
                 + " Voice { \\voiceTwo e'4 } >> \\oneVoice");
       }
-      open = isSameVoice(event) ? event : null;
+      open = isSameVoice(event) ? Optional.of(event) : Optional.<LunaParser.EventContext>empty();
     }
-    if (open != null) {
-      throw noOneVoice(open);
+    if (open.isPresent()) {
+      throw noOneVoice(open.get());
     }
   }
 
@@ -194,7 +197,8 @@ final class VoiceReader {
         List<List<Item>> parts = new ArrayList<List<Item>>();
         for (CutVoice voice : cutVoices) {
           boolean isLast = place == end;
-          parts.add(isLast ? voice.takeRest() : voice.take(place, repeatAt(between.get(place))));
+          parts.add(
+              isLast ? voice.takeRest() : voice.take(place, repeatAt(between.get(place)).get()));
           if (goesBack.contains(true)) {
             RepeatReader.checkNoTime(parts.get(parts.size() - 1));
           }
@@ -207,11 +211,11 @@ final class VoiceReader {
       for (Item item : between.get(place)) {
         items.add(item);
         int innermost = goesBack.size() - 1;
-        if (item.repeatStart != null) {
+        if (item.repeatStart.isPresent()) {
           goesBack.add(false);
-        } else if (item.endingStart != null) {
-          goesBack.set(innermost, item.endingStart.goesBack());
-        } else if (item.repeatEnd != null) {
+        } else if (item.endingStart.isPresent()) {
+          goesBack.set(innermost, item.endingStart.get().goesBack());
+        } else if (item.repeatEnd.isPresent()) {
           goesBack.remove(innermost);
         }
       }
@@ -225,42 +229,42 @@ final class VoiceReader {
    * of the first part and the end of the last one are where the voices really start and end
    */
   private static void joinParts(List<Item> items) {
-    Item first = null;
-    Item lastEdge = null;
+    Optional<Item> first = Optional.empty();
+    Optional<Item> lastEdge = Optional.empty();
     for (Item item : items) {
       if (!item.isVoicesEdge) {
         continue;
       }
-      if (first == null) {
-        first = item;
-        first.wholeVoices = new ArrayList<List<Item>>();
-        for (List<Item> voice : first.otherVoices) {
-          first.wholeVoices.add(new ArrayList<Item>(voice));
+      if (!first.isPresent()) {
+        first = Optional.of(item);
+        item.wholeVoices = new ArrayList<List<Item>>();
+        for (List<Item> voice : item.otherVoices) {
+          item.wholeVoices.add(new ArrayList<Item>(voice));
         }
       } else {
         item.isCut = true;
-        lastEdge = item;
+        lastEdge = Optional.of(item);
         if (!item.otherVoices.isEmpty()) {
           item.wholeVoices = new ArrayList<List<Item>>();
           for (int i = 0; i < item.otherVoices.size(); i++) {
-            first.wholeVoices.get(i).addAll(item.otherVoices.get(i));
+            first.get().wholeVoices.get(i).addAll(item.otherVoices.get(i));
           }
         }
       }
     }
-    lastEdge.isCut = false;
+    lastEdge.get().isCut = false;
   }
 
   /** The \repeat or \alternative that has a repeat sign or an ending among these items */
-  private static ParserRuleContext repeatAt(List<Item> items) {
-    ParserRuleContext repeat = null;
+  private static Optional<ParserRuleContext> repeatAt(List<Item> items) {
+    Optional<ParserRuleContext> repeat = Optional.empty();
     for (Item item : items) {
-      if (item.repeatStart != null) {
-        repeat = item.repeatStart;
-      } else if (item.repeatEnd != null) {
-        repeat = item.repeatEnd;
-      } else if (item.endingStart != null) {
-        repeat = item.endings;
+      if (item.repeatStart.isPresent()) {
+        repeat = Optional.<ParserRuleContext>of(item.repeatStart.get());
+      } else if (item.repeatEnd.isPresent()) {
+        repeat = Optional.<ParserRuleContext>of(item.repeatEnd.get());
+      } else if (item.endingStart.isPresent()) {
+        repeat = Optional.<ParserRuleContext>of(item.endings.get());
       }
     }
     return repeat;
@@ -276,7 +280,7 @@ final class VoiceReader {
     List<Item> waiting = new ArrayList<Item>();
     int position = 0;
     for (Item item : voice) {
-      if (item.event != null) {
+      if (item.event.isPresent()) {
         kept.addAll(waiting);
         waiting.clear();
         kept.add(item);
@@ -291,10 +295,10 @@ final class VoiceReader {
         taken.put(position, new ArrayList<Item>());
       }
       for (Item before : waiting) {
-        if (before.grace != null) {
-          throw LineCheck.noNoteAfter(before.grace);
+        if (before.grace.isPresent()) {
+          throw LineCheck.noNoteAfter(before.grace.get());
         }
-        boolean isOfVoice = before.direction != null || before.staffChange != null;
+        boolean isOfVoice = before.direction.isPresent() || before.staffChange.isPresent();
         if (isOfVoice || before.isAfterNote()) {
           kept.add(before);
         } else {
@@ -327,11 +331,11 @@ final class VoiceReader {
   private static List<Item> takeSignsAtStart(List<Item> voice) {
     List<Item> signs = new ArrayList<Item>();
     int i = 0;
-    while (voice.get(i).event == null) {
+    while (!voice.get(i).event.isPresent()) {
       Item item = voice.get(i);
-      boolean isBarline = item.barline != null || item.lineBreak != null;
-      boolean isJump = item.jumpSign != null || item.jump != null;
-      if (isBarline || isJump || item.endWords != null) {
+      boolean isBarline = item.barline.isPresent() || item.lineBreak.isPresent();
+      boolean isJump = item.jumpSign.isPresent() || item.jump.isPresent();
+      if (isBarline || isJump || item.endWords.isPresent()) {
         signs.add(voice.remove(i));
       } else {
         i++;
@@ -346,15 +350,17 @@ final class VoiceReader {
    */
   private static List<Item> takeChangesAtEnd(List<Item> voice) {
     List<Item> changes = new ArrayList<Item>();
-    for (int i = voice.size() - 1; voice.get(i).event == null; i--) {
+    for (int i = voice.size() - 1; !voice.get(i).event.isPresent(); i--) {
       Item item = voice.get(i);
-      boolean isSignature = item.key != null || item.time != null || item.timeStyle != null;
-      isSignature |= item.accidentalStyle != null || item.instrument != null;
-      isSignature |= item.staffLook != null || item.transposition != null;
-      isSignature |= item.nameChange != null;
-      isSignature |= item.beamChange != null && !BeamReader.isForVoice(item.beamChange);
-      boolean isForStaff = isSignature || item.clef != null || item.ottava != null;
-      boolean isMark = item.tempo != null || item.rehearsalMark != null || item.startWords != null;
+      boolean isSignature =
+          item.key.isPresent() || item.time.isPresent() || item.timeStyle.isPresent();
+      isSignature |= item.accidentalStyle.isPresent() || item.instrument.isPresent();
+      isSignature |= item.staffLook.isPresent() || item.transposition.isPresent();
+      isSignature |= item.nameChange.isPresent();
+      isSignature |= item.beamChange.isPresent() && !BeamReader.isForVoice(item.beamChange.get());
+      boolean isForStaff = isSignature || item.clef.isPresent() || item.ottava.isPresent();
+      boolean isMark =
+          item.tempo.isPresent() || item.rehearsalMark.isPresent() || item.startWords.isPresent();
       if (isForStaff || isMark) {
         changes.add(0, voice.remove(i));
       }
@@ -366,34 +372,37 @@ final class VoiceReader {
   private static void checkNoStaffChange(List<Item> voice, List<Item> changes) {
     boolean changesStaff = false;
     for (Item item : voice) {
-      changesStaff |= item.staffChange != null;
+      changesStaff |= item.staffChange.isPresent();
     }
     for (Item item : changes) {
-      ParserRuleContext sign = StaffCheck.staffSign(item);
-      if (changesStaff && sign != null) {
+      Optional<ParserRuleContext> sign = StaffCheck.staffSign(item);
+      if (changesStaff && sign.isPresent()) {
         throw CompileError.at(
-            sign, "write this " + sign.start.getText() + " after the >>: the voice changes staves");
+            sign.get(),
+            "write this " + sign.get().start.getText() + " after the >>: the voice changes staves");
       }
     }
   }
 
   /** Two \ottava at the end of the voices must agree, as they are for what follows all of them */
   private static void checkOttavasAtEnd(List<Item> first, List<Item> changes) {
-    LunaParser.OttavaContext before = null;
-    for (int i = first.size() - 1; i >= 0 && before == null; i--) {
-      if (first.get(i).event != null) {
+    Optional<LunaParser.OttavaContext> before = Optional.empty();
+    for (int i = first.size() - 1; i >= 0 && !before.isPresent(); i--) {
+      if (first.get(i).event.isPresent()) {
         break;
       }
       before = first.get(i).ottava;
     }
-    LunaParser.OttavaContext after = null;
+    Optional<LunaParser.OttavaContext> after = Optional.empty();
     for (Item item : changes) {
-      after = item.ottava == null ? after : item.ottava;
+      if (item.ottava.isPresent()) {
+        after = item.ottava;
+      }
     }
-    if (before != null
-        && after != null
-        && SymbolReader.octaves(before) != SymbolReader.octaves(after)) {
-      throw StaffCheck.anotherOne(before, after);
+    if (before.isPresent()
+        && after.isPresent()
+        && SymbolReader.octaves(before.get()) != SymbolReader.octaves(after.get())) {
+      throw StaffCheck.anotherOne(before.get(), after.get());
     }
   }
 }

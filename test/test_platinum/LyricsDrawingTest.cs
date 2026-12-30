@@ -42,7 +42,10 @@ public class LyricsDrawingTest : DrawingTest
     public void LyricsOfTwoVoicesAreInTheOrderTheyAreWritten(string lyrics)
     {
         Assert.That(
-            DrawScore(new HeightReader("letter a", "letter e"), TwoVoices + lyrics),
+            DrawScore(new HeightReader.Builder()
+                .Name("letter a")
+                .Other("letter e")
+                .Build(), TwoVoices + lyrics),
             Is.EqualTo("over"));
     }
 
@@ -52,7 +55,7 @@ public class LyricsDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new HeightReader("letter a", "letter e"),
+                new HeightReader.Builder().Name("letter a").Other("letter e").Build(),
                 @"\new Staff { c'4 d' e' f' } \addlyrics { a } \addlyrics { e }"),
             Is.EqualTo("over"));
     }
@@ -101,7 +104,10 @@ public class LyricsDrawingTest : DrawingTest
     public void NumberOfAVerseMovesTheNotesApart(string staff)
     {
         Assert.That(
-            DrawScore(new ApartReader("letter m", "letter x"), @"\new Staff " + staff),
+            DrawScore(new ApartReader.Builder()
+                .First("letter m")
+                .Second("letter x")
+                .Build(), @"\new Staff " + staff),
             Is.EqualTo("apart"));
     }
 
@@ -111,7 +117,7 @@ public class LyricsDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new ApartReader("letter m", "letter x"),
+                new ApartReader.Builder().First("letter m").Second("letter x").Build(),
                 @"\new Staff { c'8 d' e' f' g'2 } \addlyrics { mmmmmm x y z w }"),
             Is.EqualTo("apart"));
     }
@@ -138,7 +144,7 @@ public class LyricsDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new HeightReader(name, other),
+                new HeightReader.Builder().Name(name).Other(other).Build(),
                 Over + @"\addlyrics { a } \context Lyrics = ""top"" \lyricsto ""v"" { e }"),
             Is.EqualTo(expected));
     }
@@ -149,7 +155,7 @@ public class LyricsDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new HeightReader("letter a", "letter e"),
+                new HeightReader.Builder().Name("letter a").Other("letter e").Build(),
                 @"\new Lyrics \lyricmode { a1 } \new Lyrics \lyricmode { e1 } \new Staff { c'1 }"),
             Is.EqualTo("over"));
     }
@@ -174,7 +180,7 @@ public class LyricsDrawingTest : DrawingTest
     {
         Assert.That(
             DrawScore(
-                new ApartReader("letter m", "letter x"),
+                new ApartReader.Builder().First("letter m").Second("letter x").Build(),
                 staff + @" \new Lyrics \lyricmode { " + syllables.Replace(" m1", "") + " }"),
             Is.EqualTo("apart"));
     }

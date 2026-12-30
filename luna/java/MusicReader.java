@@ -1,11 +1,13 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import luna.Music.Event;
@@ -36,12 +38,15 @@ public class MusicReader {
   private static final int MAX_WHOLES = 20000;
 
   /** Defaults for a staff that does not say otherwise */
-  private static final Clef DEFAULT_CLEF = new Clef("TREBLE", 0, "Plain");
+  private static final Clef DEFAULT_CLEF =
+      new Clef.Builder().name("TREBLE").octaves(0).number("Plain").build();
 
   /** The same for a drum staff */
-  private static final Clef DRUM_CLEF = new Clef("PERCUSSION", 0, "Plain");
+  private static final Clef DRUM_CLEF =
+      new Clef.Builder().name("PERCUSSION").octaves(0).number("Plain").build();
 
-  private static final Key DEFAULT_KEY = new Key("C", "Natural", "Major");
+  private static final Key DEFAULT_KEY =
+      new Key.Builder().letter("C").accidental("Natural").mode("Major").build();
 
   /** Every \tempo so far by the tick it starts at, as those of all staves must agree */
   final Map<Integer, TempoMark> tempos = new HashMap<Integer, TempoMark>();
@@ -88,13 +93,13 @@ public class MusicReader {
     RepeatReader.checkBarlines(music);
     List<StaffSetup> all = new ArrayList<StaffSetup>();
     all.add(settings);
-    Length pickup = BarReader.sharedPickup(all, BarReader.firstTime(times));
+    Optional<Length> pickup = BarReader.sharedPickup(all, BarReader.firstTime(times));
     BarCounter bars =
         BarReader.bars(
             times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
     List<Event> events = eventReader.events(items, bars, settings);
-    List<Token> starts = new ArrayList<Token>();
-    starts.add(null);
+    List<Optional<Token>> starts = new ArrayList<Optional<Token>>();
+    starts.add(Optional.<Token>empty());
     List<List<Event>> notes = new ArrayList<List<Event>>();
     notes.add(events);
     BeamReader.addRules(music, starts, notes);
@@ -116,11 +121,12 @@ public class MusicReader {
     List<Long> before = new ArrayList<Long>();
     for (Item item : items) {
       played += item.ticks();
-      if (item.repeatStart != null) {
+      if (item.repeatStart.isPresent()) {
         before.add(played);
         played = 0;
-      } else if (item.repeatEnd != null) {
-        played = before.remove(before.size() - 1) + played * RepeatReader.passes(item.repeatEnd);
+      } else if (item.repeatEnd.isPresent()) {
+        played =
+            before.remove(before.size() - 1) + played * RepeatReader.passes(item.repeatEnd.get());
       }
       if (played * times > (long) MAX_WHOLES * SymbolReader.TICKS_PER_WHOLE) {
         throw CompileError.at(
@@ -154,8 +160,9 @@ public class MusicReader {
     VoiceReader.checkNames(written);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
-    if (BarReader.sharedTime(settings) != null) {
-      times.put(0, BarReader.sharedTime(settings));
+    Optional<LunaParser.TimeSignatureContext> shared = BarReader.sharedTime(settings);
+    if (shared.isPresent()) {
+      times.put(0, shared.get());
     }
     TreeMap<Integer, Item> endings = new TreeMap<Integer, Item>();
     List<List<Item>> music = new ArrayList<List<Item>>();
@@ -176,7 +183,7 @@ public class MusicReader {
     RepeatReader.checkSameRepeats(music, written);
     RepeatReader.checkTimesOfEndings(music, times);
     RepeatReader.checkBarlines(music);
-    Length pickup = BarReader.sharedPickup(settings, BarReader.firstTime(times));
+    Optional<Length> pickup = BarReader.sharedPickup(settings, BarReader.firstTime(times));
     BarCounter bars =
         BarReader.bars(
             times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
@@ -185,29 +192,39 @@ public class MusicReader {
       StaffSetup staff = settings.get(i);
       Clef clef = staff.isForDrums ? DRUM_CLEF : DEFAULT_CLEF;
       // One that cannot be seen moves no rest either, as in a'4\rest
-      if (staff.clef != null && !staff.isRhythmic) {
-        clef = SymbolReader.clef(staff.clef);
+      if (staff.clef.isPresent() && !staff.isRhythmic) {
+        clef = SymbolReader.clef(staff.clef.get());
       }
-      Key key = staff.key == null ? DEFAULT_KEY : staff.key.key;
+      Key key = !staff.key.isPresent() ? DEFAULT_KEY : staff.key.get().key;
       List<Event> events = eventReader.events(music.get(i), bars, staff);
       List<LyricsLine> lyrics = parts.lyrics(i);
       LyricsReader.add(written.get(i), lyrics, events, bars);
-      InstrumentName name = HeaderReader.instrumentName(written.get(i).with());
+      InstrumentName name = HeaderReader.instrumentName(Optional.ofNullable(written.get(i).with()));
       String kind = StaffReader.kind(written.get(i));
       String whenEmpty = parts.whenEmpty(i);
       String instrument = parts.instrument(i);
       Time time = BarReader.firstTime(times);
       int versesOver = LyricsReader.countOver(lyrics);
       staves.add(
-          new Staff(
-              name, kind, whenEmpty, instrument, clef, key, time, pickup, versesOver, events));
+          new Staff.Builder()
+              .name(name)
+              .kind(kind)
+              .whenEmpty(whenEmpty)
+              .instrument(instrument)
+              .clef(clef)
+              .key(key)
+              .time(time)
+              .pickup(pickup)
+              .versesOver(versesOver)
+              .events(events)
+              .build());
     }
     NameReader.addChanges(music, staves, parts);
-    List<Token> starts = new ArrayList<Token>();
+    List<Optional<Token>> starts = new ArrayList<Optional<Token>>();
     List<List<Event>> notes = new ArrayList<List<Event>>();
     for (int i = 0; i < staves.size(); i++) {
-      LunaParser.TimeSignatureContext time = settings.get(i).time;
-      starts.add(time == null ? null : time.start);
+      Optional<LunaParser.TimeSignatureContext> time = settings.get(i).time;
+      starts.add(time.isPresent() ? Optional.of(time.get().start) : Optional.<Token>empty());
       notes.add(staves.get(i).events);
     }
     BeamReader.addRules(music, starts, notes);
@@ -248,20 +265,20 @@ public class MusicReader {
       settings.get(i).index = i;
       settings.get(i).places = places;
       settings.get(i).stavesWithoutPitches = withoutPitches;
-      Token name = written.get(i).name;
-      if (name == null) {
+      if (!Tree.has(written.get(i).name)) {
         continue;
       }
+      Token name = written.get(i).name;
       StaffSetup staff = settings.get(i);
       if (staff.isForDrums || staff.isRhythmic || staff.isDynamics) {
         withoutPitches.add(name.getText());
       }
-      Integer before = places.put(name.getText(), i);
-      if (before != null) {
+      Optional<Integer> before = Optional.ofNullable(places.put(name.getText(), i));
+      if (before.isPresent()) {
         throw CompileError.at(
             name,
             "the staff on line "
-                + written.get(before).start.getLine()
+                + written.get(before.get()).start.getLine()
                 + " is "
                 + name.getText()
                 + " already: each needs a name of its own");
@@ -279,10 +296,10 @@ public class MusicReader {
     StaffOption.drumStyle(ctx);
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
-      LunaParser.SettingContext setting = start.setting();
-      if (setting == null) {
+      if (!Tree.has(start.setting())) {
         continue;
       }
+      LunaParser.SettingContext setting = start.setting();
       String what = setting.start.getText();
       if (settings.isDynamics) {
         throw CompileError.at(
@@ -294,15 +311,16 @@ public class MusicReader {
             setting, what + " given twice in one staff, first on line " + given.get(what));
       }
       given.put(what, setting.start.getLine());
-      if (setting.clef() != null) {
-        settings.clef = setting.clef();
-      } else if (setting.keySignature() != null) {
+      if (Tree.has(setting.clef())) {
+        settings.clef = Optional.ofNullable(setting.clef());
+      } else if (Tree.has(setting.keySignature())) {
         settings.key =
-            new KeyMark(SymbolReader.key(setting.keySignature()), setting.keySignature());
-      } else if (setting.timeSignature() != null) {
-        settings.time = setting.timeSignature();
-      } else if (setting.pickup() != null) {
-        settings.pickup = setting.pickup();
+            Optional.of(
+                new KeyMark(SymbolReader.key(setting.keySignature()), setting.keySignature()));
+      } else if (Tree.has(setting.timeSignature())) {
+        settings.time = Optional.ofNullable(setting.timeSignature());
+      } else if (Tree.has(setting.pickup())) {
+        settings.pickup = Optional.ofNullable(setting.pickup());
       }
     }
     return settings;

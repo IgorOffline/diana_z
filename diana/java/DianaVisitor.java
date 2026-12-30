@@ -2,6 +2,7 @@ package diana;
 
 import compiler.CompileError;
 import compiler.RustName;
+import compiler.Tree;
 import diana.DianaFunction.Named;
 import diana.DianaFunction.Signature;
 import diana.DianaOperation.Typed;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.antlr.v4.runtime.ParserRuleContext;
 
@@ -72,35 +74,36 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       line("use std::sync::LazyLock;");
       blank();
     }
-    ParserRuleContext before = null;
+    Optional<ParserRuleContext> before = Optional.empty();
     for (ParserRuleContext item : ctx.getRuleContexts(ParserRuleContext.class)) {
-      String test = null;
+      Optional<String> test = Optional.empty();
       if (item instanceof DianaParser.ExpectFailContext) {
-        test = dianaProgram.expectFail((DianaParser.ExpectFailContext) item);
-        if (test.isEmpty()) {
+        test = Optional.of(dianaProgram.expectFail((DianaParser.ExpectFailContext) item));
+        if (test.get().isEmpty()) {
           continue;
         }
       }
       boolean twoVals =
-          before instanceof DianaParser.ValDeclContext
+          before.isPresent()
+              && before.get() instanceof DianaParser.ValDeclContext
               && item instanceof DianaParser.ValDeclContext;
-      if (before != null && !twoVals) {
+      if (before.isPresent() && !twoVals) {
         blank();
       }
-      before = item;
+      before = Optional.of(item);
       calculation.current = item;
       scope.vals.clear();
       scope.vals.putAll(scope.shared);
       if (item instanceof DianaParser.ValDeclContext) {
         sharedVal((DianaParser.ValDeclContext) item);
-      } else if (test != null) {
-        out.append(test);
+      } else if (test.isPresent()) {
+        out.append(test.get());
       } else {
         visit(item);
       }
     }
     calculation.functions.checkOrder(ctx);
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -109,7 +112,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
    * named after the first
    */
   private void sharedVal(DianaParser.ValDeclContext ctx) {
-    if (ctx.VAR() != null) {
+    if (Tree.has(ctx.VAR())) {
       throw CompileError.at(
           ctx, "a var is only allowed in a function, what a file shares is a val");
     }
@@ -121,7 +124,14 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     for (int i = 0; i < names.size(); i++) {
       String read = names.size() == 1 ? "*" + rust : rust + "." + i;
       String name = names.get(i);
-      scope.shared.put(DianaType.base(name), new DianaVal(name, answer.types.get(i), read, false));
+      scope.shared.put(
+          DianaType.base(name),
+          new DianaVal.Builder()
+              .name(name)
+              .type(answer.types.get(i))
+              .rust(read)
+              .isVar(false)
+              .build());
     }
   }
 
@@ -138,8 +148,8 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     for (DianaParser.ValDeclContext val : items.valDecl()) {
       boolean isAbove = val.start.getTokenIndex() < calculation.current.start.getTokenIndex();
       boolean isCalculated =
-          val.calculation().value() == null
-              || val.calculation().fallback() != null
+          !Tree.has(val.calculation().value())
+              || Tree.has(val.calculation().fallback())
               || !val.calculation().operation().isEmpty();
       boolean isWanted = isAbove ? above : below;
       if (isCalculated && isWanted) {
@@ -178,14 +188,14 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               + DianaFunction.count(function.rets));
     }
     line("}");
-    return null;
+    return defaultResult();
   }
 
   /** ret quotient, remainder: last -> return (quotient, last); */
   @Override
   public Void visitRetStmt(DianaParser.RetStmtContext ctx) {
     line(calculation.ret(ctx) + ";");
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -195,11 +205,12 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   @Override
   public Void visitAssertStmt(DianaParser.AssertStmtContext ctx) {
     String name = ctx.name().getText();
-    DianaType.Read read = DianaType.read(name);
-    if (read != null && !scope.vals.containsKey(DianaType.base(name))) {
-      DianaVal meant = scope.vals.get(DianaType.base(read.name));
-      if (meant != null) {
-        throw CompileError.at(ctx.name(), "assert leaves the type out: assert " + meant.name);
+    Optional<DianaType.Read> read = DianaType.read(name);
+    if (read.isPresent() && !scope.vals.containsKey(DianaType.base(name))) {
+      String meant = DianaType.base(read.get().name);
+      if (scope.vals.containsKey(meant)) {
+        throw CompileError.at(
+            ctx.name(), "assert leaves the type out: assert " + scope.vals.get(meant).name);
       }
     }
     DianaVal val = scope.find(name, ctx.name().start, "val");
@@ -211,7 +222,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     boolean isMissing =
         DianaType.isOptional(val.type)
             && values.size() == 1
-            && DianaType.missing(ctx.value(0).getText()) != null;
+            && DianaType.missing(ctx.value(0).getText()).isPresent();
     boolean isAra = DianaType.isAra(inner) && !isMissing;
     if (!isAra && values.size() > 1) {
       throw CompileError.at(
@@ -249,7 +260,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       rust = DianaType.as(val.type, inner, rust);
     }
     line("diana_math::assert_is(\"" + name + "\", &" + val.rust + ", &" + rust + ");");
-    return null;
+    return defaultResult();
   }
 
   /** check_even_fn: 4_u32, on its own -> check_even_fn(4u32); */
@@ -269,7 +280,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
               + ":");
     }
     line(calculation.callRust(function, ctx) + ";");
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -289,7 +300,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     } else {
       dianaProgram.gfxMain(ctx, DianaHeader.title(ctx.header()).getText());
     }
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -299,7 +310,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   @Override
   public Void visitCall(DianaParser.CallContext ctx) {
     String name = ctx.title.getText();
-    if (ctx.FN() != null) {
+    if (Tree.has(ctx.FN())) {
       throw CompileError.at(ctx, "a function of your own is called without call: " + name + ":");
     }
     // gfxMain handles the one in its place, so any gfx_close_after that gets here is misplaced
@@ -323,7 +334,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     } else {
       throw CompileError.at(ctx.title, "unknown function '" + name + "'");
     }
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -359,18 +370,18 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     for (DianaParser.ElseIfContext elseIf : ctx.elseIf()) {
       branch("} else if ", elseIf.cond(), elseIf.statement());
     }
-    if (ctx.elseBlock() != null) {
+    if (Tree.has(ctx.elseBlock())) {
       line("} else {");
       block(ctx.elseBlock().statement());
     }
     line("}");
-    return null;
+    return defaultResult();
   }
 
   /** An if or else if and its block, but not the } after it, as an else may follow */
   private void branch(
       String start, DianaParser.CondContext ctx, List<DianaParser.StatementContext> statements) {
-    DianaVal found = null;
+    Optional<DianaVal> found = Optional.empty();
     String condition;
     if (ctx instanceof DianaParser.QuestionCondContext) {
       DianaParser.QuestionContext question = ((DianaParser.QuestionCondContext) ctx).question();
@@ -388,11 +399,11 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   /** while less count_i32 5_i32 di ... do while, asked again before every round */
   @Override
   public Void visitWhileStmt(DianaParser.WhileStmtContext ctx) {
-    DianaVal found = calculation.found(ctx.question());
+    Optional<DianaVal> found = calculation.found(ctx.question());
     line("while " + calculation.question("while", ctx.question()) + " {");
     block(ctx.statement(), found);
     line("}");
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -406,7 +417,7 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     Typed from = calculation.typed(ctx.from);
     String type;
     String rounds;
-    if (ctx.to == null) {
+    if (!Tree.has(ctx.to)) {
       if (!DianaType.isAra(from.type)) {
         throw CompileError.at(
             from.at,
@@ -422,9 +433,17 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
     }
     DianaName.checkKind(ctx.name().start, name, type);
     line("for " + RustName.of(name) + " in " + rounds + " {");
-    block(ctx.statement(), new DianaVal(name, type, RustName.of(name), false));
+    block(
+        ctx.statement(),
+        Optional.of(
+            new DianaVal.Builder()
+                .name(name)
+                .type(type)
+                .rust(RustName.of(name))
+                .isVar(false)
+                .build()));
     line("}");
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -459,13 +478,13 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
   public Void visitValDecl(DianaParser.ValDeclContext ctx) {
     List<String> names = scope.newNames(ctx.names());
     DianaAnswer answer = calculation.answer(ctx.calculation(), ctx.names());
-    boolean isVar = ctx.VAR() != null;
+    boolean isVar = Tree.has(ctx.VAR());
     List<String> lets = new ArrayList<String>();
     for (int i = 0; i < names.size(); i++) {
       lets.add((isVar ? "mut " : "") + scope.put(names.get(i), answer.types.get(i), isVar));
     }
     line("let " + DianaType.tuple(lets) + " = " + answer.rust + ";");
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -481,9 +500,10 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
             name,
             "'" + name.getText() + "' always stays the same: only what starts as a var can be set");
       }
-      if (set.put(name.getText(), val) != null) {
+      if (set.containsKey(name.getText())) {
         throw CompileError.at(name, "'" + name.getText() + "' is there twice");
       }
+      set.put(name.getText(), val);
     }
     DianaAnswer answer = calculation.answer(ctx.calculation(), ctx.names());
     List<String> rusts = new ArrayList<String>();
@@ -498,29 +518,29 @@ public class DianaVisitor extends DianaParserBaseVisitor<Void> {
       rusts.add(val.rust);
     }
     line(DianaType.tuple(rusts) + " = " + answer.rust + ";");
-    return null;
+    return defaultResult();
   }
 
   void block(List<DianaParser.StatementContext> statements) {
-    block(statements, null);
+    block(statements, Optional.<DianaVal>empty());
   }
 
   /**
    * The vals of a block are gone when it ends
    *
-   * @param own a val the block starts with, or null
+   * @param own a val the block starts with, if any
    */
-  void block(List<DianaParser.StatementContext> statements, DianaVal own) {
+  void block(List<DianaParser.StatementContext> statements, Optional<DianaVal> own) {
     Set<String> before = new HashSet<String>(scope.vals.keySet());
-    if (own != null) {
-      scope.vals.put(own.name, own);
+    if (own.isPresent()) {
+      scope.vals.put(own.get().name, own.get());
     }
     depth++;
     for (int i = 0; i < statements.size(); i++) {
       DianaParser.StatementContext statement = statements.get(i);
       visit(statement);
       boolean isLast = i == statements.size() - 1;
-      if (statement.retStmt() != null && !isLast) {
+      if (Tree.has(statement.retStmt()) && !isLast) {
         throw CompileError.at(statements.get(i + 1), "nothing can come after a ret");
       }
     }

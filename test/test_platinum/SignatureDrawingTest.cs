@@ -56,7 +56,10 @@ public partial class SignatureDrawingTest : DrawingTest
     public void TimeSignaturesWithASignOfTheirOwn_CommonTimeAndNote()
     {
         Assert.That(
-            Draw(new LeftReader("common time", "whole"), CMajor, "4/4", "d1"),
+            Draw(new LeftReader.Builder()
+                .Name("common time")
+                .Other("whole")
+                .Build(), CMajor, "4/4", "d1"),
             Is.EqualTo("farther left"));
     }
 
@@ -258,7 +261,10 @@ public partial class SignatureDrawingTest : DrawingTest
     public void KeysWithMoreThanSevenSharpsOrFlats_ADoubleSharpAndThePlainOnes()
     {
         Assert.That(
-            Draw(new LeftReader("sharp", "double sharp"), @"gis \major", "4/4", "r1"),
+            Draw(new LeftReader.Builder()
+                .Name("sharp")
+                .Other("double sharp")
+                .Build(), @"gis \major", "4/4", "r1"),
             Is.EqualTo("farther left"));
     }
 

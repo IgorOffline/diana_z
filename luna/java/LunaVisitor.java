@@ -71,7 +71,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     } catch (CompileError error) {
       throw withUse(error, ctx, ctx.name.getText());
     }
-    return null;
+    return defaultResult();
   }
 
   /**
@@ -87,11 +87,11 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
       emit(new RustMusic(imports).function(block));
     } catch (CompileError error) {
       if (used.contains(ctx.name.getText())) {
-        return null;
+        return defaultResult();
       }
       throw withUse(error, ctx, ctx.name.getText());
     }
-    return null;
+    return defaultResult();
   }
 
   /**

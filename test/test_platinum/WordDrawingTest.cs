@@ -28,7 +28,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter r", "trill"),
+                new HeightReader.Builder().Name("letter r").Other("trill").Build(),
                 CMajor,
                 "4/4",
                 "d4" + Rit + @"\startTrillSpan d d d\stopTrillSpan\stopTextSpan"),
@@ -40,7 +40,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter a", "letter r"),
+                new HeightReader.Builder().Name("letter a").Other("letter r").Build(),
                 CMajor,
                 "4/4",
                 "d4^\"a\"" + Rit + @" d d d\stopTextSpan"),
@@ -52,7 +52,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter r", "p"),
+                new HeightReader.Builder().Name("letter r").Other("p").Build(),
                 CMajor,
                 "4/4",
                 @"d4\p_" + Rit + @" d d d\stopTextSpan"),
@@ -64,7 +64,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter r", "quarter stem up"),
+                new HeightReader.Builder().Name("letter r").Other("quarter stem up").Build(),
                 CMajor,
                 "4/4",
                 "<< { d'4 e f g } \\\\ { d,4" + Rit + @" d d d\stopTextSpan } >> r1"),
@@ -107,7 +107,10 @@ public partial class WordDrawingTest : DrawingTest
     public void WordsAreOverOrUnderEverythingAtTheirNotes_StartOfWords()
     {
         Assert.That(
-            Draw(new LeftReader("letter A", "head"), CMajor, "4/4", @"r2. <c e>4^""A"""),
+            Draw(new LeftReader.Builder()
+                .Name("letter A")
+                .Other("head")
+                .Build(), CMajor, "4/4", @"r2. <c e>4^""A"""),
             Is.EqualTo("same place"));
     }
 
@@ -119,7 +122,10 @@ public partial class WordDrawingTest : DrawingTest
     public void FirstWordsAreTheNearest(string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("letter A", "letter b"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("letter A")
+                .Other("letter b")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 
@@ -128,7 +134,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter A", "letter b"),
+                new HeightReader.Builder().Name("letter A").Other("letter b").Build(),
                 CMajor,
                 "4/4",
                 @"c''4^""A long one"" c,^""b"" r2"),
@@ -140,7 +146,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter A", "tempo quarter"),
+                new HeightReader.Builder().Name("letter A").Other("tempo quarter").Build(),
                 CMajor,
                 "4/4",
                 @"r4 \tempo 4 = 90 c^""A"" r2"),
@@ -267,7 +273,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "quarter stem down"),
+                new LeftReader.Builder().Name("letter A").Other("quarter stem down").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \repeat volta 2 { \mark \default d4 r2. }"),
@@ -279,7 +285,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "eighth rest"),
+                new LeftReader.Builder().Name("letter A").Other("eighth rest").Build(),
                 CMajor,
                 "4/4",
                 @"r8 \mark \default d4 r8 r2"),
@@ -291,7 +297,7 @@ public partial class WordDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("letter A", "common time"),
+                new LeftReader.Builder().Name("letter A").Other("common time").Build(),
                 CMajor,
                 "4/4",
                 @"r1 \break \mark \default r1"),
@@ -306,7 +312,10 @@ public partial class WordDrawingTest : DrawingTest
         string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("letter A", "letter B"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("letter A")
+                .Other("letter B")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 

@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Music.Event;
 import luna.Sheet.ChangeGroup;
@@ -50,7 +52,7 @@ final class EventReader {
     LineCheck.checkSlides(items);
     LineCheck.checkSlurs(items);
     SpanCheck.checkLines(items);
-    SpanCheck.checkBeams(items, bars, bars.start);
+    SpanCheck.checkBeams(items, Optional.of(bars), bars.start);
     SpanCheck.checkHairpins(items);
     SpanCheck.checkMelismas(items);
     SpanCheck.checkPedals(items, "\\sustainOn", "\\sustainOff");
@@ -59,13 +61,13 @@ final class EventReader {
     List<Event> checked = new ArrayList<Event>();
     ChangeGroup changes = new ChangeGroup();
     int position = 0;
-    Token lastMark = null;
-    Token lastWords = null;
-    Token lastSign = null;
+    Optional<Token> lastMark = Optional.empty();
+    Optional<Token> lastWords = Optional.empty();
+    Optional<Token> lastSign = Optional.empty();
     // The \fine that the music ends at, after which nothing may be played, and why
-    Token endsAt = null;
-    String whyEnds = null;
-    Token lastFine = null;
+    Optional<Token> endsAt = Optional.empty();
+    String whyEnds = "";
+    Optional<Token> lastFine = Optional.empty();
     TreeMap<Integer, Token> fines = new TreeMap<Integer, Token>();
     if (!settings.isDynamics) {
       musicReader.finesOfStaves.add(fines);
@@ -81,28 +83,30 @@ final class EventReader {
     List<LunaParser.RepeatContext> openRepeats = new ArrayList<LunaParser.RepeatContext>();
     List<Integer> repeatPositions = new ArrayList<Integer>();
     List<Integer> endingCounts = new ArrayList<Integer>();
-    Ending ending = null;
+    Optional<Ending> ending = Optional.empty();
     for (Item item : items) {
-      if (item.rehearsalMark != null) {
-        lastMark = item.rehearsalMark.start;
-        changes.mark = musicReader.sharedReader.sharedMark(item.rehearsalMark, position);
-      } else if (item.tempo != null) {
-        changes.tempo = item.tempo.tempo;
-      } else if (item.key != null) {
-        changes.key = item.key.key;
-      } else if (item.clef != null) {
-        changes.clef = SymbolReader.clef(item.clef);
-      } else if (item.staffChange != null) {
-        staff = StaffCheck.place(item.staffChange, settings);
-        changes.staff = staff;
-      } else if (item.time != null) {
-        changes.time = SymbolReader.time(item.time);
-      } else if (item.pickup != null && position > 0) {
-        changes.partial = SymbolReader.written(item.pickup.length());
-      } else if (item.grace != null) {
-        directions.checkBefore(item.grace);
-        changes.grace = directions.withLook(item.grace.grace);
-        noteGrace(position, changes.mark == null ? null : lastMark, lastSign);
+      if (item.rehearsalMark.isPresent()) {
+        lastMark = Optional.of(item.rehearsalMark.get().start);
+        changes.mark =
+            Optional.of(musicReader.sharedReader.sharedMark(item.rehearsalMark.get(), position));
+      } else if (item.tempo.isPresent()) {
+        changes.tempo = Optional.of(item.tempo.get().tempo);
+      } else if (item.key.isPresent()) {
+        changes.key = Optional.of(item.key.get().key);
+      } else if (item.clef.isPresent()) {
+        changes.clef = Optional.of(SymbolReader.clef(item.clef.get()));
+      } else if (item.staffChange.isPresent()) {
+        staff = StaffCheck.place(item.staffChange.get(), settings);
+        changes.staff = Optional.of(staff);
+      } else if (item.time.isPresent()) {
+        changes.time = Optional.of(SymbolReader.time(item.time.get()));
+      } else if (item.pickup.isPresent() && position > 0) {
+        changes.partial = Optional.of(SymbolReader.written(item.pickup.get().length()));
+      } else if (item.grace.isPresent()) {
+        directions.checkBefore(item.grace.get());
+        changes.grace = Optional.of(directions.withLook(item.grace.get().grace));
+        noteGrace(
+            position, changes.mark.isPresent() ? lastMark : Optional.<Token>empty(), lastSign);
       } else if (!item.otherVoices.isEmpty()) {
         staffAround = staff;
         directions = item.isSameVoice ? around.inVoices() : new HandDirection(true);
@@ -115,8 +119,9 @@ final class EventReader {
         for (List<Item> voice : item.otherVoices) {
           List<Event> events = otherVoice(voice, bars, start, staff, settings);
           changes.otherVoices.add(events);
-          if (events.get(0).changes.grace != null) {
-            noteGrace(position, changes.mark == null ? null : lastMark, lastSign);
+          if (events.get(0).changes.grace.isPresent()) {
+            noteGrace(
+                position, changes.mark.isPresent() ? lastMark : Optional.<Token>empty(), lastSign);
           }
         }
       } else if (item.isVoicesEdge) {
@@ -127,23 +132,24 @@ final class EventReader {
         directions = around;
         if (staff != staffAround && !item.isSameVoice) {
           staff = staffAround;
-          changes.staff = staff;
+          changes.staff = Optional.of(staff);
         }
-      } else if (item.repeatStart != null) {
+      } else if (item.repeatStart.isPresent()) {
         changes.repeatStarts++;
-        openRepeats.add(item.repeatStart);
+        openRepeats.add(item.repeatStart.get());
         repeatPositions.add(position);
         endingCounts.add(0);
-        if (RepeatReader.isSegno(item.repeatStart)) {
+        if (RepeatReader.isSegno(item.repeatStart.get())) {
           changes.bySegno = true;
           if (position > 0) {
-            lastSign = item.repeatStart.kind;
-            SharedReader.checkSegnoPlace(lastSign, "a \\repeat segno", position, bars);
+            Token kind = item.repeatStart.get().kind;
+            lastSign = Optional.of(kind);
+            SharedReader.checkSegnoPlace(kind, "a \\repeat segno", position, bars);
             checked.get(checked.size() - 1).changes.sign =
-                musicReader.sharedReader.sharedSign("Segno", 0, lastSign, position);
+                Optional.of(musicReader.sharedReader.sharedSign("Segno", 0, kind, position));
           }
         }
-      } else if (item.repeatEnd != null) {
+      } else if (item.repeatEnd.isPresent()) {
         LunaParser.RepeatContext repeat = openRepeats.remove(openRepeats.size() - 1);
         boolean isAtStart = repeatPositions.remove(repeatPositions.size() - 1) == 0;
         int endingCount = endingCounts.remove(endingCounts.size() - 1);
@@ -164,7 +170,7 @@ final class EventReader {
                     + " \\repeat segno that has it";
           }
         }
-      } else if (item.endingStart != null) {
+      } else if (item.endingStart.isPresent()) {
         changes.ending = item.endingStart;
         ending = item.endingStart;
         LunaParser.RepeatContext repeat = openRepeats.get(openRepeats.size() - 1);
@@ -172,10 +178,12 @@ final class EventReader {
         endingCounts.set(endingCounts.size() - 1, endingCount);
         if (RepeatReader.isSegno(repeat)) {
           changes.bySegno = true;
-          lastSign = repeat.kind;
-          SharedReader.checkSegnoPlace(lastSign, "an ending of a \\repeat segno", position, bars);
+          lastSign = Optional.ofNullable(repeat.kind);
+          SharedReader.checkSegnoPlace(
+              repeat.kind, "an ending of a \\repeat segno", position, bars);
           checked.get(checked.size() - 1).changes.sign =
-              musicReader.sharedReader.sharedSign("Coda", endingCount, lastSign, position);
+              Optional.of(
+                  musicReader.sharedReader.sharedSign("Coda", endingCount, repeat.kind, position));
         }
       } else if (item.isEndingEnd) {
         Event last = checked.get(checked.size() - 1);
@@ -184,87 +192,92 @@ final class EventReader {
         if (RepeatReader.isSegno(repeat)) {
           last.changes.bySegno = true;
           // A \repeat segno has no other one in it, so this is the ending that started last
-          if (ending.goesBack()) {
+          if (ending.get().goesBack()) {
             boolean isAtStart = repeatPositions.get(repeatPositions.size() - 1) == 0;
-            SharedReader.addJumpWords(repeat, ending.count(), true, isAtStart, checked);
+            SharedReader.addJumpWords(repeat, ending.get().count(), true, isAtStart, checked);
           }
         }
-      } else if (item.ottava != null) {
-        changes.ottava = SymbolReader.octaves(item.ottava);
+      } else if (item.ottava.isPresent()) {
+        changes.ottava = Optional.of(SymbolReader.octaves(item.ottava.get()));
       } else if (item.startsCadenza()) {
         changes.startsCadenza = true;
       } else if (item.endsCadenza()) {
         checked.get(checked.size() - 1).changes.endsCadenza = true;
-      } else if (item.timeStyle != null) {
-        changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
-      } else if (item.accidentalStyle != null) {
+      } else if (item.timeStyle.isPresent()) {
+        changes.numericTimes = Optional.of(Tree.has(item.timeStyle.get().NUMERIC_TIMES()));
+      } else if (item.accidentalStyle.isPresent()) {
         changes.accidentalStyle =
-            SymbolReader.accidentalStyle(item.accidentalStyle, settings.isInPiano);
-      } else if (item.staffLook != null) {
-        item.staffLook.checkAfter(changes.grace);
-        changes.staffSigns.add(item.staffLook.change);
-      } else if (item.instrument != null) {
-        changes.instrument = InstrumentReader.instrument(item.instrument);
-      } else if (item.transposition != null) {
-        changes.transposition = SymbolReader.absolute(item.transposition.pitch());
-      } else if (item.lineBreak != null) {
-        SharedReader.addLineBreak(item.lineBreak, checked);
-      } else if (item.jumpSign != null) {
-        lastSign = item.jumpSign.start;
-        SharedReader.checkSignPlace(lastSign, position, bars);
+            Optional.of(
+                SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
+      } else if (item.staffLook.isPresent()) {
+        item.staffLook.get().checkAfter(changes.grace);
+        changes.staffSigns.add(item.staffLook.get().change);
+      } else if (item.instrument.isPresent()) {
+        changes.instrument = Optional.of(InstrumentReader.instrument(item.instrument.get()));
+      } else if (item.transposition.isPresent()) {
+        changes.transposition =
+            Optional.of(SymbolReader.absolute(item.transposition.get().pitch()));
+      } else if (item.lineBreak.isPresent()) {
+        SharedReader.addLineBreak(item.lineBreak.get(), checked);
+      } else if (item.jumpSign.isPresent()) {
+        lastSign = Optional.of(item.jumpSign.get().start);
+        SharedReader.checkSignPlace(item.jumpSign.get().start, position, bars);
         checked.get(checked.size() - 1).changes.sign =
-            musicReader.sharedReader.sharedSign(item.jumpSign, position);
-      } else if (item.startWords != null) {
-        lastWords = item.startWords.start;
-        SharedReader.checkOnlyWords(musicReader.startWords, lastWords, position);
-        changes.startWords = SharedReader.words(item.startWords.words, item.startWords.markup());
-      } else if (item.endWords != null) {
-        musicReader.sharedReader.addEndWords(item.endWords, position, checked);
-      } else if (item.jump != null) {
-        musicReader.sharedReader.addJump(item.jump, position, checked);
-      } else if (item.breath != null) {
-        SharedReader.addBreath(item.breath, checked);
-      } else if (item.afterGrace != null) {
-        checked.get(checked.size() - 1).changes.afterGrace = directions.withLook(item.afterGrace);
-      } else if (item.fine != null) {
+            Optional.of(musicReader.sharedReader.sharedSign(item.jumpSign.get(), position));
+      } else if (item.startWords.isPresent()) {
+        lastWords = Optional.of(item.startWords.get().start);
+        SharedReader.checkOnlyWords(musicReader.startWords, item.startWords.get().start, position);
+        changes.startWords =
+            Optional.of(
+                SharedReader.words(item.startWords.get().words, item.startWords.get().markup()));
+      } else if (item.endWords.isPresent()) {
+        musicReader.sharedReader.addEndWords(item.endWords.get(), position, checked);
+      } else if (item.jump.isPresent()) {
+        musicReader.sharedReader.addJump(item.jump.get(), position, checked);
+      } else if (item.breath.isPresent()) {
+        SharedReader.addBreath(item.breath.get(), checked);
+      } else if (item.afterGrace.isPresent()) {
+        checked.get(checked.size() - 1).changes.afterGrace =
+            Optional.of(directions.withLook(item.afterGrace.get()));
+      } else if (item.fine.isPresent()) {
         SharedReader.addFine(item, checked);
         lastFine = item.fine;
-        fines.put(position, item.fine);
+        fines.put(position, item.fine.get());
         if (!item.isPassFine) {
           endsAt = item.fine;
           whyEnds = "the music ends at this \\fine: nothing can come after it";
         }
-      } else if (item.barline != null) {
+      } else if (item.barline.isPresent()) {
         ChangeGroup last = checked.get(checked.size() - 1).changes;
         // A \section after a \fine leaves its final barline
-        if (!last.isFine || item.barline.SECTION() == null) {
-          last.barline = SymbolReader.barline(item.barline);
+        if (!last.isFine || !Tree.has(item.barline.get().SECTION())) {
+          last.barline = Optional.of(SymbolReader.barline(item.barline.get()));
         }
-      } else if (item.direction != null) {
-        directions.change(item.direction, item.goesOn);
-      } else if (item.beamChange != null && BeamReader.isForVoice(item.beamChange)) {
-        directions.changeBeams(item.beamChange);
-      } else if (item.event != null) {
-        if (endsAt != null) {
-          throw CompileError.at(endsAt, whyEnds);
+      } else if (item.direction.isPresent()) {
+        directions.change(item.direction.get(), item.goesOn);
+      } else if (item.beamChange.isPresent() && BeamReader.isForVoice(item.beamChange.get())) {
+        directions.changeBeams(item.beamChange.get());
+      } else if (item.event.isPresent()) {
+        if (endsAt.isPresent()) {
+          throw CompileError.at(endsAt.get(), whyEnds);
         }
-        directions.addTo(item.event, changes);
-        Event event = item.event.withChanges(changes);
+        directions.addTo(item.event.get(), changes);
+        Event event = item.event.get().withChanges(changes);
         event.isInVoices = isInVoices;
         directions.addLook(event);
         checked.add(event);
         changes = new ChangeGroup();
-        lastSign = null;
+        lastSign = Optional.empty();
         position += item.ticks();
       }
     }
-    if (changes.mark != null) {
+    if (changes.mark.isPresent()) {
       throw CompileError.at(
-          lastMark, "nothing is played at this \\mark: a note or rest must follow");
+          lastMark.get(), "nothing is played at this \\mark: a note or rest must follow");
     }
-    if (changes.startWords != null) {
+    if (changes.startWords.isPresent()) {
       throw CompileError.at(
-          lastWords,
+          lastWords.get(),
           "nothing is played at this \\textMark: a note or rest must follow, or use \\textEndMark");
     }
     return checked;
@@ -274,7 +287,7 @@ final class EventReader {
     BarCheck.checkBars(items, bars, start);
     items = BarCheck.withBars(items, bars, start);
     LineCheck.checkGraces(items);
-    SpanCheck.checkBeams(items, bars, start);
+    SpanCheck.checkBeams(items, Optional.of(bars), start);
     LineCheck.checkTies(items);
     LineCheck.checkSlides(items);
     LineCheck.checkSlurs(items);
@@ -294,76 +307,83 @@ final class EventReader {
     List<Event> events = new ArrayList<Event>();
     ChangeGroup changes = new ChangeGroup();
     if (staff != settings.index) {
-      changes.staff = staff;
+      changes.staff = Optional.of(staff);
     }
     HandDirection directions = new HandDirection(true);
-    Token lastMark = null;
-    Token lastSign = null;
+    Optional<Token> lastMark = Optional.empty();
+    Optional<Token> lastSign = Optional.empty();
     int position = start - bars.start;
     for (Item item : items) {
-      if (item.rehearsalMark != null) {
-        lastMark = item.rehearsalMark.start;
-        changes.mark = musicReader.sharedReader.sharedMark(item.rehearsalMark, position);
-      } else if (item.tempo != null) {
-        changes.tempo = item.tempo.tempo;
-      } else if (item.startWords != null) {
-        SharedReader.checkOnlyWords(musicReader.startWords, item.startWords.start, position);
-        changes.startWords = SharedReader.words(item.startWords.words, item.startWords.markup());
-      } else if (item.endWords != null) {
-        musicReader.sharedReader.addEndWords(item.endWords, position, events);
-      } else if (item.jump != null) {
-        musicReader.sharedReader.addJump(item.jump, position, events);
-      } else if (item.jumpSign != null) {
-        lastSign = item.jumpSign.start;
-        SharedReader.checkSignPlace(lastSign, position, bars);
+      if (item.rehearsalMark.isPresent()) {
+        lastMark = Optional.of(item.rehearsalMark.get().start);
+        changes.mark =
+            Optional.of(musicReader.sharedReader.sharedMark(item.rehearsalMark.get(), position));
+      } else if (item.tempo.isPresent()) {
+        changes.tempo = Optional.of(item.tempo.get().tempo);
+      } else if (item.startWords.isPresent()) {
+        SharedReader.checkOnlyWords(musicReader.startWords, item.startWords.get().start, position);
+        changes.startWords =
+            Optional.of(
+                SharedReader.words(item.startWords.get().words, item.startWords.get().markup()));
+      } else if (item.endWords.isPresent()) {
+        musicReader.sharedReader.addEndWords(item.endWords.get(), position, events);
+      } else if (item.jump.isPresent()) {
+        musicReader.sharedReader.addJump(item.jump.get(), position, events);
+      } else if (item.jumpSign.isPresent()) {
+        lastSign = Optional.of(item.jumpSign.get().start);
+        SharedReader.checkSignPlace(item.jumpSign.get().start, position, bars);
         events.get(events.size() - 1).changes.sign =
-            musicReader.sharedReader.sharedSign(item.jumpSign, position);
-      } else if (item.timeStyle != null) {
-        changes.numericTimes = item.timeStyle.NUMERIC_TIMES() != null;
-      } else if (item.accidentalStyle != null) {
+            Optional.of(musicReader.sharedReader.sharedSign(item.jumpSign.get(), position));
+      } else if (item.timeStyle.isPresent()) {
+        changes.numericTimes = Optional.of(Tree.has(item.timeStyle.get().NUMERIC_TIMES()));
+      } else if (item.accidentalStyle.isPresent()) {
         changes.accidentalStyle =
-            SymbolReader.accidentalStyle(item.accidentalStyle, settings.isInPiano);
-      } else if (item.staffLook != null) {
-        item.staffLook.checkAfter(changes.grace);
-        changes.staffSigns.add(item.staffLook.change);
-      } else if (item.instrument != null) {
-        changes.instrument = InstrumentReader.instrument(item.instrument);
-      } else if (item.transposition != null) {
-        changes.transposition = SymbolReader.absolute(item.transposition.pitch());
-      } else if (item.grace != null) {
-        directions.checkBefore(item.grace);
-        changes.grace = directions.withLook(item.grace.grace);
+            Optional.of(
+                SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
+      } else if (item.staffLook.isPresent()) {
+        item.staffLook.get().checkAfter(changes.grace);
+        changes.staffSigns.add(item.staffLook.get().change);
+      } else if (item.instrument.isPresent()) {
+        changes.instrument = Optional.of(InstrumentReader.instrument(item.instrument.get()));
+      } else if (item.transposition.isPresent()) {
+        changes.transposition =
+            Optional.of(SymbolReader.absolute(item.transposition.get().pitch()));
+      } else if (item.grace.isPresent()) {
+        directions.checkBefore(item.grace.get());
+        changes.grace = Optional.of(directions.withLook(item.grace.get().grace));
         noteGrace(position, lastMark, lastSign);
-      } else if (item.staffChange != null) {
-        changes.staff = StaffCheck.place(item.staffChange, settings);
-      } else if (item.clef != null) {
-        changes.clef = SymbolReader.clef(item.clef);
-      } else if (item.key != null) {
-        changes.key = item.key.key;
-      } else if (item.time != null) {
-        changes.time = SymbolReader.time(item.time);
-      } else if (item.ottava != null) {
-        changes.ottava = SymbolReader.octaves(item.ottava);
-      } else if (item.lineBreak != null) {
-        SharedReader.addLineBreak(item.lineBreak, events);
-      } else if (item.barline != null) {
-        events.get(events.size() - 1).changes.barline = SymbolReader.barline(item.barline);
-      } else if (item.breath != null) {
-        SharedReader.addBreath(item.breath, events);
-      } else if (item.afterGrace != null) {
-        events.get(events.size() - 1).changes.afterGrace = directions.withLook(item.afterGrace);
-      } else if (item.direction != null) {
-        directions.change(item.direction, item.goesOn);
-      } else if (item.beamChange != null && BeamReader.isForVoice(item.beamChange)) {
-        directions.changeBeams(item.beamChange);
-      } else if (item.event != null) {
-        directions.addTo(item.event, changes);
-        Event event = item.event.withChanges(changes);
+      } else if (item.staffChange.isPresent()) {
+        changes.staff = Optional.of(StaffCheck.place(item.staffChange.get(), settings));
+      } else if (item.clef.isPresent()) {
+        changes.clef = Optional.of(SymbolReader.clef(item.clef.get()));
+      } else if (item.key.isPresent()) {
+        changes.key = Optional.of(item.key.get().key);
+      } else if (item.time.isPresent()) {
+        changes.time = Optional.of(SymbolReader.time(item.time.get()));
+      } else if (item.ottava.isPresent()) {
+        changes.ottava = Optional.of(SymbolReader.octaves(item.ottava.get()));
+      } else if (item.lineBreak.isPresent()) {
+        SharedReader.addLineBreak(item.lineBreak.get(), events);
+      } else if (item.barline.isPresent()) {
+        events.get(events.size() - 1).changes.barline =
+            Optional.of(SymbolReader.barline(item.barline.get()));
+      } else if (item.breath.isPresent()) {
+        SharedReader.addBreath(item.breath.get(), events);
+      } else if (item.afterGrace.isPresent()) {
+        events.get(events.size() - 1).changes.afterGrace =
+            Optional.of(directions.withLook(item.afterGrace.get()));
+      } else if (item.direction.isPresent()) {
+        directions.change(item.direction.get(), item.goesOn);
+      } else if (item.beamChange.isPresent() && BeamReader.isForVoice(item.beamChange.get())) {
+        directions.changeBeams(item.beamChange.get());
+      } else if (item.event.isPresent()) {
+        directions.addTo(item.event.get(), changes);
+        Event event = item.event.get().withChanges(changes);
         directions.addLook(event);
         events.add(event);
         changes = new ChangeGroup();
-        lastMark = null;
-        lastSign = null;
+        lastMark = Optional.empty();
+        lastSign = Optional.empty();
         position += item.ticks();
       }
     }
@@ -372,18 +392,18 @@ final class EventReader {
 
   /**
    * Checks the \mark and the \segnoMark or \codaMark right before grace notes at this tick; each is
-   * null when there is none
+   * empty when there is none
    */
-  private void noteGrace(int position, Token mark, Token sign) {
-    if (mark != null) {
+  private void noteGrace(int position, Optional<Token> mark, Optional<Token> sign) {
+    if (mark.isPresent()) {
       SharedMark shared = musicReader.rehearsalMarks.get(position);
       shared.isBeforeGrace = true;
-      SharedReader.checkMarkAndGrace(shared, mark);
+      SharedReader.checkMarkAndGrace(shared, mark.get());
     }
-    if (sign != null) {
+    if (sign.isPresent()) {
       SharedSign shared = musicReader.jumpSigns.get(position);
       shared.isBeforeGrace = true;
-      SharedReader.checkSignAndGrace(shared, sign);
+      SharedReader.checkSignAndGrace(shared, sign.get());
     }
   }
 }

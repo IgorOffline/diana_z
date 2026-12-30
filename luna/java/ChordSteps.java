@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,18 +29,18 @@ final class ChordSteps {
   /**
    * From the lowest to the highest, with step 1 for the root
    *
-   * @param kind the : and what is after it, or null for a major chord
-   * @param removed the ^ and the steps to take out, or null
+   * @param kind the : and what is after it, which the parser leaves out for a major chord
+   * @param removed the ^ and the steps to take out, which the parser may leave out too
    */
   static List<ChordStep> of(Token kind, Token removed) {
-    List<String> parts = kind == null ? new ArrayList<String>() : parts(kind);
+    List<String> parts = Tree.has(kind) ? parts(kind) : new ArrayList<String>();
     int next = 0;
     String word = "";
     if (next < parts.size() && isWord(parts.get(next))) {
       word = parts.get(next);
       next++;
     }
-    ChordStep top = new ChordStep(5, 0);
+    ChordStep top = new ChordStep.Builder().number(5).change(0).build();
     boolean isPower = false;
     Set<Integer> given = new HashSet<Integer>();
     if (next < parts.size() && !isWord(parts.get(next)) && !word.equals("sus")) {
@@ -64,22 +66,25 @@ final class ChordSteps {
       }
       put(steps, step);
     }
-    if (removed != null) {
+    if (Tree.has(removed)) {
       remove(steps, removed);
     }
     if (word.equals("sus") && !given.contains(2) && !given.contains(4)) {
-      put(steps, new ChordStep(4, 0));
+      put(steps, new ChordStep.Builder().number(4).change(0).build());
     }
     // An 11 that is not written would be too close to a major third
-    ChordStep third = ChordStep.find(steps, 3);
-    ChordStep eleventh = ChordStep.find(steps, 11);
+    Optional<ChordStep> third = ChordStep.find(steps, 3);
+    Optional<ChordStep> eleventh = ChordStep.find(steps, 11);
     boolean areClose =
-        third != null && third.change == 0 && eleventh != null && eleventh.change == 0;
+        third.isPresent()
+            && third.get().change == 0
+            && eleventh.isPresent()
+            && eleventh.get().change == 0;
     if (areClose && !given.contains(11)) {
-      steps.remove(eleventh);
+      steps.remove(eleventh.get());
     }
-    if (isPower && !given.contains(3) && third != null) {
-      steps.remove(third);
+    if (isPower && !given.contains(3) && third.isPresent()) {
+      steps.remove(third.get());
     }
     return steps;
   }
@@ -98,7 +103,8 @@ final class ChordSteps {
         at++;
       }
       boolean isFound = part.find(at) && part.start() == at;
-      boolean isNumber = isFound && part.group(1) == null;
+      // The group of a word is empty for a number: java.util.regex says that with null
+      boolean isNumber = isFound && !Optional.ofNullable(part.group(1)).isPresent();
       if (!isFound
           || isDot != (isAfterNumber && isNumber)
           || !isNumber && !isKnown(part.group(1))) {
@@ -135,14 +141,14 @@ final class ChordSteps {
     if (number < 1 || number > ChordStep.MAX || number == 1 && change != 0) {
       throw CompileError.at(kind, "chord " + kind.getText() + KINDS);
     }
-    return new ChordStep(number, change);
+    return new ChordStep.Builder().number(number).change(change).build();
   }
 
   /** 1, 3, 5 and so on as long as they are under this step, and then the step */
   private static List<ChordStep> stacked(ChordStep top) {
     List<ChordStep> steps = new ArrayList<ChordStep>();
     for (int number = 1; number < top.number; number += 2) {
-      steps.add(new ChordStep(number, 0));
+      steps.add(new ChordStep.Builder().number(number).change(0).build());
     }
     steps.add(top);
     return steps;
@@ -151,31 +157,37 @@ final class ChordSteps {
   /** What a word such as m does to the steps that are there */
   private static void change(List<ChordStep> steps, String word) {
     if (word.equals("m")) {
-      replace(steps, new ChordStep(3, -1));
+      replace(steps, new ChordStep.Builder().number(3).change(-1).build());
     } else if (word.equals("dim")) {
-      replace(steps, new ChordStep(3, -1));
-      replace(steps, new ChordStep(5, -1));
-      replace(steps, new ChordStep(7, -1));
+      replace(steps, new ChordStep.Builder().number(3).change(-1).build());
+      replace(steps, new ChordStep.Builder().number(5).change(-1).build());
+      replace(steps, new ChordStep.Builder().number(7).change(-1).build());
     } else if (word.equals("aug")) {
-      replace(steps, new ChordStep(3, 0));
-      replace(steps, new ChordStep(5, 1));
+      replace(steps, new ChordStep.Builder().number(3).change(0).build());
+      replace(steps, new ChordStep.Builder().number(5).change(1).build());
     } else if (word.equals("maj")) {
-      put(steps, new ChordStep(7, 1));
+      put(steps, new ChordStep.Builder().number(7).change(1).build());
     } else if (word.equals("sus")) {
-      steps.remove(ChordStep.find(steps, 3));
+      Optional<ChordStep> third = ChordStep.find(steps, 3);
+      if (third.isPresent()) {
+        steps.remove(third.get());
+      }
     }
   }
 
   /** Only when the chord has a step with this number */
   private static void replace(List<ChordStep> steps, ChordStep step) {
-    if (ChordStep.find(steps, step.number) != null) {
+    if (ChordStep.find(steps, step.number).isPresent()) {
       put(steps, step);
     }
   }
 
   /** Adds this step at its place, instead of the one with the same number if there is one */
   private static void put(List<ChordStep> steps, ChordStep step) {
-    steps.remove(ChordStep.find(steps, step.number));
+    Optional<ChordStep> before = ChordStep.find(steps, step.number);
+    if (before.isPresent()) {
+      steps.remove(before.get());
+    }
     int at = 0;
     while (at < steps.size() && steps.get(at).number < step.number) {
       at++;
@@ -196,12 +208,12 @@ final class ChordSteps {
         throw CompileError.at(
             removed, "a chord is named after its root, so it cannot be taken out");
       }
-      ChordStep step = ChordStep.find(steps, number);
-      if (step == null) {
+      Optional<ChordStep> step = ChordStep.find(steps, number);
+      if (!step.isPresent()) {
         throw CompileError.at(
             removed, "this chord has no step " + number + " that could be taken out");
       }
-      steps.remove(step);
+      steps.remove(step.get());
     }
   }
 }

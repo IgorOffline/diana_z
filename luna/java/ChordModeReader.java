@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.MarkGroup;
 import luna.Music.Note;
 import luna.Music.Pitch;
@@ -26,7 +28,8 @@ final class ChordModeReader {
    * change them, and goes on after it as if they were not there
    */
   List<Item> chordMode(LunaParser.ChordModeContext ctx) {
-    if (reader.isInDrumMode || reader.staff != null && StaffReader.isForDrums(reader.staff)) {
+    if (reader.isInDrumMode
+        || reader.staff.isPresent() && StaffReader.isForDrums(reader.staff.get())) {
       throw CompileError.at(ctx, "drums have no chords, so there is no \\chordmode for them");
     }
     return chords(ctx.chordEvent());
@@ -35,24 +38,24 @@ final class ChordModeReader {
   List<Item> chords(List<LunaParser.ChordEventContext> written) {
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.ChordEventContext chord : written) {
-      if (chord.BAR_CHECK() != null) {
+      if (Tree.has(chord.BAR_CHECK())) {
         items.add(Item.barCheck(chord.BAR_CHECK().getSymbol()));
         continue;
       }
-      if (chord.chordStyle() != null) {
+      if (Tree.has(chord.chordStyle())) {
         if (!reader.isInChordNames) {
           throw noChordNames(chord.start);
         }
         items.add(Item.chordStyle(chord.start));
         continue;
       }
-      ParserRuleContext root = chord.pitch() == null ? chord : chord.pitch();
+      ParserRuleContext root = !Tree.has(chord.pitch()) ? chord : chord.pitch();
       Length length = reader.pitchReader.length(chord.length(), root, root.start.getText());
       MarkTokenGroup tokens = new MarkTokenGroup();
-      tokens.start = chord.start;
-      if (chord.REST() != null) {
-        items.add(Item.event(new Rest(length, null, new MarkGroup()), tokens));
-      } else if (chord.SKIP_REST() != null) {
+      tokens.start = Optional.of(chord.start);
+      if (Tree.has(chord.REST())) {
+        items.add(Item.event(new Rest(length, Optional.<Pitch>empty(), new MarkGroup()), tokens));
+      } else if (Tree.has(chord.SKIP_REST())) {
         items.add(Item.event(new Skip(length, new MarkGroup()), tokens));
       } else {
         items.add(chordOf(chord, length, tokens));
@@ -66,17 +69,20 @@ final class ChordModeReader {
     for (Pitch pitch : ChordReader.pitches(ctx)) {
       pitches.add(reader.pitchReader.transposed(pitch, ctx.pitch().NOTE_NAME().getSymbol()));
     }
-    reader.lastChord = pitches;
-    reader.lastNotes = pitches;
+    reader.lastChord = Optional.of(pitches);
+    reader.lastNotes = Optional.of(pitches);
     reader.lastChordMarks = new MarkGroup();
     reader.lastNotesMarks = reader.lastChordMarks;
     MarkGroup marks = reader.lastChordMarks;
-    marks.namedNotes = new ArrayList<Pitch>();
+    List<Pitch> named = new ArrayList<Pitch>();
     for (Pitch pitch : ChordReader.named(ctx)) {
-      marks.namedNotes.add(reader.pitchReader.transposed(pitch, ctx.pitch().start));
+      named.add(reader.pitchReader.transposed(pitch, ctx.pitch().start));
     }
-    Pitch bass = ChordReader.namedBass(ctx);
-    marks.namedBass = bass == null ? null : reader.pitchReader.transposed(bass, ctx.pitch().start);
+    marks.namedNotes = Optional.of(named);
+    Optional<Pitch> bass = ChordReader.namedBass(ctx);
+    if (bass.isPresent()) {
+      marks.namedBass = Optional.of(reader.pitchReader.transposed(bass.get(), ctx.pitch().start));
+    }
     Item item = Item.event(new Note(pitches, length, marks), tokens);
     item.isChord = true;
     return item;
@@ -90,30 +96,30 @@ final class ChordModeReader {
       throw CompileError.at(
           marks.get(0), "the names of chords have no signs: write this one at a note of a staff");
     }
-    if (event.repeat() != null && event.repeat().UNFOLD() == null) {
+    if (Tree.has(event.repeat()) && !Tree.has(event.repeat().UNFOLD())) {
       throw CompileError.at(
           event,
           "the names of chords follow the repeats of the staves: write them once here, or use"
               + " \\repeat unfold");
     }
     boolean isChord =
-        event.note() != null
-            || event.sameNote() != null
-            || event.chord() != null
-            || event.sameChord() != null
-            || event.rest() != null
-            || event.skipRest() != null
-            || event.skipLength() != null
-            || event.chordMode() != null;
+        Tree.has(event.note())
+            || Tree.has(event.sameNote())
+            || Tree.has(event.chord())
+            || Tree.has(event.sameChord())
+            || Tree.has(event.rest())
+            || Tree.has(event.skipRest())
+            || Tree.has(event.skipLength())
+            || Tree.has(event.chordMode());
     boolean isAround =
-        event.repeat() != null
-            || event.relative() != null
-            || event.fixed() != null
-            || event.transpose() != null
-            || event.tuplet() != null
-            || event.scaled() != null
-            || event.named() != null;
-    if (!isChord && !isAround && event.barCheck() == null && event.chordStyle() == null) {
+        Tree.has(event.repeat())
+            || Tree.has(event.relative())
+            || Tree.has(event.fixed())
+            || Tree.has(event.transpose())
+            || Tree.has(event.tuplet())
+            || Tree.has(event.scaled())
+            || Tree.has(event.named());
+    if (!isChord && !isAround && !Tree.has(event.barCheck()) && !Tree.has(event.chordStyle())) {
       throw CompileError.at(
           event,
           "a \\new ChordNames has only chords such as <c e g>1 or \\chordmode { c1 g:7 }, notes, r"

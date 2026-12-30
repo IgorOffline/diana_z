@@ -4,6 +4,7 @@ import compiler.RustName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import luna.Marking.StaffSignChange;
 import luna.Marking.TextPart;
@@ -133,28 +134,30 @@ public class RustMusic {
   /** ChordName::of("D", Accidental::Natural).with_quality("m").with_raised_words("7") */
   String chordName(ChordName name) {
     imports.add("ChordName");
-    if (name.root == null) {
+    if (!name.root.isPresent()) {
       return "ChordName::no_chord()";
     }
     imports.add("Accidental");
-    String rust = "ChordName::of(\"" + name.root + "\", Accidental::" + name.accidental + ")";
+    String rust =
+        "ChordName::of(\"" + name.root.get() + "\", Accidental::" + name.accidental.get() + ")";
     if (!name.quality.isEmpty()) {
       rust += ".with_quality(\"" + name.quality + "\")";
     }
     for (RaisedStep raised : name.raised) {
-      if (raised.sign != null) {
+      if (raised.sign.isPresent()) {
         imports.add("ChordSign");
-        rust += ".with_raised(ChordSign::" + raised.sign + ")";
-      } else if (raised.accidental == null) {
+        rust += ".with_raised(ChordSign::" + raised.sign.get() + ")";
+      } else if (!raised.accidental.isPresent()) {
         rust += ".with_raised_words(\"" + raised.before + "\")";
       } else {
-        String accidental = "Accidental::" + raised.accidental;
-        String step = "\"" + raised.before + "\", " + accidental + ", \"" + raised.number + "\"";
+        String accidental = "Accidental::" + raised.accidental.get();
+        String step =
+            "\"" + raised.before + "\", " + accidental + ", \"" + raised.number.get() + "\"";
         rust += ".with_raised_step(" + step + ")";
       }
     }
-    if (name.bass != null) {
-      rust += ".over(\"" + name.bass + "\", Accidental::" + name.bassAccidental + ")";
+    if (name.bass.isPresent()) {
+      rust += ".over(\"" + name.bass.get() + "\", Accidental::" + name.bassAccidental.get() + ")";
     }
     return rust;
   }
@@ -195,7 +198,12 @@ public class RustMusic {
     lines.add("        heading: Heading {");
     for (String field : Header.FIELDS) {
       if (header.words.containsKey(field)) {
-        lines.add("            " + field + ": " + optional(header.words.get(field)) + ",");
+        lines.add(
+            "            "
+                + field
+                + ": "
+                + optional(Optional.ofNullable(header.words.get(field)))
+                + ",");
       }
     }
     if (header.words.size() < Header.FIELDS.size()) {
@@ -206,8 +214,8 @@ public class RustMusic {
   }
 
   /** SymbolReader refuses the characters that would need a backslash */
-  private static String optional(String words) {
-    return words == null ? "None" : "Some(\"" + words + "\".to_string())";
+  private static String optional(Optional<String> words) {
+    return words.isPresent() ? "Some(\"" + words.get() + "\".to_string())" : "None";
   }
 
   /** Staff { name, kind, when_empty, instrument, clef, key, time, pickup, verses_over, events } */
@@ -234,7 +242,7 @@ public class RustMusic {
     lines.add(indent + "    clef: " + clef(staff.clef) + ",");
     lines.add(indent + "    key: " + key(staff.key) + ",");
     lines.add(indent + "    time: " + time(staff.time) + ",");
-    String pickup = staff.pickup == null ? "None" : "Some(" + length(staff.pickup) + ")";
+    String pickup = !staff.pickup.isPresent() ? "None" : "Some(" + length(staff.pickup.get()) + ")";
     lines.add(indent + "    pickup: " + pickup + ",");
     lines.add(indent + "    verses_over: " + staff.versesOver + ",");
     lines.addAll(eventVec(indent + "    ", "events: ", staff.events));
@@ -282,7 +290,7 @@ public class RustMusic {
       BarRest rest = (BarRest) event;
       imports.addAll(Arrays.asList("Duration", "Time"));
       return "Event::bar_rest("
-          + time(rest.time)
+          + time(rest.time.get())
           + ")"
           + changes(event.changes)
           + rustMark.marks(event)
@@ -291,7 +299,8 @@ public class RustMusic {
           + (rest.goesOn ? ".going_on(" + rest.isCompressed + ")" : "");
     }
     if (!(event instanceof Note)) {
-      Pitch height = event instanceof Rest ? ((Rest) event).pitch : null;
+      Optional<Pitch> height =
+          event instanceof Rest ? ((Rest) event).pitch : Optional.<Pitch>empty();
       return (event instanceof Skip ? "Event::skip(" : "Event::rest(")
           + length(event.length)
           + ")"
@@ -299,7 +308,7 @@ public class RustMusic {
           + rustMark.marks(event)
           + rustMark.sides(event.changes.sides)
           + rustMark.styles(event.changes.styles)
-          + (height == null ? "" : ".at_pitch(" + pitch(height) + ")");
+          + (height.isPresent() ? ".at_pitch(" + pitch(height.get()) + ")" : "");
     }
     Note note = (Note) event;
     List<String> pitches = new ArrayList<String>();
@@ -311,9 +320,9 @@ public class RustMusic {
     boolean areDrums = DrumReader.areDrums(note.pitches);
     String one = areDrums ? "Event::drum(" : "Event::note(";
     String several = areDrums ? "Event::drums(vec![" : "Event::chord(vec![";
-    if (areDrums && !note.pitches.get(0).drumStyle.equals("Set")) {
+    if (areDrums && !note.pitches.get(0).drumStyle.get().equals("Set")) {
       imports.add("DrumStyle");
-      String style = "DrumStyle::" + note.pitches.get(0).drumStyle + ", ";
+      String style = "DrumStyle::" + note.pitches.get(0).drumStyle.get() + ", ";
       one = "Event::drum_in(" + style;
       several = "Event::drums_in(" + style + "vec![";
     }
@@ -336,73 +345,78 @@ public class RustMusic {
    */
   private String changes(ChangeGroup changes) {
     String rust = "";
-    if (changes.tempo != null) {
-      Tempo tempo = changes.tempo;
-      if (tempo.beat != null) {
+    if (changes.tempo.isPresent()) {
+      Tempo tempo = changes.tempo.get();
+      if (tempo.beat.isPresent()) {
         imports.add("Tempo");
-        rust += ".with_tempo(Tempo::new(" + length(tempo.beat) + ", " + tempo.perMinute + ")";
+        rust += ".with_tempo(Tempo::new(" + length(tempo.beat.get()) + ", " + tempo.perMinute + ")";
         rust += tempo.fastest > tempo.perMinute ? ".up_to(" + tempo.fastest + ")" : "";
         rust += ")";
       }
       // SymbolReader refuses the characters that would need a backslash
-      if (tempo.words != null) {
-        TextPart first = tempo.words.get(0);
+      if (tempo.words.isPresent()) {
+        List<TextPart> words = tempo.words.get();
+        TextPart first = words.get(0);
         boolean isUsual = first.isBold && !first.isItalic && first.size == 0;
         rust +=
-            tempo.words.size() == 1 && isUsual
+            words.size() == 1 && isUsual
                 ? ".with_tempo_words(\"" + first.words + "\")"
-                : ".with_styled_tempo_words(" + rustMark.textParts(tempo.words) + ")";
+                : ".with_styled_tempo_words(" + rustMark.textParts(words) + ")";
       }
     }
-    if (changes.key != null) {
+    if (changes.key.isPresent()) {
       imports.addAll(Arrays.asList("Accidental", "Key", "Letter", "Mode"));
-      rust += ".with_key(" + key(changes.key) + ")";
+      rust += ".with_key(" + key(changes.key.get()) + ")";
     }
-    if (changes.clef != null) {
+    if (changes.clef.isPresent()) {
       imports.add("Clef");
-      rust += ".with_clef(" + clef(changes.clef) + ")";
+      rust += ".with_clef(" + clef(changes.clef.get()) + ")";
     }
-    if (changes.time != null) {
+    if (changes.time.isPresent()) {
       imports.addAll(Arrays.asList("Time", "Duration"));
-      rust += ".with_time(" + time(changes.time) + ")";
+      rust += ".with_time(" + time(changes.time.get()) + ")";
     }
-    rust += changes.startWords == null ? "" : rustMark.wordsAt("before", changes.startWords);
-    if (changes.mark != null) {
-      RehearsalMark mark = changes.mark;
-      if (mark.words == null) {
+    if (changes.startWords.isPresent()) {
+      rust += rustMark.wordsAt("before", changes.startWords.get());
+    }
+    if (changes.mark.isPresent()) {
+      RehearsalMark mark = changes.mark.get();
+      if (!mark.words.isPresent()) {
         rust += ".with_mark(" + mark.number + ")";
-      } else if (mark.words.size() == 1 && mark.words.get(0).isPlain()) {
-        rust += ".with_mark_words(\"" + mark.words.get(0).words + "\")";
+      } else if (mark.words.get().size() == 1 && mark.words.get().get(0).isPlain()) {
+        rust += ".with_mark_words(\"" + mark.words.get().get(0).words + "\")";
       } else {
-        rust += ".with_styled_mark_words(" + rustMark.textParts(mark.words) + ")";
+        rust += ".with_styled_mark_words(" + rustMark.textParts(mark.words.get()) + ")";
       }
     }
-    rust += changes.numericTimes == null ? "" : ".with_numeric_times(" + changes.numericTimes + ")";
-    if (changes.accidentalStyle != null) {
+    if (changes.numericTimes.isPresent()) {
+      rust += ".with_numeric_times(" + changes.numericTimes.get() + ")";
+    }
+    if (changes.accidentalStyle.isPresent()) {
       imports.add("AccidentalStyle");
-      rust += ".with_accidental_style(AccidentalStyle::" + changes.accidentalStyle + ")";
+      rust += ".with_accidental_style(AccidentalStyle::" + changes.accidentalStyle.get() + ")";
     }
     for (StaffSignChange each : changes.staffSigns) {
       imports.addAll(Arrays.asList("StaffSign", "SignLook", "LookSpan"));
       rust += ".with_staff_sign(StaffSign::" + each.sign;
       rust += ", SignLook::" + each.look + ", LookSpan::" + each.span + ")";
     }
-    if (changes.instrument != null) {
+    if (changes.instrument.isPresent()) {
       imports.add("Instrument");
-      rust += ".with_instrument(Instrument::" + changes.instrument + ")";
+      rust += ".with_instrument(Instrument::" + changes.instrument.get() + ")";
     }
-    if (changes.transposition != null) {
-      rust += ".with_transposition(" + pitch(changes.transposition) + ")";
+    if (changes.transposition.isPresent()) {
+      rust += ".with_transposition(" + pitch(changes.transposition.get()) + ")";
     }
-    if (changes.partial != null) {
+    if (changes.partial.isPresent()) {
       imports.addAll(Arrays.asList("Length", "Duration"));
-      rust += ".with_partial(" + length(changes.partial) + ")";
+      rust += ".with_partial(" + length(changes.partial.get()) + ")";
     }
     rust += changes.startsCadenza ? ".cadenza_start()" : "";
     rust += changes.endsCadenza ? ".cadenza_end()" : "";
-    rust += changes.staff == null ? "" : ".with_staff(" + changes.staff + ")";
-    rust += changes.ottava == null ? "" : ".with_ottava(" + changes.ottava + ")";
-    rust += changes.grace == null ? "" : ".with_grace(" + grace(changes.grace) + ")";
+    rust += !changes.staff.isPresent() ? "" : ".with_staff(" + changes.staff.get() + ")";
+    rust += !changes.ottava.isPresent() ? "" : ".with_ottava(" + changes.ottava.get() + ")";
+    rust += !changes.grace.isPresent() ? "" : ".with_grace(" + grace(changes.grace.get()) + ")";
     for (List<Event> voice : changes.otherVoices) {
       List<String> events = new ArrayList<String>();
       for (Event event : voice) {
@@ -414,8 +428,8 @@ public class RustMusic {
     for (Integer passes : changes.passes) {
       rust += ".repeat_end(" + passes + ")";
     }
-    if (changes.ending != null) {
-      Ending ending = changes.ending;
+    if (changes.ending.isPresent()) {
+      Ending ending = changes.ending.get();
       imports.add("Ending");
       int[] first = ending.ranges.get(0);
       rust +=
@@ -443,21 +457,31 @@ public class RustMusic {
     if (changes.hasNoPageBreak) {
       rust += ".with_no_page_break_after()";
     }
-    if (changes.sign != null) {
+    if (changes.sign.isPresent()) {
       imports.add("JumpSign");
-      rust += ".with_sign_after(JumpSign::" + changes.sign.kind + "(" + changes.sign.number + "))";
+      rust +=
+          ".with_sign_after(JumpSign::"
+              + changes.sign.get().kind
+              + "("
+              + changes.sign.get().number
+              + "))";
     }
-    rust += changes.endWords == null ? "" : rustMark.wordsAt("after", changes.endWords);
-    rust += changes.jumpWords == null ? "" : ".with_jump_after(\"" + changes.jumpWords + "\")";
-    rust +=
-        changes.afterGrace == null ? "" : ".with_after_grace(" + grace(changes.afterGrace) + ")";
-    if (changes.breath != null) {
+    if (changes.endWords.isPresent()) {
+      rust += rustMark.wordsAt("after", changes.endWords.get());
+    }
+    if (changes.jumpWords.isPresent()) {
+      rust += ".with_jump_after(\"" + changes.jumpWords.get() + "\")";
+    }
+    if (changes.afterGrace.isPresent()) {
+      rust += ".with_after_grace(" + grace(changes.afterGrace.get()) + ")";
+    }
+    if (changes.breath.isPresent()) {
       imports.add("BreathMark");
-      rust += ".with_breath_after(BreathMark::" + changes.breath + ")";
+      rust += ".with_breath_after(BreathMark::" + changes.breath.get() + ")";
     }
-    if (changes.barline != null) {
+    if (changes.barline.isPresent()) {
       imports.add("Barline");
-      rust += ".with_barline_after(Barline::" + changes.barline + ")";
+      rust += ".with_barline_after(Barline::" + changes.barline.get() + ")";
     }
     return rust;
   }
@@ -479,9 +503,9 @@ public class RustMusic {
 
   /** Pitch::new(Letter::F, Accidental::Sharp, 4), or Drum::Snare */
   String pitch(Pitch pitch) {
-    if (pitch.drum != null) {
+    if (pitch.drum.isPresent()) {
       imports.add("Drum");
-      return "Drum::" + pitch.drum;
+      return "Drum::" + pitch.drum.get();
     }
     imports.addAll(Arrays.asList("Accidental", "Letter", "Pitch"));
     return "Pitch::new(Letter::"
@@ -518,22 +542,23 @@ public class RustMusic {
   /** .beamed_by(&[3, 2, 2]), .beamed_by_beat() and .with_divided_beam() */
   static String beamRule(BeamRule rule) {
     String rust = "";
-    if (rule.beats != null) {
-      rust += ".beamed_by(&" + rule.beats + ")";
+    if (rule.beats.isPresent()) {
+      rust += ".beamed_by(&" + rule.beats.get() + ")";
     }
-    if (rule.isOnlyByBeat != null) {
+    if (rule.isOnlyByBeat.isPresent()) {
       rust += ".beamed_by_beat()";
     }
-    if (rule.isDivided != null && rule.isDivided) {
+    if (rule.isDivided.isPresent() && rule.isDivided.get()) {
       rust += ".with_divided_beam()";
     }
     return rust;
   }
 
-  private static String tuplet(Tuplet tuplet, String name) {
-    if (tuplet == null) {
+  private static String tuplet(Optional<Tuplet> optional, String name) {
+    if (!optional.isPresent()) {
       return "";
     }
+    Tuplet tuplet = optional.get();
     String call = ".in_" + name;
     if (tuplet.isLast) {
       call = (tuplet.isPart ? ".ends_part_of_" : ".ends_") + name;

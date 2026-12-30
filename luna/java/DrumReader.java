@@ -1,11 +1,13 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Music.Pitch;
 import org.antlr.v4.runtime.Token;
@@ -130,37 +132,37 @@ final class DrumReader {
     }
   }
 
-  /** #timbales-style -> Timbales; null for a name that is not that of a style */
-  static String style(String name) {
-    return STYLES.get(name);
+  /** #timbales-style -> Timbales; empty for a name that is not that of a style */
+  static Optional<String> style(String name) {
+    return Optional.ofNullable(STYLES.get(name));
   }
 
   /** Whether it is the name of a drum, such as sn, and not of a pitch */
   static boolean isDrum(LunaParser.PitchContext ctx) {
-    return ctx.DRUM_NAME() != null;
+    return Tree.has(ctx.DRUM_NAME());
   }
 
   /** Whether these are drums: the notes of one chord are all drums, or none of them is */
   static boolean areDrums(List<Pitch> pitches) {
-    return !pitches.isEmpty() && pitches.get(0).drum != null;
+    return !pitches.isEmpty() && pitches.get(0).drum.isPresent();
   }
 
   /**
    * sn -> the snare, a step over the middle line, where the percussion clef has a D4
    *
-   * @param staff what the drum is on, or null in a music block, which can be for any drums
+   * @param staff what the drum is on, or empty in a music block, which can be for any drums
    */
-  static Pitch drum(LunaParser.PitchContext ctx, LunaParser.StaffContext staff) {
+  static Pitch drum(LunaParser.PitchContext ctx, Optional<LunaParser.StaffContext> staff) {
     String name = ctx.DRUM_NAME().getText();
     if (!ctx.octave().isEmpty()) {
       throw CompileError.at(
           ctx.octave(0), "a drum has no octaves: leave out this " + ctx.octave(0).getText());
     }
     String drum = DRUMS.get(name);
-    String style = staff == null ? "Set" : StaffOption.drumStyle(staff);
-    Integer place = PLACES.get(style).get(drum);
+    String style = staff.isPresent() ? StaffOption.drumStyle(staff.get()) : "Set";
+    boolean hasPlace = PLACES.get(style).containsKey(drum);
     String others = stylesWith(drum);
-    if (place == null && staff != null && !others.isEmpty()) {
+    if (!hasPlace && staff.isPresent() && !others.isEmpty()) {
       throw CompileError.at(
           ctx,
           "this staff has no place for a "
@@ -170,7 +172,7 @@ final class DrumReader {
               + " }");
     }
     // Those that no style knows, such as whistles, are in the middle of any staff
-    return Pitch.ofDrum(name, drum, style, place == null ? 0 : place);
+    return Pitch.ofDrum(name, drum, style, hasPlace ? PLACES.get(style).get(drum) : 0);
   }
 
   /** "#bongos-style, #congas-style or #timbales-style": those that know this drum */
@@ -190,7 +192,7 @@ final class DrumReader {
 
   /** Whether the staff that it is on is not known, as in a music block, and so not its place */
   private static boolean isWithoutPlace(Pitch drum) {
-    return !PLACES.get(drum.drumStyle).containsKey(drum.drum);
+    return !PLACES.get(drum.drumStyle.get()).containsKey(drum.drum.get());
   }
 
   /**
@@ -198,10 +200,13 @@ final class DrumReader {
    * top of the other, and two that both have the sign of an open hi-hat
    */
   static void checkPlace(
-      LunaParser.PitchContext ctx, List<Pitch> others, Pitch drum, LunaParser.StaffContext staff) {
+      LunaParser.PitchContext ctx,
+      List<Pitch> others,
+      Pitch drum,
+      Optional<LunaParser.StaffContext> staff) {
     for (Pitch other : others) {
       boolean isInAnyPlace = isWithoutPlace(other) || isWithoutPlace(drum);
-      if (other.steps() == drum.steps() && !(staff == null && isInAnyPlace)) {
+      if (other.steps() == drum.steps() && !(!staff.isPresent() && isInAnyPlace)) {
         throw CompileError.at(
             ctx,
             other
@@ -209,41 +214,42 @@ final class DrumReader {
                 + drum
                 + " have the same place on the staff, so they cannot be in one chord");
       }
-      boolean isInSet = drum.drumStyle.equals("Set");
-      if (isInSet && sign(drum) != null && sign(drum).equals(sign(other))) {
+      boolean isInSet = drum.drumStyle.get().equals("Set");
+      if (isInSet && sign(drum).isPresent() && sign(drum).equals(sign(other))) {
         throw CompileError.at(
             ctx, other + " and " + drum + " both have the sign of an open hi-hat: use one of them");
       }
     }
   }
 
-  /** The sign that this drum always has, as it is written at other notes; null for most */
-  private static String sign(Pitch drum) {
+  /** The sign that this drum always has, as it is written at other notes; empty for most */
+  private static Optional<String> sign(Pitch drum) {
     if (isWithoutPlace(drum)) {
-      return null;
+      return Optional.empty();
     }
-    switch (drum.drum) {
+    String name = drum.drum.get();
+    switch (name) {
       case "ShortGuiro":
-        return "\\staccato";
+        return Optional.of("\\staccato");
       case "LongGuiro":
-        return "\\tenuto";
+        return Optional.of("\\tenuto");
       case "ClosedHiHat":
-        return "\\stopped";
+        return Optional.of("\\stopped");
       case "SplashHiHat":
-        return "\\open";
+        return Optional.of("\\open");
       default:
         break;
     }
-    if (drum.drum.startsWith("Mute")) {
-      return "\\stopped";
+    if (name.startsWith("Mute")) {
+      return Optional.of("\\stopped");
     }
-    return drum.drum.startsWith("Open") ? "\\open" : null;
+    return name.startsWith("Open") ? Optional.of("\\open") : Optional.<String>empty();
   }
 
   /** The signs after a drum, or after several that are struck together */
   static void checkMarks(List<Pitch> drums, List<LunaParser.MarkContext> marks) {
     for (LunaParser.MarkContext mark : marks) {
-      Token sign = mark.sided() == null ? mark.start : mark.sided().stop;
+      Token sign = !Tree.has(mark.sided()) ? mark.start : mark.sided().stop;
       switch (sign.getType()) {
         case LunaLexer.PLACED_REST:
           throw CompileError.at(sign, "a rest cannot be at the height of a drum: write r4");
@@ -276,7 +282,7 @@ final class DrumReader {
       throw notForDrums(signs.get(0).getSymbol());
     }
     for (LunaParser.NoteSignContext sign : note.noteSign()) {
-      if (sign.TECHNIQUE() != null || sign.articulation() != null) {
+      if (Tree.has(sign.TECHNIQUE()) || Tree.has(sign.articulation())) {
         checkOwnSign(drums, sign.stop);
       }
     }
@@ -304,7 +310,7 @@ final class DrumReader {
       name = "\\tenuto";
     }
     for (Pitch drum : drums) {
-      if (name.equals(sign(drum))) {
+      if (sign(drum).isPresent() && name.equals(sign(drum).get())) {
         throw CompileError.at(
             sign, drum + " always has this sign: leave out the " + sign.getText());
       }
@@ -317,8 +323,8 @@ final class DrumReader {
    */
   static void checkTies(Item item, Item after) {
     List<Pitch> drums = item.pitches();
-    List<Integer> tied = new ArrayList<Integer>(item.event.marks.tiedNotes);
-    if (item.marks.tie != null) {
+    List<Integer> tied = new ArrayList<Integer>(item.event.get().marks.tiedNotes);
+    if (item.marks.tie.isPresent()) {
       tied.clear();
       for (int i = 0; i < drums.size(); i++) {
         tied.add(i);
@@ -329,7 +335,7 @@ final class DrumReader {
       Pitch drum = drums.get(tied.get(i));
       if (i >= after.pitches().size() || !after.pitches().get(i).isSame(drum)) {
         throw CompileError.at(
-            item.marks.anyTie(),
+            item.marks.anyTie().get(),
             "a ~ holds a drum on in the same place of the next chord, where "
                 + drum
                 + " must be number "

@@ -1,9 +1,10 @@
 package luna;
 
+import java.util.Optional;
 import org.antlr.v4.runtime.Token;
 
-/** Where one of these starts and where one ends, at one note; null when none does */
+/** Where one of these starts and where one ends, at one note; empty when none does */
 final class LineTokenPair {
-  Token start;
-  Token end;
+  Optional<Token> start = Optional.empty();
+  Optional<Token> end = Optional.empty();
 }

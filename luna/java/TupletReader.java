@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Timing.Tuplet;
 
 /** Puts notes into a tuplet, or into several equal ones after each other */
@@ -13,25 +15,66 @@ final class TupletReader {
 
   private final long total;
 
-  /** How long each one is, as it is written; null for only one */
-  private final LunaParser.LengthContext written;
+  /** How long each one is, as it is written; empty for only one */
+  private final Optional<LunaParser.LengthContext> written;
 
   /** How long each one lasts, when a new one starts that often */
   private final long span;
 
-  TupletReader(
+  private TupletReader(
       LunaParser.TupletContext ctx,
       int notes,
       int normal,
       long total,
-      LunaParser.LengthContext written) {
+      Optional<LunaParser.LengthContext> written) {
     this.ctx = ctx;
     this.notes = notes;
     this.normal = normal;
     this.total = total;
     // This length is not repeated by the notes, so it is not kept as theirs
     this.written = written;
-    this.span = written == null ? total : SymbolReader.written(written).ticks();
+    this.span = written.isPresent() ? SymbolReader.written(written.get()).ticks() : total;
+  }
+
+  /** Names each value as it is given, so that two of one type cannot trade places */
+  static final class Builder {
+    private Optional<LunaParser.TupletContext> ctx = Optional.empty();
+    private Optional<Integer> notes = Optional.empty();
+    private Optional<Integer> normal = Optional.empty();
+    private Optional<Long> total = Optional.empty();
+    private Optional<LunaParser.LengthContext> written = Optional.empty();
+
+    Builder ctx(LunaParser.TupletContext ctx) {
+      this.ctx = Optional.of(ctx);
+      return this;
+    }
+
+    Builder notes(int notes) {
+      this.notes = Optional.of(notes);
+      return this;
+    }
+
+    Builder normal(int normal) {
+      this.normal = Optional.of(normal);
+      return this;
+    }
+
+    Builder total(long total) {
+      this.total = Optional.of(total);
+      return this;
+    }
+
+    Builder written(Optional<LunaParser.LengthContext> written) {
+      this.written = written;
+      return this;
+    }
+
+    TupletReader build() {
+      if (!ctx.isPresent() || !notes.isPresent() || !normal.isPresent() || !total.isPresent()) {
+        throw new IllegalStateException("a TupletReader needs its ctx, notes, normal and total");
+      }
+      return new TupletReader(ctx.get(), notes.get(), normal.get(), total.get(), written);
+    }
   }
 
   /**
@@ -54,25 +97,26 @@ final class TupletReader {
         voice.clear();
         voice.addAll(inside);
       }
-      if (item.event == null) {
+      if (!item.event.isPresent()) {
         items.add(item);
         continue;
       }
       long end = position + item.ticks();
       boolean isLast = end == voiceEnd || end * normal % part == 0;
-      Tuplet inner = item.event.length.tuplet;
+      Optional<Tuplet> inner = item.event.get().length.tuplet;
       boolean isCut = position * normal / part != (end * normal - 1) / part;
-      if (isCut || isLast && inner != null && !inner.isLast) {
+      if (isCut || isLast && inner.isPresent() && !inner.get().isLast) {
         throw CompileError.at(
-            ctx.span == null ? ctx.start : ctx.span.start,
+            Tree.has(ctx.span) ? ctx.span.start : ctx.start,
             "a new tuplet starts every "
-                + written.getText()
+                + written.get().getText()
                 + " here, but a note, rest or tuplet goes on past the start of one");
       }
       long tupletStart = position * normal / part * part;
       long tupletEnd = Math.min(tupletStart + part, total * notes);
       boolean hasAll = tupletStart >= start * normal && tupletEnd <= voiceEnd * normal;
-      Tuplet tuplet = new Tuplet(notes, normal, isLast, !hasAll);
+      Tuplet tuplet =
+          new Tuplet.Builder().notes(notes).normal(normal).isLast(isLast).isPart(!hasAll).build();
       int ticks = (int) (end * normal / notes - position * normal / notes);
       items.add(item.inTuplet(ctx.start, tuplet, ticks));
       position = end;

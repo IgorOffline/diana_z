@@ -56,7 +56,10 @@ public class GraceDrawingTest : DrawingTest
     public void AfterGraceNotesAreInFrontOfABarline_SmallNotesAndABreathMark()
     {
         Assert.That(
-            Draw(new LeftReader("head", "breath"), CMajor, "4/4", @"\afterGrace d2 e8 \breathe r2"),
+            Draw(new LeftReader.Builder()
+                .Name("head")
+                .Other("breath")
+                .Build(), CMajor, "4/4", @"\afterGrace d2 e8 \breathe r2"),
             Is.EqualTo("farther left"));
     }
 
@@ -74,7 +77,10 @@ public class GraceDrawingTest : DrawingTest
         string upper, string lower, string expected)
     {
         Assert.That(
-            Draw(new LeftReader("head", "quarter stem down"), CMajor, "4/4", upper, lower),
+            Draw(new LeftReader.Builder()
+                .Name("head")
+                .Other("quarter stem down")
+                .Build(), CMajor, "4/4", upper, lower),
             Is.EqualTo(expected));
     }
 
@@ -83,7 +89,7 @@ public class GraceDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("head", "half stem down"),
+                new LeftReader.Builder().Name("head").Other("half stem down").Build(),
                 CMajor,
                 "4/4",
                 @"\afterGrace d2 e8",
@@ -269,7 +275,10 @@ public class GraceDrawingTest : DrawingTest
     public void DynamicsOfSmallNotesAreAtTheirPlace(string notes, string first, string second)
     {
         Assert.That(
-            Draw(new LeftReader(first, second), CMajor, "4/4", notes), Is.EqualTo("farther left"));
+            Draw(new LeftReader.Builder()
+                .Name(first)
+                .Other(second)
+                .Build(), CMajor, "4/4", notes), Is.EqualTo("farther left"));
     }
 
     [TestCase(@"d4\< \grace e8\f d4 r2")]
@@ -312,7 +321,10 @@ public class GraceDrawingTest : DrawingTest
     public void ASlideIsInFrontOfItsSmallNote(string notes, string next)
     {
         Assert.That(
-            Draw(new LeftReader("schleifer", next), CMajor, "4/4", notes),
+            Draw(new LeftReader.Builder()
+                .Name("schleifer")
+                .Other(next)
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo("farther left"));
     }
 

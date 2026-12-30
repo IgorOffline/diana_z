@@ -1,7 +1,9 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.TextPart;
 import luna.Music.Pitch;
 import luna.Sheet.Key;
@@ -32,16 +34,17 @@ final class PitchReader {
       return DrumReader.drum(ctx, reader.staff);
     }
     int octave;
-    if (reader.previous == null) {
+    if (!reader.previous.isPresent()) {
       octave = reader.octaveWithoutMarks + SymbolReader.marks(ctx.octave());
     } else {
-      int up = Math.floorMod(SymbolReader.pitch(ctx, 0).steps() - reader.previous, 7);
+      int previous = reader.previous.get();
+      int up = Math.floorMod(SymbolReader.pitch(ctx, 0).steps() - previous, 7);
       if (up > 3) {
         up -= 7;
       }
-      int nearest = reader.previous + up;
-      reader.previous = nearest + 7 * SymbolReader.marks(ctx.octave());
-      octave = Math.floorDiv(reader.previous, 7);
+      int nearest = previous + up + 7 * SymbolReader.marks(ctx.octave());
+      reader.previous = Optional.of(nearest);
+      octave = Math.floorDiv(nearest, 7);
     }
     return transposed(SymbolReader.pitch(ctx, octave), ctx.NOTE_NAME().getSymbol());
   }
@@ -49,7 +52,7 @@ final class PitchReader {
   /** The names of drums are only in a \drummode, on a drum staff, and there are no others */
   private void checkName(LunaParser.PitchContext ctx) {
     boolean isDrum = DrumReader.isDrum(ctx);
-    boolean isForDrums = reader.staff != null && StaffReader.isForDrums(reader.staff);
+    boolean isForDrums = reader.staff.isPresent() && StaffReader.isForDrums(reader.staff.get());
     if (!isDrum && (reader.isInDrumMode || isForDrums)) {
       throw CompileError.at(
           ctx,
@@ -64,7 +67,7 @@ final class PitchReader {
               + " is the name of a drum, which needs a \\drummode, as in \\new DrumStaff"
               + " \\drummode { bd4 sn }");
     }
-    if (isDrum && reader.staff != null && !isForDrums) {
+    if (isDrum && reader.staff.isPresent() && !isForDrums) {
       throw CompileError.at(
           ctx, "drums need a staff of their own, as in \\new DrumStaff \\drummode { bd4 sn }");
     }
@@ -88,11 +91,11 @@ final class PitchReader {
 
   /** The same for a note, which may be followed by others that are as long: c4*2/3 d e */
   Length length(LunaParser.NoteLengthContext given, ParserRuleContext noteOrRest, String text) {
-    if (given == null) {
-      return length((LunaParser.LengthContext) null, noteOrRest, text);
+    if (!Tree.has(given)) {
+      return repeated(noteOrRest, text);
     }
     Length length = length(given.length(), noteOrRest, text);
-    if (given.factor != null) {
+    if (Tree.has(given.factor)) {
       length = SymbolReader.multiplied(length, given.factor);
       reader.times = length.times;
       reader.parts = length.parts;
@@ -106,7 +109,21 @@ final class PitchReader {
    * @param text the note, chord or rest as it is written, without a length
    */
   Length length(LunaParser.LengthContext given, ParserRuleContext noteOrRest, String text) {
-    if (given == null && reader.duration == null) {
+    if (!Tree.has(given)) {
+      return repeated(noteOrRest, text);
+    }
+    reader.isMultiplied = false;
+    Length length = SymbolReader.written(given);
+    reader.duration = Optional.of(length.duration);
+    reader.dots = length.dots;
+    reader.times = 1;
+    reader.parts = 1;
+    return new Length(reader.duration.get(), reader.dots).multiplied(reader.times, reader.parts);
+  }
+
+  /** The length before, for a note or rest without one of its own */
+  private Length repeated(ParserRuleContext noteOrRest, String text) {
+    if (!reader.duration.isPresent()) {
       throw CompileError.at(
           noteOrRest,
           "'"
@@ -115,7 +132,7 @@ final class PitchReader {
               + text
               + "4: it is the first in its staff or music block, so there is no length to repeat");
     }
-    if (given == null && reader.isMultiplied) {
+    if (reader.isMultiplied) {
       throw CompileError.at(
           noteOrRest,
           "'"
@@ -125,27 +142,22 @@ final class PitchReader {
               + "4: the one before it has a *, which is not repeated");
     }
     reader.isMultiplied = false;
-    if (given != null) {
-      Length length = SymbolReader.written(given);
-      reader.duration = length.duration;
-      reader.dots = length.dots;
-      reader.times = 1;
-      reader.parts = 1;
-    }
-    return new Length(reader.duration, reader.dots).multiplied(reader.times, reader.parts);
+    return new Length(reader.duration.get(), reader.dots).multiplied(reader.times, reader.parts);
   }
 
   /** \tempo "Allegro" 4. = 60 -> the words, and 60 dotted quarters a minute */
   Item tempo(LunaParser.TempoContext ctx) {
-    reader.lastTempoWords = ctx.speed() == null ? ctx.stop : null;
-    List<TextPart> words = null;
-    if (ctx.words != null) {
-      words = MarkupReader.plain(ctx.words, TextStyle.ofTempo());
-    } else if (ctx.markup() != null) {
-      words = MarkupReader.parts(ctx.markup(), TextStyle.ofTempo());
+    reader.lastTempoWords = Tree.has(ctx.speed()) ? Optional.<Token>empty() : Optional.of(ctx.stop);
+    Optional<List<TextPart>> words = Optional.empty();
+    if (Tree.has(ctx.words)) {
+      words = Optional.of(MarkupReader.plain(ctx.words, TextStyle.ofTempo()));
+    } else if (Tree.has(ctx.markup())) {
+      words = Optional.of(MarkupReader.parts(ctx.markup(), TextStyle.ofTempo()));
     }
     Tempo tempo =
-        ctx.speed() == null ? new Tempo(words, null, 0, 0) : SymbolReader.tempo(words, ctx.speed());
+        Tree.has(ctx.speed())
+            ? SymbolReader.tempo(words, ctx.speed())
+            : new Tempo.Builder().words(words).perMinute(0).fastest(0).build();
     return Item.tempo(new TempoMark(tempo, ctx.start));
   }
 
@@ -153,7 +165,8 @@ final class PitchReader {
   KeyMark transposedKey(LunaParser.KeySignatureContext ctx) {
     reader.checkNotForDrums(ctx);
     Key key = SymbolReader.key(ctx);
-    Pitch tonic = new Pitch(key.letter, key.accidental, 0);
+    Pitch tonic =
+        new Pitch.Builder().letter(key.letter).accidental(key.accidental).octave(0).build();
     Pitch moved = transposed(tonic, ctx.NOTE_NAME().getSymbol());
     if (moved.isBetweenKeys()) {
       throw CompileError.at(
@@ -161,6 +174,8 @@ final class PitchReader {
           "\\transpose gives this key a quarter tone, which no key signature has: leave the \\key"
               + " out, or transpose by semitones");
     }
-    return new KeyMark(new Key(moved.letter, moved.accidental, key.mode), ctx);
+    return new KeyMark(
+        new Key.Builder().letter(moved.letter).accidental(moved.accidental).mode(key.mode).build(),
+        ctx);
   }
 }

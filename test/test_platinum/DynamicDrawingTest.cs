@@ -30,7 +30,10 @@ public class DynamicDrawingTest : DrawingTest
     public void PedalIsUnderEverythingElse_PedalUnderAP()
     {
         Assert.That(
-            Draw(new HeightReader("pedal", "p"), CMajor, "4/4", @"c4\p\sustainOn r r2"),
+            Draw(new HeightReader.Builder()
+                .Name("pedal")
+                .Other("p")
+                .Build(), CMajor, "4/4", @"c4\p\sustainOn r r2"),
             Is.EqualTo("under"));
     }
 
@@ -38,7 +41,10 @@ public class DynamicDrawingTest : DrawingTest
     public void PedalIsUnderEverythingElse_PedalUnderWords()
     {
         Assert.That(
-            Draw(new HeightReader("pedal", "letter a"), CMajor, "4/4", @"c4_""a""\sustainOn r r2"),
+            Draw(new HeightReader.Builder()
+                .Name("pedal")
+                .Other("letter a")
+                .Build(), CMajor, "4/4", @"c4_""a""\sustainOn r r2"),
             Is.EqualTo("under"));
     }
 
@@ -47,7 +53,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("pedal", "star"),
+                new HeightReader.Builder().Name("pedal").Other("star").Build(),
                 CMajor,
                 "4/4",
                 @"c,,4\sustainOn r r c'\sustainOff"),
@@ -59,7 +65,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new LeftReader("star", "pedal"),
+                new LeftReader.Builder().Name("star").Other("pedal").Build(),
                 CMajor,
                 "4/4",
                 @"c4\sustainOn r c\sustainOff\sustainOn r"),
@@ -88,7 +94,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter u", "pedal"),
+                new HeightReader.Builder().Name("letter u").Other("pedal").Build(),
                 CMajor,
                 "4/4",
                 @"c4\sustainOn\unaCorda r r2"),
@@ -103,7 +109,10 @@ public class DynamicDrawingTest : DrawingTest
     public void WordsForTheLeftPedal_HeightLetterTAndLetterU(string notes, string expected)
     {
         Assert.That(
-            Draw(new HeightReader("letter t", "letter u"), CMajor, "4/4", notes),
+            Draw(new HeightReader.Builder()
+                .Name("letter t")
+                .Other("letter u")
+                .Build(), CMajor, "4/4", notes),
             Is.EqualTo(expected));
     }
 
@@ -155,7 +164,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter S", "pedal"),
+                new HeightReader.Builder().Name("letter S").Other("pedal").Build(),
                 CMajor,
                 "4/4",
                 @"c4\sustainOn\sostenutoOn r r2"),
@@ -167,7 +176,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(
-                new HeightReader("letter S", "letter u"),
+                new HeightReader.Builder().Name("letter S").Other("letter u").Build(),
                 CMajor,
                 "4/4",
                 @"c4\unaCorda\sostenutoOn r r2"),
@@ -287,7 +296,10 @@ public class DynamicDrawingTest : DrawingTest
     public void OnlyWhatEndsItIsMovedAwayFromIt_PAfterDim()
     {
         Assert.That(
-            Draw(new LeftReader("p", "letter ."), CMajor, "4/4", @"d16\dim d\p d8 d4 r2"),
+            Draw(new LeftReader.Builder()
+                .Name("p")
+                .Other("letter .")
+                .Build(), CMajor, "4/4", @"d16\dim d\p d8 d4 r2"),
             Is.EqualTo("farther right"));
     }
 
@@ -316,7 +328,10 @@ public class DynamicDrawingTest : DrawingTest
     public void OnlyWhatEndsItIsMovedAwayFromIt_PAndCresc()
     {
         Assert.That(
-            Draw(new HeightReader("p", "letter m"), CMajor, "4/4", @"d4\p\dim d a,, d\!"),
+            Draw(new HeightReader.Builder()
+                .Name("p")
+                .Other("letter m")
+                .Build(), CMajor, "4/4", @"d4\p\dim d a,, d\!"),
             Is.EqualTo("same height"));
     }
 
@@ -324,7 +339,10 @@ public class DynamicDrawingTest : DrawingTest
     public void OnlyWhatEndsItIsMovedAwayFromIt_PBeforeCresc()
     {
         Assert.That(
-            Draw(new LeftReader("p", "letter d"), CMajor, "4/4", @"d4\p\dim d d d\!"),
+            Draw(new LeftReader.Builder()
+                .Name("p")
+                .Other("letter d")
+                .Build(), CMajor, "4/4", @"d4\p\dim d d d\!"),
             Is.EqualTo("farther left"));
     }
 
@@ -332,7 +350,10 @@ public class DynamicDrawingTest : DrawingTest
     public void OnlyWhatEndsItIsMovedAwayFromIt_CrescUnderALowNote()
     {
         Assert.That(
-            Draw(new HeightReader("letter m", "pedal"), CMajor, "4/4", @"d4\dim\sustainOn d d d\!"),
+            Draw(new HeightReader.Builder()
+                .Name("letter m")
+                .Other("pedal")
+                .Build(), CMajor, "4/4", @"d4\dim\sustainOn d d d\!"),
             Is.EqualTo("over"));
     }
 
@@ -359,7 +380,10 @@ public class DynamicDrawingTest : DrawingTest
     public void WordsAreOverADynamicThatIsOverTheStaff()
     {
         Assert.That(
-            Draw(new HeightReader("letter a", "p"), CMajor, "4/4", @"c4^\p^""a"" r r2"),
+            Draw(new HeightReader.Builder()
+                .Name("letter a")
+                .Other("p")
+                .Build(), CMajor, "4/4", @"c4^\p^""a"" r r2"),
             Is.EqualTo("over"));
     }
 

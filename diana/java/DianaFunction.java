@@ -1,6 +1,7 @@
 package diana;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -23,10 +25,39 @@ final class DianaFunction {
     final String type;
     final Token at;
 
-    Named(String name, String type, Token at) {
+    private Named(String name, String type, Token at) {
       this.name = name;
       this.type = type;
       this.at = at;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> name = Optional.empty();
+      private Optional<String> type = Optional.empty();
+      private Optional<Token> at = Optional.empty();
+
+      Builder name(String name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      Builder type(String type) {
+        this.type = Optional.of(type);
+        return this;
+      }
+
+      Builder at(Token at) {
+        this.at = Optional.of(at);
+        return this;
+      }
+
+      Named build() {
+        if (!name.isPresent() || !type.isPresent() || !at.isPresent()) {
+          throw new IllegalStateException("a Named needs its name, type and at");
+        }
+        return new Named(name.get(), type.get(), at.get());
+      }
     }
   }
 
@@ -38,11 +69,46 @@ final class DianaFunction {
 
     final Token at;
 
-    Signature(String name, List<Named> params, List<Named> rets, Token at) {
+    private Signature(String name, List<Named> params, List<Named> rets, Token at) {
       this.name = name;
       this.params = params;
       this.rets = rets;
       this.at = at;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> name = Optional.empty();
+      private Optional<List<Named>> params = Optional.empty();
+      private Optional<List<Named>> rets = Optional.empty();
+      private Optional<Token> at = Optional.empty();
+
+      Builder name(String name) {
+        this.name = Optional.of(name);
+        return this;
+      }
+
+      Builder params(List<Named> params) {
+        this.params = Optional.of(params);
+        return this;
+      }
+
+      Builder rets(List<Named> rets) {
+        this.rets = Optional.of(rets);
+        return this;
+      }
+
+      Builder at(Token at) {
+        this.at = Optional.of(at);
+        return this;
+      }
+
+      Signature build() {
+        if (!name.isPresent() || !params.isPresent() || !rets.isPresent() || !at.isPresent()) {
+          throw new IllegalStateException("a Signature needs its name, params, rets and at");
+        }
+        return new Signature(name.get(), params.get(), rets.get(), at.get());
+      }
     }
   }
 
@@ -80,14 +146,21 @@ final class DianaFunction {
   /** def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32 */
   void define(DianaParser.DefContext ctx) {
     DianaName.checkFn(ctx.title);
-    if (ctx.RET() != null && ctx.rets == null) {
+    if (Tree.has(ctx.RET()) && !Tree.has(ctx.rets)) {
       throw CompileError.at(
           ctx.RET().getSymbol(),
           "ret needs what the function gives back, like doubled_i32;"
               + " leave ret out when that is nothing");
     }
     String name = ctx.title.getText();
-    functions.put(name, new Signature(name, named(ctx.params), named(ctx.rets), ctx.start));
+    functions.put(
+        name,
+        new Signature.Builder()
+            .name(name)
+            .params(named(Optional.ofNullable(ctx.params)))
+            .rets(named(Optional.ofNullable(ctx.rets)))
+            .at(ctx.start)
+            .build());
     defs.put(name, ctx);
   }
 
@@ -97,15 +170,14 @@ final class DianaFunction {
 
   Signature called(DianaParser.FnCallContext ctx, ParserRuleContext caller) {
     Token at = ctx.FN().getSymbol();
-    Signature function = functions.get(at.getText());
-    if (function == null) {
+    if (!functions.containsKey(at.getText())) {
       throw CompileError.at(at, "unknown function '" + at.getText() + "'");
     }
-    Map<String, Token> called = calls.get(caller);
-    if (called == null) {
-      called = new LinkedHashMap<String, Token>();
-      calls.put(caller, called);
+    Signature function = functions.get(at.getText());
+    if (!calls.containsKey(caller)) {
+      calls.put(caller, new LinkedHashMap<String, Token>());
     }
+    Map<String, Token> called = calls.get(caller);
     if (!called.containsKey(function.name)) {
       called.put(function.name, at);
     }
@@ -126,8 +198,9 @@ final class DianaFunction {
       }
       Map<String, Token> called = calls.get(caller);
       for (String name : called.keySet()) {
-        String late = firstBelow(caller, name);
-        if (late != null) {
+        Optional<String> below = firstBelow(caller, name);
+        if (below.isPresent()) {
+          String late = below.get();
           String what = late.equals(name) ? name + " is" : name + " uses " + late + ", which is";
           throw CompileError.at(
               called.get(name), what + " written further down, so it cannot be used yet");
@@ -137,7 +210,7 @@ final class DianaFunction {
   }
 
   /** The first function that is below the caller, among this one and all it uses */
-  private String firstBelow(ParserRuleContext caller, String name) {
+  private Optional<String> firstBelow(ParserRuleContext caller, String name) {
     Set<String> seen = new HashSet<String>();
     Queue<String> next = new LinkedList<String>();
     seen.add(name);
@@ -145,19 +218,18 @@ final class DianaFunction {
     while (!next.isEmpty()) {
       String function = next.remove();
       if (isBefore(caller.start, functions.get(function).at)) {
-        return function;
+        return Optional.of(function);
       }
-      Map<String, Token> called = calls.get(defs.get(function));
-      if (called == null) {
+      if (!calls.containsKey(defs.get(function))) {
         continue;
       }
-      for (String used : called.keySet()) {
+      for (String used : calls.get(defs.get(function)).keySet()) {
         if (seen.add(used)) {
           next.add(used);
         }
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** The call's values in the order of the function's parameters, however they were written */
@@ -170,13 +242,14 @@ final class DianaFunction {
           ctx, function.name + " takes " + count(params) + ", got " + args.size());
     }
     DianaParser.ValueContext[] values = new DianaParser.ValueContext[params.size()];
+    boolean[] isGiven = new boolean[params.size()];
     boolean byName = false;
     for (int i = 0; i < args.size(); i++) {
       DianaParser.FnArgContext arg = args.get(i);
-      if (arg.title == null && byName) {
+      if (!Tree.has(arg.title) && byName) {
         throw CompileError.at(arg, "after a value with a name, the others need theirs too");
       }
-      if (arg.title != null) {
+      if (Tree.has(arg.title)) {
         byName = true;
       }
       int slot = byName ? indexOf(params, arg.title.getText()) : i;
@@ -184,10 +257,11 @@ final class DianaFunction {
         throw CompileError.at(
             arg, function.name + " takes " + count(params) + ", not '" + arg.title.getText() + "'");
       }
-      if (values[slot] != null) {
+      if (isGiven[slot]) {
         throw CompileError.at(arg, "'" + params.get(slot).name + "' already has a value");
       }
       values[slot] = arg.value();
+      isGiven[slot] = true;
     }
     // There are as many values as parameters, and no parameter got two, so none is left without
     return Arrays.asList(values);
@@ -199,6 +273,7 @@ final class DianaFunction {
    */
   static List<Named> returned(Signature function, DianaParser.RetStmtContext ctx) {
     Named[] vals = new Named[function.rets.size()];
+    boolean[] isGiven = new boolean[vals.length];
     for (DianaParser.RetValueContext item : ctx.retValue()) {
       String name = item.slot.getText();
       int slot = indexOf(function.rets, name);
@@ -208,17 +283,23 @@ final class DianaFunction {
             item,
             function.name + " gives back " + count(function.rets) + ", not '" + name + "'" + hint);
       }
-      if (vals[slot] != null) {
+      if (isGiven[slot]) {
         throw CompileError.at(item, "'" + name + "' is given back twice");
       }
-      Token val = item.val == null ? item.slot : item.val;
-      if (item.val != null && val.getText().equals(name)) {
+      Token val = Tree.has(item.val) ? item.val : item.slot;
+      if (Tree.has(item.val) && val.getText().equals(name)) {
         throw CompileError.at(item, "'" + name + ": " + name + "' is written " + name);
       }
-      vals[slot] = new Named(val.getText(), function.rets.get(slot).type, val);
+      vals[slot] =
+          new Named.Builder()
+              .name(val.getText())
+              .type(function.rets.get(slot).type)
+              .at(val)
+              .build();
+      isGiven[slot] = true;
     }
     for (int i = 0; i < vals.length; i++) {
-      if (vals[i] == null) {
+      if (!isGiven[i]) {
         throw CompileError.at(ctx, "ret is missing '" + function.rets.get(i).name + "'");
       }
     }
@@ -239,13 +320,13 @@ final class DianaFunction {
       return false;
     }
     DianaParser.StatementContext last = statements.get(statements.size() - 1);
-    if (last.retStmt() != null) {
+    if (Tree.has(last.retStmt())) {
       return true;
     }
-    DianaParser.IfStmtContext branches = last.ifStmt();
-    if (branches == null || branches.elseBlock() == null) {
+    if (!Tree.has(last.ifStmt()) || !Tree.has(last.ifStmt().elseBlock())) {
       return false;
     }
+    DianaParser.IfStmtContext branches = last.ifStmt();
     for (DianaParser.ElseIfContext elseIf : branches.elseIf()) {
       if (!alwaysReturns(elseIf.statement())) {
         return false;
@@ -284,15 +365,15 @@ final class DianaFunction {
   }
 
   /** dividend_i32, divisor_i32 -> dividend and divisor, both i32, once their names are checked */
-  private static List<Named> named(DianaParser.TypedNamesContext ctx) {
+  private static List<Named> named(Optional<DianaParser.TypedNamesContext> names) {
     List<Named> all = new ArrayList<Named>();
-    if (ctx == null) {
+    if (!names.isPresent()) {
       return all;
     }
-    for (DianaParser.TypedNameContext typedName : ctx.typedName()) {
+    for (DianaParser.TypedNameContext typedName : names.get().typedName()) {
       String text = typedName.getText();
-      DianaType.Read read = DianaType.read(text);
-      if (read == null) {
+      Optional<DianaType.Read> found = DianaType.read(text);
+      if (!found.isPresent()) {
         boolean isStr = text.matches(".*(_str\\?|_ara_str\\??)");
         throw CompileError.at(
             typedName,
@@ -301,13 +382,14 @@ final class DianaFunction {
                 + "' needs its type, like number_i32"
                 + (isStr ? "; a str is never missing, or in an array" : ""));
       }
+      DianaType.Read read = found.get();
       DianaName.checkVal(typedName.start, read.name);
       for (Named other : all) {
         if (DianaType.base(other.name).equals(DianaType.base(read.name))) {
           throw CompileError.at(typedName, "'" + read.name + "' is there twice");
         }
       }
-      all.add(new Named(read.name, read.type, typedName.start));
+      all.add(new Named.Builder().name(read.name).type(read.type).at(typedName.start).build());
     }
     return all;
   }

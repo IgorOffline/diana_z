@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import luna.Sheet.Header;
 import luna.Sheet.InstrumentName;
 
@@ -12,7 +14,7 @@ final class HeaderReader {
   /** \header { title = "Little Waltz" composer = "Anna Example" }, in any order */
   static Header header(LunaParser.HeaderContext ctx) {
     Header header = new Header();
-    if (ctx == null) {
+    if (!Tree.has(ctx)) {
       return header;
     }
     if (!ctx.looks.isEmpty()) {
@@ -22,7 +24,7 @@ final class HeaderReader {
     checkOnce(ctx.field(), "\\header");
     for (LunaParser.FieldContext field : ctx.field()) {
       String name = field.name.getText();
-      if (field.FIELD_OVERRIDE() != null) {
+      if (Tree.has(field.FIELD_OVERRIDE())) {
         throw CompileError.at(field, "an \\override is only for the \\with of a staff");
       }
       if (!Header.FIELDS.contains(name)) {
@@ -76,15 +78,17 @@ final class HeaderReader {
    * \with { instrumentName = "Violin" shortInstrumentName = "Vln." }, in any order; StaffOption,
    * InstrumentReader and StaffLook read the rest
    */
-  static InstrumentName instrumentName(LunaParser.WithContext ctx) {
+  static InstrumentName instrumentName(Optional<LunaParser.WithContext> with) {
     InstrumentName name = new InstrumentName();
-    if (ctx == null) {
+    if (!with.isPresent()) {
       return name;
     }
+    LunaParser.WithContext ctx = with.get();
     checkOnce(ctx.field(), "\\with");
     for (LunaParser.FieldContext field : ctx.field()) {
       boolean isOption = StaffOption.isOption(field) || StaffOption.isWhenEmpty(field);
-      if (isOption || field == InstrumentReader.field(ctx)) {
+      Optional<LunaParser.FieldContext> instrument = InstrumentReader.field(with);
+      if (isOption || instrument.isPresent() && field == instrument.get()) {
         continue;
       }
       switch (field.name.getText()) {
@@ -122,7 +126,7 @@ final class HeaderReader {
 
   /** title = "Little Waltz" -> what is between the quotes; the example is for the error */
   static String words(LunaParser.FieldContext field, String example) {
-    if (field.value == null) {
+    if (!Tree.has(field.value)) {
       String name = field.name.getText();
       throw CompileError.at(
           field, name + " needs words between quotes, as in " + name + " = \"" + example + "\"");

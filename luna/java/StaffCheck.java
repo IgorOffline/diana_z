@@ -1,9 +1,11 @@
 package luna;
 
 import compiler.CompileError;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Sheet.Clef;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -16,36 +18,41 @@ final class StaffCheck {
   static final String NO_VOICES_IN_DYNAMICS =
       "a \\new Dynamics has no voices: write its skips right in its { }";
 
-  /** The \key, \clef, \ottava and so on that this is, for a single staff; null for all else */
-  static ParserRuleContext staffSign(Item item) {
-    if (item.key != null) {
-      return item.key.ctx;
+  /** The \key, \clef, \ottava and so on that this is, for a single staff; empty for all else */
+  static Optional<ParserRuleContext> staffSign(Item item) {
+    if (item.key.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.key.get().ctx);
     }
-    if (item.accidentalStyle != null) {
-      return item.accidentalStyle;
+    if (item.accidentalStyle.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.accidentalStyle.get());
     }
-    if (item.staffLook != null) {
-      return item.staffLook.ctx;
+    if (item.staffLook.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.staffLook.get().ctx);
     }
-    if (item.instrument != null) {
-      return item.instrument;
+    if (item.instrument.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.instrument.get());
     }
-    if (item.transposition != null) {
-      return item.transposition;
+    if (item.transposition.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.transposition.get());
     }
-    if (item.nameChange != null) {
-      return item.nameChange;
+    if (item.nameChange.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.nameChange.get());
     }
-    if (item.beamChange != null && BeamReader.isForStaff(item.beamChange)) {
-      return item.beamChange;
+    if (item.beamChange.isPresent() && BeamReader.isForStaff(item.beamChange.get())) {
+      return Optional.<ParserRuleContext>of(item.beamChange.get());
     }
-    return item.clef != null ? item.clef : item.ottava;
+    if (item.clef.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.clef.get());
+    }
+    if (item.ottava.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.ottava.get());
+    }
+    return Optional.empty();
   }
 
   /** \change Staff = "left" -> the place of that staff in the score, from 0 */
   static int place(LunaParser.StaffChangeContext change, StaffSetup settings) {
-    Integer place = settings.places.get(change.name.getText());
-    if (place == null) {
+    if (!settings.places.containsKey(change.name.getText())) {
       throw CompileError.at(
           change.name,
           "no staff is called "
@@ -62,23 +69,24 @@ final class StaffCheck {
           change,
           "a voice cannot go to or from a \\new DrumStaff, \\new RhythmicStaff or \\new Dynamics");
     }
-    return place;
+    return settings.places.get(change.name.getText());
   }
 
   /** A \key and a \clef are allowed where only the rhythm counts, and cannot be seen */
   static void checkRhythmicStaff(List<Item> items) {
     for (Item item : items) {
-      Token sign = null;
-      if (item.ottava != null) {
-        sign = item.ottava.start;
+      Optional<Token> sign = Optional.empty();
+      if (item.ottava.isPresent()) {
+        sign = Optional.of(item.ottava.get().start);
       } else if (!item.marks.pedalsDown.isEmpty()) {
-        sign = item.marks.pedalsDown.get(0);
+        sign = Optional.of(item.marks.pedalsDown.get(0));
       } else if (!item.marks.pedalsUp.isEmpty()) {
-        sign = item.marks.pedalsUp.get(0);
+        sign = Optional.of(item.marks.pedalsUp.get(0));
       }
-      if (sign != null) {
+      if (sign.isPresent()) {
         throw CompileError.at(
-            sign, "a \\new RhythmicStaff shows only the rhythm, so it has no " + sign.getText());
+            sign.get(),
+            "a \\new RhythmicStaff shows only the rhythm, so it has no " + sign.get().getText());
       }
       for (List<Item> voice : item.otherVoices) {
         checkRhythmicStaff(voice);
@@ -93,20 +101,20 @@ final class StaffCheck {
   static void checkDynamics(List<Item> items) {
     for (Item item : items) {
       if (!item.otherVoices.isEmpty()) {
-        Token start = firstStart(item.otherVoices.get(0));
-        if (start != null) {
-          throw CompileError.at(start, NO_VOICES_IN_DYNAMICS);
+        Optional<Token> start = firstStart(item.otherVoices.get(0));
+        if (start.isPresent()) {
+          throw CompileError.at(start.get(), NO_VOICES_IN_DYNAMICS);
         }
       }
-      if (item.event != null) {
+      if (item.event.isPresent()) {
         checkDynamics(item);
       }
-      Token sign = notInDynamics(item);
-      if (sign != null) {
+      Optional<Token> sign = notInDynamics(item);
+      if (sign.isPresent()) {
         throw CompileError.at(
-            sign,
+            sign.get(),
             "a \\new Dynamics cannot have a "
-                + sign.getText()
+                + sign.get().getText()
                 + ": write it in the music of a staff");
       }
     }
@@ -114,101 +122,119 @@ final class StaffCheck {
 
   private static void checkDynamics(Item item) {
     MarkTokenGroup marks = item.marks;
-    if (!(item.event instanceof Music.Skip)) {
-      Token start = marks.start == null ? marks.again : marks.start;
-      String what = start == null ? "" : ", not " + start.getText();
+    if (!(item.isSkip())) {
+      Optional<Token> start = marks.start.isPresent() ? marks.start : marks.again;
+      String what = start.isPresent() ? ", not " + start.get().getText() : "";
       throw CompileError.at(
-          start == null ? marks.barRest : start,
+          start.isPresent() ? start.get() : marks.barRest.get(),
           "a \\new Dynamics has only skips, as in \\new Dynamics { s2\\p s2\\f }" + what);
     }
-    Token[] others = {
-      marks.fermata,
-      marks.trill.start,
-      marks.trill.end,
-      marks.words.start,
-      marks.words.end,
-      marks.melismaStart,
-      marks.melismaEnd
-    };
-    for (Token other : others) {
-      if (other != null) {
+    List<Optional<Token>> others = new ArrayList<Optional<Token>>();
+    others.add(marks.fermata);
+    others.add(marks.trill.start);
+    others.add(marks.trill.end);
+    others.add(marks.words.start);
+    others.add(marks.words.end);
+    others.add(marks.melismaStart);
+    others.add(marks.melismaEnd);
+    for (Optional<Token> other : others) {
+      if (other.isPresent()) {
         throw CompileError.at(
-            other,
+            other.get(),
             "a \\new Dynamics has only dynamics, hairpins, words and pedals, not "
-                + other.getText());
+                + other.get().getText());
       }
     }
   }
 
-  /** What only a staff with notes has, or null */
-  private static Token notInDynamics(Item item) {
-    ParserRuleContext[] all = {
-      // A \set may be for the name of the piano around it
-      item.nameChange == null ? staffSign(item) : null,
-      item.time,
-      item.timeStyle,
-      item.pickup,
-      item.barline,
-      item.staffChange,
-      item.jumpSign,
-      item.jump,
-    };
-    for (ParserRuleContext each : all) {
-      if (each != null) {
-        return each.start;
-      }
+  /** What only a staff with notes has, if anything */
+  private static Optional<Token> notInDynamics(Item item) {
+    List<ParserRuleContext> all = new ArrayList<ParserRuleContext>();
+    // A \set may be for the name of the piano around it
+    if (!item.nameChange.isPresent() && staffSign(item).isPresent()) {
+      all.add(staffSign(item).get());
     }
-    if (item.grace != null) {
-      return item.grace.start;
+    if (item.time.isPresent()) {
+      all.add(item.time.get());
     }
-    if (item.smallNotes != null) {
-      return firstStart(item.smallNotes);
+    if (item.timeStyle.isPresent()) {
+      all.add(item.timeStyle.get());
     }
-    for (Token each : new Token[] {item.cadenza, item.breath, item.fine, item.voiceNumber}) {
-      if (each != null) {
+    if (item.pickup.isPresent()) {
+      all.add(item.pickup.get());
+    }
+    if (item.barline.isPresent()) {
+      all.add(item.barline.get());
+    }
+    if (item.staffChange.isPresent()) {
+      all.add(item.staffChange.get());
+    }
+    if (item.jumpSign.isPresent()) {
+      all.add(item.jumpSign.get());
+    }
+    if (item.jump.isPresent()) {
+      all.add(item.jump.get());
+    }
+    if (!all.isEmpty()) {
+      return Optional.of(all.get(0).start);
+    }
+    if (item.grace.isPresent()) {
+      return Optional.of(item.grace.get().start);
+    }
+    if (item.smallNotes.isPresent()) {
+      return firstStart(item.smallNotes.get());
+    }
+    List<Optional<Token>> tokens = new ArrayList<Optional<Token>>();
+    tokens.add(item.cadenza);
+    tokens.add(item.breath);
+    tokens.add(item.fine);
+    tokens.add(item.voiceNumber);
+    for (Optional<Token> each : tokens) {
+      if (each.isPresent()) {
         return each;
       }
     }
-    boolean isScale = item.direction != null && item.direction.getType() == LunaLexer.SIZE;
-    return isScale ? item.direction : null;
+    boolean isScale =
+        item.direction.isPresent() && item.direction.get().getType() == LunaLexer.SIZE;
+    return isScale ? item.direction : Optional.<Token>empty();
   }
 
-  private static Token firstStart(List<Item> items) {
+  private static Optional<Token> firstStart(List<Item> items) {
     for (Item item : items) {
-      if (item.marks.start != null) {
+      if (item.marks.start.isPresent()) {
         return item.marks.start;
       }
     }
-    return null;
+    return Optional.empty();
   }
 
   /** Drums have a clef of their own, and nothing that is only for pitches */
   static void checkDrumStaff(List<Item> items, StaffSetup settings) {
-    if (settings.key != null) {
-      throw onDrumStaff(settings.key.ctx);
+    if (settings.key.isPresent()) {
+      throw onDrumStaff(settings.key.get().ctx);
     }
-    if (settings.clef != null) {
-      checkDrumClef(settings.clef);
+    if (settings.clef.isPresent()) {
+      checkDrumClef(settings.clef.get());
     }
     checkDrumStaff(items);
   }
 
   private static void checkDrumStaff(List<Item> items) {
     for (Item item : items) {
-      if (item.key != null) {
-        throw onDrumStaff(item.key.ctx);
+      if (item.key.isPresent()) {
+        throw onDrumStaff(item.key.get().ctx);
       }
-      if (item.ottava != null) {
-        throw onDrumStaff(item.ottava);
+      if (item.ottava.isPresent()) {
+        throw onDrumStaff(item.ottava.get());
       }
-      if (item.instrument != null) {
-        throw CompileError.at(item.instrument, InstrumentReader.NOT_FOR_DRUMS);
+      if (item.instrument.isPresent()) {
+        throw CompileError.at(item.instrument.get(), InstrumentReader.NOT_FOR_DRUMS);
       }
-      if (item.transposition != null) {
-        throw onDrumStaff(item.transposition);
+      if (item.transposition.isPresent()) {
+        throw onDrumStaff(item.transposition.get());
       }
-      if (item.clef != null) {
-        checkDrumClef(item.clef);
+      if (item.clef.isPresent()) {
+        checkDrumClef(item.clef.get());
       }
       for (List<Item> voice : item.otherVoices) {
         checkDrumStaff(voice);
@@ -237,54 +263,55 @@ final class StaffCheck {
   static void checkStaffChanges(List<Item> items, int staff, StaffSetup settings) {
     int around = staff;
     int last = staff;
-    LunaParser.StaffChangeContext change = null;
-    Token tie = null;
+    Optional<LunaParser.StaffChangeContext> change = Optional.empty();
+    Optional<Token> tie = Optional.empty();
     for (Item item : items) {
-      if (item.staffChange != null) {
+      if (item.staffChange.isPresent()) {
         change = item.staffChange;
-        staff = place(change, settings);
+        staff = place(item.staffChange.get(), settings);
       } else if (!item.otherVoices.isEmpty()) {
         for (List<Item> voice : item.otherVoices) {
           checkStaffChanges(voice, staff, settings);
         }
         around = staff;
       } else if (item.isVoicesEdge && !item.isSameVoice) {
-        if (change != null) {
-          throw nothingFollows(change);
+        if (change.isPresent()) {
+          throw nothingFollows(change.get());
         }
         staff = around;
-      } else if (item.event != null) {
-        if (tie != null && staff != last) {
-          throw CompileError.at(tie, "a ~ cannot go to a note on another staff: use a slur ( )");
+      } else if (item.event.isPresent()) {
+        if (tie.isPresent() && staff != last) {
+          throw CompileError.at(
+              tie.get(), "a ~ cannot go to a note on another staff: use a slur ( )");
         }
         tie = item.marks.anyTie();
         last = staff;
-        change = null;
+        change = Optional.empty();
       }
       if (staff != settings.index) {
         checkOnOtherStaff(item);
       }
     }
-    if (change != null) {
-      throw nothingFollows(change);
+    if (change.isPresent()) {
+      throw nothingFollows(change.get());
     }
   }
 
   /** The \key, \clef, \ottava and pedals of a staff are not in the music of another one */
   private static void checkOnOtherStaff(Item item) {
-    Token sign = null;
-    if (staffSign(item) != null) {
-      sign = staffSign(item).start;
+    Optional<Token> sign = Optional.empty();
+    if (staffSign(item).isPresent()) {
+      sign = Optional.of(staffSign(item).get().start);
     } else if (!item.marks.pedalsDown.isEmpty()) {
-      sign = item.marks.pedalsDown.get(0);
+      sign = Optional.of(item.marks.pedalsDown.get(0));
     } else if (!item.marks.pedalsUp.isEmpty()) {
-      sign = item.marks.pedalsUp.get(0);
+      sign = Optional.of(item.marks.pedalsUp.get(0));
     }
-    if (sign != null) {
+    if (sign.isPresent()) {
       throw CompileError.at(
-          sign,
+          sign.get(),
           "write this "
-              + sign.getText()
+              + sign.get().getText()
               + " in the music of the staff that it is for, not after a \\change Staff");
     }
   }
@@ -294,43 +321,52 @@ final class StaffCheck {
    * after it
    */
   static void checkKeysAndClefs(List<Item> items, StaffSetup settings) {
-    KeyMark key = settings.key;
-    LunaParser.ClefContext clef = settings.clef;
+    Optional<KeyMark> key = settings.key;
+    Optional<LunaParser.ClefContext> clef = settings.clef;
     for (Item item : items) {
-      if (item.event != null) {
-        key = null;
-        clef = null;
-      } else if (item.key != null) {
-        if (key != null && !key.key.isSame(item.key.key)) {
-          throw anotherOne(key.ctx, item.key.ctx);
+      if (item.event.isPresent()) {
+        key = Optional.empty();
+        clef = Optional.empty();
+      } else if (item.key.isPresent()) {
+        if (key.isPresent() && !key.get().key.isSame(item.key.get().key)) {
+          throw anotherOne(key.get().ctx, item.key.get().ctx);
         }
         key = item.key;
-      } else if (item.clef != null) {
-        if (clef != null && !SymbolReader.clef(clef).isSame(SymbolReader.clef(item.clef))) {
-          throw anotherOne(clef, item.clef);
+      } else if (item.clef.isPresent()) {
+        Sheet.Clef written = SymbolReader.clef(item.clef.get());
+        if (clef.isPresent() && !SymbolReader.clef(clef.get()).isSame(written)) {
+          throw anotherOne(clef.get(), item.clef.get());
         }
         clef = item.clef;
       }
     }
     // One before all of the music may also be before none at all
-    if (key != null && key != settings.key) {
-      throw nothingFollows(key.ctx);
+    if (key.isPresent() && !isSame(key, settings.key)) {
+      throw nothingFollows(key.get().ctx);
     }
-    if (clef != null && clef != settings.clef) {
-      throw nothingFollows(clef);
+    if (clef.isPresent() && !isSame(clef, settings.clef)) {
+      throw nothingFollows(clef.get());
     }
     checkKeysAndClefsOfVoices(items, settings);
+  }
+
+  /** Whether both are the very same object, or both are empty */
+  private static boolean isSame(Optional<?> one, Optional<?> other) {
+    if (!one.isPresent() || !other.isPresent()) {
+      return one.isPresent() == other.isPresent();
+    }
+    return one.get() == other.get();
   }
 
   /** A \key or \clef in one of several voices is for all, so another one at that time must agree */
   private static void checkKeysAndClefsOfVoices(List<Item> items, StaffSetup settings) {
     Map<Integer, KeyMark> keys = new HashMap<Integer, KeyMark>();
     Map<Integer, LunaParser.ClefContext> clefs = new HashMap<Integer, LunaParser.ClefContext>();
-    if (settings.key != null) {
-      keys.put(0, settings.key);
+    if (settings.key.isPresent()) {
+      keys.put(0, settings.key.get());
     }
-    if (settings.clef != null) {
-      clefs.put(0, settings.clef);
+    if (settings.clef.isPresent()) {
+      clefs.put(0, settings.clef.get());
     }
     addKeysAndClefs(items, 0, keys, clefs);
     int position = 0;
@@ -348,16 +384,18 @@ final class StaffCheck {
       Map<Integer, KeyMark> keys,
       Map<Integer, LunaParser.ClefContext> clefs) {
     for (Item item : items) {
-      if (item.key != null) {
-        KeyMark before = keys.put(position, item.key);
-        if (before != null && !before.key.isSame(item.key.key)) {
-          throw anotherOne(before.ctx, item.key.ctx);
+      if (item.key.isPresent()) {
+        Optional<KeyMark> before = Optional.ofNullable(keys.put(position, item.key.get()));
+        if (before.isPresent() && !before.get().key.isSame(item.key.get().key)) {
+          throw anotherOne(before.get().ctx, item.key.get().ctx);
         }
       }
-      if (item.clef != null) {
-        LunaParser.ClefContext before = clefs.put(position, item.clef);
-        if (before != null && !SymbolReader.clef(before).isSame(SymbolReader.clef(item.clef))) {
-          throw anotherOne(before, item.clef);
+      if (item.clef.isPresent()) {
+        Optional<LunaParser.ClefContext> before =
+            Optional.ofNullable(clefs.put(position, item.clef.get()));
+        Sheet.Clef written = SymbolReader.clef(item.clef.get());
+        if (before.isPresent() && !SymbolReader.clef(before.get()).isSame(written)) {
+          throw anotherOne(before.get(), item.clef.get());
         }
       }
       position += item.ticks();
@@ -366,16 +404,16 @@ final class StaffCheck {
 
   /** Notes must follow an \ottava, but not \ottava 0: it may be there only to end the one before */
   static void checkOttavas(List<Item> items) {
-    LunaParser.OttavaContext last = null;
+    Optional<LunaParser.OttavaContext> last = Optional.empty();
     for (Item item : items) {
-      if (item.event != null) {
-        last = null;
-      } else if (item.ottava != null) {
+      if (item.event.isPresent()) {
+        last = Optional.empty();
+      } else if (item.ottava.isPresent()) {
         last = item.ottava;
       }
     }
-    if (last != null && SymbolReader.octaves(last) != 0) {
-      throw nothingFollows(last);
+    if (last.isPresent() && SymbolReader.octaves(last.get()) != 0) {
+      throw nothingFollows(last.get());
     }
     Map<Integer, LunaParser.OttavaContext> ottavas = ottavas(items, 0);
     int position = 0;
@@ -394,8 +432,8 @@ final class StaffCheck {
     Map<Integer, LunaParser.OttavaContext> ottavas =
         new TreeMap<Integer, LunaParser.OttavaContext>();
     for (Item item : items) {
-      if (item.ottava != null) {
-        ottavas.put(position, item.ottava);
+      if (item.ottava.isPresent()) {
+        ottavas.put(position, item.ottava.get());
       }
       position += item.ticks();
     }
@@ -406,9 +444,11 @@ final class StaffCheck {
   private static void checkSameOttavas(
       Map<Integer, LunaParser.OttavaContext> first, Map<Integer, LunaParser.OttavaContext> second) {
     for (Map.Entry<Integer, LunaParser.OttavaContext> entry : second.entrySet()) {
+      if (!first.containsKey(entry.getKey())) {
+        continue;
+      }
       LunaParser.OttavaContext before = first.get(entry.getKey());
-      if (before != null
-          && SymbolReader.octaves(before) != SymbolReader.octaves(entry.getValue())) {
+      if (SymbolReader.octaves(before) != SymbolReader.octaves(entry.getValue())) {
         throw anotherOne(before, entry.getValue());
       }
     }
@@ -416,20 +456,20 @@ final class StaffCheck {
 
   /** A note or rest must follow a \numericTimeSignature, an \accidentalStyle and so on */
   static void checkStyles(List<Item> items) {
-    ParserRuleContext last = null;
+    Optional<ParserRuleContext> last = Optional.empty();
     for (Item item : items) {
-      if (item.event != null) {
-        last = null;
-      } else if (item.timeStyle != null) {
-        last = item.timeStyle;
-      } else if (item.accidentalStyle != null) {
-        last = item.accidentalStyle;
-      } else if (item.staffLook != null) {
-        last = item.staffLook.ctx;
+      if (item.event.isPresent()) {
+        last = Optional.empty();
+      } else if (item.timeStyle.isPresent()) {
+        last = Optional.<ParserRuleContext>of(item.timeStyle.get());
+      } else if (item.accidentalStyle.isPresent()) {
+        last = Optional.<ParserRuleContext>of(item.accidentalStyle.get());
+      } else if (item.staffLook.isPresent()) {
+        last = Optional.<ParserRuleContext>of(item.staffLook.get().ctx);
       }
     }
-    if (last != null) {
-      throw nothingFollows(last);
+    if (last.isPresent()) {
+      throw nothingFollows(last.get());
     }
   }
 
@@ -441,20 +481,20 @@ final class StaffCheck {
     Map<Integer, ParserRuleContext> sounds = new HashMap<Integer, ParserRuleContext>();
     addSounds(items, 0, isTransposition, sounds);
     int position = 0;
-    ParserRuleContext last = null;
+    Optional<ParserRuleContext> last = Optional.empty();
     for (Item item : items) {
       for (List<Item> voice : item.otherVoices) {
         addSounds(voice, position, isTransposition, sounds);
       }
       position += item.ticks();
-      if (item.event != null) {
-        last = null;
-      } else if (sound(item, isTransposition) != null) {
+      if (item.event.isPresent()) {
+        last = Optional.empty();
+      } else if (sound(item, isTransposition).isPresent()) {
         last = sound(item, isTransposition);
       }
     }
-    if (last != null) {
-      throw nothingFollows(last);
+    if (last.isPresent()) {
+      throw nothingFollows(last.get());
     }
   }
 
@@ -464,19 +504,26 @@ final class StaffCheck {
       boolean isTransposition,
       Map<Integer, ParserRuleContext> sounds) {
     for (Item item : items) {
-      ParserRuleContext sound = sound(item, isTransposition);
-      if (sound != null) {
-        ParserRuleContext before = sounds.put(position, sound);
-        if (before != null && !soundName(before).equals(soundName(sound))) {
-          throw anotherOne(before, sound);
+      Optional<ParserRuleContext> sound = sound(item, isTransposition);
+      if (sound.isPresent()) {
+        Optional<ParserRuleContext> before = Optional.ofNullable(sounds.put(position, sound.get()));
+        if (before.isPresent() && !soundName(before.get()).equals(soundName(sound.get()))) {
+          throw anotherOne(before.get(), sound.get());
         }
       }
       position += item.ticks();
     }
   }
 
-  private static ParserRuleContext sound(Item item, boolean isTransposition) {
-    return isTransposition ? item.transposition : item.instrument;
+  private static Optional<ParserRuleContext> sound(Item item, boolean isTransposition) {
+    if (isTransposition) {
+      return item.transposition.isPresent()
+          ? Optional.<ParserRuleContext>of(item.transposition.get())
+          : Optional.<ParserRuleContext>empty();
+    }
+    return item.instrument.isPresent()
+        ? Optional.<ParserRuleContext>of(item.instrument.get())
+        : Optional.<ParserRuleContext>empty();
   }
 
   private static String soundName(ParserRuleContext sound) {

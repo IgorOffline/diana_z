@@ -1,10 +1,12 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.LaterMark;
 import luna.Marking.MarkGroup;
@@ -37,7 +39,7 @@ final class PrefixReader {
     RepeatReader.checkGraceRepeats(items);
     List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {
-      notes.add(item.event);
+      notes.add(item.event.get());
     }
     boolean isSlashed = name.equals("\\slashedGrace") || name.equals("\\acciaccatura");
     boolean hasSlur = name.equals("\\acciaccatura") || name.equals("\\appoggiatura");
@@ -49,7 +51,7 @@ final class PrefixReader {
         }
       }
     }
-    Grace grace = new Grace(notes, isSlashed, hasSlur);
+    Grace grace = new Grace.Builder().notes(notes).isSlashed(isSlashed).isSlurred(hasSlur).build();
     return Item.grace(new GraceMark(grace, kind, items.get(0).marks.onlySlurStart()), items);
   }
 
@@ -58,22 +60,22 @@ final class PrefixReader {
     boolean wasInGrace = reader.isInGrace;
     reader.isInGrace = true;
     List<Item> items = new ArrayList<Item>();
-    if (ctx.parenthesized() != null) {
+    if (Tree.has(ctx.parenthesized())) {
       items.add(parenthesized(ctx.parenthesized()));
-    } else if (ctx.pitchedTrill() != null) {
+    } else if (Tree.has(ctx.pitchedTrill())) {
       // Its \startTrillSpan gets a clear error
       items.add(pitchedTrill(ctx.pitchedTrill()));
-    } else if (ctx.crossed() != null) {
+    } else if (Tree.has(ctx.crossed())) {
       items.addAll(crossed(ctx.crossed()));
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       items.add(hidden(ctx.hidden()));
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       items.add(reader.noteReader.note(ctx.note()));
-    } else if (ctx.sameNote() != null) {
+    } else if (Tree.has(ctx.sameNote())) {
       items.add(reader.noteReader.sameNote(ctx.sameNote()));
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       items.add(reader.noteReader.chord(ctx.chord()));
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       items.add(reader.noteReader.sameChord(ctx.sameChord()));
     } else {
       items.addAll(reader.items(ctx.event(), ctx.named()));
@@ -83,12 +85,12 @@ final class PrefixReader {
       throw CompileError.at(kind, "this " + kind.getText() + " has no notes in its { }");
     }
     for (Item item : items) {
-      if (!(item.event instanceof Note) || item.tuplet != null) {
+      if (!(item.isNote()) || item.tuplet.isPresent()) {
         throw CompileError.at(
             kind, kind.getText() + " can only have plain notes and chords in its { }");
       }
     }
-    SpanCheck.checkBeams(items, null, 0);
+    SpanCheck.checkBeams(items, Optional.<BarCounter>empty(), 0);
     return items;
   }
 
@@ -102,7 +104,7 @@ final class PrefixReader {
     Map<Integer, List<LunaParser.MarkContext>> signs =
         new TreeMap<Integer, List<LunaParser.MarkContext>>();
     LunaParser.AfterContext last = ctx;
-    for (LunaParser.AfterContext each = ctx; each != null; each = each.after()) {
+    for (LunaParser.AfterContext each = ctx; Tree.has(each); each = each.after()) {
       MarkTokenReader.checkAfter(each);
       Length wait = waitOf(each);
       if (!waits.containsKey(wait.ticks())) {
@@ -120,7 +122,7 @@ final class PrefixReader {
           "this note has an \\after on both sides of its \\afterGrace: write them all on one, as in"
               + " \\afterGrace \\after 8 \\p \\after 4 \\f c2 { d16 }");
     }
-    for (LunaParser.AfterContext each = ctx; each != null; each = each.after()) {
+    for (LunaParser.AfterContext each = ctx; Tree.has(each); each = each.after()) {
       checkWait(each, main);
     }
     for (Map.Entry<Integer, Length> wait : waits.entrySet()) {
@@ -128,7 +130,7 @@ final class PrefixReader {
           MarkTokenReader.marksAfter(signs.get(wait.getKey()), "moment after the start of a note");
       tokens.start = main.marks.start;
       main.marks.laters.add(tokens);
-      main.event.marks.laters.add(new LaterMark(wait.getValue(), MarkReader.marks(tokens)));
+      main.event.get().marks.laters.add(new LaterMark(wait.getValue(), MarkReader.marks(tokens)));
     }
     return items;
   }
@@ -136,27 +138,27 @@ final class PrefixReader {
   /** The note, chord or rest that an \after is for, with its small notes in an \afterGrace */
   private List<Item> noteAfter(LunaParser.AfterContext ctx) {
     List<Item> items = new ArrayList<Item>();
-    if (ctx.afterGrace() != null) {
+    if (Tree.has(ctx.afterGrace())) {
       items.addAll(afterGrace(ctx.afterGrace()));
-    } else if (ctx.crossed() != null) {
+    } else if (Tree.has(ctx.crossed())) {
       items.add(oneCrossed(ctx.crossed()));
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       items.add(hidden(ctx.hidden()));
-    } else if (ctx.parenthesized() != null) {
+    } else if (Tree.has(ctx.parenthesized())) {
       items.add(parenthesized(ctx.parenthesized()));
-    } else if (ctx.pitchedTrill() != null) {
+    } else if (Tree.has(ctx.pitchedTrill())) {
       items.add(pitchedTrill(ctx.pitchedTrill()));
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       items.add(reader.noteReader.note(ctx.note()));
-    } else if (ctx.sameNote() != null) {
+    } else if (Tree.has(ctx.sameNote())) {
       items.add(reader.noteReader.sameNote(ctx.sameNote()));
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       items.add(reader.noteReader.chord(ctx.chord()));
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       items.add(reader.noteReader.sameChord(ctx.sameChord()));
-    } else if (ctx.rest() != null) {
+    } else if (Tree.has(ctx.rest())) {
       items.add(reader.noteReader.rest(ctx.rest()));
-    } else if (ctx.skipRest() != null) {
+    } else if (Tree.has(ctx.skipRest())) {
       items.addAll(reader.noteReader.skips(ctx.skipRest()));
     } else {
       throw MarkTokenReader.noNoteAfter(ctx);
@@ -168,12 +170,12 @@ final class PrefixReader {
   private static Length waitOf(LunaParser.AfterContext ctx) {
     Length wait = SymbolReader.written(ctx.noteLength().length());
     Token factor = ctx.noteLength().factor;
-    return factor == null ? wait : SymbolReader.multiplied(wait, factor);
+    return Tree.has(factor) ? SymbolReader.multiplied(wait, factor) : wait;
   }
 
   /** Refuses a wait as long as the note or longer: what comes then belongs to the next note */
   private static void checkWait(LunaParser.AfterContext ctx, Item main) {
-    if (waitOf(ctx).ticks() >= main.event.length.ticks()) {
+    if (waitOf(ctx).ticks() >= main.event.get().length.ticks()) {
       String sign = ctx.mark(0).getText();
       throw CompileError.at(
           ctx.noteLength(),
@@ -192,39 +194,39 @@ final class PrefixReader {
    */
   List<Item> afterGrace(LunaParser.AfterGraceContext ctx) {
     Token kind = ctx.AFTER_GRACE().getSymbol();
-    if (ctx.FRACTION() != null) {
+    if (Tree.has(ctx.FRACTION())) {
       throw CompileError.at(
           ctx.FRACTION().getSymbol(),
           "leave out this "
               + ctx.FRACTION().getText()
               + ": the small notes of an \\afterGrace always come right before what follows them");
     }
-    if (ctx.graceNotes().sameNote() != null) {
+    if (Tree.has(ctx.graceNotes().sameNote())) {
       throw CompileError.at(
           ctx.graceNotes(),
           "an \\afterGrace needs small notes after its note, like \\afterGrace c2 { d16 e }; a"
               + " length alone can only be inside the { }");
     }
     Item main;
-    if (ctx.after() != null) {
+    if (Tree.has(ctx.after())) {
       List<Item> items = after(ctx.after());
       if (items.size() > 1) {
         throw CompileError.at(kind, "write only one \\afterGrace for a note");
       }
       main = items.get(0);
-    } else if (ctx.parenthesized() != null) {
+    } else if (Tree.has(ctx.parenthesized())) {
       main = parenthesized(ctx.parenthesized());
-    } else if (ctx.pitchedTrill() != null) {
+    } else if (Tree.has(ctx.pitchedTrill())) {
       main = pitchedTrill(ctx.pitchedTrill());
-    } else if (ctx.crossed() != null) {
+    } else if (Tree.has(ctx.crossed())) {
       main = oneCrossed(ctx.crossed());
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       main = hidden(ctx.hidden());
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       main = reader.noteReader.note(ctx.note());
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       main = reader.noteReader.chord(ctx.chord());
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       main = reader.noteReader.sameChord(ctx.sameChord());
     } else {
       throw CompileError.at(
@@ -232,7 +234,7 @@ final class PrefixReader {
           "an \\afterGrace starts with the note or chord that its small notes belong to, like"
               + " \\afterGrace c2 { d16 e }");
     }
-    if (!(main.event instanceof Note)) {
+    if (!(main.isNote())) {
       throw CompileError.at(kind, "an \\afterGrace starts with a note or chord, not a rest");
     }
     reader.isInAfterGrace = true;
@@ -240,30 +242,33 @@ final class PrefixReader {
     reader.isInAfterGrace = false;
     List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {
-      notes.add(item.event);
+      notes.add(item.event.get());
     }
-    return Arrays.asList(main, Item.afterGrace(new Grace(notes, false, false), items));
+    return Arrays.asList(
+        main,
+        Item.afterGrace(
+            new Grace.Builder().notes(notes).isSlashed(false).isSlurred(false).build(), items));
   }
 
   /** \parenthesize c4 -> the same note, in parentheses */
   Item parenthesized(LunaParser.ParenthesizedContext ctx) {
     Item item;
-    if (ctx.crossed() != null) {
+    if (Tree.has(ctx.crossed())) {
       item = oneCrossed(ctx.crossed());
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       item = hidden(ctx.hidden());
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
-    } else if (ctx.sameNote() != null) {
+    } else if (Tree.has(ctx.sameNote())) {
       item = reader.noteReader.sameNote(ctx.sameNote());
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       item = reader.noteReader.chord(ctx.chord());
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       item = reader.noteReader.sameChord(ctx.sameChord());
     } else {
       item = reader.noteReader.rest(ctx.rest());
     }
-    item.event.marks.isInParentheses = true;
+    item.event.get().marks.isInParentheses = true;
     return item;
   }
 
@@ -271,22 +276,23 @@ final class PrefixReader {
   List<Item> crossed(LunaParser.CrossedContext ctx) {
     Token cross = ctx.CROSS().getSymbol();
     List<Item> items = new ArrayList<Item>();
-    if (ctx.body() != null) {
+    if (Tree.has(ctx.body())) {
       checkCrossed(ctx.body(), cross);
       items.addAll(reader.items(ctx.body()));
-    } else if (ctx.tuplet() != null) {
+    } else if (Tree.has(ctx.tuplet())) {
       checkCrossed(ctx.tuplet(), cross);
       items.addAll(reader.scaledReader.tuplet(ctx.tuplet()));
     } else {
       items.add(oneCrossed(ctx));
     }
     for (Item item : items) {
-      if (item.event instanceof Note) {
-        item.event.marks.hasCross = true;
+      if (item.isNote()) {
+        item.event.get().marks.hasCross = true;
       }
-      Grace grace = item.grace == null ? item.afterGrace : item.grace.grace;
-      if (grace != null) {
-        for (Event note : grace.notes) {
+      Optional<Grace> grace =
+          item.grace.isPresent() ? Optional.of(item.grace.get().grace) : item.afterGrace;
+      if (grace.isPresent()) {
+        for (Event note : grace.get().notes) {
           note.marks.hasCross = true;
         }
       }
@@ -298,36 +304,36 @@ final class PrefixReader {
   private Item oneCrossed(LunaParser.CrossedContext ctx) {
     Token cross = ctx.CROSS().getSymbol();
     Item item;
-    if (ctx.parenthesized() != null) {
+    if (Tree.has(ctx.parenthesized())) {
       item = parenthesized(ctx.parenthesized());
-    } else if (ctx.pitchedTrill() != null) {
+    } else if (Tree.has(ctx.pitchedTrill())) {
       item = pitchedTrill(ctx.pitchedTrill());
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       item = hidden(ctx.hidden());
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
-    } else if (ctx.sameNote() != null) {
-      if (reader.lastNotes != null && reader.lastNotes.size() > 1) {
+    } else if (Tree.has(ctx.sameNote())) {
+      if (reader.lastNotes.isPresent() && reader.lastNotes.get().size() > 1) {
         throw noChordAfter(cross, ctx.sameNote());
       }
       item = reader.noteReader.sameNote(ctx.sameNote());
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       item = reader.noteReader.chord(ctx.chord());
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       item = reader.noteReader.sameChord(ctx.sameChord());
     } else {
       throw CompileError.at(
           cross,
           "only one note or chord can be here after this " + cross.getText() + ", without { }");
     }
-    if (!(item.event instanceof Note)) {
+    if (!(item.isNote())) {
       throw CompileError.at(
           cross, "this " + cross.getText() + " goes in front of a note, not a rest");
     }
-    if (item.marks.harmonic != null) {
-      throw CompileError.at(item.marks.harmonic, bothHeads(cross));
+    if (item.marks.harmonic.isPresent()) {
+      throw CompileError.at(item.marks.harmonic.get(), bothHeads(cross));
     }
-    item.event.marks.hasCross = true;
+    item.event.get().marks.hasCross = true;
     return item;
   }
 
@@ -341,34 +347,34 @@ final class PrefixReader {
   Item hidden(LunaParser.HiddenContext ctx) {
     Token hide = ctx.HIDE_HEAD().getSymbol();
     Item item;
-    if (ctx.parenthesized() != null) {
+    if (Tree.has(ctx.parenthesized())) {
       item = parenthesized(ctx.parenthesized());
-    } else if (ctx.pitchedTrill() != null) {
+    } else if (Tree.has(ctx.pitchedTrill())) {
       item = pitchedTrill(ctx.pitchedTrill());
-    } else if (ctx.crossed() != null) {
+    } else if (Tree.has(ctx.crossed())) {
       item = oneCrossed(ctx.crossed());
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
-    } else if (ctx.sameNote() != null) {
-      if (reader.lastNotes != null && reader.lastNotes.size() > 1) {
+    } else if (Tree.has(ctx.sameNote())) {
+      if (reader.lastNotes.isPresent() && reader.lastNotes.get().size() > 1) {
         throw noChordAfter(hide, ctx.sameNote());
       }
       item = reader.noteReader.sameNote(ctx.sameNote());
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       item = reader.noteReader.chord(ctx.chord());
-    } else if (ctx.sameChord() != null) {
+    } else if (Tree.has(ctx.sameChord())) {
       item = reader.noteReader.sameChord(ctx.sameChord());
     } else {
       item = reader.noteReader.rest(ctx.rest());
     }
-    MarkGroup marks = item.event.marks;
-    if (!(item.event instanceof Note)) {
+    MarkGroup marks = item.event.get().marks;
+    if (!(item.isNote())) {
       marks.hidesRest = true;
       return item;
     }
     // Each one only once, as \hide <\hide c e>4 is the same as \hide <c e>4
     marks.hiddenHeads.clear();
-    for (int note = 0; note < ((Note) item.event).pitches.size(); note++) {
+    for (int note = 0; note < ((Note) item.event.get()).pitches.size(); note++) {
       marks.hiddenHeads.add(note);
     }
     return item;
@@ -387,7 +393,7 @@ final class PrefixReader {
           "this " + cross.getText() + " { } cannot have several voices: write one in each of them");
     }
     if (tree instanceof LunaParser.DirectionContext
-        && ((LunaParser.DirectionContext) tree).HEAD_SHAPE() != null) {
+        && Tree.has(((LunaParser.DirectionContext) tree).HEAD_SHAPE())) {
       LunaParser.DirectionContext direction = (LunaParser.DirectionContext) tree;
       throw CompileError.at(
           direction,
@@ -414,39 +420,39 @@ final class PrefixReader {
    */
   Item pitchedTrill(LunaParser.PitchedTrillContext ctx) {
     reader.checkNotForDrums(ctx);
-    if (reader.staff != null && StaffReader.isRhythmic(reader.staff)) {
+    if (reader.staff.isPresent() && StaffReader.isRhythmic(reader.staff.get())) {
       throw CompileError.at(
           ctx, "a \\new RhythmicStaff shows no pitches, so it cannot have a \\pitchedTrill");
     }
-    reader.lastInChord = null;
+    reader.lastInChord = Optional.empty();
     Item item;
-    if (ctx.parenthesized() != null) {
+    if (Tree.has(ctx.parenthesized())) {
       item = parenthesized(ctx.parenthesized());
-    } else if (ctx.hidden() != null) {
+    } else if (Tree.has(ctx.hidden())) {
       item = hidden(ctx.hidden());
-    } else if (ctx.note() != null) {
+    } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
-    } else if (ctx.sameNote() != null) {
+    } else if (Tree.has(ctx.sameNote())) {
       item = reader.noteReader.sameNote(ctx.sameNote());
-    } else if (ctx.chord() != null) {
+    } else if (Tree.has(ctx.chord())) {
       item = reader.noteReader.chord(ctx.chord());
     } else {
       item = reader.noteReader.sameChord(ctx.sameChord());
     }
-    if (!(item.event instanceof Note) || !item.event.marks.startsTrillLine) {
+    if (!(item.isNote()) || !item.event.get().marks.startsTrillLine) {
       throw CompileError.at(
           ctx,
           "a \\pitchedTrill needs a note with a \\startTrillSpan"
               + LunaError.PITCHED_TRILL_EXAMPLE);
     }
-    if (ctx.trillNote() == null) {
+    if (!Tree.has(ctx.trillNote())) {
       throw CompileError.at(
           ctx,
           "a \\pitchedTrill needs the second note of its trill after the first one"
               + LunaError.PITCHED_TRILL_EXAMPLE);
     }
     LunaParser.NoteContext second = ctx.trillNote().note();
-    if (second == null || second.noteLength() != null || !second.mark().isEmpty()) {
+    if (!Tree.has(second) || Tree.has(second.noteLength()) || !second.mark().isEmpty()) {
       throw CompileError.at(
           ctx.trillNote(),
           "the second note of a \\pitchedTrill is only a pitch, without a length or signs"
@@ -454,20 +460,20 @@ final class PrefixReader {
     }
     List<ShownAccidental> shown = new ArrayList<ShownAccidental>();
     NoteReader.addShown(shown, 0, second.shown());
-    if (reader.previous != null
-        && item.event.marks.endsTrillLine
+    if (reader.previous.isPresent()
+        && item.event.get().marks.endsTrillLine
         && !second.pitch().octave().isEmpty()) {
       throw CompileError.at(
           second,
           "inside \\relative this second note cannot have a ' or ,, as its trill starts where"
               + " another one ends: write these notes in absolute octaves, after the }");
     }
-    Integer main = reader.previous;
-    if (reader.lastInChord != null) {
+    Optional<Integer> main = reader.previous;
+    if (reader.lastInChord.isPresent()) {
       reader.previous = reader.lastInChord;
     }
-    item.event.marks.trillNote =
-        new TrillNote(reader.pitchReader.pitch(second.pitch()), !shown.isEmpty());
+    item.event.get().marks.trillNote =
+        Optional.of(new TrillNote(reader.pitchReader.pitch(second.pitch()), !shown.isEmpty()));
     reader.previous = main;
     return item;
   }

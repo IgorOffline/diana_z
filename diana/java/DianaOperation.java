@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.antlr.v4.runtime.Token;
 
@@ -30,7 +31,7 @@ final class DianaOperation {
     /** Written in the program, unlike the answer of an operation */
     final boolean isWritten;
 
-    Typed(String type, String rust, String place, Token at, boolean isWritten) {
+    private Typed(String type, String rust, String place, Token at, boolean isWritten) {
       this.type = type;
       this.rust = rust;
       this.place = place;
@@ -38,8 +39,53 @@ final class DianaOperation {
       this.isWritten = isWritten;
     }
 
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> type = Optional.empty();
+      private Optional<String> rust = Optional.empty();
+      private Optional<String> place = Optional.empty();
+      private Optional<Token> at = Optional.empty();
+      private Optional<Boolean> isWritten = Optional.empty();
+
+      Builder type(String type) {
+        this.type = Optional.of(type);
+        return this;
+      }
+
+      Builder rust(String rust) {
+        this.rust = Optional.of(rust);
+        return this;
+      }
+
+      Builder place(String place) {
+        this.place = Optional.of(place);
+        return this;
+      }
+
+      Builder at(Token at) {
+        this.at = Optional.of(at);
+        return this;
+      }
+
+      Builder isWritten(boolean isWritten) {
+        this.isWritten = Optional.of(isWritten);
+        return this;
+      }
+
+      Typed build() {
+        if (!type.isPresent()
+            || !rust.isPresent()
+            || !place.isPresent()
+            || !at.isPresent()
+            || !isWritten.isPresent()) {
+          throw new IllegalStateException("a Typed needs its type, rust, place, at and isWritten");
+        }
+        return new Typed(type.get(), rust.get(), place.get(), at.get(), isWritten.get());
+      }
+    }
+
     static Typed answer(String type, String rust, Token at) {
-      return new Typed(type, rust, rust, at, false);
+      return new Typed.Builder().type(type).rust(rust).place(rust).at(at).isWritten(false).build();
     }
 
     /** For a method to come after it: (*READY).then_some(...) */
@@ -164,32 +210,32 @@ final class DianaOperation {
               "str_len"));
 
   static boolean exists(String name) {
-    return OPERATIONS.containsKey(name) || OTHERS.contains(name) || castTo(name) != null;
+    return OPERATIONS.containsKey(name) || OTHERS.contains(name) || castTo(name).isPresent();
   }
 
   /**
    * math_add 1_i32 2_i32 -> diana_math::add(&1i32, &[&2i32]).to_i32(); as_f32 count_u32 ->
    * diana_math::number(&count).to_f32()
    *
-   * @param soFar what comes before `then`, which is the first value; null when there is no `then`
+   * @param soFar what comes before `then`, which is the first value; empty when there is no `then`
    */
-  static Typed apply(Token op, Typed soFar, List<Typed> written) {
+  static Typed apply(Token op, Optional<Typed> soFar, List<Typed> written) {
     String name = op.getText();
     if (!exists(name)) {
       throw CompileError.at(op, "unknown operation '" + name + "'");
     }
-    if (written.isEmpty() && soFar == null) {
+    if (written.isEmpty() && !soFar.isPresent()) {
       throw CompileError.at(op, name + " needs a value after it");
     }
-    Typed first = soFar == null ? written.get(0) : soFar;
-    List<Typed> others = soFar == null ? written.subList(1, written.size()) : written;
-    String to = castTo(name);
-    if (to != null) {
-      return cast(op, to, first, others);
+    Typed first = soFar.isPresent() ? soFar.get() : written.get(0);
+    List<Typed> others = soFar.isPresent() ? written : written.subList(1, written.size());
+    Optional<String> to = castTo(name);
+    if (to.isPresent()) {
+      return cast(op, to.get(), first, others);
     }
 
     if (OTHERS.contains(name)) {
-      if (soFar != null && !name.startsWith("str_")) {
+      if (soFar.isPresent() && !name.startsWith("str_")) {
         throw CompileError.at(op, name + " cannot come after then, it starts a val of its own");
       }
       if (name.startsWith("str_")) {
@@ -202,7 +248,7 @@ final class DianaOperation {
     }
 
     Operation operation = OPERATIONS.get(name);
-    checkCount(op, operation.count, soFar != null, others.size());
+    checkCount(op, operation.count, soFar.isPresent(), others.size());
     if (!operation.takes.allows(first.type)) {
       throw CompileError.at(
           first.at,
@@ -401,45 +447,46 @@ final class DianaOperation {
 
   /** others is how many values there are apart from the first */
   private static void checkCount(Token op, Count count, boolean then, int others) {
-    String needed = needed(count, then, others);
-    if (needed != null) {
+    Optional<String> needed = needed(count, then, others);
+    if (needed.isPresent()) {
       boolean isMore = count == Count.TWO && others > 1;
       throw CompileError.at(
           op,
           op.getText()
               + " needs "
-              + needed
+              + needed.get()
               + ", got "
               + (then ? others : others + 1)
               + (isMore ? " (join more questions with and)" : ""));
     }
   }
 
-  /** What the operation needs when it got this many other values, or null when that is right */
-  private static String needed(Count count, boolean then, int others) {
+  /** What the operation needs when it got this many other values; empty when that is right */
+  private static Optional<String> needed(Count count, boolean then, int others) {
     switch (count) {
       case ANY:
-        return then && others == 0 ? "a value after it" : null;
+        return then && others == 0 ? Optional.of("a value after it") : Optional.<String>empty();
       case ONE:
         if (others == 0) {
-          return null;
+          return Optional.empty();
         }
-        return then ? "nothing after it" : "one value";
+        return Optional.of(then ? "nothing after it" : "one value");
       case THREE:
         if (others == 2) {
-          return null;
+          return Optional.empty();
         }
-        return then ? "a low and a high end" : "a value, and then a low and a high end";
+        return Optional.of(
+            then ? "a low and a high end" : "a value, and then a low and a high end");
       case TWO:
         if (others == 1) {
-          return null;
+          return Optional.empty();
         }
-        return then ? "one value after it" : "two values";
+        return Optional.of(then ? "one value after it" : "two values");
       case TWO_OR_MORE:
         if (others > 0) {
-          return null;
+          return Optional.empty();
         }
-        return then ? "a value after it" : "at least two values";
+        return Optional.of(then ? "a value after it" : "at least two values");
       default:
         throw new IllegalStateException("unknown count: " + count);
     }
@@ -459,12 +506,12 @@ final class DianaOperation {
     return Typed.answer(to, "diana_math::number(&" + value.rust + ")" + to(to), op);
   }
 
-  /** as_f32 -> f32, and null for anything that is not a cast */
-  private static String castTo(String name) {
+  /** as_f32 -> f32, and empty for anything that is not a cast */
+  private static Optional<String> castTo(String name) {
     if (!name.startsWith("as_")) {
-      return null;
+      return Optional.empty();
     }
     String to = name.substring("as_".length());
-    return DianaLiteral.isNumber(to) ? to : null;
+    return DianaLiteral.isNumber(to) ? Optional.of(to) : Optional.<String>empty();
   }
 }

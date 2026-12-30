@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
 
@@ -20,13 +22,13 @@ final class VoiceItemReader {
 
   /** Drums are only in a \new DrumVoice, and other notes only in a \new Voice */
   void checkVoiceKind(LunaParser.VoiceContext ctx) {
-    if (reader.staff == null) {
+    if (!reader.staff.isPresent()) {
       return;
     }
-    if (StaffReader.isDynamics(reader.staff)) {
+    if (StaffReader.isDynamics(reader.staff.get())) {
       throw CompileError.at(ctx, StaffCheck.NO_VOICES_IN_DYNAMICS);
     }
-    boolean isForDrums = StaffReader.isForDrums(reader.staff);
+    boolean isForDrums = StaffReader.isForDrums(reader.staff.get());
     if (isForDrums != (ctx.kind.getType() == LunaLexer.DRUM_VOICE)) {
       throw CompileError.at(
           ctx.kind,
@@ -39,10 +41,10 @@ final class VoiceItemReader {
   /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
   List<Item> newVoices(List<LunaParser.VoiceContext> written) {
     List<List<Item>> voices = new ArrayList<List<Item>>();
-    LunaParser.LengthContext spanBefore = reader.tupletSpan;
+    Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     for (LunaParser.VoiceContext ctx : written) {
       checkVoiceKind(ctx);
-      reader.tupletSpan = null;
+      reader.tupletSpan = Optional.empty();
       addNumbered(ctx.body(), ctx, voices);
     }
     reader.tupletSpan = spanBefore;
@@ -68,7 +70,7 @@ final class VoiceItemReader {
    */
   private List<Item> passingVoices(LunaParser.VoicesContext ctx) {
     for (LunaParser.VoiceContext voice : ctx.voice()) {
-      if (voice.name != null) {
+      if (Tree.has(voice.name)) {
         throw CompileError.at(
             voice.name,
             "only a \\new Voice that lasts as long as its staff can have a name, for its lyrics:"
@@ -80,10 +82,10 @@ final class VoiceItemReader {
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
     addNumbered(ctx.body(0), ctx.body(0), voices);
-    LunaParser.LengthContext spanOfFirst = reader.tupletSpan;
+    Optional<LunaParser.LengthContext> spanOfFirst = reader.tupletSpan;
     for (LunaParser.VoiceContext voice : ctx.voice()) {
       checkVoiceKind(voice);
-      reader.tupletSpan = null;
+      reader.tupletSpan = Optional.empty();
       addNumbered(voice.body(), voice, voices);
     }
     reader.tupletSpan = spanOfFirst;
@@ -109,9 +111,9 @@ final class VoiceItemReader {
               + " no more and no fewer");
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
-    LunaParser.LengthContext spanBefore = reader.tupletSpan;
+    Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     for (LunaParser.BodyContext body : ctx.body()) {
-      reader.tupletSpan = null;
+      reader.tupletSpan = Optional.empty();
       voices.add(nextVoice(body, voices));
     }
     reader.tupletSpan = spanBefore;

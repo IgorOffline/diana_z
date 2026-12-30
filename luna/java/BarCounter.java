@@ -1,5 +1,6 @@
 package luna;
 
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Sheet.Time;
 import luna.Timing.Length;
@@ -29,9 +30,9 @@ final class BarCounter {
   /** Where the music starts: 0, or later in the first bar when it has a pickup */
   final int start;
 
-  BarCounter(Time first, Length pickup) {
+  BarCounter(Time first, Optional<Length> pickup) {
     times.put(0, first);
-    start = pickup == null ? 0 : first.barTicks() - pickup.ticks();
+    start = pickup.isPresent() ? first.barTicks() - pickup.get().ticks() : 0;
   }
 
   /** All of these are added before anything else is added or asked */
@@ -69,9 +70,9 @@ final class BarCounter {
   int intoBar(int position) {
     int counted = counted(position);
     int start = times.floorKey(counted);
-    Integer partial = partials.floorKey(counted);
-    if (partial != null && partial >= start) {
-      return counted - partials.get(partial);
+    Optional<Integer> partial = Optional.ofNullable(partials.floorKey(counted));
+    if (partial.isPresent() && partial.get() >= start) {
+      return counted - partials.get(partial.get());
     }
     return (counted - start) % time(position).barTicks();
   }
@@ -82,14 +83,14 @@ final class BarCounter {
 
   /** Whether some of a cadenza is right before this position */
   boolean isAfterCadenza(int position) {
-    Integer from = cadenzas.lowerKey(position);
-    return from != null && cadenzas.get(from) >= position;
+    Optional<Integer> from = Optional.ofNullable(cadenzas.lowerKey(position));
+    return from.isPresent() && cadenzas.get(from.get()) >= position;
   }
 
   /** Whether some of a cadenza is between these positions, or right before them */
   boolean hasCadenza(int from, int to) {
-    Integer start = cadenzas.lowerKey(to);
-    return start != null && cadenzas.get(start) >= from;
+    Optional<Integer> start = Optional.ofNullable(cadenzas.lowerKey(to));
+    return start.isPresent() && cadenzas.get(start.get()) >= from;
   }
 
   private int counted(int position) {

@@ -2,6 +2,7 @@ package luna;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Music.Event;
 import luna.Music.Grace;
 import luna.Music.Note;
@@ -17,73 +18,73 @@ import org.antlr.v4.runtime.Token;
  * \repeat volta or of one of its endings
  */
 final class Item {
-  /** Null for anything that is between events */
-  final Event event;
+  /** Empty for anything that is between events */
+  final Optional<Event> event;
 
   /** A chord like <c e>4, or a q */
   boolean isChord;
 
-  /** The q, or the length alone, that repeats what was before it; null for anything else */
-  Token repeat;
+  /** The q, or the length alone, that repeats what was before it; empty for anything else */
+  Optional<Token> repeat = Optional.empty();
 
-  /** Verified once the music is known; null for anything else */
-  Token barCheck;
+  /** Verified once the music is known; empty for anything else */
+  Optional<Token> barCheck = Optional.empty();
 
-  LunaParser.OttavaContext ottava;
+  Optional<LunaParser.OttavaContext> ottava = Optional.empty();
 
-  LunaParser.TimeStyleContext timeStyle;
+  Optional<LunaParser.TimeStyleContext> timeStyle = Optional.empty();
 
-  LunaParser.AccidentalStyleContext accidentalStyle;
-  LunaParser.InstrumentContext instrument;
-  LunaParser.TranspositionContext transposition;
-  LunaParser.NameChangeContext nameChange;
-  LunaParser.BeamChangeContext beamChange;
+  Optional<LunaParser.AccidentalStyleContext> accidentalStyle = Optional.empty();
+  Optional<LunaParser.InstrumentContext> instrument = Optional.empty();
+  Optional<LunaParser.TranspositionContext> transposition = Optional.empty();
+  Optional<LunaParser.NameChangeContext> nameChange = Optional.empty();
+  Optional<LunaParser.BeamChangeContext> beamChange = Optional.empty();
 
-  StaffLook staffLook;
+  Optional<StaffLook> staffLook = Optional.empty();
 
-  Token cadenza;
+  Optional<Token> cadenza = Optional.empty();
 
-  LunaParser.PickupContext pickup;
+  Optional<LunaParser.PickupContext> pickup = Optional.empty();
 
-  Token lineBreak;
+  Optional<Token> lineBreak = Optional.empty();
 
-  Token breath;
+  Optional<Token> breath = Optional.empty();
 
-  LunaParser.BarlineContext barline;
+  Optional<LunaParser.BarlineContext> barline = Optional.empty();
 
-  TempoMark tempo;
+  Optional<TempoMark> tempo = Optional.empty();
 
-  LunaParser.RehearsalMarkContext rehearsalMark;
+  Optional<LunaParser.RehearsalMarkContext> rehearsalMark = Optional.empty();
 
   /** A \germanChords or the like in a line of chord names */
-  Token chordStyle;
+  Optional<Token> chordStyle = Optional.empty();
 
-  LunaParser.JumpSignContext jumpSign;
+  Optional<LunaParser.JumpSignContext> jumpSign = Optional.empty();
 
-  LunaParser.StartWordsContext startWords;
+  Optional<LunaParser.StartWordsContext> startWords = Optional.empty();
 
-  LunaParser.EndWordsContext endWords;
+  Optional<LunaParser.EndWordsContext> endWords = Optional.empty();
 
-  LunaParser.JumpContext jump;
+  Optional<LunaParser.JumpContext> jump = Optional.empty();
 
-  KeyMark key;
+  Optional<KeyMark> key = Optional.empty();
 
-  LunaParser.ClefContext clef;
+  Optional<LunaParser.ClefContext> clef = Optional.empty();
 
-  /** A \stemUp, \slurDown, \tieNeutral or the like; null for anything else */
-  Token direction;
+  /** A \stemUp, \slurDown, \tieNeutral or the like; empty for anything else */
+  Optional<Token> direction = Optional.empty();
 
-  LunaParser.StaffChangeContext staffChange;
+  Optional<LunaParser.StaffChangeContext> staffChange = Optional.empty();
 
-  LunaParser.TimeSignatureContext time;
+  Optional<LunaParser.TimeSignatureContext> time = Optional.empty();
 
-  GraceMark grace;
+  Optional<GraceMark> grace = Optional.empty();
 
-  /** Null for anything but the small notes of an \afterGrace, which are at the event before */
-  Grace afterGrace;
+  /** Empty for anything but the small notes of an \afterGrace, which are at the event before */
+  Optional<Grace> afterGrace = Optional.empty();
 
-  /** Those small notes as they were read, for their slurs; null for anything else */
-  List<Item> smallNotes;
+  /** Those small notes as they were read, for their slurs; empty for anything else */
+  Optional<List<Item>> smallNotes = Optional.empty();
 
   /** The voices after the first one, where that one starts; empty for anything else */
   List<List<Item>> otherVoices = new ArrayList<List<Item>>();
@@ -103,197 +104,197 @@ final class Item {
   /** Whether a \stemUp, for example, is only there because it was before a repeat sign */
   boolean goesOn;
 
-  /** The \voiceOne at the start of a \new Voice, or null */
-  Token voiceNumber;
+  /** The \voiceOne at the start of a \new Voice, if any */
+  Optional<Token> voiceNumber = Optional.empty();
 
-  /** The \repeat volta that starts here, or null */
-  LunaParser.RepeatContext repeatStart;
+  /** The \repeat volta that starts here, if any */
+  Optional<LunaParser.RepeatContext> repeatStart = Optional.empty();
 
-  /** The \repeat volta that ends here, or null */
-  LunaParser.RepeatContext repeatEnd;
+  /** The \repeat volta that ends here, if any */
+  Optional<LunaParser.RepeatContext> repeatEnd = Optional.empty();
 
-  /** The ending that starts here, and the \alternative it is in, or null */
-  Ending endingStart;
+  /** The ending that starts here, and the \alternative it is in, if any */
+  Optional<Ending> endingStart = Optional.empty();
 
-  LunaParser.EndingsContext endings;
+  Optional<LunaParser.EndingsContext> endings = Optional.empty();
 
   boolean isEndingEnd;
 
-  /** The \fine that ends the music after the event before it, or null */
-  Token fine;
+  /** The \fine that ends the music after the event before it, if any */
+  Optional<Token> fine = Optional.empty();
 
   /** Whether that \fine is written \volta 2 \fine, for the last pass of a \repeat segno */
   boolean isPassFine;
 
-  /** Null for anything that is between events */
+  /** The marks as they were written at the event; none for anything that is between events */
   final MarkTokenGroup marks;
 
-  /** The \tuplet that this note or rest is in, the outer one of two, or null */
-  final Token tuplet;
+  /** The \tuplet that this note or rest is in, the outer one of two, if any */
+  final Optional<Token> tuplet;
 
-  private Item(Event event, MarkTokenGroup marks, Token tuplet) {
+  private Item(Optional<Event> event, MarkTokenGroup marks, Optional<Token> tuplet) {
     this.event = event;
     this.marks = marks;
     this.tuplet = tuplet;
   }
 
   static Item event(Event event, MarkTokenGroup marks) {
-    return new Item(event, marks, null);
+    return new Item(Optional.of(event), marks, Optional.<Token>empty());
   }
 
   static Item barCheck(Token bar) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.barCheck = bar;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.barCheck = Optional.of(bar);
     return item;
   }
 
   static Item ottava(LunaParser.OttavaContext ottava) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.ottava = ottava;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.ottava = Optional.of(ottava);
     return item;
   }
 
   static Item pickup(LunaParser.PickupContext pickup) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.pickup = pickup;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.pickup = Optional.of(pickup);
     return item;
   }
 
   static Item timeStyle(LunaParser.TimeStyleContext timeStyle) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.timeStyle = timeStyle;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.timeStyle = Optional.of(timeStyle);
     return item;
   }
 
   static Item accidentalStyle(LunaParser.AccidentalStyleContext style) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.accidentalStyle = style;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.accidentalStyle = Optional.of(style);
     return item;
   }
 
   static Item staffLook(StaffLook look) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.staffLook = look;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.staffLook = Optional.of(look);
     return item;
   }
 
   static Item instrument(LunaParser.InstrumentContext instrument) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.instrument = instrument;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.instrument = Optional.of(instrument);
     return item;
   }
 
   static Item transposition(LunaParser.TranspositionContext transposition) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.transposition = transposition;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.transposition = Optional.of(transposition);
     return item;
   }
 
   static Item beamChange(LunaParser.BeamChangeContext beamChange) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.beamChange = beamChange;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.beamChange = Optional.of(beamChange);
     return item;
   }
 
   static Item nameChange(LunaParser.NameChangeContext nameChange) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.nameChange = nameChange;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.nameChange = Optional.of(nameChange);
     return item;
   }
 
   static Item cadenza(Token cadenza) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.cadenza = cadenza;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.cadenza = Optional.of(cadenza);
     return item;
   }
 
   static Item lineBreak(Token lineBreak) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.lineBreak = lineBreak;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.lineBreak = Optional.of(lineBreak);
     return item;
   }
 
   static Item breath(Token breath) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.breath = breath;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.breath = Optional.of(breath);
     return item;
   }
 
   static Item barline(LunaParser.BarlineContext barline) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.barline = barline;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.barline = Optional.of(barline);
     return item;
   }
 
   static Item tempo(TempoMark tempo) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.tempo = tempo;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.tempo = Optional.of(tempo);
     return item;
   }
 
   static Item rehearsalMark(LunaParser.RehearsalMarkContext rehearsalMark) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.rehearsalMark = rehearsalMark;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.rehearsalMark = Optional.of(rehearsalMark);
     return item;
   }
 
   static Item chordStyle(Token chordStyle) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.chordStyle = chordStyle;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.chordStyle = Optional.of(chordStyle);
     return item;
   }
 
   static Item jumpSign(LunaParser.JumpSignContext jumpSign) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.jumpSign = jumpSign;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.jumpSign = Optional.of(jumpSign);
     return item;
   }
 
   static Item startWords(LunaParser.StartWordsContext startWords) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.startWords = startWords;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.startWords = Optional.of(startWords);
     return item;
   }
 
   static Item endWords(LunaParser.EndWordsContext endWords) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.endWords = endWords;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.endWords = Optional.of(endWords);
     return item;
   }
 
   static Item jump(LunaParser.JumpContext jump) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.jump = jump;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.jump = Optional.of(jump);
     return item;
   }
 
   static Item key(KeyMark key) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.key = key;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.key = Optional.of(key);
     return item;
   }
 
   static Item clef(LunaParser.ClefContext clef) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.clef = clef;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.clef = Optional.of(clef);
     return item;
   }
 
   static Item voiceNumber(Token number) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.voiceNumber = number;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.voiceNumber = Optional.of(number);
     return item;
   }
 
   static Item direction(Token direction) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.direction = direction;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.direction = Optional.of(direction);
     return item;
   }
 
   /** The same \stemUp or \change again, as it also holds for this part of its voice */
   Item goingOn() {
-    Item item = new Item(null, new MarkTokenGroup(), null);
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.direction = direction;
     item.staffChange = staffChange;
     item.goesOn = true;
@@ -305,48 +306,51 @@ final class Item {
   }
 
   boolean isRepeat() {
-    return repeatStart != null || repeatEnd != null || endingStart != null || isEndingEnd;
+    return repeatStart.isPresent()
+        || repeatEnd.isPresent()
+        || endingStart.isPresent()
+        || isEndingEnd;
   }
 
   boolean startsCadenza() {
-    return cadenza != null && cadenza.getText().endsWith("On");
+    return cadenza.isPresent() && cadenza.get().getText().endsWith("On");
   }
 
   boolean endsCadenza() {
-    return cadenza != null && !startsCadenza();
+    return cadenza.isPresent() && !startsCadenza();
   }
 
   /** Whether it belongs to the note or rest before it, or to the barline after that one */
   boolean isAfterNote() {
-    boolean isAtBarline = barCheck != null || barline != null || lineBreak != null;
-    boolean isAtNote = afterGrace != null || breath != null || endsCadenza();
-    boolean isJump = jumpSign != null || jump != null;
-    return isAtBarline || isAtNote || isJump || endWords != null;
+    boolean isAtBarline = barCheck.isPresent() || barline.isPresent() || lineBreak.isPresent();
+    boolean isAtNote = afterGrace.isPresent() || breath.isPresent() || endsCadenza();
+    boolean isJump = jumpSign.isPresent() || jump.isPresent();
+    return isAtBarline || isAtNote || isJump || endWords.isPresent();
   }
 
   static Item staffChange(LunaParser.StaffChangeContext staffChange) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.staffChange = staffChange;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.staffChange = Optional.of(staffChange);
     return item;
   }
 
   static Item time(LunaParser.TimeSignatureContext time) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.time = time;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.time = Optional.of(time);
     return item;
   }
 
   static Item grace(GraceMark grace, List<Item> smallNotes) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.grace = grace;
-    item.smallNotes = smallNotes;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.grace = Optional.of(grace);
+    item.smallNotes = Optional.of(smallNotes);
     return item;
   }
 
   static Item afterGrace(Grace afterGrace, List<Item> smallNotes) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.afterGrace = afterGrace;
-    item.smallNotes = smallNotes;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.afterGrace = Optional.of(afterGrace);
+    item.smallNotes = Optional.of(smallNotes);
     return item;
   }
 
@@ -357,39 +361,39 @@ final class Item {
   }
 
   static Item voicesEnd() {
-    Item item = new Item(null, new MarkTokenGroup(), null);
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.isVoicesEdge = true;
     return item;
   }
 
   static Item repeatStart(LunaParser.RepeatContext repeat) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.repeatStart = repeat;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.repeatStart = Optional.of(repeat);
     return item;
   }
 
   static Item repeatEnd(LunaParser.RepeatContext repeat) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.repeatEnd = repeat;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.repeatEnd = Optional.of(repeat);
     return item;
   }
 
   static Item endingStart(LunaParser.EndingsContext endings, Ending ending) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.endings = endings;
-    item.endingStart = ending;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.endings = Optional.of(endings);
+    item.endingStart = Optional.of(ending);
     return item;
   }
 
   static Item fine(Token fine, boolean isPassFine) {
-    Item item = new Item(null, new MarkTokenGroup(), null);
-    item.fine = fine;
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.fine = Optional.of(fine);
     item.isPassFine = isPassFine;
     return item;
   }
 
   static Item endingEnd() {
-    Item item = new Item(null, new MarkTokenGroup(), null);
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.isEndingEnd = true;
     return item;
   }
@@ -398,7 +402,7 @@ final class Item {
    * @param ticks how long it lasts there
    */
   Item inTuplet(Token token, Tuplet tuplet, int ticks) {
-    return withLength(event.length.inTuplet(tuplet).lasting(ticks), token);
+    return withLength(event.get().length.inTuplet(tuplet).lasting(ticks), Optional.of(token));
   }
 
   /** The same in the same tuplet, if any, but with another length */
@@ -406,25 +410,48 @@ final class Item {
     return withLength(length, tuplet);
   }
 
-  private Item withLength(Length length, Token tuplet) {
-    Item item = new Item(event.withLength(length), marks, tuplet);
+  private Item withLength(Length length, Optional<Token> tuplet) {
+    Item item = new Item(Optional.of(event.get().withLength(length)), marks, tuplet);
     item.isChord = isChord;
     item.repeat = repeat;
     return item;
   }
 
   int ticks() {
-    return event == null ? 0 : event.ticks();
+    return event.isPresent() ? event.get().ticks() : 0;
   }
 
   /** One for a note, more for a chord, and none for anything else */
   List<Pitch> pitches() {
-    return event instanceof Note ? ((Note) event).pitches : new ArrayList<Pitch>();
+    if (event.isPresent() && event.get() instanceof Note) {
+      return ((Note) event.get()).pitches;
+    }
+    return new ArrayList<Pitch>();
+  }
+
+  boolean isNote() {
+    return event.isPresent() && event.get() instanceof Note;
+  }
+
+  boolean isRest() {
+    return event.isPresent() && event.get() instanceof Music.Rest;
+  }
+
+  boolean isSkip() {
+    return event.isPresent() && event.get() instanceof Music.Skip;
+  }
+
+  boolean isBarRest() {
+    return event.isPresent() && event.get() instanceof Music.BarRest;
+  }
+
+  boolean isAgain() {
+    return event.isPresent() && event.get() instanceof Music.Again;
   }
 
   static boolean hasEvent(List<Item> items) {
     for (Item item : items) {
-      if (item.event != null) {
+      if (item.event.isPresent()) {
         return true;
       }
     }

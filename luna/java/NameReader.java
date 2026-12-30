@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.TextPart;
 import luna.Sheet.InstrumentName;
 import luna.Sheet.NameChange;
@@ -36,7 +38,7 @@ final class NameReader {
 
     /** No words between the quotes take the name away */
     List<TextPart> words() {
-      if (ctx.markup() != null) {
+      if (Tree.has(ctx.markup())) {
         return MarkupReader.parts(ctx.markup(), new TextStyle());
       }
       Token string = ctx.STRING().getSymbol();
@@ -60,7 +62,7 @@ final class NameReader {
 
   /** instrumentName = "Violin", or = \markup { ... }, in a \with */
   static List<TextPart> words(LunaParser.FieldContext field, String example) {
-    if (field.markup() != null) {
+    if (Tree.has(field.markup())) {
       return MarkupReader.parts(field.markup(), new TextStyle());
     }
     // This refuses a field without any
@@ -96,8 +98,8 @@ final class NameReader {
       for (List<Item> voice : item.otherVoices) {
         find(voice, staff, position);
       }
-      if (item.nameChange != null) {
-        add(new Change(item.nameChange, nameOf(item.nameChange, staff), position));
+      if (item.nameChange.isPresent()) {
+        add(new Change(item.nameChange.get(), nameOf(item.nameChange.get(), staff), position));
       }
       position += item.ticks();
     }
@@ -152,19 +154,19 @@ final class NameReader {
         return piano.name;
       }
     }
-    InstrumentName innermost = null;
+    Optional<InstrumentName> innermost = Optional.empty();
     for (StaffGroup group : parts.groups) {
       boolean isKind = owner.equals(group.joinsBarlines ? "StaffGroup" : "ChoirStaff");
       if (isKind && group.first <= staff && staff <= group.last) {
         // One inside of another one comes after it
-        innermost = group.name;
+        innermost = Optional.of(group.name);
       }
     }
-    if (innermost == null) {
+    if (!innermost.isPresent()) {
       throw CompileError.at(
           ctx,
           "this music is not in a \\new " + owner + ", so there is no name to change with this");
     }
-    return innermost;
+    return innermost.get();
   }
 }

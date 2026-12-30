@@ -1,8 +1,10 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import luna.Sheet.Ending;
 
 /**
@@ -32,15 +34,15 @@ final class RepeatItemReader {
       return percent(ctx);
     }
     int times = RepeatReader.passes(ctx);
-    LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    Optional<LunaParser.EndingsContext> alternative = RepeatReader.endings(ctx);
     List<Ending> endingPasses = RepeatReader.endingPasses(ctx);
     checkAlternative(ctx, alternative);
     reader.fineParts.addAll(RepeatReader.fineParts(ctx));
     reader.repeatsAround++;
     List<Item> once = repeated(ctx);
     List<List<Item>> endings = new ArrayList<List<Item>>();
-    if (alternative != null) {
-      endings = endingItems(alternative);
+    if (alternative.isPresent()) {
+      endings = endingItems(alternative.get());
     }
     reader.repeatsAround--;
     // Before they are written out, as repeats in repeats could soon be too much for the memory
@@ -59,12 +61,12 @@ final class RepeatItemReader {
 
   /** What a \repeat has once: the events in its braces, or those of its music or its only note */
   private List<Item> repeated(LunaParser.RepeatContext ctx) {
-    if (ctx.note() == null && ctx.chord() == null) {
+    if (!Tree.has(ctx.note()) && !Tree.has(ctx.chord())) {
       return reader.items(ctx.event(), ctx.named());
     }
     List<Item> items = new ArrayList<Item>();
     items.add(
-        ctx.note() == null
+        !Tree.has(ctx.note())
             ? reader.noteReader.chord(ctx.chord())
             : reader.noteReader.note(ctx.note()));
     return items;
@@ -75,26 +77,27 @@ final class RepeatItemReader {
    */
   private static void addPass(List<Item> all, List<Item> once, boolean isLast) {
     for (Item item : once) {
-      if (item.fine == null || !item.isPassFine) {
+      if (!item.fine.isPresent() || !item.isPassFine) {
         all.add(item);
       } else if (isLast) {
-        all.add(Item.fine(item.fine, false));
+        all.add(Item.fine(item.fine.get(), false));
         return;
       }
     }
   }
 
   private static void checkAlternative(
-      LunaParser.RepeatContext ctx, LunaParser.EndingsContext alternative) {
+      LunaParser.RepeatContext ctx, Optional<LunaParser.EndingsContext> alternative) {
     boolean hasNone = RepeatReader.isTremolo(ctx) || RepeatReader.isPercent(ctx);
-    if (hasNone && alternative != null) {
-      throw CompileError.at(alternative, "a " + RepeatReader.name(ctx) + " has no \\alternative");
+    if (hasNone && alternative.isPresent()) {
+      throw CompileError.at(
+          alternative.get(), "a " + RepeatReader.name(ctx) + " has no \\alternative");
     }
   }
 
   /** unfoldRepeats { ... } -> what is in it, with all repeats as if they were a \repeat unfold */
   List<Item> unfolded(LunaParser.UnfoldedContext ctx) {
-    if (ctx.kind != null) {
+    if (Tree.has(ctx.kind)) {
       throw CompileError.at(
           ctx.kind,
           "an \\unfoldRepeats is for repeats of every kind: leave out this " + ctx.kind.getText());
@@ -111,9 +114,9 @@ final class RepeatItemReader {
     if (reader.isInGrace) {
       throw CompileError.at(ctx, "grace notes cannot have a \\repeat tremolo");
     }
-    if (reader.scaling != null) {
+    if (reader.scaling.isPresent()) {
       throw CompileError.at(
-          ctx, "\\repeat tremolo inside " + reader.scaling.getText() + " is not supported");
+          ctx, "\\repeat tremolo inside " + reader.scaling.get().getText() + " is not supported");
     }
     if (reader.tupletsAround > 0) {
       throw CompileError.at(ctx, "\\repeat tremolo inside \\tuplet is not supported");
@@ -125,9 +128,9 @@ final class RepeatItemReader {
   /** \repeat percent 3 { d e } -> d e, and then a sign for each pass after the first one */
   private List<Item> percent(LunaParser.RepeatContext ctx) {
     int passes = RepeatReader.passes(ctx);
-    if (reader.scaling != null) {
+    if (reader.scaling.isPresent()) {
       throw CompileError.at(
-          ctx, "\\repeat percent inside " + reader.scaling.getText() + " is not supported");
+          ctx, "\\repeat percent inside " + reader.scaling.get().getText() + " is not supported");
     }
     if (reader.tupletsAround > 0) {
       throw CompileError.at(ctx, "\\repeat percent inside \\tuplet is not supported");
@@ -169,14 +172,14 @@ final class RepeatItemReader {
     if (reader.tupletsAround > 0) {
       throw CompileError.at(ctx, name + " inside \\tuplet is not supported");
     }
-    LunaParser.EndingsContext alternative = RepeatReader.endings(ctx);
+    Optional<LunaParser.EndingsContext> alternative = RepeatReader.endings(ctx);
     List<Ending> endingPasses = RepeatReader.endingPasses(ctx);
     reader.fineParts.addAll(RepeatReader.fineParts(ctx));
     reader.repeatsAround++;
     List<Item> body = reader.items(ctx.event(), ctx.named());
     List<List<Item>> endings = new ArrayList<List<Item>>();
-    if (alternative != null) {
-      endings = endingItems(alternative);
+    if (alternative.isPresent()) {
+      endings = endingItems(alternative.get());
     }
     reader.repeatsAround--;
 
@@ -190,9 +193,9 @@ final class RepeatItemReader {
     }
     RepeatReader.checkNoTempoAtEnd(
         body,
-        alternative == null
-            ? "a \\tempo at the end of a " + name + " goes after its }"
-            : "a \\tempo right before the endings goes into each of them");
+        alternative.isPresent()
+            ? "a \\tempo right before the endings goes into each of them"
+            : "a \\tempo at the end of a " + name + " goes after its }");
     List<Item> items = new ArrayList<Item>();
     items.add(Item.repeatStart(ctx));
     items.addAll(body);
@@ -203,7 +206,7 @@ final class RepeatItemReader {
             "a \\tempo at the end of an ending is only for the one of just the last pass");
         RepeatReader.checkNoTime(endings.get(i));
       }
-      items.add(Item.endingStart(alternative, endingPasses.get(i)));
+      items.add(Item.endingStart(alternative.get(), endingPasses.get(i)));
       items.addAll(endings.get(i));
       items.add(Item.endingEnd());
     }
@@ -234,10 +237,10 @@ final class RepeatItemReader {
   /** A \repeat segno has no repeat with signs inside it, and is inside none */
   private static void checkNoSegnoAround(LunaParser.RepeatContext outer, List<Item> inside) {
     for (Item item : inside) {
-      LunaParser.RepeatContext inner = item.repeatStart;
-      if (inner == null) {
+      if (!item.repeatStart.isPresent()) {
         continue;
       }
+      LunaParser.RepeatContext inner = item.repeatStart.get();
       if (RepeatReader.isSegno(outer)) {
         throw CompileError.at(
             inner, "a \\repeat segno has no " + RepeatReader.name(inner) + " inside it");

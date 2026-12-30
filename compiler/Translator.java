@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Optional;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
@@ -39,7 +40,7 @@ public class Translator {
       System.exit(2);
     }
     String inPath = args[0];
-    String outPath = args.length > 1 ? args[1] : null;
+    Optional<String> outPath = args.length > 1 ? Optional.of(args[1]) : Optional.<String>empty();
 
     String rust;
     try {
@@ -57,11 +58,11 @@ public class Translator {
       return;
     }
 
-    if (outPath == null) {
-      System.out.print(rust);
+    if (outPath.isPresent()) {
+      Files.writeString(Path.of(outPath.get()), rust, StandardCharsets.UTF_8);
+      System.out.println("wrote " + outPath.get());
     } else {
-      Files.writeString(Path.of(outPath), rust, StandardCharsets.UTF_8);
-      System.out.println("wrote " + outPath);
+      System.out.print(rust);
     }
   }
 
@@ -70,11 +71,11 @@ public class Translator {
    * what a.luna becomes, or the mistake in it, is written to a.luna.out
    */
   private static void each(File folder, Language language) throws IOException {
-    File[] sources = folder.listFiles();
-    if (sources == null) {
+    Optional<File[]> sources = Optional.ofNullable(folder.listFiles());
+    if (!sources.isPresent()) {
       throw new IOException("cannot read the folder " + folder);
     }
-    for (File source : sources) {
+    for (File source : sources.get()) {
       String result;
       try {
         result = language.translate(read(source.getPath()), true);

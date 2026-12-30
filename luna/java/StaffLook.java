@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import luna.Marking.StaffSignChange;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
@@ -36,11 +37,12 @@ final class StaffLook {
   }
 
   /** Those of \with { \omit TimeSignature }, which hold from the start of the staff on */
-  static List<StaffLook> read(LunaParser.WithContext with) {
+  static List<StaffLook> read(Optional<LunaParser.WithContext> optional) {
     List<StaffLook> looks = new ArrayList<StaffLook>();
-    if (with == null) {
+    if (!optional.isPresent()) {
       return looks;
     }
+    LunaParser.WithContext with = optional.get();
     for (Token token : with.looks) {
       if (!OF_STAFF.contains(sign(token))) {
         throw CompileError.at(
@@ -57,9 +59,9 @@ final class StaffLook {
   }
 
   /** Only a staff has these, and not a piano or a group */
-  static void refuse(LunaParser.WithContext with) {
-    if (with != null && !with.looks.isEmpty()) {
-      Token token = with.looks.get(0);
+  static void refuse(Optional<LunaParser.WithContext> with) {
+    if (with.isPresent() && !with.get().looks.isEmpty()) {
+      Token token = with.get().looks.get(0);
       throw CompileError.at(
           token, words(token) + " is for a single staff: write it in the \\with of that one");
     }
@@ -69,25 +71,25 @@ final class StaffLook {
    * Small notes come before all of what these change, so one after them would be too late for the
    * signs at this place
    */
-  void checkAfter(Music.Grace grace) {
-    if (grace != null) {
+  void checkAfter(Optional<Music.Grace> grace) {
+    if (grace.isPresent()) {
       throw CompileError.at(
           ctx, "write this " + words(ctx.start) + " before the grace notes, not after them");
     }
   }
 
-  /** Clef for a Staff.Clef that needs its Staff. here, or for a Score.Clef; null for others */
-  static String ofStaff(String sign) {
+  /** Clef for a Staff.Clef that needs its Staff. here, or for a Score.Clef; empty for others */
+  static Optional<String> ofStaff(String sign) {
     String name = sign.replaceFirst("^(Staff|Score)\\.", "");
     if (OF_STAFF.contains(name)) {
-      return "Staff." + name;
+      return Optional.of("Staff." + name);
     }
-    return name.equals("BarNumber") ? "Score." + name : null;
+    return name.equals("BarNumber") ? Optional.of("Score." + name) : Optional.<String>empty();
   }
 
   private static StaffSignChange change(Token token, String span) {
     String look = token.getText().contains("\\hide") ? "Hidden" : "Omitted";
-    return new StaffSignChange(sign(token), look, span);
+    return new StaffSignChange.Builder().sign(sign(token)).look(look).span(span).build();
   }
 
   private static String sign(Token token) {

@@ -1,5 +1,6 @@
 package compiler;
 
+import java.util.Optional;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Lexer;
@@ -24,8 +25,37 @@ public class CompileError extends RuntimeException {
     this(0, 0, "", message);
   }
 
-  public CompileError(int line, int col, String message) {
+  private CompileError(int line, int col, String message) {
     this(line, col + 1, line + ":" + (col + 1) + ": ", message);
+  }
+
+  /** Names each value as it is given, so that two of one type cannot trade places */
+  public static final class Builder {
+    private Optional<Integer> line = Optional.empty();
+    private Optional<Integer> col = Optional.empty();
+    private Optional<String> message = Optional.empty();
+
+    public Builder line(int line) {
+      this.line = Optional.of(line);
+      return this;
+    }
+
+    public Builder col(int col) {
+      this.col = Optional.of(col);
+      return this;
+    }
+
+    public Builder message(String message) {
+      this.message = Optional.of(message);
+      return this;
+    }
+
+    public CompileError build() {
+      if (!line.isPresent() || !col.isPresent() || !message.isPresent()) {
+        throw new IllegalStateException("a CompileError needs its line, col and message");
+      }
+      return new CompileError(line.get(), col.get(), message.get());
+    }
   }
 
   private CompileError(int line, int column, String position, String text) {
@@ -55,7 +85,11 @@ public class CompileError extends RuntimeException {
   }
 
   public static CompileError at(Token token, String message) {
-    return new CompileError(token.getLine(), token.getCharPositionInLine(), message);
+    return new CompileError.Builder()
+        .line(token.getLine())
+        .col(token.getCharPositionInLine())
+        .message(message)
+        .build();
   }
 
   public static CompileError at(ParserRuleContext ctx, String message) {
@@ -94,7 +128,7 @@ public class CompileError extends RuntimeException {
       if (recognizer instanceof Lexer) {
         throw lexerErrors.explain((Lexer) recognizer, line, col);
       }
-      throw new CompileError(line, col, msg);
+      throw new CompileError.Builder().line(line).col(col).message(msg).build();
     }
   }
 

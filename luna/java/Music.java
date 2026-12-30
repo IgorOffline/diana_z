@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.MarkGroup;
 import luna.Marking.Syllable;
@@ -104,26 +105,22 @@ public final class Music {
 
     public final int octave;
 
-    /** A diana_music Drum such as Snare, which is written at this pitch; null for other notes */
-    public final String drum;
+    /** A diana_music Drum such as Snare, which is written at this pitch; empty for other notes */
+    public final Optional<String> drum;
 
-    /** The diana_music DrumStyle that says where it is written; null for other notes */
-    public final String drumStyle;
+    /** The diana_music DrumStyle that says where it is written; empty for other notes */
+    public final Optional<String> drumStyle;
 
-    /** Its name as it is written, such as sn; null for other notes */
-    private final String drumName;
-
-    public Pitch(String letter, String accidental, int octave) {
-      this(letter, accidental, octave, null, null, null);
-    }
+    /** Its name as it is written, such as sn; empty for other notes */
+    private final Optional<String> drumName;
 
     private Pitch(
         String letter,
         String accidental,
         int octave,
-        String drum,
-        String drumStyle,
-        String drumName) {
+        Optional<String> drum,
+        Optional<String> drumStyle,
+        Optional<String> drumName) {
       this.letter = letter;
       this.accidental = accidental;
       this.octave = octave;
@@ -132,17 +129,65 @@ public final class Music {
       this.drumName = drumName;
     }
 
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<String> letter = Optional.empty();
+      private Optional<String> accidental = Optional.empty();
+      private Optional<Integer> octave = Optional.empty();
+      private Optional<String> drum = Optional.empty();
+      private Optional<String> drumStyle = Optional.empty();
+      private Optional<String> drumName = Optional.empty();
+
+      Builder letter(String letter) {
+        this.letter = Optional.of(letter);
+        return this;
+      }
+
+      Builder accidental(String accidental) {
+        this.accidental = Optional.of(accidental);
+        return this;
+      }
+
+      Builder octave(int octave) {
+        this.octave = Optional.of(octave);
+        return this;
+      }
+
+      Builder drum(Optional<String> drum) {
+        this.drum = drum;
+        return this;
+      }
+
+      Builder drumStyle(Optional<String> drumStyle) {
+        this.drumStyle = drumStyle;
+        return this;
+      }
+
+      Builder drumName(Optional<String> drumName) {
+        this.drumName = drumName;
+        return this;
+      }
+
+      Pitch build() {
+        if (!letter.isPresent() || !accidental.isPresent() || !octave.isPresent()) {
+          throw new IllegalStateException("a Pitch needs its letter, accidental and octave");
+        }
+        return new Pitch(letter.get(), accidental.get(), octave.get(), drum, drumStyle, drumName);
+      }
+    }
+
     /** The drum of this name, so many steps over the middle line, where C4 is */
     static Pitch ofDrum(String name, String drum, String style, int place) {
       int steps = 4 * 7 + place;
       int letter = Math.floorMod(steps, 7);
-      return new Pitch(
-          LETTERS.substring(letter, letter + 1),
-          "Natural",
-          Math.floorDiv(steps, 7),
-          drum,
-          style,
-          name);
+      return new Pitch.Builder()
+          .letter(LETTERS.substring(letter, letter + 1))
+          .accidental("Natural")
+          .octave(Math.floorDiv(steps, 7))
+          .drum(Optional.of(drum))
+          .drumStyle(Optional.of(style))
+          .drumName(Optional.of(name))
+          .build();
     }
 
     /** How many letters it is above C0: C4 is 28, and so are C#4 and Cb4 */
@@ -185,12 +230,15 @@ public final class Music {
       int moved = steps() + interval.steps;
       String letter = LETTERS.substring(Math.floorMod(moved, 7), Math.floorMod(moved, 7) + 1);
       String accidental = BY_QUARTER_TONES[accidentalAfter(interval) + NATURAL];
-      return new Pitch(letter, accidental, Math.floorDiv(moved, 7));
+      return new Pitch.Builder()
+          .letter(letter)
+          .accidental(accidental)
+          .octave(Math.floorDiv(moved, 7))
+          .build();
     }
 
     boolean isSame(Pitch other) {
-      boolean isSameDrum = drum == null ? other.drum == null : drum.equals(other.drum);
-      return isSameDrum
+      return drum.equals(other.drum)
           && letter.equals(other.letter)
           && accidental.equals(other.accidental)
           && octave == other.octave;
@@ -199,7 +247,7 @@ public final class Music {
     /** D3, F#3, Bb3, or sn: as error messages show it */
     @Override
     public String toString() {
-      return drumName != null ? drumName : letter + SIGNS.get(accidental) + octave;
+      return drumName.orElse(letter + SIGNS.get(accidental) + octave);
     }
   }
 
@@ -208,7 +256,7 @@ public final class Music {
    * is 1 step and 3 semitones, which are 6 quarter tones, and from c to ees 2 steps and as many
    */
   public static class Interval {
-    static final Interval NONE = new Interval(0, 0);
+    static final Interval NONE = new Interval.Builder().steps(0).quarterTones(0).build();
 
     final int steps;
     final int quarterTones;
@@ -218,28 +266,57 @@ public final class Music {
       this.quarterTones = quarterTones;
     }
 
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> steps = Optional.empty();
+      private Optional<Integer> quarterTones = Optional.empty();
+
+      Builder steps(int steps) {
+        this.steps = Optional.of(steps);
+        return this;
+      }
+
+      Builder quarterTones(int quarterTones) {
+        this.quarterTones = Optional.of(quarterTones);
+        return this;
+      }
+
+      Interval build() {
+        if (!steps.isPresent() || !quarterTones.isPresent()) {
+          throw new IllegalStateException("an Interval needs its steps and quarterTones");
+        }
+        return new Interval(steps.get(), quarterTones.get());
+      }
+    }
+
     static Interval ofSemitones(int steps, int semitones) {
-      return new Interval(steps, 2 * semitones);
+      return new Interval.Builder().steps(steps).quarterTones(2 * semitones).build();
     }
 
     static Interval between(Pitch from, Pitch to) {
-      return new Interval(to.steps() - from.steps(), to.quarterTones() - from.quarterTones());
+      return new Interval.Builder()
+          .steps(to.steps() - from.steps())
+          .quarterTones(to.quarterTones() - from.quarterTones())
+          .build();
     }
 
     Interval plus(Interval other) {
-      return new Interval(steps + other.steps, quarterTones + other.quarterTones);
+      return new Interval.Builder()
+          .steps(steps + other.steps)
+          .quarterTones(quarterTones + other.quarterTones)
+          .build();
     }
   }
 
   /** \mark: a rehearsal mark, such as an A over a barline */
   public static class RehearsalMark {
-    /** Null when it is a number */
-    public final List<TextPart> words;
+    /** Empty when it is a number */
+    public final Optional<List<TextPart>> words;
 
     /** 1 is A; 0 with words, and for a \mark \default until all staves are read */
     public int number;
 
-    public RehearsalMark(List<TextPart> words, int number) {
+    public RehearsalMark(Optional<List<TextPart>> words, int number) {
       this.words = words;
       this.number = number;
     }
@@ -282,8 +359,8 @@ public final class Music {
     /** Whether \autoBeamOff lets it keep its flag */
     boolean hasOwnFlag;
 
-    /** Cross, Diamond or Slash, by an \xNotesOn, \xNote or the like; null for the usual heads */
-    String headShape;
+    /** Cross, Diamond or Slash, by an \xNotesOn, \xNote or the like; empty for the usual heads */
+    Optional<String> headShape = Optional.empty();
 
     /** Whether it is not drawn, by a \hideNotes before it */
     boolean isHidden;
@@ -295,13 +372,13 @@ public final class Music {
     int laterSize;
 
     /** The HairpinWord that is written for a \< at it or while it goes on, by a \crescTextCresc */
-    String louderWord;
+    Optional<String> louderWord = Optional.empty();
 
-    /** The same for a \>; both are null for a wedge */
-    String softerWord;
+    /** The same for a \>; both are empty for a wedge */
+    Optional<String> softerWord = Optional.empty();
 
-    /** The side of what comes while it goes on, by a \dynamicUp before it; null without one */
-    Boolean isLaterAbove;
+    /** The side of what comes while it goes on, by a \dynamicUp before it; empty without one */
+    Optional<Boolean> isLaterAbove = Optional.empty();
 
     /** Each a diana_music Omission such as Stem, by an \omit before it */
     final List<String> omissions = new ArrayList<String>();
@@ -341,7 +418,7 @@ public final class Music {
     }
 
     int ticks() {
-      return marks.tremoloPlace == null ? length.ticks() : length.ticks() / 2;
+      return marks.tremoloPlace.isPresent() ? length.ticks() / 2 : length.ticks();
     }
 
     abstract Event withLength(Length other);
@@ -361,10 +438,39 @@ public final class Music {
     /** With a slur from the first of them to the note after them */
     public boolean isSlurred;
 
-    Grace(List<Event> notes, boolean isSlashed, boolean isSlurred) {
+    private Grace(List<Event> notes, boolean isSlashed, boolean isSlurred) {
       this.notes = notes;
       this.isSlashed = isSlashed;
       this.isSlurred = isSlurred;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<List<Event>> notes = Optional.empty();
+      private Optional<Boolean> isSlashed = Optional.empty();
+      private Optional<Boolean> isSlurred = Optional.empty();
+
+      Builder notes(List<Event> notes) {
+        this.notes = Optional.of(notes);
+        return this;
+      }
+
+      Builder isSlashed(boolean isSlashed) {
+        this.isSlashed = Optional.of(isSlashed);
+        return this;
+      }
+
+      Builder isSlurred(boolean isSlurred) {
+        this.isSlurred = Optional.of(isSlurred);
+        return this;
+      }
+
+      Grace build() {
+        if (!notes.isPresent() || !isSlashed.isPresent() || !isSlurred.isPresent()) {
+          throw new IllegalStateException("a Grace needs its notes, isSlashed and isSlurred");
+        }
+        return new Grace(notes.get(), isSlashed.get(), isSlurred.get());
+      }
     }
   }
 
@@ -393,14 +499,14 @@ public final class Music {
   }
 
   public static class Rest extends Event {
-    /** The note that it is as high as, as in a'4\rest; null when it has its usual place */
-    public final Pitch pitch;
+    /** The note that it is as high as, as in a'4\rest; empty when it has its usual place */
+    public final Optional<Pitch> pitch;
 
-    public Rest(Length length, Pitch pitch, MarkGroup marks) {
+    public Rest(Length length, Optional<Pitch> pitch, MarkGroup marks) {
       this(length, pitch, marks, new ChangeGroup());
     }
 
-    private Rest(Length length, Pitch pitch, MarkGroup marks, ChangeGroup changes) {
+    private Rest(Length length, Optional<Pitch> pitch, MarkGroup marks, ChangeGroup changes) {
       super(length, marks, changes);
       this.pitch = pitch;
     }
@@ -447,15 +553,48 @@ public final class Music {
 
     private final int ticks;
 
-    Again(int ticks, int passTicks, String sign) {
-      this(ticks, passTicks, sign, new ChangeGroup());
-    }
-
     private Again(int ticks, int passTicks, String sign, ChangeGroup changes) {
       super(new Length("Whole", 0), new MarkGroup(), changes);
       this.ticks = ticks;
       this.passTicks = passTicks;
       this.sign = sign;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> ticks = Optional.empty();
+      private Optional<Integer> passTicks = Optional.empty();
+      private Optional<String> sign = Optional.empty();
+      private Optional<ChangeGroup> changes = Optional.empty();
+
+      Builder ticks(int ticks) {
+        this.ticks = Optional.of(ticks);
+        return this;
+      }
+
+      Builder passTicks(int passTicks) {
+        this.passTicks = Optional.of(passTicks);
+        return this;
+      }
+
+      Builder sign(String sign) {
+        this.sign = Optional.of(sign);
+        return this;
+      }
+
+      Builder changes(ChangeGroup changes) {
+        this.changes = Optional.of(changes);
+        return this;
+      }
+
+      Again build() {
+        if (!ticks.isPresent() || !passTicks.isPresent() || !sign.isPresent()) {
+          throw new IllegalStateException("an Again needs its ticks, passTicks and sign");
+        }
+        // Without changes of its own it starts with none
+        ChangeGroup own = changes.isPresent() ? changes.get() : new ChangeGroup();
+        return new Again(ticks.get(), passTicks.get(), sign.get(), own);
+      }
     }
 
     @Override
@@ -471,14 +610,19 @@ public final class Music {
 
     @Override
     Event withChanges(ChangeGroup other) {
-      return new Again(ticks, passTicks, sign, other);
+      return new Again.Builder()
+          .ticks(ticks)
+          .passTicks(passTicks)
+          .sign(sign)
+          .changes(other)
+          .build();
     }
   }
 
   /** R1: a rest for a whole bar */
   public static class BarRest extends Event {
-    /** The time signature of its bar; null as long as it may be for several bars */
-    public final Time time;
+    /** The time signature of its bar; empty as long as it may be for several bars */
+    public final Optional<Time> time;
 
     /** Whether it is one bar with a number over it when it is for several bars */
     public final boolean isCompressed;
@@ -490,12 +634,12 @@ public final class Music {
 
     /** An R as it is written, for one bar or several */
     BarRest(int ticks, boolean isCompressed, MarkGroup marks) {
-      this(ticks, null, isCompressed, false, marks, new ChangeGroup());
+      this(ticks, Optional.empty(), isCompressed, false, marks, new ChangeGroup());
     }
 
     private BarRest(
         int ticks,
-        Time time,
+        Optional<Time> time,
         boolean isCompressed,
         boolean goesOn,
         MarkGroup marks,
@@ -508,9 +652,69 @@ public final class Music {
       this.goesOn = goesOn;
     }
 
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> ticks = Optional.empty();
+      private Optional<Time> time = Optional.empty();
+      private Optional<Boolean> isCompressed = Optional.empty();
+      private Optional<Boolean> goesOn = Optional.empty();
+      private Optional<MarkGroup> marks = Optional.empty();
+      private Optional<ChangeGroup> changes = Optional.empty();
+
+      Builder ticks(int ticks) {
+        this.ticks = Optional.of(ticks);
+        return this;
+      }
+
+      Builder time(Optional<Time> time) {
+        this.time = time;
+        return this;
+      }
+
+      Builder isCompressed(boolean isCompressed) {
+        this.isCompressed = Optional.of(isCompressed);
+        return this;
+      }
+
+      Builder goesOn(boolean goesOn) {
+        this.goesOn = Optional.of(goesOn);
+        return this;
+      }
+
+      Builder marks(MarkGroup marks) {
+        this.marks = Optional.of(marks);
+        return this;
+      }
+
+      Builder changes(ChangeGroup changes) {
+        this.changes = Optional.of(changes);
+        return this;
+      }
+
+      BarRest build() {
+        if (!ticks.isPresent()
+            || !isCompressed.isPresent()
+            || !goesOn.isPresent()
+            || !marks.isPresent()
+            || !changes.isPresent()) {
+          throw new IllegalStateException(
+              "a BarRest needs its ticks, isCompressed, goesOn, marks and changes");
+        }
+        return new BarRest(
+            ticks.get(), time, isCompressed.get(), goesOn.get(), marks.get(), changes.get());
+      }
+    }
+
     /** The rest for one of its bars */
     BarRest ofBar(Time bar, boolean isFirst, MarkGroup own) {
-      return new BarRest(bar.barTicks(), bar, isCompressed, !isFirst, own, new ChangeGroup());
+      return new BarRest.Builder()
+          .ticks(bar.barTicks())
+          .time(Optional.of(bar))
+          .isCompressed(isCompressed)
+          .goesOn(!isFirst)
+          .marks(own)
+          .changes(new ChangeGroup())
+          .build();
     }
 
     @Override
@@ -526,7 +730,14 @@ public final class Music {
 
     @Override
     Event withChanges(ChangeGroup other) {
-      return new BarRest(ticks, time, isCompressed, goesOn, marks, other);
+      return new BarRest.Builder()
+          .ticks(ticks)
+          .time(time)
+          .isCompressed(isCompressed)
+          .goesOn(goesOn)
+          .marks(marks)
+          .changes(other)
+          .build();
     }
   }
 }
