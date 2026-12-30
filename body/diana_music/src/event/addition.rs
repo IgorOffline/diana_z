@@ -3,10 +3,11 @@
 use super::{Event, SlurPoint};
 use crate::{
     AccidentalStyle, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName, Clef, CurveStyle,
-    Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, JumpSign, Key,
-    Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck, NoteString, NoteTechnique,
-    Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, Tempo,
-    TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
+    Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord, HeadShape, Instrument,
+    JumpSign, Key, Later, Length, LookSpan, Mark, NoteArticulation, NoteFinger, NotePluck,
+    NoteString, NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, SignLook,
+    StaffSign, StaffSignChange, Syllable, SyllableEnd, Technique, Tempo, TextPart, Time,
+    TremoloPlace, TrillNote, VerseNumber,
 };
 
 impl Event {
@@ -17,15 +18,26 @@ impl Event {
 
     /// The same, with words such as Allegro over it, in front of its new tempo if it has one; alone
     /// they are only drawn: the music stays as fast as it was
-    pub fn with_tempo_words(mut self, words: &str) -> Event {
-        self.tempo_words = Some(words.to_string());
+    pub fn with_tempo_words(self, words: &str) -> Event {
+        self.with_styled_tempo_words(vec![TextPart::new(words).bold()])
+    }
+
+    /// The same with words in styles of their own, which are not bold without [`TextPart::bold`]
+    pub fn with_styled_tempo_words(mut self, parts: Vec<TextPart>) -> Event {
+        self.tempo_words = Some(parts);
         self
     }
 
     /// The same, with words over the staff that start where it does, or at the barline in front of
     /// it, such as Trio
     pub fn with_words_before(mut self, words: &str) -> Event {
-        self.words_before = Some(words.to_string());
+        self.words_before = Some(vec![TextPart::new(words)]);
+        self
+    }
+
+    /// The same with words in styles of their own
+    pub fn with_styled_words_before(mut self, parts: Vec<TextPart>) -> Event {
+        self.words_before = Some(parts);
         self
     }
 
@@ -36,8 +48,12 @@ impl Event {
     }
 
     /// The same, with a rehearsal mark that has words of its own, such as Solo
-    pub fn with_mark_words(mut self, words: &str) -> Event {
-        self.mark = Some(Mark::Words(words.to_string()));
+    pub fn with_mark_words(self, words: &str) -> Event {
+        self.with_styled_mark_words(vec![TextPart::new(words)])
+    }
+
+    pub fn with_styled_mark_words(mut self, parts: Vec<TextPart>) -> Event {
+        self.mark = Some(Mark::Words(parts));
         self
     }
 
@@ -65,9 +81,28 @@ impl Event {
         self
     }
 
+    pub fn with_instrument(mut self, instrument: Instrument) -> Event {
+        self.instrument = Some(instrument);
+        self
+    }
+
+    /// The same, where the notes of its staff start to sound higher or lower than they are written:
+    /// a middle C sounds like this note
+    pub fn with_transposition(mut self, middle_c: Pitch) -> Event {
+        self.transposition = Some(middle_c);
+        self
+    }
+
     /// The same, where the notes of its staff start to have their accidentals in this way
     pub fn with_accidental_style(mut self, style: AccidentalStyle) -> Event {
         self.accidental_style = Some(style);
+        self
+    }
+
+    /// The same, where this sign of its staff looks another way from there on or only there; it may
+    /// be given for several signs
+    pub fn with_staff_sign(mut self, sign: StaffSign, look: SignLook, span: LookSpan) -> Event {
+        self.staff_signs.push(StaffSignChange { sign, look, span });
         self
     }
 
@@ -214,7 +249,7 @@ impl Event {
     }
 
     /// The same, as the last event of its line of music, in all staves of a score; it must be the
-    /// last one of its bar
+    /// last one of its bar, or one with its own barline after it
     pub fn with_line_break_after(mut self) -> Event {
         self.has_line_break = true;
         self
@@ -226,6 +261,18 @@ impl Event {
         self.with_line_break_after()
     }
 
+    /// The line goes on after it, also where it would end otherwise
+    pub fn with_no_break_after(mut self) -> Event {
+        self.has_no_break = true;
+        self
+    }
+
+    /// The page goes on after it, where there are pages
+    pub fn with_no_page_break_after(mut self) -> Event {
+        self.has_no_page_break = true;
+        self
+    }
+
     pub fn with_sign_after(mut self, sign: JumpSign) -> Event {
         self.sign_after = Some(sign);
         self
@@ -233,7 +280,13 @@ impl Event {
 
     /// The same, with words over the staff that end where it does, such as D.S. al Coda
     pub fn with_words_after(mut self, words: &str) -> Event {
-        self.words_after = Some(words.to_string());
+        self.words_after = Some(vec![TextPart::new(words)]);
+        self
+    }
+
+    /// The same with words in styles of their own
+    pub fn with_styled_words_after(mut self, parts: Vec<TextPart>) -> Event {
+        self.words_after = Some(parts);
         self
     }
 
@@ -340,6 +393,30 @@ impl Event {
         self
     }
 
+    /// The same, where this sign is not drawn but keeps its room; it may be given for several signs
+    pub fn with_hidden_sign(mut self, sign: Omission) -> Event {
+        self.hidden_signs.push(sign);
+        self
+    }
+
+    /// The same, with its stem and signs on this side: see [`Event::voice_side`]
+    pub fn with_voice_side(mut self, side: Side) -> Event {
+        self.voice_side = Some(side);
+        self
+    }
+
+    /// The same, so far aside from other voices: see [`Event::shift`]
+    pub fn with_shift(mut self, shift: u8) -> Event {
+        self.shift = Some(shift);
+        self
+    }
+
+    /// The same, where what comes after it waits for the end of its words
+    pub fn with_room_for_words(mut self) -> Event {
+        self.has_room_for_words = true;
+        self
+    }
+
     /// The same, with a diamond as the head of `pitches()[note]`
     pub fn with_harmonic(mut self, note: usize) -> Event {
         self.harmonics.push(note);
@@ -379,6 +456,24 @@ impl Event {
 
     pub fn without_beam(mut self) -> Event {
         self.has_no_beam = true;
+        self
+    }
+
+    /// The same, where beams go over so many beats each: see [`crate::BeamRule::beats`]
+    pub fn beamed_by(mut self, beats: &'static [u32]) -> Event {
+        self.beam_rule.beats = beats;
+        self
+    }
+
+    /// The same, where no beam goes over several beats: see [`crate::BeamRule::is_only_by_beat`]
+    pub fn beamed_by_beat(mut self) -> Event {
+        self.beam_rule.is_only_by_beat = true;
+        self
+    }
+
+    /// The same, where the beam that starts at it is divided: see [`crate::BeamRule::is_divided`]
+    pub fn with_divided_beam(mut self) -> Event {
+        self.beam_rule.is_divided = true;
         self
     }
 
@@ -505,6 +600,27 @@ impl Event {
         self
     }
 
+    /// The same with the syllables and numbers of verses of `sung`, a silence, that come so many
+    /// ticks after its start, while it goes on
+    pub fn with_syllables_later(mut self, ticks: u32, sung: Event) -> Event {
+        let index = self.laters.partition_point(|later| later.ticks < ticks);
+        if let Some(later) = self.laters.get_mut(index)
+            && later.ticks == ticks
+        {
+            later.marks.add_syllables(&sung);
+        } else {
+            self.laters.insert(index, Later { ticks, marks: sung });
+        }
+        self
+    }
+
+    /// Adds the syllables and numbers of verses of another event to its own
+    pub(crate) fn add_syllables(&mut self, other: &Event) {
+        self.syllables.extend(other.syllables.iter().cloned());
+        self.verse_numbers
+            .extend(other.verse_numbers.iter().cloned());
+    }
+
     /// The same, with this pedal of the piano going down here until it goes up again; an event
     /// with both has it go up first
     pub fn pedal_down(mut self, pedal: Pedal) -> Event {
@@ -614,12 +730,18 @@ impl Event {
     }
 
     /// The same, with a syllable of this verse that is sung to it: see [`Event::syllables`]
-    pub fn with_syllable(mut self, verse: usize, text: &str, end: SyllableEnd) -> Event {
-        self.syllables.push(Syllable {
-            verse,
-            text: text.to_string(),
-            end,
-        });
+    pub fn with_syllable(self, verse: usize, text: &str, end: SyllableEnd) -> Event {
+        self.with_styled_syllable(verse, vec![TextPart::new(text)], end)
+    }
+
+    /// The same with a syllable in styles of its own
+    pub fn with_styled_syllable(
+        mut self,
+        verse: usize,
+        parts: Vec<TextPart>,
+        end: SyllableEnd,
+    ) -> Event {
+        self.syllables.push(Syllable { verse, parts, end });
         self
     }
 
@@ -633,8 +755,13 @@ impl Event {
     }
 
     /// The same, with the name of its chord: see [`Event::chord_name`]
-    pub fn with_chord_name(mut self, name: ChordName) -> Event {
-        self.chord_name = Some(name);
+    pub fn with_chord_name(self, name: ChordName) -> Event {
+        self.with_chord_name_in(0, name)
+    }
+
+    /// The same for one that is drawn in the line of chord names at this place
+    pub fn with_chord_name_in(mut self, line: usize, name: ChordName) -> Event {
+        self.chord_names.push((line, name));
         self
     }
 

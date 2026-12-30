@@ -7,7 +7,7 @@ use diana_music::Mark;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
 use super::part::all_events;
-use super::text::text;
+use super::text::TextSpace;
 use super::{Part, PlaceMap, System};
 use crate::Engraver;
 
@@ -16,6 +16,8 @@ const SCALE: f32 = 1.25;
 /// In staff spaces: between a mark and what is under it
 const CLEARANCE: f32 = 0.8;
 const GAP: f32 = 0.4;
+/// Between the lines of a column, which are closer to each other than those of other words
+const LINE_SKIP: f32 = 2.0 / SCALE;
 
 impl Engraver {
     /// Draws the marks of this system, whichever staff they are written in, over everything else
@@ -28,20 +30,20 @@ impl Engraver {
         places: &PlaceMap,
     ) -> Option<f32> {
         let lines = system.lines;
-        let size = SCALE * lines.space;
-        let mut reach = system.staves[0] + lines.height();
+        let measure = TextSpace {
+            space: SCALE * lines.space,
+            line_skip: LINE_SKIP,
+        };
+        let top = system.top();
+        let mut reach = system.barline_top(top);
         for (tick, mark) in marks(parts, system) {
-            let font = match mark {
-                Mark::Number(_) => self.fonts.bold_text.as_ref(),
-                Mark::Words(_) => self.fonts.text.as_ref(),
-            };
-            let words = mark.text();
-            let at_zero = text(&mut Canvas::new(), font, &words, 0.0, 0.0, size)?;
+            let words = mark.parts();
+            let at_zero = self.parts(&mut Canvas::new(), &words, 0.0, 0.0, measure)?;
             let left = centered(system, places, tick, at_zero.right);
             let right = left + at_zero.right;
-            let low = free_height(system, &parts[0], places, tick, left, right);
-            let drawn = text(canvas, font, &words, left, low - at_zero.low, size)?;
-            parts[0].changes.push(ChangeBox {
+            let low = free_height(system, &parts[top], places, tick, left, right);
+            let drawn = self.parts(canvas, &words, left, low - at_zero.low, measure)?;
+            parts[top].changes.push(ChangeBox {
                 left,
                 right,
                 low,
@@ -74,7 +76,7 @@ pub(super) fn free_height(
     let space = system.lines.space;
     let gap = GAP * space;
     let mut under = highest(&top.voices[0].boxes, &top.changes, left - gap, right + gap);
-    under = under.max(system.staves[0] + system.lines.height());
+    under = under.max(system.barline_top(system.top()));
     if tick == system.start {
         under = under.max(places.start_reach);
     }

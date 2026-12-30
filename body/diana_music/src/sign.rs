@@ -35,6 +35,8 @@ pub enum Sign {
     Stem,
     /// Those of all its notes to the next one
     Tie,
+    /// Those of its notes on lines: in the spaces over these, or under them
+    Dots,
 }
 
 impl Sign {

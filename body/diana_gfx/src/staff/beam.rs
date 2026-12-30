@@ -1,6 +1,6 @@
 //! Stems and beams for beamed groups of eighths and shorter notes
 
-use diana_music::Duration;
+use diana_music::{BeamPlace, Duration};
 
 use super::canvas::Canvas;
 
@@ -100,7 +100,7 @@ pub(super) fn beam_group(
         if !note.has_stem || note.omits_stem {
             continue;
         }
-        canvas.hide(note.is_hidden);
+        canvas.hide(note.hides_stem);
         canvas.rect(
             note.stem_x,
             note.from_y.min(end),
@@ -108,8 +108,14 @@ pub(super) fn beam_group(
             (end - note.from_y).abs(),
         );
     }
-    // The beams of notes that can be seen are whole
-    canvas.hide(notes.iter().all(|note| note.is_hidden || note.is_rest));
+    // The beams of notes that can be seen are whole, but the first stem has its beams with it when
+    // only that is hidden
+    let hides_first = match notes.iter().find(|note| !note.is_rest) {
+        Some(note) => note.hides_stem && !note.is_hidden,
+        None => false,
+    };
+    let is_hidden = hides_first || !first.has_beam;
+    canvas.hide(is_hidden || notes.iter().all(|note| note.is_hidden || note.is_rest));
     if first.joined_beams < first.beams {
         tremolo_beams(canvas, &beam, first, last);
         canvas.hide(false);
@@ -139,7 +145,7 @@ fn tremolo_beams(canvas: &mut Canvas, beam: &Beam, first: BeamedNote, last: Beam
 }
 
 /// The beams of one level, see [`Beam::draw`]: each run of notes with more beams than `level`
-/// shares one, and a run of a single note gets a short one;
+/// shares one, unless fewer go on inside of it, and a run of a single note gets a short one;
 /// rests as short as that are part of a run, but not at its ends
 fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u32) {
     let stem = STEM_THICKNESS * beam.space;
@@ -150,8 +156,11 @@ fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u3
             index += 1;
             continue;
         }
-        let mut run_end = index;
-        while run_end < notes.len() && notes[run_end].beams > level {
+        let mut run_end = index + 1;
+        while run_end < notes.len()
+            && notes[run_end].beams > level
+            && notes[run_end - 1].place.most_after > level
+        {
             run_end += 1;
         }
         let next = run_end;
@@ -169,7 +178,7 @@ fn inner_beams(canvas: &mut Canvas, beam: &Beam, notes: &[BeamedNote], level: u3
         let to = notes[run_end - 1].stem_x;
         if run_end - index > 1 {
             beam.draw(canvas, from, to + stem, level);
-        } else if notes[index].points_back {
+        } else if notes[index].place.points_back {
             beam.draw(canvas, from + stem - short, from + stem, level);
         } else {
             beam.draw(canvas, from, from + short, level);
@@ -219,7 +228,7 @@ impl Beam {
     }
 
     /// One with stems from both sides: about as far from its notes as other beams are, but no stem
-    /// is too short while there is room for all of them, and else all are equally short
+    /// is too short while there is room for all of them, and otherwise all are equally short
     fn between(notes: &[BeamedNote], space: f32) -> Beam {
         let first = notes[0];
         let last = notes[notes.len() - 1];
@@ -292,8 +301,7 @@ pub(super) struct BeamRole {
     pub(super) first: bool,
     /// The group ends here, so its stems and beams are drawn
     pub(super) last: bool,
-    /// The short beams of a note that has more than its neighbors are before its stem, not after it
-    pub(super) points_back: bool,
+    pub(super) place: BeamPlace,
 }
 
 /// Where the stem of a beamed note or chord begins, waiting for the others of its group;
@@ -308,6 +316,8 @@ pub(super) struct BeamedNote {
     pub(super) is_rest: bool,
     /// Its own stem is not drawn
     pub(super) is_hidden: bool,
+    /// Whether the beam that starts at it is drawn
+    pub(super) has_beam: bool,
     /// A rest as high as the music says, which the beam does not stay away from
     pub(super) is_placed: bool,
     /// At the head nearest to the beam, which is the same one unless it is a chord;
@@ -321,8 +331,10 @@ pub(super) struct BeamedNote {
     pub(super) has_stem: bool,
     /// It would have one, and the beam is where that would end
     pub(super) omits_stem: bool,
+    /// It has the room of a stem, but neither the stem nor its flag is drawn
+    pub(super) hides_stem: bool,
     pub(super) tremolo_lines: u32,
-    pub(super) points_back: bool,
+    pub(super) place: BeamPlace,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn
     pub(super) event_box: usize,
 }

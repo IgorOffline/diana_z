@@ -2,30 +2,34 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{AccidentalStyle, Bar, Barline, Time, TimeChange};
+use diana_music::{AccidentalStyle, Bar, Barline, StaffSign, Time, TimeChange};
 
+use super::empty_staff::{EmptyStaffMap, StaffRole};
 use super::ending::EndingSpan;
-use super::group::GroupMap;
+use super::group::{GroupMap, StaffRange};
 use super::line::LineGroup;
 use super::part::Part;
 use super::repeat::RepeatSign;
-
-pub(super) const STAFF_DISTANCE: f32 = 9.0;
-/// Between staves that nothing joins, after a piano or group and before one inside a group
-const GROUP_DISTANCE: f32 = 10.5;
-const SYSTEM_DISTANCE: f32 = 11.0;
-/// At least this much between what is under one staff and what is over the next
-const STAFF_CLEARANCE: f32 = 0.8;
+use super::sign_look::{Look, LookMap};
 
 #[derive(Clone)]
 pub(super) struct System {
     pub(super) index: usize,
     /// The one of its first bar: 1 for the first bar of the music that is not a pickup
     pub(super) bar_number: usize,
+    /// Those of the staves that do not have a number of lines of their own; all have the same space
     pub(super) lines: LineGroup,
+    pub(super) staff_lines: Vec<LineGroup>,
+    /// Which staves are drawn as such, and which are only rows of signs or left out: these have no
+    /// lines in `staff_lines`, and are at no edge of the `groups`
+    pub(super) roles: Vec<StaffRole>,
     /// The height of each staff's bottom line, from the top staff down
     pub(super) staves: Vec<f32>,
     pub(super) groups: GroupMap,
+    /// The lines and groups when no staff is left out
+    pub(super) all_lines: Vec<LineGroup>,
+    pub(super) all_groups: GroupMap,
+    pub(super) empty_staves: EmptyStaffMap,
     pub(super) bars: Vec<Bar>,
     /// The tick that its music starts at, which is later than the start of its first bar when
     /// that bar is a pickup
@@ -39,6 +43,8 @@ pub(super) struct System {
     pub(super) numeric_times: BTreeMap<u32, bool>,
     /// The same for which notes have accidentals, for every staff
     pub(super) accidental_styles: Vec<BTreeMap<u32, AccidentalStyle>>,
+    /// Which clefs, signatures, barlines and bar numbers are not drawn, in the whole score
+    pub(super) looks: LookMap,
     /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
     pub(super) bars_go_on: BTreeSet<u32>,
     /// The repeat signs of the whole score, by their ticks
@@ -54,39 +60,94 @@ pub(super) struct System {
 }
 
 impl System {
-    /// Only the first ones of its bars
-    pub(super) fn with_bars(&self, count: usize) -> System {
+    pub(super) fn lines_of(&self, staff: usize) -> LineGroup {
+        self.staff_lines[staff]
+    }
+
+    /// The height of the top line of this staff
+    pub(super) fn top_line(&self, staff: usize) -> f32 {
+        self.staves[staff] + self.lines_of(staff).height()
+    }
+
+    /// The height that the barlines of this staff go up to: the top line, or over one or two lines
+    pub(super) fn barline_top(&self, staff: usize) -> f32 {
+        self.top_line(staff) + self.lines_of(staff).beyond()
+    }
+
+    /// The same down
+    pub(super) fn barline_bottom(&self, staff: usize) -> f32 {
+        self.staves[staff] - self.lines_of(staff).beyond()
+    }
+
+    /// The place of its top staff with lines among those of the score
+    pub(super) fn top(&self) -> usize {
+        for (staff, lines) in self.staff_lines.iter().enumerate() {
+            if !lines.is_row() {
+                return staff;
+            }
+        }
+        0
+    }
+
+    pub(super) fn bottom(&self) -> usize {
+        let mut bottom = 0;
+        for (staff, lines) in self.staff_lines.iter().enumerate() {
+            if !lines.is_row() {
+                bottom = staff;
+            }
+        }
+        bottom
+    }
+
+    /// The staves in this range that have lines
+    pub(super) fn with_lines(&self, range: StaffRange) -> Vec<usize> {
+        let mut staves: Vec<usize> = Vec::new();
+        for staff in range.first..=range.last {
+            if !self.lines_of(staff).is_row() {
+                staves.push(staff);
+            }
+        }
+        staves
+    }
+
+    /// From the first staff with lines in this range to the last one; None without any
+    pub(super) fn without_rows(&self, range: StaffRange) -> Option<StaffRange> {
+        let staves = self.with_lines(range);
+        Some(StaffRange {
+            first: *staves.first()?,
+            last: *staves.last()?,
+        })
+    }
+
+    pub(super) fn is_left_out(&self, staff: usize) -> bool {
+        self.roles[staff] == StaffRole::LeftOut
+    }
+
+    /// Leaves out the staves that are empty in its bars
+    pub(super) fn leave_out(&mut self, parts: &[Part]) {
+        self.set_roles(self.empty_staves.roles(self, parts));
+    }
+
+    pub(super) fn set_roles(&mut self, roles: Vec<StaffRole>) {
+        for (staff, &role) in roles.iter().enumerate() {
+            let lines = self.all_lines[staff];
+            self.staff_lines[staff] = match role {
+                StaffRole::Staff => lines,
+                _ => lines.without_lines(),
+            };
+        }
+        self.roles = roles;
+        self.groups = self.all_groups.without_rows(self);
+    }
+
+    /// Only the first ones of its bars, whose music is in `parts`
+    pub(super) fn with_bars(&self, count: usize, parts: &[Part]) -> System {
         let mut shorter = self.clone();
         shorter.bars.truncate(count);
         shorter.end = shorter.bars[count - 1].end;
         shorter.is_last = self.is_last && count == self.bars.len();
+        shorter.leave_out(parts);
         shorter
-    }
-
-    /// Puts its staves under the last one that is drawn, or at the top without one, with enough
-    /// room for what is around each of them in `parts`; returns its own last one
-    pub(super) fn place_staves(&mut self, parts: &[Part], above: Option<&LastStaff>) -> LastStaff {
-        let mut last = LastStaff { y: 0.0, under: 0.0 };
-        for (staff, part) in parts.iter().enumerate() {
-            let distance = if staff == 0 {
-                SYSTEM_DISTANCE
-            } else if self.groups.are_apart(staff - 1, staff) {
-                GROUP_DISTANCE
-            } else {
-                STAFF_DISTANCE
-            };
-            let y = match above {
-                _ if staff > 0 => last.next(part, distance, self.lines),
-                Some(above) => above.next(part, distance, self.lines),
-                None => 0.0,
-            };
-            self.staves[staff] = y;
-            last = LastStaff {
-                y,
-                under: part.under,
-            };
-        }
-        last
     }
 
     pub(super) fn time_at(&self, tick: u32) -> Option<Time> {
@@ -105,25 +166,29 @@ impl System {
         }
     }
 
+    /// How this sign is drawn at this tick on each staff, from the top one down
+    pub(super) fn looks(&self, sign: StaffSign, tick: u32) -> Vec<Look> {
+        let mut looks: Vec<Look> = Vec::new();
+        for staff in 0..self.staves.len() {
+            looks.push(self.look(staff, sign, tick));
+        }
+        looks
+    }
+
+    /// The same on one staff; one without lines has none of these signs
+    pub(super) fn look(&self, staff: usize, sign: StaffSign, tick: u32) -> Look {
+        if self.lines_of(staff).is_row() {
+            return Look::Omitted;
+        }
+        self.looks.at(staff, sign, tick)
+    }
+
     /// Whether a time signature at this tick is only numbers, not a C
     pub(super) fn has_numeric_time(&self, tick: u32) -> bool {
         match self.numeric_times.range(..=tick).next_back() {
             Some((_, &is_numeric)) => is_numeric,
             None => false,
         }
-    }
-}
-
-pub(super) struct LastStaff {
-    pub(super) y: f32,
-    pub(super) under: f32,
-}
-
-impl LastStaff {
-    /// Where the next staff goes: `distance` staff spaces down, or more when the two would touch
-    pub(super) fn next(&self, part: &Part, distance: f32, lines: LineGroup) -> f32 {
-        let needed = self.under + part.over + lines.height() + STAFF_CLEARANCE * lines.space;
-        self.y - needed.max(distance * lines.space)
     }
 }
 

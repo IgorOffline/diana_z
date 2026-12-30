@@ -1,24 +1,25 @@
-//! The lyrics under a staff: a line of syllables for each verse, with a hyphen between two of one
-//! word, and a line under the notes that a syllable is held for
+//! The lyrics under and over a staff: a line of syllables for each verse, with a hyphen between two
+//! of one word, and a line under the notes that a syllable is held for
 
-use diana_music::{Event, SyllableEnd};
+use diana_music::{Event, Syllable, SyllableEnd, TextPart, VerseNumber};
 
 use super::canvas::Canvas;
-use super::event_box::{ChangeBox, EventBox, lowest};
+use super::event_box::{ChangeBox, EventBox, highest, lowest};
 use super::line::LineGroup;
 use super::part::Part;
-use super::text::text;
+use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
-/// All in staff spaces: between the lyrics and what is over them, and from one verse to the next
+/// All in staff spaces: between the lyrics and the staff with all that is around it, and from one
+/// verse to the next
 const CLEARANCE: f32 = 0.8;
 const VERSE_HEIGHT: f32 = 2.6;
 /// How far a tall letter reaches over the line it stands on, and a p under it
 const ASCENT: f32 = 1.6;
 const DESCENT: f32 = 0.5;
 /// The room that a hyphen needs after a syllable, or a word, its length and how high it is
-pub(super) const HYPHEN_ROOM: f32 = 1.4;
-pub(super) const WORD_GAP: f32 = 0.4;
+const HYPHEN_ROOM: f32 = 1.4;
+const WORD_GAP: f32 = 0.4;
 const HYPHEN_LENGTH: f32 = 0.6;
 const HYPHEN_HEIGHT: f32 = 0.5;
 /// Between a syllable and a hyphen or a line after it
@@ -28,20 +29,106 @@ const NUMBER_GAP: f32 = 1.0;
 const HYPHEN_THICKNESS: f32 = 0.12;
 const LINE_THICKNESS: f32 = 0.08;
 
+/// The room that the syllables at a column need
+pub(super) struct SyllableRoom {
+    /// How far they reach to the left of it; below 0 when they start after it
+    pub(super) room: f32,
+    /// How far they reach to the right
+    pub(super) right: f32,
+    /// The same with the room for a hyphen after them
+    pub(super) marks_end: f32,
+}
+
+/// Syllables that come while a note goes on, or at a rest for a whole bar
+#[derive(Clone)]
+pub(super) struct SungBox {
+    /// Where the head of a note would be
+    left: f32,
+    right: f32,
+    syllables: Vec<Syllable>,
+    verse_numbers: Vec<VerseNumber>,
+}
+
+impl SungBox {
+    /// Those of an event at `x`, under a head as wide as `head`; None without any
+    pub(super) fn of(event: &Event, x: f32, head: f32) -> Option<SungBox> {
+        if event.syllables().is_empty() && event.verse_numbers().is_empty() {
+            return None;
+        }
+        Some(SungBox {
+            left: x,
+            right: x + head,
+            syllables: event.syllables().to_vec(),
+            verse_numbers: event.verse_numbers().to_vec(),
+        })
+    }
+}
+
+/// A place with something of one verse
+struct Spot<'a> {
+    left: f32,
+    right: f32,
+    syllable: Option<&'a Syllable>,
+    number: Option<&'a VerseNumber>,
+    /// Where the line under the notes that the syllable is held for ends; None without one
+    held_to: Option<f32>,
+}
+
 /// A syllable where it is drawn, from the number in front of it if it has one
 struct Drawn {
     left: f32,
     right: f32,
     end: SyllableEnd,
-    /// Where the line under the notes it is held for ends; None without one
+    /// See [`Spot::held_to`]
     held_to: Option<f32>,
 }
 
+/// A line of syllables
+struct Verse<'a> {
+    spots: Vec<Spot<'a>>,
+    /// Where a line under the first notes starts and ends, for a syllable of the system before
+    held_from_before: Option<(f32, f32)>,
+    /// How far its letters reach over the line they stand on, and under it
+    ascent: f32,
+    descent: f32,
+}
+
 impl Engraver {
-    /// How wide a syllable is
-    pub(super) fn syllable_width(&self, lines: LineGroup, words: &str) -> Option<f32> {
-        let font = self.fonts.text.as_ref();
-        Some(text(&mut Canvas::new(), font, words, 0.0, 0.0, lines.space)?.right)
+    /// How large a syllable is
+    fn syllable_size(&self, lines: LineGroup, parts: &[TextPart]) -> Option<TextBox> {
+        let measure = TextSpace::new(lines.space);
+        self.parts(&mut Canvas::new(), parts, 0.0, 0.0, measure)
+    }
+
+    /// The room of the syllables that are centered under this event, whose head or rest is as wide
+    /// as `head`; None without any
+    pub(super) fn syllable_room(
+        &self,
+        lines: LineGroup,
+        event: &Event,
+        head: f32,
+    ) -> Option<Option<SyllableRoom>> {
+        let mut all: Option<SyllableRoom> = None;
+        for syllable in event.syllables() {
+            let width = self.syllable_size(lines, &syllable.parts)?.right;
+            let after = match syllable.end {
+                SyllableEnd::Hyphen => HYPHEN_ROOM,
+                _ => WORD_GAP,
+            };
+            let end = (width + head) / 2.0;
+            let mut own = SyllableRoom {
+                room: (width - head) / 2.0,
+                right: end + WORD_GAP * lines.space,
+                marks_end: end + after * lines.space,
+            };
+            if let Some(before) = all {
+                own.room = own.room.max(before.room);
+                own.right = own.right.max(before.right);
+                own.marks_end = own.marks_end.max(before.marks_end);
+            }
+            all = Some(own);
+        }
+        Some(all)
     }
 
     /// How far the numbers of verses reach to the left of this event, whose head or rest is as wide
@@ -57,7 +144,7 @@ impl Engraver {
             let mut own = self.verse_number_width(lines, &number.text)?;
             for syllable in event.syllables() {
                 if syllable.verse == number.verse {
-                    own += (self.syllable_width(lines, &syllable.text)? - head) / 2.0;
+                    own += (self.syllable_size(lines, &syllable.parts)?.right - head) / 2.0;
                 }
             }
             reach = Some(reach.map_or(own, |other| other.max(own)));
@@ -72,8 +159,8 @@ impl Engraver {
         Some(size.right + NUMBER_GAP * lines.space)
     }
 
-    /// Draws the lyrics of the staff whose bottom line is at `staff`, under all that is there in
-    /// this system up to `end`, and adds their room to `room`
+    /// Draws the lyrics of the staff whose bottom line is at `staff`, under and over all that is
+    /// there in this system up to `end`, and adds their room to `room`
     pub(super) fn lyrics(
         &self,
         canvas: &mut Canvas,
@@ -83,72 +170,163 @@ impl Engraver {
         room: &mut Vec<ChangeBox>,
         end: f32,
     ) -> Option<()> {
-        let space = lines.space;
-        let mut verses = 0;
-        for voice in &part.voices {
-            verses = verses.max(verse_count(&voice.boxes));
-        }
-        if verses == 0 {
+        let Some((first, last)) = verses(part) else {
             return Some(());
+        };
+        let space = lines.space;
+        let mut over: Vec<Verse> = Vec::new();
+        let mut under: Vec<Verse> = Vec::new();
+        for index in first.min(part.verses_over)..=last {
+            let verse = self.verse(lines, part, index, end)?;
+            if index >= part.verses_over {
+                under.push(verse);
+            } else if index >= first {
+                over.push(verse);
+            }
         }
-        let mut over = staff.min(lowest(&[], room, 0.0, end));
-        for voice in &part.voices {
-            over = over.min(lowest(&voice.boxes, &[], 0.0, end));
+        if !under.is_empty() {
+            let mut edge = staff.min(lowest(&[], room, 0.0, end));
+            for voice in &part.voices {
+                edge = edge.min(lowest(&voice.boxes, &[], 0.0, end));
+            }
+            let high = edge - CLEARANCE * space;
+            let mut base = high - under[0].ascent;
+            for (place, verse) in under.iter().enumerate() {
+                if place > 0 {
+                    base -= skip(lines, &under[place - 1], verse);
+                }
+                self.draw_verse(canvas, lines, verse, base, end)?;
+            }
+            let low = base - under[under.len() - 1].descent;
+            room.push(ChangeBox {
+                left: 0.0,
+                right: end,
+                low,
+                high,
+            });
         }
-        let top = over - CLEARANCE * space;
-        let font = self.fonts.text.as_ref();
-        for verse in 0..verses {
-            let base = top - (ASCENT + verse as f32 * VERSE_HEIGHT) * space;
-            // Each verse is sung by one voice
-            let Some(voice) = part.voices.iter().find(|each| sings(&each.boxes, verse)) else {
-                continue;
-            };
+        if !over.is_empty() {
+            let mut edge = (staff + lines.height()).max(highest(&[], room, 0.0, end));
+            for voice in &part.voices {
+                edge = edge.max(highest(&voice.boxes, &[], 0.0, end));
+            }
+            let low = edge + CLEARANCE * space;
+            // From the one next to the staff up
+            let mut base = low + over[over.len() - 1].descent;
+            for (place, verse) in over.iter().enumerate().rev() {
+                if place + 1 < over.len() {
+                    base += skip(lines, verse, &over[place + 1]);
+                }
+                self.draw_verse(canvas, lines, verse, base, end)?;
+            }
+            room.push(ChangeBox {
+                left: 0.0,
+                right: end,
+                low,
+                high: base + over[0].ascent,
+            });
+        }
+        Some(())
+    }
+
+    /// All that this system has of a verse, up to `end`, from left to right
+    fn verse<'a>(
+        &self,
+        lines: LineGroup,
+        part: &'a Part,
+        index: usize,
+        end: f32,
+    ) -> Option<Verse<'a>> {
+        let mut spots: Vec<Spot> = Vec::new();
+        let mut held_from_before: Option<(f32, f32)> = None;
+        // Each verse is sung by one voice
+        if let Some(voice) = part.voices.iter().find(|each| sings(&each.boxes, index)) {
             let events = &voice.boxes;
-            let mut drawn: Vec<Drawn> = Vec::new();
-            for (index, event) in events.iter().enumerate() {
-                let syllable = event.syllables.iter().find(|each| each.verse == verse);
-                let mut left = event.head_left;
-                if let Some(syllable) = syllable {
-                    let width = self.syllable_width(lines, &syllable.text)?;
-                    left = (event.head_left + event.head_right - width) / 2.0;
-                }
-                let mut front = left;
-                if let Some(number) = event.verse_numbers.iter().find(|each| each.verse == verse) {
-                    front -= self.verse_number_width(lines, &number.text)?;
-                    let bold = self.fonts.bold_text.as_ref();
-                    text(canvas, bold, &number.text, front, base, space)?;
-                }
-                let Some(syllable) = syllable else {
-                    continue;
-                };
-                let size = text(canvas, font, &syllable.text, left, base, space)?;
-                drawn.push(Drawn {
-                    left: front,
-                    right: size.right,
-                    end: syllable.end,
-                    held_to: held_to(event, &events[index + 1..], verse, end),
+            for (place, event) in events.iter().enumerate() {
+                spots.push(Spot {
+                    left: event.head_left,
+                    right: event.head_right,
+                    syllable: syllable_of(&event.syllables, index),
+                    number: number_of(&event.verse_numbers, index),
+                    held_to: held_to(event, &events[place + 1..], index, end),
                 });
             }
-            self.hyphens_and_lines(canvas, lines, &drawn, base, end);
-            // A syllable from the system before may be held over its first notes
-            let first_left = drawn.first().map_or(end, |each| each.left);
             if let Some(first) = events.first()
-                && first.held_verses.contains(&verse)
+                && first.held_verses.contains(&index)
             {
-                let to = held_to(first, &events[1..], verse, end).unwrap_or(first.head_right);
-                let from = first.head_left - GAP * space;
-                if to < first_left {
-                    canvas.line(from, to, base, LINE_THICKNESS * space);
-                }
+                let to = held_to(first, &events[1..], index, end).unwrap_or(first.head_right);
+                held_from_before = Some((first.head_left - GAP * lines.space, to));
             }
         }
-        let bottom = top - (ASCENT + (verses - 1) as f32 * VERSE_HEIGHT + DESCENT) * space;
-        room.push(ChangeBox {
-            left: 0.0,
-            right: end,
-            low: bottom,
-            high: top,
-        });
+        for sung in &part.sung {
+            spots.push(Spot {
+                left: sung.left,
+                right: sung.right,
+                syllable: syllable_of(&sung.syllables, index),
+                number: number_of(&sung.verse_numbers, index),
+                held_to: None,
+            });
+        }
+        spots.retain(|spot| spot.syllable.is_some() || spot.number.is_some());
+        spots.sort_by(|one, other| one.left.total_cmp(&other.left));
+        let mut ascent = ASCENT * lines.space;
+        let mut descent = DESCENT * lines.space;
+        for spot in &spots {
+            if let Some(syllable) = spot.syllable {
+                let size = self.syllable_size(lines, &syllable.parts)?;
+                ascent = ascent.max(size.high);
+                descent = descent.max(-size.low);
+            }
+        }
+        Some(Verse {
+            spots,
+            held_from_before,
+            ascent,
+            descent,
+        })
+    }
+
+    /// Draws a verse on a line at `base`
+    fn draw_verse(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        verse: &Verse,
+        base: f32,
+        end: f32,
+    ) -> Option<()> {
+        let space = lines.space;
+        let mut drawn: Vec<Drawn> = Vec::new();
+        for spot in &verse.spots {
+            let mut left = spot.left;
+            if let Some(syllable) = spot.syllable {
+                let width = self.syllable_size(lines, &syllable.parts)?.right;
+                left = (spot.left + spot.right - width) / 2.0;
+            }
+            let mut front = left;
+            if let Some(number) = spot.number {
+                front -= self.verse_number_width(lines, &number.text)?;
+                let bold = self.fonts.bold_text.as_ref();
+                text(canvas, bold, &number.text, front, base, space)?;
+            }
+            let Some(syllable) = spot.syllable else {
+                continue;
+            };
+            let size = self.parts(canvas, &syllable.parts, left, base, TextSpace::new(space))?;
+            drawn.push(Drawn {
+                left: front,
+                right: size.right,
+                end: syllable.end,
+                held_to: spot.held_to,
+            });
+        }
+        self.hyphens_and_lines(canvas, lines, &drawn, base, end);
+        let first_left = drawn.first().map_or(end, |each| each.left);
+        if let Some((from, to)) = verse.held_from_before
+            && to < first_left
+        {
+            canvas.line(from, to, base, LINE_THICKNESS * space);
+        }
         Some(())
     }
 
@@ -208,21 +386,41 @@ fn sings(events: &[EventBox], verse: usize) -> bool {
     false
 }
 
-/// How many verses these events have syllables or numbers of
-fn verse_count(events: &[EventBox]) -> usize {
-    let mut count = 0;
-    for event in events {
-        for syllable in &event.syllables {
-            count = count.max(syllable.verse + 1);
-        }
-        for number in &event.verse_numbers {
-            count = count.max(number.verse + 1);
-        }
-        for &verse in &event.held_verses {
-            count = count.max(verse + 1);
+fn syllable_of(syllables: &[Syllable], verse: usize) -> Option<&Syllable> {
+    syllables.iter().find(|each| each.verse == verse)
+}
+
+fn number_of(numbers: &[VerseNumber], verse: usize) -> Option<&VerseNumber> {
+    numbers.iter().find(|each| each.verse == verse)
+}
+
+/// From the line that a verse stands on to that of the next one: more when their letters are large
+fn skip(lines: LineGroup, verse: &Verse, next: &Verse) -> f32 {
+    (VERSE_HEIGHT * lines.space).max(verse.descent + next.ascent)
+}
+
+/// The first and the last verse that this system has something of; None without lyrics
+fn verses(part: &Part) -> Option<(usize, usize)> {
+    let mut all: Vec<usize> = Vec::new();
+    for voice in &part.voices {
+        for event in &voice.boxes {
+            add_verses(&mut all, &event.syllables, &event.verse_numbers);
+            all.extend(&event.held_verses);
         }
     }
-    count
+    for sung in &part.sung {
+        add_verses(&mut all, &sung.syllables, &sung.verse_numbers);
+    }
+    Some((*all.iter().min()?, *all.iter().max()?))
+}
+
+fn add_verses(all: &mut Vec<usize>, syllables: &[Syllable], numbers: &[VerseNumber]) {
+    for syllable in syllables {
+        all.push(syllable.verse);
+    }
+    for number in numbers {
+        all.push(number.verse);
+    }
 }
 
 /// Where the heads of the events after `from` that a syllable of `verse` is held over end, the

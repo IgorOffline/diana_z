@@ -1,12 +1,14 @@
 //! The pages that a score is divided into: how many bars fit on a line, how far they are spread out
 //! to fill it, and the paper around them
 
+use std::collections::BTreeSet;
+
 use diana_music::{Event, Score};
 use diana_rastral_spi::Rastral;
 
 use super::canvas::Canvas;
 use super::heading::NameColumn;
-use super::system::STAFF_DISTANCE;
+use super::place::{LastStaff, STAFF_DISTANCE};
 use super::{Part, Staff, System};
 use crate::Engraver;
 
@@ -121,8 +123,12 @@ impl Engraver {
     /// How much room the names, brackets and braces need in front of this system
     pub(super) fn indent(&self, system: &System, names: &NameColumn) -> Option<f32> {
         let mut trial = system.clone();
-        for (index, staff) in trial.staves.iter_mut().enumerate() {
-            *staff = -(index as f32) * STAFF_DISTANCE * system.lines.space;
+        let mut place = 0;
+        for (staff, y) in trial.staves.iter_mut().enumerate() {
+            *y = -(place as f32) * STAFF_DISTANCE * system.lines.space;
+            if !system.lines_of(staff).is_row() {
+                place += 1;
+            }
         }
         let mut canvas = Canvas::new();
         let left = self.group_signs(&mut canvas, &trial)?;
@@ -134,22 +140,33 @@ impl Engraver {
     /// out to fill it; the last system of the music keeps its own width, unless that is too wide
     ///
     /// `likely` is how many bars may fit, such as those of the system before: the search starts
-    /// there
+    /// there. It does not end after a bar that ends at one of `no_breaks`, even when it must be too
+    /// wide for that
     pub(super) fn fit(
         &self,
         system: &System,
         parts: &[Part],
         width: f32,
         likely: usize,
+        no_breaks: &BTreeSet<u32>,
     ) -> Option<System> {
-        let mut fitting = system.with_bars(likely.clamp(1, system.bars.len()));
+        let mut fitting = system.with_bars(likely.clamp(1, system.bars.len()), parts);
         let mut natural = self.staves_width(&fitting, parts)?;
-        while natural > width && fitting.bars.len() > 1 {
-            fitting = system.with_bars(fitting.bars.len() - 1);
+        while (natural > width || !can_end(system, fitting.bars.len(), no_breaks))
+            && fitting.bars.len() > 1
+        {
+            fitting = system.with_bars(fitting.bars.len() - 1, parts);
+            natural = self.staves_width(&fitting, parts)?;
+        }
+        while !can_end(system, fitting.bars.len(), no_breaks) {
+            fitting = system.with_bars(fitting.bars.len() + 1, parts);
             natural = self.staves_width(&fitting, parts)?;
         }
         for count in fitting.bars.len() + 1..=system.bars.len() {
-            let longer = system.with_bars(count);
+            if !can_end(system, count, no_breaks) {
+                continue;
+            }
+            let longer = system.with_bars(count, parts);
             let longer_width = self.staves_width(&longer, parts)?;
             if longer_width > width {
                 break;
@@ -191,6 +208,39 @@ impl Engraver {
     fn staves_width(&self, system: &System, parts: &[Part]) -> Option<f32> {
         self.system(&mut Canvas::new(), system, &mut parts.to_vec())
     }
+}
+
+/// Whether a system with this many of the bars of `system` can end after the last of them
+fn can_end(system: &System, count: usize, no_breaks: &BTreeSet<u32>) -> bool {
+    count == system.bars.len() || !no_breaks.contains(&system.bars[count - 1].end)
+}
+
+/// A system as it was before it was drawn, after another one on its page: all that drawing it
+/// changes, so that the page can end before it instead
+pub(super) struct SystemStart {
+    /// The tick that it starts at
+    pub(super) start: u32,
+    pub(super) first_bar: usize,
+    pub(super) index: usize,
+    /// How many bars the system before it has
+    pub(super) last_count: usize,
+    pub(super) canvas: Canvas,
+    pub(super) last_staff: Option<LastStaff>,
+    pub(super) parts: Vec<Part>,
+}
+
+/// The last of these systems that a page may start with, as the music does not ask the page to go
+/// on there; those after it are taken out with it
+pub(super) fn earlier_page_end(
+    backs: &mut Vec<SystemStart>,
+    no_page_breaks: &BTreeSet<u32>,
+) -> Option<SystemStart> {
+    while let Some(back) = backs.pop() {
+        if !no_page_breaks.contains(&back.start) {
+            return Some(back);
+        }
+    }
+    None
 }
 
 fn has_page_break(score: &Score) -> bool {

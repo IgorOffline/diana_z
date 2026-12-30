@@ -70,9 +70,8 @@ impl Engraver {
         let mut low = f32::INFINITY;
         let mut high = f32::NEG_INFINITY;
         for note in notes.iter() {
-            let staff = system.staves[note.staff];
-            low = low.min(note.low).min(staff);
-            high = high.max(note.high).max(staff + lines.height());
+            low = low.min(note.low).min(system.staves[note.staff]);
+            high = high.max(note.high).max(system.top_line(note.staff));
         }
         let is_across = is_across(notes);
         let has_number = !notes[0].omits_tuplet_number;
@@ -102,12 +101,14 @@ impl Engraver {
         let right = notes[notes.len() - 1].right;
         let middle = (left + right) / 2.0;
         let mut digit_x = middle - width / 2.0;
+        canvas.hide(notes[0].hides_tuplet_number);
         for digit in digits {
             let bounds = self.outline(digit)?.bounds;
             let digit_y = y - scale * (bounds.y_min + bounds.y_max) / 2.0;
             canvas.scaled_glyph(self, digit, digit_x - scale * bounds.x_min, digit_y, scale)?;
             digit_x += scale * (bounds.x_max - bounds.x_min) + DIGIT_GAP * space;
         }
+        canvas.hide(false);
         for note in notes.iter_mut() {
             if is_across {
                 break;
@@ -119,7 +120,7 @@ impl Engraver {
             });
             for sign in &note.signs_later {
                 if sign.center < right {
-                    note.room_later.push(ChangeBox {
+                    note.room_between.push(ChangeBox {
                         left: sign.center - space,
                         right: sign.center + space,
                         low: y - half_digit,
@@ -141,12 +142,14 @@ impl Engraver {
         if middle - half_gap <= left {
             return Some(());
         }
+        canvas.hide(notes[0].hides_tuplet_bracket);
         canvas.line(left, middle - half_gap, y, thickness);
         canvas.line(middle + half_gap, right, y, thickness);
         let hook = HOOK * space;
         let hook_y = if above { y - hook } else { y };
         canvas.rect(left, hook_y, thickness, hook);
         canvas.rect(right - thickness, hook_y, thickness, hook);
+        canvas.hide(false);
         Some(())
     }
 }

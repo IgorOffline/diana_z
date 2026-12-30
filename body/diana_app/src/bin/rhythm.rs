@@ -3,8 +3,8 @@
 use diana_app::show_and_play;
 use diana_env_logger::EnvLogger;
 use diana_music::{
-    Accidental, Clef, Duration, Event, Heading, InstrumentName, Key, Letter, Mode, Score, Staff,
-    Time,
+    Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Letter, Mode,
+    Score, Staff, StaffKind, Time, WhenEmpty,
 };
 use luna_generated::rhythm::dotted_and_tied;
 
@@ -25,6 +25,9 @@ fn main() -> Result<(), String> {
 fn bass_staff(events: Vec<Event>) -> Staff {
     Staff {
         name: InstrumentName::default(),
+        kind: StaffKind::Usual,
+        when_empty: WhenEmpty::Kept,
+        instrument: Instrument::AcousticGrand,
         clef: Clef::BASS,
         key: Key {
             letter: Letter::C,
@@ -37,6 +40,7 @@ fn bass_staff(events: Vec<Event>) -> Staff {
             groups: &[],
         },
         pickup: None,
+        verses_over: 0,
         events,
     }
 }

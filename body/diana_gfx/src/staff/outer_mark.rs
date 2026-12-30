@@ -25,6 +25,7 @@ const NUMBER_WIDTH: f32 = 1.2;
 #[derive(Clone, Copy)]
 pub(super) enum OuterMark {
     Glyph(char),
+    Finger(char),
     Technique(Technique),
     Drawn(DrawnSign),
     Thumb,
@@ -106,6 +107,8 @@ impl Engraver {
                 }
             }
             let scale = events[index].scale;
+            let hides_scripts = events[index].hides_scripts;
+            let hides_fingers = events[index].hides_fingers;
             for (mark, side) in marks {
                 let (width, height) = self.mark_size(lines.space, mark)?;
                 let (width, height) = (scale * width, scale * height);
@@ -135,7 +138,13 @@ impl Engraver {
                     Side::Above => place.near,
                     Side::Below => -place.far,
                 };
+                canvas.hide(match mark {
+                    OuterMark::Finger(_) | OuterMark::Thumb => hides_fingers,
+                    OuterMark::Pluck(_) | OuterMark::StringNumber(_) => false,
+                    _ => hides_scripts,
+                });
                 self.outer_mark(canvas, lines.space, scale, mark, (left, bottom))?;
+                canvas.hide(false);
                 for event in events.iter_mut() {
                     if event.left < right && event.right > left {
                         event.include(bottom);
@@ -213,7 +222,7 @@ impl Engraver {
             }
             OuterMark::Drawn(_) | OuterMark::Thumb => None,
             OuterMark::Pluck(finger) => self.pluck_size(space, finger),
-            OuterMark::Glyph(glyph) => {
+            OuterMark::Glyph(glyph) | OuterMark::Finger(glyph) => {
                 let bounds = self.outline(glyph)?.bounds;
                 Some((bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min))
             }
@@ -244,7 +253,7 @@ impl Engraver {
             OuterMark::Pluck(finger) => {
                 return self.pluck_over_or_under(canvas, small, finger, (left, bottom));
             }
-            OuterMark::Glyph(glyph) => {
+            OuterMark::Glyph(glyph) | OuterMark::Finger(glyph) => {
                 let bounds = self.outline(glyph)?.bounds;
                 let x = left - scale * bounds.x_min;
                 canvas.scaled_glyph(self, glyph, x, bottom - scale * bounds.y_min, scale)?;
@@ -340,7 +349,7 @@ pub(super) fn outer_marks(event: &Event, stem_up: bool, side: Side) -> Vec<Outer
     for number in fingers(event, side) {
         marks.push(match number {
             THUMB => OuterMark::Thumb,
-            _ => OuterMark::Glyph(smufl::finger(number)),
+            _ => OuterMark::Finger(smufl::finger(number)),
         });
     }
     for finger in plucks(event, side) {

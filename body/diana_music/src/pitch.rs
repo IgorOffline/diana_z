@@ -1,4 +1,4 @@
-use crate::{Accidental, Letter};
+use crate::{Accidental, Letter, MidiNote};
 
 /// A note's pitch; octave 4 starts at middle C, which Luna writes c'
 ///
@@ -11,8 +11,8 @@ pub struct Pitch {
 }
 
 impl Pitch {
+    pub const MIDDLE_C: Pitch = Pitch::new(Letter::C, Accidental::Natural, 4);
     const SEMITONES_PER_OCTAVE: i32 = 12;
-    const HIGHEST_MIDI_NOTE_NUMBER: i32 = 127;
 
     pub const fn new(letter: Letter, accidental: Accidental, octave: i32) -> Pitch {
         Pitch {
@@ -22,13 +22,12 @@ impl Pitch {
         }
     }
 
-    /// 60 for middle C, kept within 0 to 127
-    pub fn midi_note_number(self) -> u8 {
+    /// Number 60 for middle C, kept within what MIDI has
+    pub fn midi_note(self) -> MidiNote {
         let octave_starting_at_midi_zero: i32 = self.octave + 1;
-        let number: i32 = octave_starting_at_midi_zero * Pitch::SEMITONES_PER_OCTAVE
-            + self.letter.semitones_above_c()
-            + self.accidental.semitones();
-        number.clamp(0, Pitch::HIGHEST_MIDI_NOTE_NUMBER) as u8
+        let natural: i32 = octave_starting_at_midi_zero * Pitch::SEMITONES_PER_OCTAVE
+            + self.letter.semitones_above_c();
+        MidiNote::from_quarter_tones(2 * natural + self.accidental.quarter_tones())
     }
 
     /// The note so many steps of a C major scale higher, or lower when below 0, without any

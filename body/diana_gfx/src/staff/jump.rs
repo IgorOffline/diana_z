@@ -3,13 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use diana_music::JumpSign;
+use diana_music::{JumpSign, TextPart};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, lowest};
 use super::mark::{centered, free_height};
 use super::part::all_events;
-use super::text::text;
+use super::text::{TextSpace, text};
 use super::{Part, PlaceMap, System};
 use crate::{Engraver, smufl};
 
@@ -35,21 +35,22 @@ impl Engraver {
         places: &PlaceMap,
     ) -> Option<f32> {
         let space = system.lines.space;
-        let font = self.fonts.text.as_ref();
-        let mut reach = system.staves[0] + system.lines.height();
+        let top = system.top();
+        let mut reach = system.barline_top(top);
         let mut all = start_words(parts, system);
         all.append(&mut end_words(parts, system));
+        let measure = TextSpace::new(space);
         for BarlineText { tick, words, ends } in all {
-            let at_zero = text(&mut Canvas::new(), font, &words, 0.0, 0.0, space)?;
+            let at_zero = self.parts(&mut Canvas::new(), &words, 0.0, 0.0, measure)?;
             let left = match places.edges.get(&tick) {
                 Some(edge) if ends => (edge.right - at_zero.right).max(0.0),
                 Some(edge) if tick > system.start => edge.left,
                 _ => 0.0,
             };
             let right = left + at_zero.right;
-            let low = free_height(system, &parts[0], places, tick, left, right);
-            let drawn = text(canvas, font, &words, left, low - at_zero.low, space)?;
-            parts[0].changes.push(ChangeBox {
+            let low = free_height(system, &parts[top], places, tick, left, right);
+            let drawn = self.parts(canvas, &words, left, low - at_zero.low, measure)?;
+            parts[top].changes.push(ChangeBox {
                 left,
                 right,
                 low,
@@ -72,10 +73,8 @@ impl Engraver {
     ) -> Option<()> {
         let space = system.lines.space;
         let font = self.fonts.italic_text.as_ref();
-        let Some(&staff) = system.staves.last() else {
-            return Some(());
-        };
-        for BarlineText { tick, words, .. } in jump_words(parts, system) {
+        let staff = system.staves[system.bottom()];
+        for (tick, words) in jump_words(parts, system) {
             let at_zero = text(&mut Canvas::new(), font, &words, 0.0, 0.0, space)?;
             let left = match places.edges.get(&tick) {
                 Some(edge) => (edge.right - at_zero.right).max(0.0),
@@ -104,17 +103,18 @@ impl Engraver {
         places: &PlaceMap,
     ) -> Option<f32> {
         let space = system.lines.space;
-        let mut reach = system.staves[0] + system.lines.height();
+        let top = system.top();
+        let mut reach = system.barline_top(top);
         for (tick, sign) in jump_signs(parts, system) {
             let width = self.jump_sign(&mut Canvas::new(), sign, 0.0, 0.0, space)?;
             let left = centered(system, places, tick, width);
             let right = left + width;
-            let low = free_height(system, &parts[0], places, tick, left, right);
+            let low = free_height(system, &parts[top], places, tick, left, right);
             let bounds = self.outline(glyph(sign))?.bounds;
             let y = low - SIGN_SCALE * bounds.y_min;
             self.jump_sign(canvas, sign, left, y, space)?;
             let high = y + SIGN_SCALE * bounds.y_max;
-            parts[0].changes.push(ChangeBox {
+            parts[top].changes.push(ChangeBox {
                 left,
                 right,
                 low,
@@ -163,7 +163,7 @@ fn glyph(sign: JumpSign) -> char {
 /// Words at a barline or a note
 struct BarlineText {
     tick: u32,
-    words: String,
+    words: Vec<TextPart>,
     ends: bool,
 }
 
@@ -175,7 +175,7 @@ fn start_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
         {
             all.push(BarlineText {
                 tick,
-                words: words.to_string(),
+                words: words.to_vec(),
                 ends: false,
             });
         }
@@ -191,7 +191,7 @@ fn end_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
         {
             all.push(BarlineText {
                 tick: start + placed.event.ticks(),
-                words: words.to_string(),
+                words: words.to_vec(),
                 ends: true,
             });
         }
@@ -200,19 +200,15 @@ fn end_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
 }
 
 /// The D.S., D.C. and Fine words that end in this system, once for all staves
-fn jump_words(parts: &[Part], system: &System) -> Vec<BarlineText> {
-    let mut all: Vec<BarlineText> = Vec::new();
+fn jump_words(parts: &[Part], system: &System) -> Vec<(u32, String)> {
+    let mut all: Vec<(u32, String)> = Vec::new();
     for (start, placed) in all_events(parts) {
         let tick = start + placed.event.ticks();
         if (system.start..system.end).contains(&start)
             && let Some(words) = placed.event.jump_after()
-            && !all.iter().any(|other| other.tick == tick)
+            && !all.iter().any(|other| other.0 == tick)
         {
-            all.push(BarlineText {
-                tick,
-                words: words.to_string(),
-                ends: true,
-            });
+            all.push((tick, words.to_string()));
         }
     }
     all

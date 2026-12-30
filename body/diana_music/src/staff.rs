@@ -1,20 +1,30 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::instrument_change::instrument_changes;
 use crate::key_change::key_changes;
+use crate::transposition::transposition_changes;
 use crate::{
-    Cadenza, Clef, Event, InstrumentName, Key, KeyChange, Length, Meter, Partial, Time, TimeChange,
+    Cadenza, Clef, Event, Instrument, InstrumentChange, InstrumentName, Key, KeyChange, Length,
+    Meter, Partial, StaffKind, Time, TimeChange, TranspositionChange, WhenEmpty,
 };
 
 /// One musician's part, as written on one staff
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Staff {
     pub name: InstrumentName,
+    pub kind: StaffKind,
+    /// A row of dynamics may also be left out with its piano, but is not otherwise
+    pub when_empty: WhenEmpty,
+    /// What it sounds like, until an event of any of its voices changes it; not for drums
+    pub instrument: Instrument,
     pub clef: Clef,
     pub key: Key,
     /// Until an event of any staff of the score starts another one
     pub time: Time,
     /// See [`Meter::pickup`]
     pub pickup: Option<Length>,
+    /// How many verses of its lyrics are over it, from the first one on; the others are under it
+    pub verses_over: usize,
     pub events: Vec<Event>,
 }
 
@@ -31,6 +41,26 @@ impl Staff {
         changes
     }
 
+    /// Every instrument of the staff, in order, from the one it starts with: whichever voice it is
+    /// written in, it is for all of them
+    pub fn instrument_changes(&self) -> Vec<InstrumentChange> {
+        let mut changes = vec![InstrumentChange {
+            at: 0,
+            instrument: self.instrument,
+        }];
+        changes.extend(instrument_changes(&self.events, 0));
+        changes.sort_by_key(|change| change.at);
+        changes
+    }
+
+    /// Every change between how notes are written and how they sound, in order, whichever voice it
+    /// is written in; they sound as written before the first one
+    pub fn transposition_changes(&self) -> Vec<TranspositionChange> {
+        let mut changes = transposition_changes(&self.events, 0);
+        changes.sort_by_key(|change| change.at);
+        changes
+    }
+
     /// The meter as far as this staff says it: see [`Score::meter`] for one with several staves
     ///
     /// [`Score::meter`]: crate::Score::meter
@@ -43,7 +73,7 @@ impl Staff {
         let mut ticks = 0;
         for event in &self.events {
             if let Some(ending) = event.ending()
-                && ending.first > 1
+                && !ending.is_first()
                 && ticks > 0
             {
                 starts.insert(ticks);

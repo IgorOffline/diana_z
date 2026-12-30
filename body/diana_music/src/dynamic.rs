@@ -2,6 +2,8 @@
 /// note suddenly louder
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dynamic {
+    /// Niente, nothing: so soft that it can hardly be heard
+    N,
     Ppppp,
     Pppp,
     Ppp,
@@ -16,6 +18,7 @@ pub enum Dynamic {
     Fffff,
     /// Sforzando: only this note is louder
     Sf,
+    Sff,
     Sfz,
     Fz,
     Rfz,
@@ -23,6 +26,9 @@ pub enum Dynamic {
     Fp,
     /// The same, with a sforzando
     Sfp,
+    /// Suddenly soft, from this note on
+    Sp,
+    Spp,
 }
 
 impl Dynamic {
@@ -31,7 +37,13 @@ impl Dynamic {
     pub const fn is_sudden(self) -> bool {
         matches!(
             self,
-            Dynamic::Sf | Dynamic::Sfz | Dynamic::Fz | Dynamic::Rfz | Dynamic::Fp | Dynamic::Sfp
+            Dynamic::Sf
+                | Dynamic::Sff
+                | Dynamic::Sfz
+                | Dynamic::Fz
+                | Dynamic::Rfz
+                | Dynamic::Fp
+                | Dynamic::Sfp
         )
     }
 }

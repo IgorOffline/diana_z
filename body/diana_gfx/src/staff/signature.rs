@@ -1,14 +1,20 @@
 //! The clefs and the key and time signatures at the start of a system, and changes of the clef and
 //! the key
 
-use diana_music::{Clef, ClefSign, Duration, FLATS_IN_ORDER, Key, Letter, SHARPS_IN_ORDER, Time};
+use diana_music::{
+    Clef, ClefNumber, ClefSign, Duration, FLATS_IN_ORDER, Key, Letter, SHARPS_IN_ORDER, StaffSign,
+    Time,
+};
 
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
+use super::line::Reading;
+use super::sign_look::Look;
 use super::{Part, System};
 use crate::smufl::{
-    C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF, NATURAL,
-    PERCUSSION_BOX_CLEF, PERCUSSION_CLEF, SHARP, SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
+    C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_G_CLEF, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF,
+    LEFT_PARENTHESIS, NATURAL, PERCUSSION_BOX_CLEF, PERCUSSION_CLEF, RIGHT_PARENTHESIS, SHARP,
+    SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
 };
 use crate::{Engraver, smufl};
 
@@ -22,14 +28,32 @@ struct ClefLook {
     scale: f32,
 }
 
-/// The font has no small clefs for drums, but the other small ones are about this much smaller
-const SMALL_PERCUSSION_CLEF: f32 = 0.75;
+/// The font has only some of the small clefs, which are about this much smaller than the others
+const SMALL_CLEF: f32 = 0.75;
+
+/// Around the small number of a clef, all in staff spaces: how large its parentheses are, as a part
+/// of those of an accidental, and how far they and its brackets are from it
+const NUMBER_PARENTHESIS: f32 = 0.6;
+const NUMBER_GAP: f32 = 0.12;
+const NUMBER_BRACKET: f32 = 0.2;
+const BRACKET_THICKNESS: f32 = 0.09;
+
+/// The old sign for C on a tenor clef, all in staff spaces: over and under this height, which is
+/// counted from the line of the clef, is a thick stroke, with a thin one from its end to a dot
+const TENOR_MIDDLE: f32 = 2.0;
+const TENOR_STROKE: f32 = 0.5;
+const TENOR_LINE: f32 = 0.16;
+const TENOR_HEIGHT: f32 = 2.6;
+const TENOR_DOT: f32 = 0.25;
+/// How far the thin strokes are behind the rest of the clef, and the dots behind these
+const TENOR_AFTER: f32 = 0.2;
 
 /// Where the clef changes, its sign `is_small`
 const fn look(clef: Clef, is_small: bool) -> ClefLook {
     let is_under = clef.octaves < 0;
     let (sign, small, number_middle) = match clef.sign {
-        ClefSign::G => (G_CLEF, SMALL_G_CLEF, if is_under { 0.4 } else { 0.55 }),
+        ClefSign::G | ClefSign::TenorG => (G_CLEF, SMALL_G_CLEF, if is_under { 0.4 } else { 0.55 }),
+        ClefSign::DoubleG => (DOUBLE_G_CLEF, DOUBLE_G_CLEF, 0.5),
         ClefSign::C => (C_CLEF, SMALL_C_CLEF, 0.5),
         ClefSign::Percussion => (PERCUSSION_CLEF, PERCUSSION_CLEF, 0.5),
         ClefSign::PercussionBox => (PERCUSSION_BOX_CLEF, PERCUSSION_BOX_CLEF, 0.5),
@@ -44,10 +68,32 @@ const fn look(clef: Clef, is_small: bool) -> ClefLook {
         },
         number_middle,
         scale: match clef.sign {
-            ClefSign::Percussion | ClefSign::PercussionBox if is_small => SMALL_PERCUSSION_CLEF,
+            ClefSign::Percussion | ClefSign::PercussionBox | ClefSign::DoubleG if is_small => {
+                SMALL_CLEF
+            }
             _ => 1.0,
         },
     }
+}
+
+/// Adds the old sign for C to the G clef between `from` and `to`, whose line is at `y`, and returns
+/// where it ends
+fn tenor_sign(canvas: &mut Canvas, (from, to): (f32, f32), y: f32, space: f32) -> f32 {
+    let middle = y + TENOR_MIDDLE * space;
+    let stroke = TENOR_STROKE * space;
+    let line = TENOR_LINE * space;
+    let radius = TENOR_DOT * space;
+    let x = to + TENOR_AFTER * space;
+    for toward in [1.0, -1.0] {
+        let end = middle + toward * TENOR_HEIGHT * space;
+        let near = middle + toward * stroke / 2.0;
+        let low = near.min(near + toward * stroke);
+        canvas.rect(from + stroke, low, x + line - from - stroke, stroke);
+        canvas.rect(x, near.min(end), line, (end - near).abs());
+        // A ring as thick as its radius is a dot
+        canvas.circle((x + radius, end - toward * radius), radius / 2.0, radius);
+    }
+    x + 2.0 * radius
 }
 
 /// The highest place that a key signature puts a sharp at, and the highest one for a flat, in steps
@@ -142,7 +188,7 @@ fn time_sign(time: Time) -> Option<char> {
 }
 
 impl Engraver {
-    /// Every staff's clef, from `x`; returns where the widest one ends
+    /// The clef of every staff that has one, from `x`; returns where what is after them goes
     pub(super) fn clefs(
         &self,
         canvas: &mut Canvas,
@@ -150,28 +196,44 @@ impl Engraver {
         parts: &[Part],
         x: f32,
     ) -> Option<f32> {
-        let mut width = 0.0_f32;
-        for (part, &staff) in parts.iter().zip(&system.staves) {
-            width = width.max(self.clef(canvas, system, part.clef, false, staff, x)?.right - x);
+        let mut end = x;
+        for (staff, look) in system
+            .looks(StaffSign::Clef, system.start)
+            .into_iter()
+            .enumerate()
+        {
+            if !parts[staff].is_rhythmic() && look != Look::Omitted {
+                canvas.hide(look == Look::Hidden);
+                let clef = self.clef(canvas, system, parts[staff].reading(), false, staff, x)?;
+                canvas.hide(false);
+                end = end.max(clef.right + system.lines.space);
+            }
         }
-        Some(x + width)
+        Some(end)
     }
 
-    /// A clef on the staff whose bottom line is at `staff`, with its small number; returns how much
-    /// room it takes
+    /// The clef of this staff, with its small number; returns how much room it takes
     fn clef(
         &self,
         canvas: &mut Canvas,
         system: &System,
-        clef: Clef,
+        reading: Reading,
         is_small: bool,
-        staff: f32,
+        staff: usize,
         x: f32,
     ) -> Option<ChangeBox> {
+        let clef = reading.clef;
         let look = look(clef, is_small);
-        let y = system.lines.y(staff, clef.line);
+        let y = system
+            .lines
+            .y(system.staves[staff], reading.clef_position());
         let width = canvas.scaled_glyph(self, look.sign, x, y, look.scale)?;
-        let (low, high) = self.clef_reach(system, clef, is_small, staff)?;
+        let mut right = x + width;
+        if clef.sign == ClefSign::TenorG {
+            let space = if is_small { SMALL_CLEF } else { 1.0 } * system.lines.space;
+            right = tenor_sign(canvas, (x, right), y, space);
+        }
+        let (low, high) = self.clef_reach(system, reading, is_small, staff)?;
         if let Some(number) = look.number {
             let bounds = self.outline(number)?.bounds;
             let middle = (bounds.x_min + bounds.x_max) / 2.0;
@@ -180,32 +242,65 @@ impl Engraver {
             } else {
                 high - bounds.y_max
             };
-            canvas.glyph(
-                self,
-                number,
-                x + look.number_middle * width - middle,
-                number_y,
-            )?;
+            let number_x = x + look.number_middle * width - middle;
+            canvas.glyph(self, number, number_x, number_y)?;
+            let from = (number_x + bounds.x_min, number_y + bounds.y_min);
+            let to = (number_x + bounds.x_max, number_y + bounds.y_max);
+            self.around_number(canvas, clef.number, from, to, system.lines.space)?;
         }
         Some(ChangeBox {
             left: x,
-            right: x + width,
+            right,
             low,
             high,
         })
+    }
+
+    /// Draws what is around the small number of a clef, which is between these two corners
+    fn around_number(
+        &self,
+        canvas: &mut Canvas,
+        number: ClefNumber,
+        (left, low): (f32, f32),
+        (right, high): (f32, f32),
+        space: f32,
+    ) -> Option<()> {
+        let gap = NUMBER_GAP * space;
+        match number {
+            ClefNumber::Plain => {}
+            ClefNumber::InParentheses => {
+                let y = (low + high) / 2.0;
+                let scale = NUMBER_PARENTHESIS;
+                let width = scale * self.width(LEFT_PARENTHESIS)?;
+                canvas.scaled_glyph(self, LEFT_PARENTHESIS, left - gap - width, y, scale)?;
+                canvas.scaled_glyph(self, RIGHT_PARENTHESIS, right + gap, y, scale)?;
+            }
+            ClefNumber::InBrackets => {
+                let thickness = BRACKET_THICKNESS * space;
+                let width = NUMBER_BRACKET * space;
+                let heights = (low, high);
+                let (from, to) = (left - gap, right + gap);
+                canvas.bracket((from - width, from), heights, thickness);
+                canvas.bracket((to + width, to), heights, thickness);
+            }
+        }
+        Some(())
     }
 
     /// Where the lower end of a clef and its small number is, and the upper end
     pub(super) fn clef_reach(
         &self,
         system: &System,
-        clef: Clef,
+        reading: Reading,
         is_small: bool,
-        staff: f32,
+        staff: usize,
     ) -> Option<(f32, f32)> {
+        let clef = reading.clef;
         let look = look(clef, is_small);
         let sign = self.outline(look.sign)?.bounds;
-        let y = system.lines.y(staff, clef.line);
+        let y = system
+            .lines
+            .y(system.staves[staff], reading.clef_position());
         let mut low = y + look.scale * sign.y_min;
         let mut high = y + look.scale * sign.y_max;
         if let Some(number) = look.number {
@@ -213,9 +308,9 @@ impl Engraver {
             let height = bounds.y_max - bounds.y_min;
             let from_staff = CLEF_NUMBER_FROM_STAFF * system.lines.space;
             if clef.octaves < 0 {
-                low = low.min(staff - from_staff) - height;
+                low = low.min(system.staves[staff] - from_staff) - height;
             } else {
-                high = high.max(staff + system.lines.height() + from_staff) + height;
+                high = high.max(system.top_line(staff) + from_staff) + height;
             }
         }
         Some((low, high))
@@ -231,9 +326,17 @@ impl Engraver {
     ) -> Option<f32> {
         let space = system.lines.space;
         let mut end = x;
-        for (part, &staff) in parts.iter().zip(&system.staves) {
+        for (index, look) in system
+            .looks(StaffSign::KeySignature, system.start)
+            .into_iter()
+            .enumerate()
+        {
+            let part = &parts[index];
+            if part.is_rhythmic() || look == Look::Omitted {
+                continue;
+            }
             let signs = key_signs(part.clef, part.key);
-            let sign_x = self.signs(canvas, system, &signs, staff, x)?;
+            let sign_x = self.signs(canvas, system, &signs, (index, look), x)?;
             if !signs.is_empty() {
                 end = end.max(sign_x + AFTER_KEY_SIGNATURE * space);
             }
@@ -242,8 +345,18 @@ impl Engraver {
     }
 
     pub(super) fn start_reach(&self, system: &System, top: &Part) -> Option<f32> {
-        let staff = system.staves[0];
-        let (_, mut reach) = self.clef_reach(system, top.clef, false, staff)?;
+        let index = system.top();
+        if top.is_rhythmic() {
+            return Some(system.barline_top(index));
+        }
+        let staff = system.staves[index];
+        let mut reach = system.top_line(index);
+        if system.look(index, StaffSign::Clef, system.start) != Look::Omitted {
+            reach = self.clef_reach(system, top.reading(), false, index)?.1;
+        }
+        if system.look(index, StaffSign::KeySignature, system.start) == Look::Omitted {
+            return Some(reach);
+        }
         for sign in key_signs(top.clef, top.key) {
             let bounds = self.outline(sign.glyph)?.bounds;
             reach = reach.max(system.lines.y(staff, sign.step) + bounds.y_max);
@@ -251,22 +364,24 @@ impl Engraver {
         Some(reach)
     }
 
-    /// Draws these from `x` on the staff whose bottom line is at `staff`; returns where one after
-    /// them would go
+    /// Draws these from `x` on this staff, unless it hides them; returns where one after them would
+    /// go
     fn signs(
         &self,
         canvas: &mut Canvas,
         system: &System,
         signs: &[KeySign],
-        staff: f32,
+        (staff, look): (usize, Look),
         x: f32,
     ) -> Option<f32> {
         let mut end = x;
+        canvas.hide(look == Look::Hidden);
         for sign in signs {
-            let y = system.lines.y(staff, sign.step);
+            let y = system.lines.y(system.staves[staff], sign.step);
             let width = canvas.glyph(self, sign.glyph, end, y)?;
             end += width + KEY_ACCIDENTAL_GAP * system.lines.space;
         }
+        canvas.hide(false);
         Some(end)
     }
 
@@ -281,13 +396,19 @@ impl Engraver {
         x: f32,
     ) -> Option<f32> {
         let mut end = x;
-        for (part, &staff) in parts.iter_mut().zip(&system.staves) {
+        for (staff, part) in parts.iter_mut().enumerate() {
             let clef = part.clef_at(tick);
             if clef == part.clef {
                 continue;
             }
             part.clef = clef;
-            let change = self.clef(canvas, system, clef, true, staff, x)?;
+            let look = system.look(staff, StaffSign::Clef, tick);
+            if look == Look::Omitted {
+                continue;
+            }
+            canvas.hide(look == Look::Hidden);
+            let change = self.clef(canvas, system, part.reading(), true, staff, x)?;
+            canvas.hide(false);
             end = end.max(change.right + AFTER_CLEF_CHANGE * system.lines.space);
             part.changes.push(change);
         }
@@ -306,21 +427,29 @@ impl Engraver {
     ) -> Option<f32> {
         let space = system.lines.space;
         let mut end = x;
-        for (part, &staff) in parts.iter_mut().zip(&system.staves) {
+        for (staff, part) in parts.iter_mut().enumerate() {
             let Some(key) = part.key_at(tick) else {
                 continue;
             };
-            let naturals = naturals(part.clef, part.key, key);
-            let signs = key_signs(part.clef, key);
+            let naturals_look = system.look(staff, StaffSign::KeyCancellation, tick);
+            let look = system.look(staff, StaffSign::KeySignature, tick);
+            let mut naturals = naturals(part.clef, part.key, key);
+            let mut signs = key_signs(part.clef, key);
+            if naturals_look == Look::Omitted {
+                naturals.clear();
+            }
+            if look == Look::Omitted {
+                signs.clear();
+            }
             part.key = key;
             if naturals.is_empty() && signs.is_empty() {
                 continue;
             }
-            let mut sign_x = self.signs(canvas, system, &naturals, staff, x)?;
+            let mut sign_x = self.signs(canvas, system, &naturals, (staff, naturals_look), x)?;
             if !naturals.is_empty() && !signs.is_empty() {
                 sign_x += (AFTER_NATURALS - KEY_ACCIDENTAL_GAP) * space;
             }
-            sign_x = self.signs(canvas, system, &signs, staff, sign_x)?;
+            sign_x = self.signs(canvas, system, &signs, (staff, look), sign_x)?;
             let mut change = ChangeBox {
                 left: x,
                 right: sign_x - KEY_ACCIDENTAL_GAP * space,
@@ -328,7 +457,7 @@ impl Engraver {
                 high: f32::NEG_INFINITY,
             };
             for sign in naturals.iter().chain(&signs) {
-                let y = system.lines.y(staff, sign.step);
+                let y = system.lines.y(system.staves[staff], sign.step);
                 let bounds = self.outline(sign.glyph)?.bounds;
                 change.low = change.low.min(y + bounds.y_min);
                 change.high = change.high.max(y + bounds.y_max);
@@ -339,9 +468,9 @@ impl Engraver {
         Some(end)
     }
 
-    /// The time signature that starts at `tick` on every staff, from `x`: the number of beats in
-    /// the upper half of the staff and the beat in the lower half, centered on each other, or a C
-    /// in the middle for 4/4 and 2/2 unless the music asks for numbers; returns where what is
+    /// The time signature that starts at `tick` on every staff, from `x`: the number of beats
+    /// right over the middle line and the beat right under it, centered on each other, or a C in
+    /// the middle for 4/4 and 2/2 unless the music asks for numbers; returns where what is
     /// after it goes
     pub(super) fn time_signature(
         &self,
@@ -351,24 +480,34 @@ impl Engraver {
         tick: u32,
         x: f32,
     ) -> Option<f32> {
-        let height = system.lines.height();
+        let space = system.lines.space;
         let after = AFTER_TIME_SIGNATURE * system.lines.space;
+        let looks = system.looks(StaffSign::TimeSignature, tick);
+        if looks.iter().all(|&look| look == Look::Omitted) {
+            return Some(x);
+        }
         if !system.has_numeric_time(tick)
             && let Some(sign) = time_sign(time)
         {
-            for &staff in &system.staves {
-                canvas.glyph(self, sign, x, staff + 0.5 * height)?;
+            for (index, &staff) in system.staves.iter().enumerate() {
+                let middle = staff + system.lines_of(index).height() / 2.0;
+                canvas.hide(looks[index] != Look::Shown);
+                canvas.glyph(self, sign, x, middle)?;
             }
+            canvas.hide(false);
             return Some(x + self.width(sign)? + after);
         }
 
         let beats = smufl::time_signature_digits(time.beats);
         let beat = smufl::time_signature_digits(time.beat.number());
         let widest = self.digits_width(&beats)?.max(self.digits_width(&beat)?);
-        for &staff in &system.staves {
-            self.centered_digits(canvas, &beats, x, widest, staff + 0.75 * height)?;
-            self.centered_digits(canvas, &beat, x, widest, staff + 0.25 * height)?;
+        for (index, &staff) in system.staves.iter().enumerate() {
+            let middle = staff + system.lines_of(index).height() / 2.0;
+            canvas.hide(looks[index] != Look::Shown);
+            self.centered_digits(canvas, &beats, x, widest, middle + space)?;
+            self.centered_digits(canvas, &beat, x, widest, middle - space)?;
         }
+        canvas.hide(false);
         Some(x + widest + after)
     }
 

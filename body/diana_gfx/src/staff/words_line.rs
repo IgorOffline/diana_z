@@ -136,7 +136,7 @@ impl Engraver {
         let bottom_line = system.staves[part.open.staff];
         let base = match line.side {
             Side::Above => {
-                let top_line = bottom_line + system.lines.height();
+                let top_line = system.top_line(part.open.staff);
                 let edge = highest(&[], room, part.left, right).max(top_line);
                 edge + CLEARANCE * space + descent
             }

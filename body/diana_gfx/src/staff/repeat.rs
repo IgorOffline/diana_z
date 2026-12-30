@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use diana_music::Ending;
 
 use super::canvas::Canvas;
+use super::sign_look::Look;
 use super::{Part, System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
 use crate::smufl::REPEAT_DOT;
@@ -28,7 +29,7 @@ pub(super) fn repeat_signs(parts: &[Part], start: u32) -> BTreeMap<u32, RepeatSi
     };
     let mut signs: BTreeMap<u32, RepeatSign> = BTreeMap::new();
     for part in parts {
-        let mut endings: Vec<Ending> = Vec::new();
+        let mut endings: Vec<&Ending> = Vec::new();
         for (&tick, placed) in &part.voices[0].placed.events {
             let event = &placed.event;
             if event.is_by_segno() {
@@ -56,13 +57,15 @@ pub(super) fn repeat_signs(parts: &[Part], start: u32) -> BTreeMap<u32, RepeatSi
 }
 
 impl Engraver {
-    /// Draws the sign from `x`, across all staves, with its dots on the side of what is repeated;
-    /// returns where it ends, and None when the font has no such dot
+    /// Draws the sign from `x`, across all staves that `looks` say it can be seen on, with its dots
+    /// on the side of what is repeated; returns where it ends, and None when the font has no such
+    /// dot
     pub(super) fn repeat_sign(
         &self,
         canvas: &mut Canvas,
         system: &System,
         sign: RepeatSign,
+        looks: &[Look],
         x: f32,
     ) -> Option<f32> {
         let lines = system.lines;
@@ -74,22 +77,31 @@ impl Engraver {
         };
         let mut x = x;
         if sign.ends {
-            x = self.repeat_dots(canvas, system, x)? + gap;
+            x = self.repeat_dots(canvas, system, looks, x)? + gap;
         }
-        x = system.barline(canvas, x, first) + THIN_THICK_SEPARATION * lines.space;
-        x = system.barline(canvas, x, second);
+        x = system.barline(canvas, looks, x, first) + THIN_THICK_SEPARATION * lines.space;
+        x = system.barline(canvas, looks, x, second);
         if sign.starts {
-            x = self.repeat_dots(canvas, system, x + gap)?;
+            x = self.repeat_dots(canvas, system, looks, x + gap)?;
         }
         Some(x)
     }
 
     /// Two dots on every staff, in the spaces nearest to its middle; returns where they end
-    fn repeat_dots(&self, canvas: &mut Canvas, system: &System, x: f32) -> Option<f32> {
+    fn repeat_dots(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        looks: &[Look],
+        x: f32,
+    ) -> Option<f32> {
         let bounds = self.outline(REPEAT_DOT)?.bounds;
-        let middle = system.lines.middle_position();
-        let away = if middle % 2 == 0 { 1 } else { 2 };
-        for &staff in &system.staves {
+        for (index, &staff) in system.staves.iter().enumerate() {
+            if looks[index] != Look::Shown {
+                continue;
+            }
+            let middle = system.lines_of(index).middle_position();
+            let away = if middle % 2 == 0 { 1 } else { 2 };
             for position in [middle - away, middle + away] {
                 let y = system.lines.y(staff, position) - (bounds.y_min + bounds.y_max) / 2.0;
                 canvas.glyph(self, REPEAT_DOT, x - bounds.x_min, y)?;

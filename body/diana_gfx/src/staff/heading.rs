@@ -2,11 +2,14 @@
 //! it, and in front of its lines the names of the instruments and the numbers of the bars
 
 use diana_glyph_spi::GlyphSource;
-use diana_music::{Bar, Heading, InstrumentName, Meter, Score};
+use diana_music::{Bar, Heading, InstrumentName, Meter, Score, TextPart};
 
 use super::System;
 use super::canvas::Canvas;
-use super::text::{TextBox, text};
+use super::group::StaffRange;
+use super::line::LineGroup;
+use super::sign_look::Look;
+use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
 /// How much larger than other words the title is, the subtitle and the instrument, and how much
@@ -29,8 +32,6 @@ const BETWEEN_NAMES: f32 = 0.8;
 const OVER_TOP_LINE: f32 = 1.0;
 /// The same with the end of a bracket there
 const OVER_BRACKET: f32 = 1.6;
-/// Those of a staff, its piano and its group
-const MOST_NAME_COLUMNS: usize = 3;
 
 /// Words on a line of their own, or on one with others
 struct Line<'a> {
@@ -50,6 +51,7 @@ impl<'a> Line<'a> {
     fn size(&self, space: f32) -> Option<TextBox> {
         let size = size_of(self.font, self.words, self.scale * space)?;
         Some(TextBox {
+            left: size.left,
             right: size.right,
             low: size.low.min(-DESCENT * self.scale * space),
             high: size.high.max(ASCENT * self.scale * space),
@@ -153,6 +155,8 @@ pub(super) struct NameColumn {
     staves: Vec<InstrumentName>,
     /// Those of the pianos, and then those of the groups
     joined: Vec<JoinedName>,
+    /// The tick that the music starts at, which is later than the first bar when that is a pickup
+    music_start: u32,
 }
 
 struct JoinedName {
@@ -162,18 +166,29 @@ struct JoinedName {
 }
 
 struct Name<'a> {
-    words: &'a str,
+    words: &'a [TextPart],
+    /// Where the middle of its words is
     height: f32,
     /// How many columns of names are between it and the staves
     column: usize,
     size: TextBox,
 }
 
+impl Name<'_> {
+    /// Whether the words of both would be over each other in the same column
+    fn is_as_high_as(&self, height: f32, size: &TextBox, lines: LineGroup) -> bool {
+        let apart = (self.height - height).abs();
+        let half = (self.size.high - self.size.low + size.high - size.low) / 2.0;
+        apart < half.max(lines.height() / 2.0)
+    }
+}
+
 impl NameColumn {
-    pub(super) fn of(score: &Score) -> NameColumn {
+    pub(super) fn of(score: &Score, music_start: u32) -> NameColumn {
         let mut names = NameColumn {
             staves: Vec::new(),
             joined: Vec::new(),
+            music_start,
         };
         for staff in &score.staves {
             names.staves.push(staff.name.clone());
@@ -194,14 +209,16 @@ impl NameColumn {
         }
         names
     }
-}
 
-/// The full name in the first system, and the short one in all others
-fn words_in(name: &InstrumentName, system: usize) -> Option<&str> {
-    if system == 0 {
-        name.full.as_deref()
-    } else {
-        name.short.as_deref()
+    /// The full name in the first system, and the short one of its place in the music in all
+    /// others; None without any words
+    fn words_in<'a>(&self, name: &'a InstrumentName, system: &System) -> Option<&'a [TextPart]> {
+        let words = if system.index == 0 {
+            &name.full
+        } else {
+            name.short_at(system.start - self.music_start)
+        };
+        if words.is_empty() { None } else { Some(words) }
     }
 }
 
@@ -331,15 +348,17 @@ impl Engraver {
     /// Draws the number of the first bar of this system over the start of its top staff; the 1 is
     /// left out, and so is one that started in the system before
     pub(super) fn bar_number(&self, canvas: &mut Canvas, system: &System) -> Option<()> {
-        if system.bar_number <= 1 || system.bars_go_on.contains(&system.start) {
+        let is_shown = system.looks.of_number_at(system.start) == Look::Shown;
+        let is_first = system.bar_number <= 1;
+        if is_first || !is_shown || system.bars_go_on.contains(&system.start) {
             return Some(());
         }
         let font = self.fonts.text.as_ref();
         let digits = system.bar_number.to_string();
         let letters = NUMBER_SCALE * system.lines.space;
         let size = size_of(font, &digits, letters)?;
-        let top_line = system.staves[0] + system.lines.height();
-        let over = if system.groups.starts_with_bracket() {
+        let top_line = system.top_line(system.top());
+        let over = if system.groups.starts_with_bracket(system.top()) {
             OVER_BRACKET
         } else {
             OVER_TOP_LINE
@@ -361,25 +380,35 @@ impl Engraver {
     ) -> Option<()> {
         let lines = system.lines;
         let space = lines.space;
-        let font = self.fonts.text.as_ref();
         let mut found: Vec<Name> = Vec::new();
         for (staff, name) in names.staves.iter().enumerate() {
-            if let Some(words) = words_in(name, system.index) {
+            if system.lines_of(staff).is_row() {
+                continue;
+            }
+            if let Some(words) = names.words_in(name, system) {
                 found.push(Name {
                     words,
-                    height: system.staves[staff] + lines.height() / 2.0,
+                    height: system.staves[staff] + system.lines_of(staff).height() / 2.0,
                     column: 0,
-                    size: size_of(font, words, space)?,
+                    size: self.name_size(words, space)?,
                 });
             }
         }
         for joined in &names.joined {
-            if let Some(words) = words_in(&joined.name, system.index) {
-                let top = system.staves[joined.first] + lines.height();
-                let height = (top + system.staves[joined.last]) / 2.0;
+            let range = StaffRange {
+                first: joined.first,
+                last: joined.last,
+            };
+            let Some(range) = system.without_rows(range) else {
+                continue;
+            };
+            if let Some(words) = names.words_in(&joined.name, system) {
+                let top = system.top_line(range.first);
+                let height = (top + system.staves[range.last]) / 2.0;
+                let size = self.name_size(words, space)?;
                 let mut column = 0;
                 for name in &found {
-                    if (name.height - height).abs() < lines.height() / 2.0 {
+                    if name.is_as_high_as(height, &size, lines) {
                         column = column.max(name.column + 1);
                     }
                 }
@@ -387,11 +416,11 @@ impl Engraver {
                     words,
                     height,
                     column,
-                    size: size_of(font, words, space)?,
+                    size,
                 });
             }
         }
-        let mut widths = [0.0_f32; MOST_NAME_COLUMNS];
+        let mut widths = vec![0.0_f32; names.joined.len() + 1];
         for name in &found {
             widths[name.column] = widths[name.column].max(name.size.right);
         }
@@ -404,9 +433,13 @@ impl Engraver {
                 left -= (widths[name.column] - name.size.right) / 2.0;
             }
             let base = name.height - (name.size.low + name.size.high) / 2.0;
-            text(canvas, font, name.words, left, base, space)?;
+            self.parts(canvas, name.words, left, base, TextSpace::new(space))?;
         }
         Some(())
+    }
+
+    fn name_size(&self, words: &[TextPart], space: f32) -> Option<TextBox> {
+        self.parts(&mut Canvas::new(), words, 0.0, 0.0, TextSpace::new(space))
     }
 }
 

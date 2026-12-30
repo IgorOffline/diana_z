@@ -10,4 +10,25 @@ pub enum Barline {
     Dotted,
     /// A short stroke through the top line of the staff
     Tick,
+    /// None at all, but a place where a line may end, also inside a bar
+    Hidden,
+    /// Repeat signs that are only drawn: they are not played again, as a repeat is. Dots after
+    /// the lines, where what is repeated starts
+    RepeatStart,
+    /// Dots before the lines, where it ends
+    RepeatEnd,
+    /// Both, where one repeat ends and the next one starts
+    RepeatBoth,
+}
+
+impl Barline {
+    /// Whether what is repeated ends and starts here, for those that are repeat signs
+    pub fn repeats(self) -> Option<(bool, bool)> {
+        match self {
+            Barline::RepeatStart => Some((false, true)),
+            Barline::RepeatEnd => Some((true, false)),
+            Barline::RepeatBoth => Some((true, true)),
+            _ => None,
+        }
+    }
 }

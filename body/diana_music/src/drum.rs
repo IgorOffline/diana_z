@@ -1,6 +1,6 @@
-use crate::{Accidental, HeadShape, Letter, Pitch, Side, Technique};
+use crate::{Accidental, Articulation, DrumStyle, HeadShape, Letter, Pitch, Side, Technique};
 
-/// A drum or cymbal of a drum set, or another way to strike one
+/// A drum, a cymbal or another instrument that is struck or shaken, or another way to strike one
 ///
 /// On a drum staff each has a line or space and a head of its own; it has no pitch, so accidentals,
 /// keys and clefs do not move it
@@ -42,15 +42,61 @@ pub enum Drum {
     CrashCymbalB,
     Vibraslap,
     RideCymbalB,
+    /// The stick on the rim of the higher one of two drums, such as timbales
+    HighSideStick,
+    LowSideStick,
+    Tambourine,
+    MuteHighBongo,
+    HighBongo,
+    OpenHighBongo,
+    MuteLowBongo,
+    LowBongo,
+    OpenLowBongo,
+    MuteHighConga,
+    HighConga,
+    OpenHighConga,
+    MuteLowConga,
+    LowConga,
+    OpenLowConga,
+    HighTimbale,
+    LowTimbale,
+    HighAgogo,
+    LowAgogo,
+    Cabasa,
+    Maracas,
+    ShortWhistle,
+    LongWhistle,
+    ShortGuiro,
+    LongGuiro,
+    Guiro,
+    Claves,
+    HighWoodblock,
+    LowWoodblock,
+    MuteCuica,
+    OpenCuica,
+    MuteTriangle,
+    Triangle,
+    OpenTriangle,
 }
 
 impl Drum {
     /// The note that is written where it is, in [`crate::Clef::PERCUSSION`]; several drums may
     /// share one
-    pub fn place(self) -> Pitch {
+    pub fn place(self, style: DrumStyle) -> Pitch {
         const MIDDLE_LINE: Pitch = Pitch::new(Letter::C, Accidental::Natural, 4);
-        // In steps over the middle line of the staff
-        let steps = match self {
+        let steps = match style {
+            DrumStyle::Set => self.steps_in_set(),
+            DrumStyle::Timbales => self.steps_of_timbales(),
+            DrumStyle::Congas => self.steps_of_congas(),
+            DrumStyle::Bongos => self.steps_of_bongos(),
+            DrumStyle::Percussion => 0,
+        };
+        MIDDLE_LINE.natural_step(steps)
+    }
+
+    /// In steps over the middle line of the staff
+    fn steps_in_set(self) -> i32 {
+        match self {
             Drum::AcousticBassDrum | Drum::BassDrum => -3,
             Drum::SideStick
             | Drum::AcousticSnare
@@ -75,12 +121,56 @@ impl Drum {
             | Drum::CrashCymbalB
             | Drum::RideCymbalB => 5,
             Drum::HighTom | Drum::Vibraslap => 4,
-        };
-        MIDDLE_LINE.natural_step(steps)
+            _ => 0,
+        }
     }
 
-    /// The shape of its head; Normal for the drums that have the usual one
-    pub fn head(self) -> HeadShape {
+    fn steps_of_timbales(self) -> i32 {
+        match self {
+            Drum::LowSideStick | Drum::LowTimbale => -1,
+            Drum::HighSideStick | Drum::HighTimbale => 1,
+            Drum::Cowbell => 2,
+            _ => 0,
+        }
+    }
+
+    fn steps_of_congas(self) -> i32 {
+        match self {
+            Drum::LowSideStick | Drum::LowConga | Drum::OpenLowConga | Drum::MuteLowConga => -1,
+            Drum::HighSideStick | Drum::HighConga | Drum::OpenHighConga | Drum::MuteHighConga => 1,
+            _ => 0,
+        }
+    }
+
+    fn steps_of_bongos(self) -> i32 {
+        match self {
+            Drum::LowSideStick | Drum::LowBongo | Drum::OpenLowBongo | Drum::MuteLowBongo => -1,
+            Drum::HighSideStick | Drum::HighBongo | Drum::OpenHighBongo | Drum::MuteHighBongo => 1,
+            _ => 0,
+        }
+    }
+
+    /// The shape of its head; Normal for the drums that have the usual one, and for those that the
+    /// style does not know
+    pub fn head(self, style: DrumStyle) -> HeadShape {
+        match style {
+            DrumStyle::Set => self.head_in_set(),
+            DrumStyle::Timbales if self == Drum::Cowbell => HeadShape::Triangle,
+            DrumStyle::Timbales | DrumStyle::Congas | DrumStyle::Bongos => match self {
+                Drum::LowSideStick | Drum::HighSideStick => HeadShape::Cross,
+                _ => HeadShape::Normal,
+            },
+            DrumStyle::Percussion => match self {
+                Drum::OpenTriangle | Drum::MuteTriangle | Drum::Triangle | Drum::Cabasa => {
+                    HeadShape::Cross
+                }
+                Drum::Cowbell => HeadShape::Triangle,
+                _ => HeadShape::Normal,
+            },
+        }
+    }
+
+    fn head_in_set(self) -> HeadShape {
         match self {
             Drum::SideStick
             | Drum::ClosedHiHat
@@ -127,15 +217,58 @@ impl Drum {
             Drum::CrashCymbalB => 57,
             Drum::Vibraslap => 58,
             Drum::RideCymbalB => 59,
+            Drum::HighSideStick | Drum::LowSideStick => 37,
+            Drum::Tambourine => 54,
+            Drum::MuteHighBongo | Drum::HighBongo | Drum::OpenHighBongo => 60,
+            Drum::MuteLowBongo | Drum::LowBongo | Drum::OpenLowBongo => 61,
+            Drum::MuteHighConga | Drum::MuteLowConga => 62,
+            Drum::HighConga | Drum::OpenHighConga => 63,
+            Drum::LowConga | Drum::OpenLowConga => 64,
+            Drum::HighTimbale => 65,
+            Drum::LowTimbale => 66,
+            Drum::HighAgogo => 67,
+            Drum::LowAgogo => 68,
+            Drum::Cabasa => 69,
+            Drum::Maracas => 70,
+            Drum::ShortWhistle => 71,
+            Drum::LongWhistle => 72,
+            Drum::ShortGuiro => 73,
+            Drum::LongGuiro | Drum::Guiro => 74,
+            Drum::Claves => 75,
+            Drum::HighWoodblock => 76,
+            Drum::LowWoodblock => 77,
+            Drum::MuteCuica => 78,
+            Drum::OpenCuica => 79,
+            Drum::MuteTriangle => 80,
+            Drum::Triangle | Drum::OpenTriangle => 81,
         }
     }
 
-    /// The sign that it always has, and the side that the sign has to be on, if any
-    pub fn sign(self) -> Option<(Technique, Option<Side>)> {
-        match self {
-            Drum::ClosedHiHat => Some((Technique::LeftHandPizzicato, None)),
-            Drum::OpenHiHat => Some((Technique::Open, Some(Side::Above))),
-            Drum::SplashHiHat => Some((Technique::Open, Some(Side::Below))),
+    /// The sign that it always has in this style, and the side that the sign has to be on, if any
+    pub fn sign(self, style: DrumStyle) -> Option<(Technique, Option<Side>)> {
+        const STOPPED: Option<(Technique, Option<Side>)> =
+            Some((Technique::LeftHandPizzicato, None));
+        const OPEN: Option<(Technique, Option<Side>)> = Some((Technique::Open, None));
+        match (style, self) {
+            (DrumStyle::Set, Drum::ClosedHiHat) => STOPPED,
+            (DrumStyle::Set, Drum::OpenHiHat) => Some((Technique::Open, Some(Side::Above))),
+            (DrumStyle::Set, Drum::SplashHiHat) => Some((Technique::Open, Some(Side::Below))),
+            (DrumStyle::Congas, Drum::OpenLowConga | Drum::OpenHighConga) => OPEN,
+            (DrumStyle::Congas, Drum::MuteLowConga | Drum::MuteHighConga) => STOPPED,
+            (DrumStyle::Bongos, Drum::OpenLowBongo | Drum::OpenHighBongo) => OPEN,
+            (DrumStyle::Bongos, Drum::MuteLowBongo | Drum::MuteHighBongo) => STOPPED,
+            (DrumStyle::Percussion, Drum::OpenTriangle) => OPEN,
+            (DrumStyle::Percussion, Drum::MuteTriangle) => STOPPED,
+            _ => None,
+        }
+    }
+
+    /// The same for the dot of a short guiro and the line of a long one, which only tell them
+    /// apart: they do not change how long the note sounds
+    pub fn articulation(self, style: DrumStyle) -> Option<Articulation> {
+        match (style, self) {
+            (DrumStyle::Percussion, Drum::ShortGuiro) => Some(Articulation::Staccato),
+            (DrumStyle::Percussion, Drum::LongGuiro) => Some(Articulation::Tenuto),
             _ => None,
         }
     }

@@ -26,6 +26,9 @@ impl Engraver {
     ) -> Option<f32> {
         let mut drawn: Vec<AfterGrace> = Vec::new();
         let mut room = 0.0_f32;
+        for written in written.iter_mut() {
+            written.set_now(tick);
+        }
         for (index, part) in parts.iter().enumerate() {
             for (staff, written) in written.iter_mut().enumerate() {
                 let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
@@ -35,8 +38,9 @@ impl Engraver {
                         placed.staff == staff && placed.event.after_grace().is_some()
                     }));
                 }
-                let mut graces = self.graces(system.lines, &placed, GracePlace::AtEnd, written)?;
-                self.place_graces(system.lines, &mut graces, 0.0, &vec![0.0; placed.len()])?;
+                let lines = system.lines_of(staff);
+                let mut graces = self.graces(lines, &placed, GracePlace::AtEnd, written)?;
+                self.place_graces(lines, &mut graces, 0.0, &vec![0.0; placed.len()])?;
                 for (voice, grace) in graces.voices.into_iter().enumerate() {
                     if let Some(grace) = grace {
                         room = room.max(grace.room);
@@ -56,8 +60,14 @@ impl Engraver {
                 staff: system.staves[each.staff],
             };
             let slide = parts[each.part].voices[each.voice].slide.take();
-            let mut room = self.grace_notes(canvas, system, &each.grace, at, slide)?;
-            self.grace_marks(canvas, system.lines, &each.grace, at, &mut room)?;
+            let mut room = self.grace_notes(canvas, system, each.staff, &each.grace, at, slide)?;
+            self.grace_marks(
+                canvas,
+                system.lines_of(each.staff),
+                &each.grace,
+                at,
+                &mut room,
+            )?;
             parts[each.staff].graces.push(room.around);
             let signs = each.grace.small_signs(at.x);
             if let Some(word_end) = self.small_word_end(system.lines, &signs)? {

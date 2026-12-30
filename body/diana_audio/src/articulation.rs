@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use diana_music::{Articulation, Event};
+use diana_music::{Articulation, Event, MidiNote};
 
 /// Half the note, but never longer than this
 const LONGEST_STACCATO: Duration = Duration::from_millis(500);
@@ -23,13 +23,13 @@ pub(crate) fn extra_velocity(articulations: &[Articulation]) -> u8 {
     extra
 }
 
-/// The articulations of those notes of `event` that have this MIDI note number, without those of
-/// all its notes
-pub(crate) fn own_articulations(event: &Event, note_number: u8) -> Vec<Articulation> {
+/// The articulations of those notes of `event` that are this one for MIDI, without those of all its
+/// notes
+pub(crate) fn own_articulations(event: &Event, note: MidiNote) -> Vec<Articulation> {
     let mut own: Vec<Articulation> = Vec::new();
     for each in event.note_articulations() {
         if let Some(&pitch) = event.pitches().get(each.note)
-            && event.midi_note_number(pitch) == note_number
+            && event.midi_note(pitch) == note
         {
             own.push(each.articulation);
         }

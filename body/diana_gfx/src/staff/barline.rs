@@ -6,7 +6,8 @@ use diana_music::{Barline, Meter, Score};
 
 use super::canvas::Canvas;
 use super::group::StaffRange;
-use super::line::LineGroup;
+use super::sign_look::Look;
+
 use super::{System, THICK_BARLINE, THIN_BARLINE, THIN_THICK_SEPARATION};
 use crate::Engraver;
 use crate::smufl::REPEAT_DOT;
@@ -48,70 +49,128 @@ pub(super) fn own_barlines(score: &Score, meter: &Meter) -> BTreeMap<u32, Barlin
 }
 
 impl System {
-    fn staves_of(&self, group: &StaffRange) -> &[f32] {
-        &self.staves[group.first..=group.last]
-    }
-
-    /// Draws one line of a barline from `x`, through each group; returns where it ends
-    pub(super) fn barline(&self, canvas: &mut Canvas, x: f32, width: f32) -> f32 {
+    /// Draws one line of a barline from `x`, through each group, but not on the staves that these
+    /// `looks` say it cannot be seen on; returns where it ends
+    pub(super) fn barline(&self, canvas: &mut Canvas, looks: &[Look], x: f32, width: f32) -> f32 {
         for group in &self.groups.barlines {
-            self.lines.barline(canvas, x, self.staves_of(group), width);
+            for heights in self.barline_parts(group, looks) {
+                self.lines.barline(canvas, x, heights, width);
+            }
         }
         x + width * self.lines.space
+    }
+
+    /// From where to where the barlines of a group go, from the bottom up: what is between two
+    /// staves is always there
+    fn barline_parts(&self, group: &StaffRange, looks: &[Look]) -> Vec<(f32, f32)> {
+        let mut parts: Vec<(f32, f32)> = Vec::new();
+        let mut from = self.barline_bottom(group.last);
+        for staff in (group.first..=group.last).rev() {
+            if self.lines_of(staff).is_row() {
+                continue;
+            }
+            if looks[staff] != Look::Shown {
+                let to = self.barline_bottom(staff);
+                if to > from {
+                    parts.push((from, to));
+                }
+                from = self.barline_top(staff);
+            }
+        }
+        let to = self.barline_top(group.first);
+        if to > from {
+            parts.push((from, to));
+        }
+        parts
+    }
+
+    /// Whether barlines with these `looks` take any room
+    pub(super) fn has_barlines(&self, looks: &[Look]) -> bool {
+        let mut has_some = false;
+        for group in &self.groups.barlines {
+            has_some |= group.first < group.last;
+        }
+        has_some || looks.iter().any(|&look| look != Look::Omitted)
     }
 }
 
 impl Engraver {
-    /// Draws the barline from `x`; returns where it ends, and None when it needs dots that the
-    /// font does not have
+    /// Draws the barline from `x`, as `looks` say on each staff; returns where it ends, and None
+    /// when it needs dots that the font does not have
     pub(super) fn own_barline(
         &self,
         canvas: &mut Canvas,
         system: &System,
         barline: Barline,
+        looks: &[Look],
         x: f32,
     ) -> Option<f32> {
         let lines = system.lines;
         match barline {
-            Barline::Single => Some(system.barline(canvas, x, THIN_BARLINE)),
+            Barline::Single => Some(system.barline(canvas, looks, x, THIN_BARLINE)),
             Barline::Double => {
-                let end = system.barline(canvas, x, THIN_BARLINE);
+                let end = system.barline(canvas, looks, x, THIN_BARLINE);
                 let second = end + DOUBLE_GAP * lines.space;
-                Some(system.barline(canvas, second, THIN_BARLINE))
+                Some(system.barline(canvas, looks, second, THIN_BARLINE))
             }
-            Barline::Final => Some(final_barline(canvas, system, x)),
+            Barline::Final => Some(final_barline(canvas, system, looks, x)),
             Barline::Dashed => {
                 for group in &system.groups.barlines {
-                    dashed_barline(canvas, lines, system.staves_of(group), x);
+                    dashed_barline(canvas, system, group, looks, x);
                 }
                 Some(x + THIN_BARLINE * lines.space)
             }
-            Barline::Dotted => self.dotted_barline(canvas, system, x),
+            Barline::Dotted => self.dotted_barline(canvas, system, looks, x),
             Barline::Tick => {
                 let width = THIN_BARLINE * lines.space;
-                for &staff in &system.staves {
-                    let top = staff + lines.height();
+                for (staff, &look) in looks.iter().enumerate() {
+                    if look != Look::Shown {
+                        continue;
+                    }
+                    // Over a single line, and otherwise across the top one
+                    let top = if system.lines_of(staff).count == 1 {
+                        system.barline_top(staff)
+                    } else {
+                        system.top_line(staff)
+                    };
                     canvas.rect(x, top - lines.space / 2.0, width, lines.space);
                 }
                 Some(x + width)
+            }
+            Barline::Hidden => Some(x),
+            // The others are drawn as repeat signs: this is only the end of a system before a
+            // repeat that starts in the next one
+            Barline::RepeatStart | Barline::RepeatEnd | Barline::RepeatBoth => {
+                Some(system.barline(canvas, looks, x, THIN_BARLINE))
             }
         }
     }
 
     /// A dot in every space of every staff, and as many as fit between those that it joins
-    fn dotted_barline(&self, canvas: &mut Canvas, system: &System, x: f32) -> Option<f32> {
+    fn dotted_barline(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        looks: &[Look],
+        x: f32,
+    ) -> Option<f32> {
         let bounds = self.outline(REPEAT_DOT)?.bounds;
         let lines = system.lines;
         let mut heights: Vec<f32> = Vec::new();
-        for &staff in &system.staves {
-            for position in (1..lines.top_position()).step_by(2) {
-                heights.push(lines.y(staff, position));
+        for (staff, &look) in looks.iter().enumerate() {
+            if look != Look::Shown {
+                continue;
+            }
+            let bottom = system.barline_bottom(staff);
+            let spaces = ((system.barline_top(staff) - bottom) / lines.space).round();
+            for space in 0..spaces as i32 {
+                heights.push(lines.y(bottom, 2 * space + 1));
             }
         }
         for group in &system.groups.barlines {
-            for pair in system.staves_of(group).windows(2) {
-                let from = pair[1] + lines.height() - lines.space / 2.0;
-                let distance = pair[0] + lines.space / 2.0 - from;
+            for pair in system.with_lines(*group).windows(2) {
+                let from = system.barline_top(pair[1]) - lines.space / 2.0;
+                let distance = system.barline_bottom(pair[0]) + lines.space / 2.0 - from;
                 let count = (distance / lines.space).round();
                 for index in 1..count as usize {
                     heights.push(from + index as f32 * distance / count);
@@ -127,23 +186,48 @@ impl Engraver {
 }
 
 /// A thin line and a thick one, as at the end of the music; returns where they end
-pub(super) fn final_barline(canvas: &mut Canvas, system: &System, x: f32) -> f32 {
-    let end = system.barline(canvas, x, THIN_BARLINE);
+pub(super) fn final_barline(canvas: &mut Canvas, system: &System, looks: &[Look], x: f32) -> f32 {
+    let end = system.barline(canvas, looks, x, THIN_BARLINE);
     let thick = end + THIN_THICK_SEPARATION * system.lines.space;
-    system.barline(canvas, thick, THICK_BARLINE)
+    system.barline(canvas, looks, thick, THICK_BARLINE)
 }
 
 /// Dashes about a staff space apart, from the middle of the first to the middle of the last one:
-/// they start at the bottom line of the lowest staff and end at the top line of the highest one
-fn dashed_barline(canvas: &mut Canvas, lines: LineGroup, staves: &[f32], x: f32) {
-    let bottom = staves[staves.len() - 1];
-    let height = staves[0] + lines.height() - bottom;
+/// they start and end where another barline of these staves would
+fn dashed_barline(
+    canvas: &mut Canvas,
+    system: &System,
+    group: &StaffRange,
+    looks: &[Look],
+    x: f32,
+) {
+    let lines = system.lines;
+    let bottom = system.barline_bottom(group.last);
+    let height = system.barline_top(group.first) - bottom;
     let count = (height / lines.space).round();
     let distance = height / count;
     let dash = DASH_PART * distance;
     let width = THIN_BARLINE * lines.space;
     for index in 0..=count as usize {
         let middle = bottom + index as f32 * distance;
+        if !is_shown_at(middle, system, group, looks) {
+            continue;
+        }
         canvas.rect(x, middle - dash / 2.0, width, dash);
     }
+}
+
+/// Whether a barline of this group is drawn at this height, which is between its ends
+fn is_shown_at(y: f32, system: &System, group: &StaffRange, looks: &[Look]) -> bool {
+    let near = DASH_PART * system.lines.space / 2.0;
+    for (staff, &look) in looks.iter().enumerate() {
+        let is_on_staff =
+            y > system.barline_bottom(staff) - near && y < system.barline_top(staff) + near;
+        let is_in_group = group.first <= staff && staff <= group.last;
+        let is_hidden = look != Look::Shown && !system.lines_of(staff).is_row();
+        if is_in_group && is_on_staff && is_hidden {
+            return false;
+        }
+    }
+    true
 }

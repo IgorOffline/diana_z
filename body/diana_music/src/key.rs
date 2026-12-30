@@ -4,6 +4,7 @@ use crate::{Accidental, Letter};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Key {
     pub letter: Letter,
+    /// Not one between two keys of a piano, for which there is no key signature
     pub accidental: Accidental,
     pub mode: Mode,
 }
@@ -43,7 +44,8 @@ impl Key {
     /// Past 7 either way the key has double sharps or double flats, such as D sharp major with 9:
     /// F and C are double, and the other five letters are sharp
     pub const fn fifths(self) -> i32 {
-        let major = Key::major_fifths(self.letter) + 7 * self.accidental.semitones();
+        let sharps = self.accidental.quarter_tones() / 2;
+        let major = Key::major_fifths(self.letter) + 7 * sharps;
         match self.mode {
             Mode::Major => major,
             Mode::Lydian => major + 1,

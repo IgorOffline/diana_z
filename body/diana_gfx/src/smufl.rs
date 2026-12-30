@@ -14,6 +14,8 @@ pub const BRACE: char = '\u{E000}';
 pub const BRACKET_TOP: char = '\u{E003}';
 pub const BRACKET_BOTTOM: char = '\u{E004}';
 pub const G_CLEF: char = '\u{E050}';
+/// Two of them, for notes an octave lower
+pub const DOUBLE_G_CLEF: char = '\u{E055}';
 pub const C_CLEF: char = '\u{E05C}';
 pub const F_CLEF: char = '\u{E062}';
 /// Two thick strokes for drums, and the same as a tall box
@@ -31,6 +33,12 @@ pub const NATURAL: char = '\u{E261}';
 pub const SHARP: char = '\u{E262}';
 pub const DOUBLE_SHARP: char = '\u{E263}';
 pub const DOUBLE_FLAT: char = '\u{E264}';
+/// For quarter tones: a mirrored flat, the same with a flat after it, a sharp with one stem, and
+/// one with three
+pub const HALF_FLAT: char = '\u{E280}';
+pub const FLAT_AND_HALF: char = '\u{E281}';
+pub const HALF_SHARP: char = '\u{E282}';
+pub const SHARP_AND_HALF: char = '\u{E283}';
 /// After the root of a chord name: a circle, the same with a slash through it, and a triangle
 pub const CHORD_DIMINISHED: char = '\u{E870}';
 pub const CHORD_HALF_DIMINISHED: char = '\u{E871}';
@@ -294,27 +302,32 @@ pub const fn articulation(articulation: Articulation, above: bool) -> char {
     }
 }
 
-/// Each dynamic is one glyph, however many letters it has
-pub const fn dynamic(dynamic: Dynamic) -> char {
+/// The glyphs of a dynamic: one for all of its letters, or one for the s and one for the others
+/// where the font has no such glyph
+pub const fn dynamic(dynamic: Dynamic) -> &'static str {
     match dynamic {
-        Dynamic::Ppppp => '\u{E528}',
-        Dynamic::Pppp => '\u{E529}',
-        Dynamic::Ppp => '\u{E52A}',
-        Dynamic::Pp => '\u{E52B}',
-        Dynamic::P => '\u{E520}',
-        Dynamic::Mp => '\u{E52C}',
-        Dynamic::Mf => '\u{E52D}',
-        Dynamic::F => '\u{E522}',
-        Dynamic::Ff => '\u{E52F}',
-        Dynamic::Fff => '\u{E530}',
-        Dynamic::Ffff => '\u{E531}',
-        Dynamic::Fffff => '\u{E532}',
-        Dynamic::Sf => '\u{E536}',
-        Dynamic::Sfz => '\u{E539}',
-        Dynamic::Fz => '\u{E535}',
-        Dynamic::Rfz => '\u{E53D}',
-        Dynamic::Fp => '\u{E534}',
-        Dynamic::Sfp => '\u{E537}',
+        Dynamic::N => "\u{E526}",
+        Dynamic::Ppppp => "\u{E528}",
+        Dynamic::Pppp => "\u{E529}",
+        Dynamic::Ppp => "\u{E52A}",
+        Dynamic::Pp => "\u{E52B}",
+        Dynamic::P => "\u{E520}",
+        Dynamic::Mp => "\u{E52C}",
+        Dynamic::Mf => "\u{E52D}",
+        Dynamic::F => "\u{E522}",
+        Dynamic::Ff => "\u{E52F}",
+        Dynamic::Fff => "\u{E530}",
+        Dynamic::Ffff => "\u{E531}",
+        Dynamic::Fffff => "\u{E532}",
+        Dynamic::Sf => "\u{E536}",
+        Dynamic::Sff => "\u{E524}\u{E52F}",
+        Dynamic::Sfz => "\u{E539}",
+        Dynamic::Fz => "\u{E535}",
+        Dynamic::Rfz => "\u{E53D}",
+        Dynamic::Fp => "\u{E534}",
+        Dynamic::Sfp => "\u{E537}",
+        Dynamic::Sp => "\u{E524}\u{E520}",
+        Dynamic::Spp => "\u{E524}\u{E52B}",
     }
 }
 
@@ -341,6 +354,8 @@ pub fn dynamic_letters(words: &str) -> Option<String> {
         "rfz" => Some(Dynamic::Rfz),
         "fp" => Some(Dynamic::Fp),
         "sfp" => Some(Dynamic::Sfp),
+        "sff" => Some(Dynamic::Sff),
+        "spp" => Some(Dynamic::Spp),
         _ => None,
     };
     if let Some(whole) = whole {

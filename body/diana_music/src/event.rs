@@ -1,12 +1,16 @@
 mod addition;
+mod drawn;
 mod piece;
 
+pub use drawn::drawn_events;
+
 use crate::{
-    AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, Bow, BreathMark, ChordName,
-    Clef, CurveStyle, Drum, Duration, Dynamic, Ending, Fermata, Grace, Hairpin, HairpinWord,
-    HeadShape, JumpSign, Key, Later, Length, Mark, NoteArticulation, NoteFinger, NotePluck,
-    NoteString, NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable,
-    Technique, Tempo, TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
+    AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, BeamRule, Bow, BreathMark,
+    ChordName, Clef, CurveStyle, Drum, DrumStyle, Duration, Dynamic, Ending, Fermata, Grace,
+    Hairpin, HairpinWord, HeadShape, Instrument, JumpSign, Key, Later, Length, Mark, MidiNote,
+    NoteArticulation, NoteFinger, NotePluck, NoteString, NoteTechnique, Omission, Pedal, Pitch,
+    ShownAccidental, Side, Sign, StaffSignChange, Syllable, Technique, Tempo, TextPart, Time,
+    TremoloPlace, TrillNote, VerseNumber,
 };
 
 /// Where a slur starts or ends
@@ -31,6 +35,8 @@ pub struct Event {
     pitches: Vec<Pitch>,
     /// The drums that are struck, whose places are the `pitches`; none for notes with a pitch
     drums: Vec<Drum>,
+    /// What says how the drums are written
+    drum_style: DrumStyle,
     length: Length,
     bar_rest: Option<Time>,
     bar_count: u32,
@@ -39,15 +45,19 @@ pub struct Event {
     again: Option<Again>,
     is_skip: bool,
     tempo: Option<Tempo>,
-    tempo_words: Option<String>,
+    tempo_words: Option<Vec<TextPart>>,
     mark: Option<Mark>,
-    words_before: Option<String>,
+    words_before: Option<Vec<TextPart>>,
     key: Option<Key>,
     clef: Option<Clef>,
     staff: Option<usize>,
     time: Option<Time>,
     numeric_times: Option<bool>,
     accidental_style: Option<AccidentalStyle>,
+    staff_signs: Vec<StaffSignChange>,
+    instrument: Option<Instrument>,
+    /// What a written middle C sounds like from here on
+    transposition: Option<Pitch>,
     ottava: Option<i32>,
     grace: Option<Grace>,
     other_voices: Vec<Vec<Event>>,
@@ -66,8 +76,10 @@ pub struct Event {
     breath: Option<BreathMark>,
     has_line_break: bool,
     has_page_break: bool,
+    has_no_break: bool,
+    has_no_page_break: bool,
     sign_after: Option<JumpSign>,
-    words_after: Option<String>,
+    words_after: Option<Vec<TextPart>>,
     jump_after: Option<String>,
     is_tied: bool,
     /// The notes of a chord with a tie of their own, by their places, as in `<c~ e>`; with
@@ -81,6 +93,10 @@ pub struct Event {
     hides_rest: bool,
     size: i8,
     omissions: Vec<Omission>,
+    hidden_signs: Vec<Omission>,
+    voice_side: Option<Side>,
+    shift: Option<u8>,
+    has_room_for_words: bool,
     /// The notes of a chord with the head of a harmonic, whatever the others have
     harmonics: Vec<usize>,
     /// Which of its notes have an x as their head, by their places in `pitches`
@@ -96,6 +112,7 @@ pub struct Event {
     starts_beam: bool,
     ends_beam: bool,
     has_no_beam: bool,
+    beam_rule: BeamRule,
     slur_starts: Vec<SlurPoint>,
     slur_ends: Vec<SlurPoint>,
     starts_trill_line: bool,
@@ -125,7 +142,7 @@ pub struct Event {
     syllables: Vec<Syllable>,
     verse_numbers: Vec<VerseNumber>,
     held_verses: Vec<usize>,
-    chord_name: Option<ChordName>,
+    chord_names: Vec<(usize, ChordName)>,
     techniques: Vec<Technique>,
     /// Those of `techniques` that are for one note of a chord
     note_techniques: Vec<NoteTechnique>,
@@ -149,6 +166,7 @@ impl Event {
         Event {
             pitches,
             drums: Vec::new(),
+            drum_style: DrumStyle::Set,
             length,
             bar_rest: None,
             bar_count: 1,
@@ -166,6 +184,9 @@ impl Event {
             time: None,
             numeric_times: None,
             accidental_style: None,
+            staff_signs: Vec::new(),
+            instrument: None,
+            transposition: None,
             ottava: None,
             grace: None,
             other_voices: Vec::new(),
@@ -184,6 +205,8 @@ impl Event {
             breath: None,
             has_line_break: false,
             has_page_break: false,
+            has_no_break: false,
+            has_no_page_break: false,
             sign_after: None,
             words_after: None,
             jump_after: None,
@@ -196,6 +219,10 @@ impl Event {
             hides_rest: false,
             size: 0,
             omissions: Vec::new(),
+            hidden_signs: Vec::new(),
+            voice_side: None,
+            shift: None,
+            has_room_for_words: false,
             harmonics: Vec::new(),
             crosses: Vec::new(),
             arpeggio: None,
@@ -207,6 +234,7 @@ impl Event {
             starts_beam: false,
             ends_beam: false,
             has_no_beam: false,
+            beam_rule: BeamRule::default(),
             slur_starts: Vec::new(),
             slur_ends: Vec::new(),
             starts_trill_line: false,
@@ -235,7 +263,7 @@ impl Event {
             syllables: Vec::new(),
             verse_numbers: Vec::new(),
             held_verses: Vec::new(),
-            chord_name: None,
+            chord_names: Vec::new(),
             techniques: Vec::new(),
             note_techniques: Vec::new(),
             tremolo: None,
@@ -247,21 +275,30 @@ impl Event {
         }
     }
 
-    /// One drum that is struck
+    /// One drum of a drum set that is struck
     pub fn drum(drum: Drum, length: Length) -> Event {
         Event::drums(vec![drum], length)
     }
 
-    /// Drums that are struck together, each with a place of its own on the staff; one with a sign,
-    /// such as an open hi-hat, has it already
+    /// Drums of a drum set that are struck together, each with a place of its own on the staff; one
+    /// with a sign, such as an open hi-hat, has it already
     pub fn drums(drums: Vec<Drum>, length: Length) -> Event {
+        Event::drums_in(DrumStyle::Set, drums, length)
+    }
+
+    /// One drum on a staff for other drums, as this style writes it
+    pub fn drum_in(style: DrumStyle, drum: Drum, length: Length) -> Event {
+        Event::drums_in(style, vec![drum], length)
+    }
+
+    pub fn drums_in(style: DrumStyle, drums: Vec<Drum>, length: Length) -> Event {
         let mut places: Vec<Pitch> = Vec::new();
         for drum in &drums {
-            places.push(drum.place());
+            places.push(drum.place(style));
         }
         let mut event = Event::chord(places, length);
         for (note, drum) in drums.iter().enumerate() {
-            let Some((technique, side)) = drum.sign() else {
+            let Some((technique, side)) = drum.sign(style) else {
                 continue;
             };
             event = if drums.len() == 1 {
@@ -274,6 +311,7 @@ impl Event {
             }
         }
         event.drums = drums;
+        event.drum_style = style;
         event
     }
 
@@ -313,6 +351,16 @@ impl Event {
         &self.drums
     }
 
+    /// The articulations that its drums always have, such as the dot of a short guiro: they are
+    /// only written, and change nothing about how it sounds
+    pub fn drum_articulations(&self) -> Vec<Articulation> {
+        let mut articulations: Vec<Articulation> = Vec::new();
+        for drum in &self.drums {
+            articulations.extend(drum.articulation(self.drum_style));
+        }
+        articulations
+    }
+
     /// The drum that is written at this place; None for a note with a pitch
     fn drum_at(&self, pitch: Pitch) -> Option<Drum> {
         for (index, &drum) in self.drums.iter().enumerate() {
@@ -323,13 +371,42 @@ impl Event {
         None
     }
 
-    /// The MIDI note number of this one of its pitches, or that of the drum written there, which
-    /// is for the drum channel
-    pub fn midi_note_number(&self, pitch: Pitch) -> u8 {
+    /// This one of its pitches as MIDI has it, or the drum written there, which is for the drum
+    /// channel
+    pub fn midi_note(&self, pitch: Pitch) -> MidiNote {
         match self.drum_at(pitch) {
-            Some(drum) => drum.midi_note_number(),
-            None => pitch.midi_note_number(),
+            Some(drum) => MidiNote {
+                number: drum.midi_note_number(),
+                is_raised: false,
+            },
+            None => pitch.midi_note(),
         }
+    }
+
+    /// Whether anything in it is between two keys of a piano: a note, one in its other voices or
+    /// among its grace notes, or the second one of its trill
+    pub fn has_quarter_tones(&self) -> bool {
+        for pitch in &self.pitches {
+            if pitch.accidental.is_between_keys() {
+                return true;
+            }
+        }
+        if let Some(note) = self.trill_note()
+            && note.pitch.accidental.is_between_keys()
+        {
+            return true;
+        }
+        for grace in [self.grace(), self.after_grace()].into_iter().flatten() {
+            if any_has_quarter_tones(&grace.notes) {
+                return true;
+            }
+        }
+        for voice in self.other_voices() {
+            if any_has_quarter_tones(voice) {
+                return true;
+            }
+        }
+        false
     }
 
     /// How it is written: a rest that fills its bar is a whole one, however long it lasts, and the
@@ -355,11 +432,11 @@ impl Event {
         self.tempo
     }
 
-    pub fn tempo_words(&self) -> Option<&str> {
+    pub fn tempo_words(&self) -> Option<&[TextPart]> {
         self.tempo_words.as_deref()
     }
 
-    pub fn words_before(&self) -> Option<&str> {
+    pub fn words_before(&self) -> Option<&[TextPart]> {
         self.words_before.as_deref()
     }
 
@@ -433,8 +510,8 @@ impl Event {
         &self.repeat_passes
     }
 
-    pub fn ending(&self) -> Option<Ending> {
-        self.ending
+    pub fn ending(&self) -> Option<&Ending> {
+        self.ending.as_ref()
     }
 
     pub fn ending_ends(&self) -> u32 {
@@ -452,9 +529,26 @@ impl Event {
         self.is_fine
     }
 
+    /// What its whole staff sounds like from here on, also the grace notes right before it; None
+    /// when it stays as it was
+    pub fn instrument(&self) -> Option<Instrument> {
+        self.instrument
+    }
+
+    /// What a written middle C of its staff starts to sound like here, such as the B flat below it
+    /// for a clarinet in B flat; None when nothing changes
+    pub fn transposition(&self) -> Option<Pitch> {
+        self.transposition
+    }
+
     /// Which notes of its staff have accidentals from here on; None when it stays as before
     pub fn accidental_style(&self) -> Option<AccidentalStyle> {
         self.accidental_style
+    }
+
+    /// Which signs of its staff look another way from here on, or only here, in this order
+    pub fn staff_signs(&self) -> &[StaffSignChange] {
+        &self.staff_signs
     }
 
     /// Whether time signatures are only numbers from here on; None when it stays as before
@@ -484,11 +578,21 @@ impl Event {
         self.has_page_break
     }
 
+    /// Whether the line must go on after it
+    pub fn has_no_break(&self) -> bool {
+        self.has_no_break
+    }
+
+    /// Whether the page must go on after it
+    pub fn has_no_page_break(&self) -> bool {
+        self.has_no_page_break
+    }
+
     pub fn sign_after(&self) -> Option<JumpSign> {
         self.sign_after
     }
 
-    pub fn words_after(&self) -> Option<&str> {
+    pub fn words_after(&self) -> Option<&[TextPart]> {
         self.words_after.as_deref()
     }
 
@@ -543,12 +647,12 @@ impl Event {
     /// Whether the head of its note of this pitch is not drawn; it takes the same room, and its
     /// stem, dots, accidental and ledger lines are still drawn
     pub fn hides_head(&self, pitch: Pitch) -> bool {
-        self.is_among(&self.hidden_heads, pitch)
+        self.hides(Omission::NoteHead) || self.is_among(&self.hidden_heads, pitch)
     }
 
     /// The same for a rest: only its dots are drawn
     pub fn hides_rest(&self) -> bool {
-        self.hides_rest
+        self.hides_rest || self.omits(Omission::Rest) || self.hides(Omission::Rest)
     }
 
     /// How much larger or smaller than others its heads or its rest and its signs are, in steps of
@@ -562,12 +666,39 @@ impl Event {
         self.omissions.contains(&omission)
     }
 
+    /// Whether this sign is not drawn, but has as much room as if it were
+    pub fn hides(&self, sign: Omission) -> bool {
+        self.hidden_signs.contains(&sign)
+    }
+
+    /// Whether it looks like an event of the first of several voices, with its stem and signs
+    /// above, or of the second one, although it is in the only one; None when it does not
+    pub fn voice_side(&self) -> Option<Side> {
+        self.voice_side
+    }
+
+    /// How far aside it stands when other voices have their stems on the same side: 0 for the
+    /// nearest to where all notes are; None for the usual place of its voice
+    pub fn shift(&self) -> Option<u8> {
+        self.shift
+    }
+
+    /// Whether what comes after it waits for the end of the words over and under it
+    pub fn has_room_for_words(&self) -> bool {
+        self.has_room_for_words
+    }
+
     /// How many dots are drawn after it: those of its length, unless they are left out
     pub fn shown_dots(&self) -> u8 {
         if self.omits(Omission::Dots) {
             return 0;
         }
         self.length.dots
+    }
+
+    /// Whether it leaves this sign out, or only does not draw it
+    pub fn has_no(&self, sign: Omission) -> bool {
+        self.omits(sign) || self.hides(sign)
     }
 
     pub fn is_skip(&self) -> bool {
@@ -642,7 +773,7 @@ impl Event {
         if self.heads == HeadShape::Normal
             && let Some(drum) = self.drum_at(pitch)
         {
-            return drum.head();
+            return drum.head(self.drum_style);
         }
         self.heads
     }
@@ -670,6 +801,12 @@ impl Event {
     /// Whether it keeps its flag even where the time signature would beam it
     pub fn has_no_beam(&self) -> bool {
         self.has_no_beam
+    }
+
+    /// How its beam goes when the time signature makes it; whether it is divided also counts at the
+    /// first note of any other one
+    pub fn beam_rule(&self) -> BeamRule {
+        self.beam_rule
     }
 
     /// Which slurs start here: Slur, Phrase, or those with labels
@@ -823,7 +960,12 @@ impl Event {
 
     /// The name of its chord, or N.C., in a [`crate::ChordLine`]
     pub fn chord_name(&self) -> Option<&ChordName> {
-        self.chord_name.as_ref()
+        self.chord_names.first().map(|(_, name)| name)
+    }
+
+    /// Those of all the lines that are drawn at its staff, each with the place of its line
+    pub fn chord_names(&self) -> &[(usize, ChordName)] {
+        &self.chord_names
     }
 
     pub fn techniques(&self) -> &[Technique] {
@@ -902,4 +1044,14 @@ impl Event {
     pub fn note_articulations(&self) -> &[NoteArticulation] {
         &self.note_articulations
     }
+}
+
+/// Whether there is anything between two keys of a piano in these events
+fn any_has_quarter_tones(events: &[Event]) -> bool {
+    for event in events {
+        if event.has_quarter_tones() {
+            return true;
+        }
+    }
+    false
 }

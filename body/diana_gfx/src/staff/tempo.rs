@@ -1,12 +1,12 @@
 //! Tempo marks, such as Allegro or a quarter note = 90, over the top staff
 
-use diana_music::Tempo;
+use diana_music::{Tempo, TextPart};
 
 use super::Part;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
 use super::line::LineGroup;
-use super::text::{TextBox, text};
+use super::text::{LINE_SKIP, TextBox, TextSpace, text};
 use crate::{Engraver, smufl};
 
 /// The note of a mark is this much smaller than the font has it
@@ -15,6 +15,8 @@ const NOTE_SCALE: f32 = 0.75;
 const CLEARANCE: f32 = 0.8;
 /// From the middle of the note's head down to the line that the digits stand on
 const DIGITS_UNDER_HEAD: f32 = 0.5;
+/// Words that go down farther than a letter such as p need more room
+const WORDS_UNDER_HEAD: f32 = 1.2;
 const GAP: f32 = 0.5;
 const DOT_GAP: f32 = 0.25;
 const DIGIT_GAP: f32 = 0.08;
@@ -31,13 +33,14 @@ const WORD_GAP: f32 = 0.7;
 /// What starts at one place of the system that is being drawn: words, a tempo or both
 struct Mark {
     x: f32,
-    words: Option<String>,
+    words: Option<Vec<TextPart>>,
     tempo: Option<Tempo>,
 }
 
 /// A part of a mark: its words, its note, or its number and what is around it
 struct Piece {
     right: f32,
+    low: f32,
     high: f32,
 }
 
@@ -45,6 +48,7 @@ impl Piece {
     fn new(words: TextBox) -> Piece {
         Piece {
             right: words.right,
+            low: words.low,
             high: words.high,
         }
     }
@@ -61,6 +65,7 @@ impl Engraver {
         lines: LineGroup,
         staff: f32,
         parts: &mut [Part],
+        top_staff: usize,
         times: &[f32],
     ) -> Option<f32> {
         let space = lines.space;
@@ -69,10 +74,14 @@ impl Engraver {
         let mut boxes: Vec<ChangeBox> = Vec::new();
         for mark in marks(parts, times) {
             let mut right = mark.x;
+            let mut low = DIGITS_UNDER_HEAD * space;
             for piece in self.tempo(&mut Canvas::new(), &mark, 0.0, space)? {
                 right = right.max(piece.right);
+                if piece.low < -WORDS_UNDER_HEAD * space {
+                    low = low.max(-piece.low);
+                }
             }
-            let top = &parts[0];
+            let top = &parts[top_staff];
             let mut under = highest(&top.voices[0].boxes, &top.changes, mark.x, right)
                 .max(staff + lines.height());
             for before in &drawn {
@@ -80,7 +89,6 @@ impl Engraver {
                     under = under.max(before.high);
                 }
             }
-            let mut low = DIGITS_UNDER_HEAD * space;
             if let Some(tempo) = mark.tempo {
                 let note = self.outline(smufl::tempo_note(tempo.beat.duration))?;
                 low = low.max(-NOTE_SCALE * note.bounds.y_min);
@@ -99,7 +107,7 @@ impl Engraver {
                 high,
             });
         }
-        parts[0].changes.append(&mut boxes);
+        parts[top_staff].changes.append(&mut boxes);
         Some(reach)
     }
 
@@ -111,8 +119,11 @@ impl Engraver {
         let plain = self.fonts.text.as_ref();
         let mut x = mark.x;
         if let Some(words) = &mark.words {
-            let bold = self.fonts.bold_text.as_ref();
-            let size = text(canvas, bold, words, x, base, space)?;
+            let measure = TextSpace {
+                space,
+                line_skip: LINE_SKIP,
+            };
+            let size = self.parts(canvas, words, x, base, measure)?;
             x = size.right;
             pieces.push(Piece::new(size));
         }
@@ -146,6 +157,7 @@ impl Engraver {
         let mut end = x + canvas.scaled_glyph(self, note, x, y, NOTE_SCALE)?;
         let note = Piece {
             right: end,
+            low: y,
             high: y + NOTE_SCALE * self.outline(note)?.bounds.y_max,
         };
         for _ in 0..tempo.beat.dots {
@@ -178,6 +190,7 @@ impl Engraver {
         }
         let number = Piece {
             right: end,
+            low: base,
             high: base + digit_height,
         };
         Some([note, number])

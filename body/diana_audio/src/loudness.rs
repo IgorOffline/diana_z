@@ -2,9 +2,10 @@
 //!
 //! Loudness is counted as MIDI does, in velocities up to 127, but with fractions
 
-use diana_music::{Dynamic, Event, Grace, Hairpin};
+use diana_music::{Dynamic, Event, Grace, Hairpin, Instrument, InstrumentChange, MidiNote};
 
 use crate::articulation::{extra_velocity, own_articulations};
+use crate::staff_change::instrument_at;
 
 const MAX_VELOCITY: u8 = 127;
 /// Before the first dynamic
@@ -12,7 +13,7 @@ const DEFAULT: f64 = 90.0;
 /// The loudest a hairpin can get
 const LOUDEST: f64 = 127.0;
 const FORTE: f64 = 0.75 * 127.0;
-/// The softest a hairpin can get
+/// The softest a hairpin can get, which is as soft as an n
 const SOFTEST: f64 = 0.1 * 127.0;
 /// How far a hairpin goes when no dynamic says where to
 const HAIRPIN_STEP: f64 = 0.225 * 127.0;
@@ -66,8 +67,8 @@ struct Timed<'a> {
     event: &'a Event,
 }
 
-/// The velocities of each event
-pub(crate) fn velocities(events: &[Event]) -> Vec<Struck> {
+/// The velocities of each event, when these instruments play them
+pub(crate) fn velocities(events: &[Event], instruments: &[InstrumentChange]) -> Vec<Struck> {
     let mut timed: Vec<Timed> = Vec::new();
     let mut of_staff: Vec<Timed> = Vec::new();
     let mut position = 0;
@@ -102,7 +103,8 @@ pub(crate) fn velocities(events: &[Event]) -> Vec<Struck> {
                 timed[index - 1].event.after_grace()
             };
             let small_level = last_level(each.event.grace()).or(last_level(before));
-            velocities.push(struck(each, small_level, &own, &staff));
+            let instrument = instrument_at(instruments, each.position);
+            velocities.push(struck(each, small_level, &own, &staff, instrument));
         }
         first = index;
     }
@@ -120,8 +122,14 @@ fn loudness_before_own(voice: &[Timed], staff: &[Ramp]) -> f64 {
 }
 
 /// How hard each of these grace notes is struck, when it is as loud as `before` in front of them
-/// and as `after` at the event that follows them
-pub(crate) fn grace_velocities(notes: &[Event], before: f64, after: f64) -> Vec<u8> {
+/// and as `after` at the event that follows them; `instrument` plays them, until one of them starts
+/// another one
+pub(crate) fn grace_velocities(
+    notes: &[Event],
+    before: f64,
+    after: f64,
+    mut instrument: Instrument,
+) -> Vec<u8> {
     let mut velocities: Vec<u8> = Vec::new();
     let mut loudness = before;
     let mut open: Option<SmallHairpin> = None;
@@ -133,6 +141,7 @@ pub(crate) fn grace_velocities(notes: &[Event], before: f64, after: f64) -> Vec<
                 open = None;
             }
         }
+        instrument = note.instrument().unwrap_or(instrument);
         let is_sudden = note.dynamic().is_some_and(Dynamic::is_sudden);
         let own = if is_sudden {
             Some(sudden(loudness))
@@ -142,7 +151,7 @@ pub(crate) fn grace_velocities(notes: &[Event], before: f64, after: f64) -> Vec<
         if let Some(next) = note.dynamic().and_then(loudness_from) {
             loudness = next;
         }
-        velocities.push(note_velocity(own.unwrap_or(loudness), note));
+        velocities.push(note_velocity(own.unwrap_or(loudness), note, instrument));
         if note.hairpin().is_some() {
             open = small_hairpin(notes, index, position, loudness, after);
         }
@@ -212,19 +221,25 @@ fn sudden(before: f64) -> f64 {
     (before + SUDDEN_STEP).clamp(FORTE, LOUDEST)
 }
 
-fn note_velocity(loudness: f64, event: &Event) -> u8 {
-    (velocity(loudness) + extra_velocity(event.articulations())).min(MAX_VELOCITY)
+fn note_velocity(loudness: f64, event: &Event, instrument: Instrument) -> u8 {
+    (velocity(loudness, instrument) + extra_velocity(event.articulations())).min(MAX_VELOCITY)
 }
 
 /// How hard this note of `event` is struck, whose notes are struck as hard as `velocity` without
 /// articulations of their own
-pub(crate) fn own_velocity(event: &Event, note_number: u8, velocity: u8) -> u8 {
-    let own = own_articulations(event, note_number);
+pub(crate) fn own_velocity(event: &Event, note: MidiNote, velocity: u8) -> u8 {
+    let own = own_articulations(event, note);
     (velocity + extra_velocity(&own)).min(MAX_VELOCITY)
 }
 
 /// `small_level` is how loud a dynamic at the grace notes right before it makes it, if there is any
-fn struck(each: Timed, small_level: Option<f64>, own: &[Ramp], staff: &[Ramp]) -> Struck {
+fn struck(
+    each: Timed,
+    small_level: Option<f64>,
+    own: &[Ramp],
+    staff: &[Ramp],
+    instrument: Instrument,
+) -> Struck {
     let position = each.position;
     let before = loudness_at(
         started(own, position, false),
@@ -243,7 +258,7 @@ fn struck(each: Timed, small_level: Option<f64>, own: &[Ramp], staff: &[Ramp]) -
         level
     };
     Struck {
-        velocity: note_velocity(loudness, each.event),
+        velocity: note_velocity(loudness, each.event, instrument),
         before,
         at_end,
         level,
@@ -265,7 +280,10 @@ fn loudness_at(own: &[Ramp], staff: &[Ramp], tick: u32) -> f64 {
     }
 }
 
-fn velocity(loudness: f64) -> u8 {
+/// As a MIDI velocity, in the part of all loudness that the instrument has
+fn velocity(loudness: f64, instrument: Instrument) -> u8 {
+    let (softest, loudest) = instrument.loudness();
+    let loudness = softest * f64::from(MAX_VELOCITY) + (loudest - softest) * loudness;
     // The fraction is dropped; a tiny bit more keeps 94.9999999 from becoming 94
     (loudness + 1e-6) as u8
 }
@@ -338,12 +356,13 @@ fn add_grace_notes<'a>(all: &mut Vec<Timed<'a>>, grace: Option<&'a Grace>, posit
 /// How loud it is from this dynamic on; None when it stays as it was before
 fn loudness_from(dynamic: Dynamic) -> Option<f64> {
     let part = match dynamic {
-        Dynamic::Sf | Dynamic::Sfz | Dynamic::Fz | Dynamic::Rfz => return None,
+        Dynamic::Sf | Dynamic::Sff | Dynamic::Sfz | Dynamic::Fz | Dynamic::Rfz => return None,
+        Dynamic::N => return Some(SOFTEST),
         Dynamic::Ppppp => 0.25,
         Dynamic::Pppp => 0.34,
         Dynamic::Ppp => 0.42,
-        Dynamic::Pp => 0.49,
-        Dynamic::P | Dynamic::Fp | Dynamic::Sfp => 0.55,
+        Dynamic::Pp | Dynamic::Spp => 0.49,
+        Dynamic::P | Dynamic::Fp | Dynamic::Sfp | Dynamic::Sp => 0.55,
         Dynamic::Mp => 0.61,
         Dynamic::Mf => 0.68,
         Dynamic::F => return Some(FORTE),

@@ -1,4 +1,4 @@
-use crate::{BreathMark, Duration, Event, Meter, Time, TremoloPlace};
+use crate::{BeamRule, BreathMark, Duration, Event, Meter, Time, TremoloPlace};
 
 /// Notes that are beamed together, and the rests between them, by their indices in the events
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -70,6 +70,7 @@ pub fn beam_groups_from(
                 index,
                 place: meter.place_as_before(position),
                 ticks: event.ticks(),
+                rule: event.beam_rule(),
             };
             open.add(note, time, &mut groups);
         } else {
@@ -104,6 +105,7 @@ struct BeamedNote {
     index: usize,
     place: u32,
     ticks: u32,
+    rule: BeamRule,
 }
 
 /// The notes so far of a group that may still go on
@@ -115,9 +117,8 @@ impl OpenGroup {
     fn add(&mut self, note: BeamedNote, time: Time, groups: &mut Vec<BeamGroup>) {
         let shortest_before = self.shortest();
         let shortest = shortest_before.min(note.ticks);
-        let ends_before =
-            !self.notes.is_empty() && starts_stretch(note.place, time, shortest_before);
-        if ends_before || starts_stretch(note.place, time, shortest) {
+        let ends_before = !self.notes.is_empty() && starts_stretch(note, time, shortest_before);
+        if ends_before || starts_stretch(note, time, shortest) {
             self.close(groups);
         }
         self.notes.push(note);
@@ -142,7 +143,7 @@ impl OpenGroup {
         let notes = self.notes.clone();
         self.notes.clear();
         for note in notes {
-            if starts_stretch(note.place, time, shortest) {
+            if starts_stretch(note, time, shortest) {
                 self.close(groups);
             }
             self.notes.push(note);
@@ -159,18 +160,64 @@ impl OpenGroup {
     }
 }
 
-fn starts_stretch(place: u32, time: Time, shortest: u32) -> bool {
-    if time.groups.is_empty() || goes_by_quarter(time, shortest) {
+/// Whether a new beam starts at this note, when the shortest one under the beam lasts `shortest`
+/// ticks
+fn starts_stretch(note: BeamedNote, time: Time, shortest: u32) -> bool {
+    let is_shared = !note.rule.is_only_by_beat && shares_beam(time, shortest);
+    let beats = beats(time, note.rule);
+    let place = place_in_beats(note.place, time, beats);
+    if is_shared {
         return place.is_multiple_of(stretch_ticks(time, shortest));
     }
+    starts_group(place, time, beats)
+}
+
+/// Whether one of the beats of a bar starts at this place in it, which are three times as long in
+/// 6/8, or go by the groups of the time signature or by this rule
+pub(crate) fn starts_beat(place: u32, time: Time, rule: BeamRule) -> bool {
+    let beats = beats(time, rule);
+    place == time.bar_ticks() || starts_group(place_in_beats(place, time, beats), time, beats)
+}
+
+/// Empty for the usual ones
+fn beats(time: Time, rule: BeamRule) -> &'static [u32] {
+    if rule.beats.is_empty() {
+        time.groups
+    } else {
+        rule.beats
+    }
+}
+
+/// The beats start again after the last one, also inside a bar
+fn place_in_beats(place: u32, time: Time, beats: &[u32]) -> u32 {
+    match beats.iter().sum::<u32>() {
+        0 => place,
+        all => place % (all * time.beat.ticks()),
+    }
+}
+
+fn starts_group(place: u32, time: Time, beats: &[u32]) -> bool {
+    if beats.is_empty() {
+        return place.is_multiple_of(stretch_ticks(time, u32::MAX));
+    }
     let mut start = 0;
-    for &beats in time.groups {
+    for &beats in beats {
         if place == start {
             return true;
         }
         start += beats * time.beat.ticks();
     }
     place == start
+}
+
+/// Whether notes as short as this do not go by the beats of the time signature: eighths share a
+/// beam for several beats, and long beats are cut into quarters
+fn shares_beam(time: Time, shortest: u32) -> bool {
+    let is_eighth = shortest <= Duration::Eighth.ticks();
+    match (time.beats, time.beat) {
+        (3 | 4, Duration::Quarter) | (2 | 3, Duration::Eighth) => is_eighth,
+        _ => goes_by_quarter(time, shortest),
+    }
 }
 
 /// Whether these notes are so short that long beats, and groups of them, are cut into quarters:
@@ -202,8 +249,8 @@ fn stretch_ticks(time: Time, shortest: u32) -> u32 {
         (3, Duration::Quarter) if is_plain_eighth => 3 * quarter,
         (4, Duration::Quarter) if is_plain_eighth => 2 * quarter,
         _ if goes_by_quarter(time, shortest) => quarter,
+        (2 | 3, Duration::Eighth) if shortest > eighth => eighth,
         (2, Duration::Eighth) | (4, Duration::Eighth) => quarter,
-        (3, Duration::Eighth) if shortest > eighth => eighth,
         (3, Duration::Eighth) | (5, Duration::Eighth) | (8, Duration::Eighth) => 3 * eighth,
         (beats, beat) if beats > 3 && beats.is_multiple_of(3) => 3 * beat.ticks(),
         (_, beat) => beat.ticks(),

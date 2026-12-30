@@ -2,14 +2,19 @@
 
 use std::collections::{HashMap, HashSet};
 
-use diana_music::{Accidental, AccidentalStyle, Key, Pitch};
+use diana_music::{Accidental, AccidentalStyle, Key, Letter, Pitch};
 
-use crate::smufl::{DOUBLE_FLAT, DOUBLE_SHARP, FLAT, NATURAL, NATURAL_FLAT, NATURAL_SHARP, SHARP};
+use crate::smufl::{
+    DOUBLE_FLAT, DOUBLE_SHARP, FLAT, FLAT_AND_HALF, HALF_FLAT, HALF_SHARP, NATURAL, NATURAL_FLAT,
+    NATURAL_SHARP, SHARP, SHARP_AND_HALF,
+};
 
 /// The accidental that a note has
 #[derive(Clone, Copy)]
 pub(super) struct WrittenSign {
     pub(super) glyph: char,
+    /// There is a natural in front of it, which its glyph does not have
+    pub(super) has_natural: bool,
     /// It only reminds the reader, and says so with parentheses
     pub(super) has_parentheses: bool,
 }
@@ -22,6 +27,11 @@ struct HeardNote {
     bar: u32,
     /// Notes that start later have a larger one
     order: u32,
+    /// The tick where it ends; for a small note this is where the note after it starts
+    end: u32,
+    is_small: bool,
+    /// Whether it only goes on from the note before it
+    is_held: bool,
 }
 
 /// The accidentals written so far in one bar of one staff: a barline cancels them
@@ -33,6 +43,14 @@ pub(super) struct AccidentalMemory {
     order: u32,
     /// The last note at each diatonic index in this bar and the one before, with or without a sign
     heard: HashMap<i32, HeardNote>,
+    /// The same for the notes of all staves of a piano, with an order of their own
+    around: HashMap<i32, HeardNote>,
+    order_around: u32,
+    /// The order of the last note that the other staves know
+    shared: u32,
+    /// The tick of the next notes, and whether these are small
+    now: u32,
+    is_small: bool,
     /// The last note that has one, by its line or space as a diatonic index
     written: HashMap<i32, Pitch>,
     /// The last note that starts in this bar at each diatonic index, with or without a sign, but
@@ -54,6 +72,11 @@ impl AccidentalMemory {
             bar: 0,
             order: 0,
             heard: HashMap::new(),
+            around: HashMap::new(),
+            order_around: 0,
+            shared: 0,
+            now: 0,
+            is_small: false,
             written: HashMap::new(),
             started: HashMap::new(),
             unsure: HashSet::new(),
@@ -73,21 +96,35 @@ impl AccidentalMemory {
         self.bar += 1;
         let last = self.bar - 1;
         self.heard.retain(|_, note| note.bar >= last);
+        self.around.retain(|_, note| note.bar >= last);
     }
 
     /// After several bars of rest nothing needs a reminder
     pub(super) fn forget_notes(&mut self) {
         self.heard.clear();
+        self.around.clear();
     }
 
-    /// Notes at one time, once all of them have their accidentals from `next`
-    pub(super) fn hear(&mut self, pitches: &[Pitch]) {
+    pub(super) fn set_now(&mut self, tick: u32) {
+        self.now = tick;
+    }
+
+    pub(super) fn set_small(&mut self, is_small: bool) {
+        self.is_small = is_small;
+    }
+
+    /// Notes at one time that last this many ticks, once all of them have their accidentals from
+    /// `next`; `tied_in` are those that a tie holds on
+    pub(super) fn hear(&mut self, pitches: &[Pitch], tied_in: &[Pitch], ticks: u32) {
         self.order += 1;
         for &pitch in pitches {
             let note = HeardNote {
                 pitch,
                 bar: self.bar,
                 order: self.order,
+                end: self.now + if self.is_small { 0 } else { ticks },
+                is_small: self.is_small,
+                is_held: tied_in.contains(&pitch),
             };
             self.heard.insert(pitch.diatonic_index(), note);
         }
@@ -106,8 +143,10 @@ impl AccidentalMemory {
     pub(super) fn change_key(&mut self, key: Key) {
         if key.fifths() != 0 || self.key.fifths() != 0 {
             let style = self.style;
+            let now = self.now;
             *self = AccidentalMemory::new(key);
             self.style = style;
+            self.now = now;
         }
     }
 
@@ -115,7 +154,7 @@ impl AccidentalMemory {
     /// at the next note, unless it is what the key says anyway
     pub(super) fn change_clef(&mut self) {
         for (line, pitch) in std::mem::take(&mut self.written) {
-            if pitch.accidental.semitones() != self.key.alteration(pitch.letter) {
+            if pitch.accidental.quarter_tones() != self.in_key(pitch.letter) {
                 self.unsure.insert(line);
             }
         }
@@ -134,7 +173,7 @@ impl AccidentalMemory {
         is_shown: bool,
     ) -> Option<WrittenSign> {
         let line = pitch.diatonic_index();
-        let wanted = pitch.accidental.semitones();
+        let wanted = pitch.accidental.quarter_tones();
         let current = self.current(pitch);
         if !is_tied_in {
             self.started.insert(line, pitch);
@@ -147,6 +186,7 @@ impl AccidentalMemory {
             if self.starts_line {
                 return Some(WrittenSign {
                     glyph: sign(pitch.accidental, current),
+                    has_natural: has_natural(pitch.accidental, current),
                     has_parentheses: false,
                 });
             }
@@ -154,7 +194,7 @@ impl AccidentalMemory {
         }
         let is_unsure = self.unsure.remove(&line);
         let is_needed = match self.style {
-            AccidentalStyle::Forget => wanted != self.key.alteration(pitch.letter),
+            AccidentalStyle::Forget => wanted != self.in_key(pitch.letter),
             AccidentalStyle::Dodecaphonic => true,
             _ => wanted != current || is_unsure,
         };
@@ -162,17 +202,17 @@ impl AccidentalMemory {
             return None;
         }
         self.written.insert(line, pitch);
-        // Only the default style has a natural in front of the sharp after a double sharp
-        let before = if is_unsure || self.style != AccidentalStyle::Default {
-            0
-        } else {
-            current
+        // Only these styles have a natural in front of the sharp after a double sharp, say; one of
+        // them forgets all but the key
+        let before = match self.style {
+            AccidentalStyle::Default if !is_unsure => current,
+            AccidentalStyle::Forget => self.in_key(pitch.letter),
+            _ => 0,
         };
         Some(WrittenSign {
             glyph: sign(pitch.accidental, before),
-            has_parentheses: self.style == AccidentalStyle::ModernCautionary
-                && !is_needed
-                && !is_shown,
+            has_natural: has_natural(pitch.accidental, before),
+            has_parentheses: self.has_reminders_in_parentheses() && !is_needed && !is_shown,
         })
     }
 
@@ -188,29 +228,78 @@ impl AccidentalMemory {
     }
 
     /// The second note of a trill holds for the notes after it, as any other note does
-    pub(super) fn add_trill_note(&mut self, pitch: Pitch) {
+    pub(super) fn add_trill_note(&mut self, pitch: Pitch, ticks: u32) {
         let line = pitch.diatonic_index();
         self.started.insert(line, pitch);
         self.written.insert(line, pitch);
         self.unsure.remove(&line);
-        self.hear(&[pitch]);
+        self.hear(&[pitch], &[], ticks);
     }
 
-    /// Whether the reader may still have another accidental in mind, from another octave in this
-    /// bar, or from the same height in the bar before
-    fn has_reminder(&self, pitch: Pitch) -> bool {
-        if !matches!(
+    fn has_reminders_in_parentheses(&self) -> bool {
+        matches!(
             self.style,
-            AccidentalStyle::Modern | AccidentalStyle::ModernCautionary
-        ) {
+            AccidentalStyle::ModernCautionary
+                | AccidentalStyle::NeoModernCautionary
+                | AccidentalStyle::Teaching
+                | AccidentalStyle::PianoCautionary
+        )
+    }
+
+    /// Whether its style has an accidental at this note that is not needed
+    fn has_reminder(&self, pitch: Pitch) -> bool {
+        let wanted = pitch.accidental.quarter_tones();
+        let in_key = self.in_key(pitch.letter);
+        let differs = self.differs_from(&self.heard, pitch);
+        match self.style {
+            AccidentalStyle::Modern | AccidentalStyle::ModernCautionary => differs,
+            AccidentalStyle::NeoModern | AccidentalStyle::NeoModernCautionary => {
+                let is_again = wanted != in_key && self.was_in_bar(pitch);
+                differs || is_again && !self.is_right_after(pitch)
+            }
+            AccidentalStyle::Teaching => {
+                let is_again = wanted != 0 && (in_key != 0 || self.was_in_bar(pitch));
+                differs_at_height(&self.heard, pitch) || is_again && !self.is_right_after(pitch)
+            }
+            AccidentalStyle::Piano | AccidentalStyle::PianoCautionary => {
+                differs || self.differs_from(&self.around, pitch)
+            }
+            AccidentalStyle::Default | AccidentalStyle::Forget | AccidentalStyle::Dodecaphonic => {
+                false
+            }
+        }
+    }
+
+    /// Whether this bar has a note at this height already
+    fn was_in_bar(&self, pitch: Pitch) -> bool {
+        match self.heard.get(&pitch.diatonic_index()) {
+            Some(note) => note.bar == self.bar,
+            None => false,
+        }
+    }
+
+    /// Whether the last note at this height in the bar ends where this one starts
+    fn is_right_after(&self, pitch: Pitch) -> bool {
+        let Some(last) = self.heard.get(&pitch.diatonic_index()) else {
+            return false;
+        };
+        if last.bar != self.bar {
             return false;
         }
-        let same_height = self.heard.get(&pitch.diatonic_index());
-        if same_height.is_some_and(|note| note.pitch.accidental != pitch.accidental) {
+        if last.is_small {
+            return last.order == self.order;
+        }
+        !self.is_small && last.end == self.now
+    }
+
+    /// Whether the reader may still have another accidental in mind from these notes: from another
+    /// octave in this bar, or from the same height in the bar before
+    fn differs_from(&self, heard: &HashMap<i32, HeardNote>, pitch: Pitch) -> bool {
+        if differs_at_height(heard, pitch) {
             return true;
         }
         let mut last: Option<HeardNote> = None;
-        for &note in self.heard.values() {
+        for &note in heard.values() {
             if note.bar != self.bar || note.pitch.letter != pitch.letter {
                 continue;
             }
@@ -259,24 +348,80 @@ impl AccidentalMemory {
         }
     }
 
-    /// What the line or space gives a note already, in semitones
+    /// What the key signature does to this letter, in quarter tones
+    fn in_key(&self, letter: Letter) -> i32 {
+        2 * self.key.alteration(letter)
+    }
+
+    /// What the line or space gives a note already, in quarter tones
     fn current(&self, pitch: Pitch) -> i32 {
         match self.written.get(&pitch.diatonic_index()) {
-            Some(written) => written.accidental.semitones(),
-            None => self.key.alteration(pitch.letter),
+            Some(written) => written.accidental.quarter_tones(),
+            None => self.in_key(pitch.letter),
         }
     }
 }
 
-/// The glyph for an accidental where `before`, in semitones, is what held until then
+fn differs_at_height(heard: &HashMap<i32, HeardNote>, pitch: Pitch) -> bool {
+    match heard.get(&pitch.diatonic_index()) {
+        Some(note) => note.pitch.accidental != pitch.accidental,
+        None => false,
+    }
+}
+
+/// Tells each of these staves of a piano about the notes that the others have since the last time
+pub(super) fn share_notes(staves: &mut [AccidentalMemory]) {
+    for from in 0..staves.len() {
+        let mut new_notes: Vec<(i32, HeardNote)> = Vec::new();
+        for (&line, &note) in &staves[from].heard {
+            if note.order > staves[from].shared && !note.is_held {
+                new_notes.push((line, note));
+            }
+        }
+        staves[from].shared = staves[from].order;
+        if new_notes.is_empty() {
+            continue;
+        }
+        for memory in staves.iter_mut() {
+            memory.order_around += 1;
+            for &(line, note) in &new_notes {
+                let note = HeardNote {
+                    bar: memory.bar,
+                    order: memory.order_around,
+                    ..note
+                };
+                memory.around.insert(line, note);
+            }
+        }
+    }
+}
+
+/// Whether less of the same is left of `before`, in quarter tones, which is what held until then:
+/// a sharp after a double sharp, or a half flat after a flat
+fn is_rest_of(accidental: Accidental, before: i32) -> bool {
+    let wanted = accidental.quarter_tones();
+    wanted * before > 0 && wanted.abs() < before.abs()
+}
+
+/// Whether the accidental needs a natural in front of it that is not in its glyph
+fn has_natural(accidental: Accidental, before: i32) -> bool {
+    accidental.is_between_keys() && is_rest_of(accidental, before)
+}
+
+/// The glyph for an accidental where `before`, in quarter tones, is what held until then
 fn sign(accidental: Accidental, before: i32) -> char {
+    let is_rest = is_rest_of(accidental, before);
     match accidental {
         Accidental::DoubleFlat => DOUBLE_FLAT,
-        Accidental::Flat if before == Accidental::DoubleFlat.semitones() => NATURAL_FLAT,
+        Accidental::FlatAndHalf => FLAT_AND_HALF,
+        Accidental::Flat if is_rest => NATURAL_FLAT,
         Accidental::Flat => FLAT,
+        Accidental::HalfFlat => HALF_FLAT,
         Accidental::Natural => NATURAL,
-        Accidental::Sharp if before == Accidental::DoubleSharp.semitones() => NATURAL_SHARP,
+        Accidental::HalfSharp => HALF_SHARP,
+        Accidental::Sharp if is_rest => NATURAL_SHARP,
         Accidental::Sharp => SHARP,
+        Accidental::SharpAndHalf => SHARP_AND_HALF,
         Accidental::DoubleSharp => DOUBLE_SHARP,
     }
 }

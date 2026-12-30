@@ -5,6 +5,8 @@ use crate::Hairpin;
 pub enum HairpinWord {
     Crescendo,
     Decrescendo,
+    /// The same with fewer letters
+    ShortDecrescendo,
     Diminuendo,
 }
 
@@ -13,7 +15,9 @@ impl HairpinWord {
     pub const fn hairpin(self) -> Hairpin {
         match self {
             HairpinWord::Crescendo => Hairpin::Crescendo,
-            HairpinWord::Decrescendo | HairpinWord::Diminuendo => Hairpin::Decrescendo,
+            HairpinWord::Decrescendo | HairpinWord::ShortDecrescendo | HairpinWord::Diminuendo => {
+                Hairpin::Decrescendo
+            }
         }
     }
 
@@ -22,6 +26,7 @@ impl HairpinWord {
         match self {
             HairpinWord::Crescendo => "cresc.",
             HairpinWord::Decrescendo => "decresc.",
+            HairpinWord::ShortDecrescendo => "decr.",
             HairpinWord::Diminuendo => "dim.",
         }
     }

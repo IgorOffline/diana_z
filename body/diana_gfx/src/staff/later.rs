@@ -1,10 +1,11 @@
-//! Dynamics and hairpins that come while a note goes on: each has a column of its own
+//! Dynamics, hairpins and syllables that come while a note goes on: each has a column of its own
 
-use diana_music::{Event, Later, Sign};
+use diana_music::{Event, Later, Omission, Sign};
 
 use super::dynamic::HairpinStyle;
 use super::event_box::SmallSign;
 use super::line::LineGroup;
+use super::lyrics::SungBox;
 use super::part::{Part, Voice};
 use super::size::scale_of;
 use crate::{Engraver, smufl};
@@ -22,9 +23,25 @@ pub(super) struct LaterLayout {
     pub(super) marks_end: f32,
     /// How far a word in place of a hairpin reaches that way; None without one
     pub(super) word_end: Option<f32>,
+    /// How far the numbers of verses reach to the left; None without any
+    pub(super) verse_numbers: Option<f32>,
+    /// How far its syllables reach to the right; 0 without any
+    pub(super) lyrics_right: f32,
 }
 
 impl LaterLayout {
+    /// Whether it has more than syllables
+    pub(super) fn has_dynamic(&self) -> bool {
+        self.marks.dynamic().is_some()
+            || HairpinStyle::of(&self.marks).is_some()
+            || self.marks.ends_hairpin()
+    }
+
+    /// Its syllables when the column is at `x`; None without any
+    pub(super) fn sung(&self, x: f32) -> Option<SungBox> {
+        SungBox::of(&self.marks, x, self.head)
+    }
+
     /// The same for the row of dynamics, when the column is at `x`; a hairpin ends at `right`,
     /// where the notes of other voices in the column do
     pub(super) fn sign(&self, x: f32, right: f32) -> SmallSign {
@@ -35,7 +52,9 @@ impl LaterLayout {
             right,
             dynamic: self.marks.dynamic(),
             dynamic_side: self.marks.side(Sign::Dynamic),
+            hides_dynamic: self.marks.hides(Omission::DynamicText),
             hairpin: HairpinStyle::of(&self.marks),
+            hides_hairpin: self.marks.hides(Omission::Hairpin),
             hairpin_side: self.marks.side(Sign::Hairpin),
             ends_hairpin: self.marks.ends_hairpin(),
             texts_over: Vec::new(),
@@ -78,17 +97,26 @@ impl Engraver {
                 room: 0.0,
                 marks_end: 0.0,
                 word_end: None,
+                verse_numbers: self.verse_numbers_reach(lines, &later.marks, head)?,
+                lyrics_right: 0.0,
             };
+            if let Some(syllables) = self.syllable_room(lines, &later.marks, head)? {
+                layout.room = syllables.room.max(0.0);
+                layout.marks_end = syllables.marks_end;
+                layout.lyrics_right = syllables.right;
+            }
+            let mut dynamic_end = 0.0;
             if let Some(dynamic) = later.marks.dynamic() {
-                let bounds = self.outline(smufl::dynamic(dynamic))?.bounds;
+                let bounds = self.dynamic_bounds(dynamic)?;
                 let width = scale * (bounds.x_max - bounds.x_min);
-                layout.room = ((width - head) / 2.0).max(0.0);
-                layout.marks_end = (width + head) / 2.0;
+                layout.room = layout.room.max((width - head) / 2.0);
+                dynamic_end = (width + head) / 2.0;
+                layout.marks_end = layout.marks_end.max(dynamic_end);
             }
             if let Some(hairpin) = HairpinStyle::of(&later.marks) {
-                let end = layout.marks_end + self.hairpin_room(lines, hairpin, scale)?;
+                let end = dynamic_end + self.hairpin_room(lines, hairpin, scale)?;
                 match hairpin {
-                    HairpinStyle::Wedge(_) => layout.marks_end = end,
+                    HairpinStyle::Wedge(_) => layout.marks_end = layout.marks_end.max(end),
                     HairpinStyle::Word(_) => layout.word_end = Some(end),
                 }
             }

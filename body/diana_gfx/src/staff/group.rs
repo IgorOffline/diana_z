@@ -4,6 +4,7 @@
 use diana_music::Score;
 
 use super::System;
+use super::accidental::{AccidentalMemory, share_notes};
 use super::canvas::Canvas;
 use crate::Engraver;
 use crate::smufl::{BRACE, BRACKET_BOTTOM, BRACKET_TOP};
@@ -25,20 +26,38 @@ impl StaffRange {
     fn has(&self, staff: usize) -> bool {
         self.first <= staff && staff <= self.last
     }
+
+    fn contains(&self, other: &StaffRange) -> bool {
+        self.has(other.first) && self.has(other.last)
+    }
+
+    /// A single staff has no brace and no bracket
+    fn has_sign(&self) -> bool {
+        self.first < self.last
+    }
+}
+
+fn ranges_without_rows(ranges: &[StaffRange], system: &System) -> Vec<StaffRange> {
+    let mut all: Vec<StaffRange> = Vec::new();
+    for range in ranges {
+        all.extend(system.without_rows(*range));
+    }
+    all
 }
 
 #[derive(Clone)]
 pub(super) struct GroupMap {
     /// All staves, from the top down: a barline goes through each of these without a gap
     pub(super) barlines: Vec<StaffRange>,
-    /// The staves of each piano, which may be in a bracket
+    /// The staves of each piano, which may be in brackets
     braces: Vec<StaffRange>,
+    /// One that is inside of another one is after it
     brackets: Vec<StaffRange>,
 }
 
 impl GroupMap {
     /// None when the pianos or the groups of the score are not in order from the top down, when
-    /// they have staves that are not there, or when a piano is only partly in a group
+    /// they have staves that are not there, or when one is only partly in another one
     pub(super) fn of(score: &Score) -> Option<GroupMap> {
         let mut braces: Vec<StaffRange> = Vec::new();
         for piano in &score.pianos {
@@ -55,18 +74,20 @@ impl GroupMap {
                 last: group.last,
             };
             for piano in &braces {
-                if range.has(piano.first) != range.has(piano.last) {
+                let has_part = range.has(piano.first) || range.has(piano.last);
+                if (has_part || piano.has(range.first)) && !range.contains(piano) {
                     return None;
                 }
             }
             brackets.push(range);
-            if group.joins_barlines {
+            let is_joined = joined.iter().any(|other| other.contains(&range));
+            if group.joins_barlines && !is_joined {
                 joined.retain(|piano| !range.has(piano.first));
                 joined.push(range);
             }
         }
         let count = score.staves.len();
-        if !are_in_order(&braces, count) || !are_in_order(&brackets, count) {
+        if !are_in_order(&braces, count) || !are_nested(&brackets, count) {
             return None;
         }
         joined.sort_by_key(|range| range.first);
@@ -77,34 +98,65 @@ impl GroupMap {
         })
     }
 
+    /// The same for a system where some staves have no lines: each range starts and ends at one
+    /// that has them
+    pub(super) fn without_rows(&self, system: &System) -> GroupMap {
+        GroupMap {
+            barlines: ranges_without_rows(&self.barlines, system),
+            braces: ranges_without_rows(&self.braces, system),
+            brackets: ranges_without_rows(&self.brackets, system),
+        }
+    }
+
+    /// Tells the staves of each piano about the last notes of each other
+    pub(super) fn share_notes(&self, written: &mut [AccidentalMemory]) {
+        for piano in &self.braces {
+            share_notes(&mut written[piano.first..=piano.last]);
+        }
+    }
+
+    /// The piano that the staff is in
+    pub(super) fn piano_of(&self, staff: usize) -> Option<StaffRange> {
+        self.braces.iter().find(|piano| piano.has(staff)).copied()
+    }
+
     /// Whether these two staves, the second right under the first, have more room between them:
     /// one of them is in a piano or group that the other is not in, but not when the first one is
     /// in none at all
     pub(super) fn are_apart(&self, upper: usize, lower: usize) -> bool {
         match self.innermost(upper) {
-            Some(range) => {
-                let below = self.innermost(lower);
-                below.is_none_or(|below| below.first != range.first || below.last != range.last)
-            }
+            Some(place) => self.innermost(lower) != Some(place),
             None => false,
         }
     }
 
-    fn innermost(&self, staff: usize) -> Option<StaffRange> {
-        for range in self.braces.iter().chain(&self.brackets) {
+    /// The place of the smallest range that this staff is in, among the brackets and then the
+    /// braces
+    fn innermost(&self, staff: usize) -> Option<usize> {
+        let mut innermost: Option<usize> = None;
+        for (place, range) in self.brackets.iter().chain(&self.braces).enumerate() {
             if range.has(staff) {
-                return Some(*range);
+                innermost = Some(place);
             }
         }
-        None
+        innermost
+    }
+
+    /// How many brackets around this range are drawn, of the first ones of all
+    fn brackets_around(&self, range: &StaffRange, count: usize) -> usize {
+        let mut around = 0;
+        for bracket in &self.brackets[..count] {
+            if bracket.has_sign() && bracket.contains(range) {
+                around += 1;
+            }
+        }
+        around
     }
 
     /// Whether the top staff has the upper end of a bracket in front of it
-    pub(super) fn starts_with_bracket(&self) -> bool {
-        match self.brackets.first() {
-            Some(range) => range.first == 0 && range.last > 0,
-            None => false,
-        }
+    pub(super) fn starts_with_bracket(&self, top: usize) -> bool {
+        let mut brackets = self.brackets.iter();
+        brackets.any(|range| range.first == top && range.has_sign())
     }
 }
 
@@ -115,6 +167,21 @@ fn are_in_order(ranges: &[StaffRange], count: usize) -> bool {
             return false;
         }
         next = range.last + 1;
+    }
+    true
+}
+
+/// Whether each of these is after the ones before it, or inside of them
+fn are_nested(ranges: &[StaffRange], count: usize) -> bool {
+    for (index, range) in ranges.iter().enumerate() {
+        if range.last < range.first || range.last >= count {
+            return false;
+        }
+        for before in &ranges[..index] {
+            if range.first <= before.last && !before.contains(range) {
+                return false;
+            }
+        }
     }
     true
 }
@@ -142,34 +209,29 @@ fn add_alone(ranges: &mut Vec<StaffRange>, first: usize, end: usize) {
 }
 
 impl Engraver {
-    /// Draws a bracket in front of each group, and a brace in front of each piano, outside of the
-    /// bracket when it is in one; a single staff has neither
+    /// Draws a bracket in front of each group, outside of those that it is in, and a brace in front
+    /// of each piano, outside of all brackets that it is in; a single staff has neither
     ///
     /// Returns how far to the left they reach, and None when the font does not have them
     pub(super) fn group_signs(&self, canvas: &mut Canvas, system: &System) -> Option<f32> {
         let space = system.lines.space;
         let mut left = 0.0_f32;
-        for range in &system.groups.brackets {
-            if range.first < range.last {
-                left = left.min(self.bracket(canvas, system, range)?);
+        let groups = &system.groups;
+        for (index, range) in groups.brackets.iter().enumerate() {
+            if range.has_sign() {
+                let around = groups.brackets_around(range, index);
+                left = left.min(self.bracket(canvas, system, range, around + 1)?);
             }
         }
-        for range in &system.groups.braces {
-            if range.first == range.last {
+        for range in &groups.braces {
+            if !range.has_sign() {
                 continue;
             }
-            let in_bracket = system.groups.brackets.iter().any(|each| {
-                let has_sign = each.first < each.last;
-                has_sign && each.has(range.first)
-            });
-            let edge = if in_bracket {
-                -(BRACKET_GAP + BRACKET_WIDTH) * space
-            } else {
-                0.0
-            };
+            let around = groups.brackets_around(range, groups.brackets.len());
+            let edge = -(around as f32) * (BRACKET_GAP + BRACKET_WIDTH) * space;
             let bounds = self.outline(BRACE)?.bounds;
             let bottom = system.staves[range.last];
-            let height = system.staves[range.first] + system.lines.height() - bottom;
+            let height = system.top_line(range.first) - bottom;
             let scale = height / (bounds.y_max - bounds.y_min);
             let x = edge - BRACE_GAP * space - scale * bounds.x_max;
             canvas.scaled_glyph(self, BRACE, x, bottom - scale * bounds.y_min, scale)?;
@@ -178,12 +240,19 @@ impl Engraver {
         Some(left)
     }
 
-    /// Returns its left edge
-    fn bracket(&self, canvas: &mut Canvas, system: &System, range: &StaffRange) -> Option<f32> {
+    /// Draws the bracket at this place, from 1 for the one nearest to the staves; returns its left
+    /// edge
+    fn bracket(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        range: &StaffRange,
+        place: usize,
+    ) -> Option<f32> {
         let space = system.lines.space;
-        let x = -(BRACKET_GAP + BRACKET_WIDTH) * space;
+        let x = -(place as f32) * (BRACKET_GAP + BRACKET_WIDTH) * space;
         let reach = BRACKET_REACH * space;
-        let top = system.staves[range.first] + system.lines.height() + reach;
+        let top = system.top_line(range.first) + reach;
         let bottom = system.staves[range.last] - reach;
         canvas.rect(x, bottom, BRACKET_WIDTH * space, top - bottom);
         canvas.glyph(self, BRACKET_TOP, x, top)?;

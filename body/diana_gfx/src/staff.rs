@@ -13,6 +13,7 @@ mod canvas;
 mod chord_name;
 mod drawn_sign;
 mod dynamic;
+mod empty_staff;
 mod ending;
 mod event_box;
 mod grace;
@@ -33,9 +34,11 @@ mod page;
 mod parentheses;
 mod part;
 mod pedal;
+mod place;
 mod placed;
 mod pluck;
 mod repeat;
+mod sign_look;
 mod signature;
 mod size;
 mod slide;
@@ -51,37 +54,44 @@ mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{Bar, Duration, Event, Score, TimeChange, split_by_bar};
+use diana_music::{
+    Bar, Barline, Duration, Event, Score, StaffSign, TimeChange, drawn_events, split_by_bar,
+};
 use diana_rastral_spi::Rastral;
 
-use crate::Engraver;
+use crate::{Engraver, smufl};
 use accidental::AccidentalMemory;
 use bar_rest::join_rests;
 use barline::{final_barline, own_barlines};
 use cadenza::bar_parts;
 use canvas::Canvas;
-use chord_name::with_chord_names;
+use chord_name::{ChordRow, with_chord_names};
 use dynamic::SystemEnd;
+use empty_staff::{EmptyStaffMap, StaffRole};
 use ending::{Edge, endings};
 use event_box::{ChangeBox, EventBox};
+use grace::GraceGroup;
 use group::GroupMap;
 use heading::{NameColumn, count_bars, foot_words};
 use later::LaterLayout;
 use layout::Layout;
-use line::LineGroup;
+use line::{LineGroup, PlaceOnLines};
+use lyrics::SungBox;
 use note::Spot;
 use other_pedal::PedalEndPair;
 use outer_mark::MarkChoice;
-use page::Page;
 pub use page::Paper;
+use page::{Page, SystemStart, earlier_page_end};
 use part::{
     Part, Voice, accidental_styles, are_keys_drawable, are_on_staves, line_breaks,
-    most_other_voices, note_barlines, numeric_times, page_breaks, room_of_staves,
+    most_other_voices, no_breaks, note_barlines, numeric_times, page_breaks, room_of_staves,
 };
+use place::{LastStaff, outline};
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
+use sign_look::{Look, LookMap};
 use slur::{OpenSlur, SlurGroup};
-use system::{LastStaff, System, columns};
+use system::{System, columns};
 use voice::make_room_for_visitors;
 
 const THIN_BARLINE: f32 = 0.18;
@@ -172,6 +182,11 @@ impl Engraver {
             }
         }
         let groups = GroupMap::of(score)?;
+        let empty_staves = EmptyStaffMap::of(score);
+        let all_roles = empty_staves.all_roles();
+        if !all_roles.contains(&StaffRole::Staff) {
+            return None;
+        }
         let space = self.staff_space();
         let mm_per_unit = rastral.staff_height_mm / ((rastral.line_count - 1) as f32 * space);
         let lines = LineGroup {
@@ -188,21 +203,29 @@ impl Engraver {
         let barline_ticks = Vec::from_iter(barlines.keys().copied());
         let mut music: Vec<Vec<Event>> = Vec::new();
         let mut readings: Vec<ReadingGroup> = Vec::new();
+        let mut staff_lines: Vec<LineGroup> = Vec::new();
+        let mut chord_rows: Vec<Vec<ChordRow>> = Vec::new();
         for (index, staff) in score.staves.iter().enumerate() {
             // A note that runs over a barline, or over the middle of a bar, becomes tied notes
-            let mut split = split_by_bar(&staff.events, &meter);
-            for line in &score.chord_lines {
+            let mut split = drawn_events(&split_by_bar(&staff.events, &meter));
+            let mut rows: Vec<ChordRow> = Vec::new();
+            for (place, line) in score.chord_lines.iter().enumerate() {
                 if line.staff == index {
-                    split = with_chord_names(&split, &line.events);
+                    split = with_chord_names(&split, &line.events, place);
+                    let is_under = line.is_under;
+                    rows.push(ChordRow { place, is_under });
                 }
             }
-            readings.push(ReadingGroup::new(&split, staff.clef, &meter));
+            chord_rows.push(rows);
+            let place = PlaceOnLines::on(staff.kind, lines);
+            readings.push(ReadingGroup::new(&split, staff.clef, place, &meter));
+            staff_lines.push(lines.of_kind(staff.kind));
             music.push(split);
         }
-        let middle = lines.middle_position();
         let mut parts: Vec<Part> = Vec::new();
         let mut total = meter.start();
         for (index, staff) in score.staves.iter().enumerate() {
+            let middle = staff_lines[index].middle_position();
             let mut placed = Placed::new(
                 &music[index],
                 index,
@@ -232,9 +255,13 @@ impl Engraver {
                 word_end: 0.0,
                 pedal_end: 0.0,
                 lyrics_end: 0.0,
+                chord_lines: chord_rows[index].clone(),
+                verses_over: staff.verses_over,
+                sung: Vec::new(),
                 is_sostenuto_down: false,
                 over: 0.0,
                 under: 0.0,
+                outline: Vec::new(),
             });
         }
         if total == meter.start() {
@@ -242,6 +269,7 @@ impl Engraver {
         }
         let line_breaks = line_breaks(&parts);
         let page_breaks = page_breaks(&parts);
+        let (no_breaks, no_page_breaks) = no_breaks(&parts);
         let whole_bars = meter.bars(total);
         let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
         let bars = join_rests(&mut parts, bars);
@@ -261,12 +289,24 @@ impl Engraver {
                 new_times.push(*change);
             }
         }
-        let repeat_signs = repeat_signs(&parts, meter.start());
+        let mut repeat_signs = repeat_signs(&parts, meter.start());
+        // Those that the music asks for itself, also at its very start, join those of its repeats
+        for (&tick, barline) in &barlines {
+            if let Some((ends, starts)) = barline.repeats() {
+                let sign = repeat_signs.entry(tick).or_insert(RepeatSign {
+                    ends: false,
+                    starts: false,
+                });
+                sign.ends |= ends;
+                sign.starts |= starts;
+            }
+        }
         let endings = endings(&parts);
         let numeric_times = numeric_times(&parts);
-        let accidental_styles = accidental_styles(&parts);
+        let accidental_styles = accidental_styles(&parts, &groups);
+        let looks = LookMap::of(&parts);
 
-        let names = NameColumn::of(score);
+        let names = NameColumn::of(score, meter.start());
         let mut sheets: Vec<Staff> = Vec::new();
         let mut canvas = Canvas::new();
         let mut last_staff: Option<LastStaff> = None;
@@ -274,7 +314,24 @@ impl Engraver {
         let mut first_bar = 0;
         let mut last_count = BARS_PER_SYSTEM;
         let mut index = 0;
+        // The systems of this page after its first one, each as it was before it was drawn: the
+        // page can end before one of them where the music asks it to go on later
+        let mut backs: Vec<SystemStart> = Vec::new();
+        // Where a page must start for that
+        let mut page_starts: BTreeSet<u32> = BTreeSet::new();
         while first_bar < bars.len() {
+            let mut before: Option<SystemStart> = None;
+            if page.is_some() && last_staff.is_some() {
+                before = Some(SystemStart {
+                    start: 0,
+                    first_bar,
+                    index,
+                    last_count,
+                    canvas: canvas.clone(),
+                    last_staff,
+                    parts: parts.clone(),
+                });
+            }
             let mut end_bar = first_bar + BARS_PER_SYSTEM;
             if index == 0 && meter.start() > 0 {
                 end_bar += 1;
@@ -283,6 +340,9 @@ impl Engraver {
                 end_bar = bars.len();
             }
             end_bar = end_bar.min(bars.len());
+            while end_bar < bars.len() && no_breaks.contains(&bars[end_bar - 1].end) {
+                end_bar += 1;
+            }
             for (index, bar) in bars[first_bar..end_bar].iter().enumerate() {
                 if line_breaks.contains(&bar.end) {
                     end_bar = first_bar + index + 1;
@@ -294,8 +354,13 @@ impl Engraver {
                 index,
                 bar_number: 1 + count_bars(&whole_bars[..bars_before], &meter),
                 lines,
+                staff_lines: staff_lines.clone(),
+                roles: all_roles.clone(),
                 staves: vec![0.0; parts.len()],
                 groups: groups.clone(),
+                all_lines: staff_lines.clone(),
+                all_groups: groups.clone(),
+                empty_staves: empty_staves.clone(),
                 bars: bars[first_bar..end_bar].to_vec(),
                 start: meter.start().max(bars[first_bar].start),
                 end: bars[end_bar - 1].end,
@@ -306,15 +371,20 @@ impl Engraver {
                 barlines: barlines.clone(),
                 numeric_times: numeric_times.clone(),
                 accidental_styles: accidental_styles.clone(),
+                looks: looks.clone(),
                 endings: endings.clone(),
                 is_last: end_bar == bars.len(),
                 is_trial: true,
                 stretch: 1.0,
             };
+            system.set_roles(all_roles.clone());
             let mut indent = 0.0;
             if let Some(page) = &page {
+                // The staves of all systems start at the same place, also where some are left out
                 indent = self.indent(&system, &names)?;
-                system = self.fit(&system, &parts, page.width - indent, last_count)?;
+                system = self.fit(&system, &parts, page.width - indent, last_count, &no_breaks)?;
+            } else {
+                system.leave_out(&parts);
             }
             // Drawn once just to see how much room each staff needs, and then where it goes
             let mut trial = parts.clone();
@@ -326,8 +396,31 @@ impl Engraver {
                 let height = canvas.top() - (last.y - last.under);
                 let foot = foot_words(&score.heading, sheets.is_empty(), system.is_last);
                 let foot_height = self.foot_height(&foot, space)?;
-                if height + foot_height > page.height || page_breaks.contains(&system.bars[0].start)
+                let start = system.bars[0].start;
+                let is_full = height + foot_height > page.height;
+                let is_asked = page_breaks.contains(&start) || page_starts.contains(&start);
+                if is_full
+                    && !is_asked
+                    && no_page_breaks.contains(&start)
+                    && let Some(back) = earlier_page_end(&mut backs, &no_page_breaks)
                 {
+                    page_starts.insert(back.start);
+                    first_bar = back.first_bar;
+                    index = back.index;
+                    last_count = back.last_count;
+                    canvas = back.canvas;
+                    last_staff = back.last_staff;
+                    parts = back.parts;
+                    continue;
+                }
+                if !is_full
+                    && !is_asked
+                    && let Some(before) = before
+                {
+                    backs.push(SystemStart { start, ..before });
+                }
+                if is_full || is_asked {
+                    backs.clear();
                     let foot = foot_words(&score.heading, sheets.is_empty(), false);
                     self.page_foot(&mut canvas, page, &foot, space)?;
                     sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
@@ -395,20 +488,30 @@ impl Engraver {
         // How far the clef of each staff reaches over and under it; taken now, as the clefs may
         // change in this system before the over and under of the parts are set
         let mut clef_reaches: Vec<(f32, f32)> = Vec::new();
-        for (part, &staff) in parts.iter().zip(&system.staves) {
-            clef_reaches.push(self.clef_reach(system, part.clef, false, staff)?);
+        for (staff, part) in parts.iter().enumerate() {
+            let is_omitted = system.look(staff, StaffSign::Clef, system.start) == Look::Omitted;
+            clef_reaches.push(if part.is_rhythmic() || is_omitted {
+                (system.staves[staff], system.top_line(staff))
+            } else {
+                self.clef_reach(system, part.reading(), false, staff)?
+            });
         }
-        let mut x = self.clefs(canvas, system, parts, 0.5 * space)? + space;
+        let top_staff = system.top();
+        let mut x = self.clefs(canvas, system, parts, 0.5 * space)?;
+        let clefs_end = x;
         x = self.key_signatures(canvas, system, parts, x)?;
         let mut places = PlaceMap {
-            start_reach: self.start_reach(system, &parts[0])?,
+            start_reach: self.start_reach(system, &parts[top_staff])?,
             times: Vec::new(),
             edges: BTreeMap::new(),
             after_barlines: Vec::new(),
         };
         if let Some(time) = system.time_at(system.start) {
-            places.times.push(x);
-            x = self.time_signature(canvas, system, time, system.start, x)?;
+            let left = x;
+            x = self.time_signature(canvas, system, time, system.start, left)?;
+            if x > left {
+                places.times.push(left);
+            }
         }
         if let Some(sign) = system.repeat_signs.get(&system.start)
             && sign.starts
@@ -418,7 +521,10 @@ impl Engraver {
                 ends: false,
                 starts: true,
             };
-            x = self.repeat_sign(canvas, system, start, x)? + 0.5 * space;
+            let looks = system.looks(StaffSign::BarLine, system.start);
+            if system.has_barlines(&looks) {
+                x = self.repeat_sign(canvas, system, start, &looks, x)? + 0.5 * space;
+            }
         }
         x += 0.5 * space;
 
@@ -449,10 +555,18 @@ impl Engraver {
         // them
         note_barlines(parts, &places.after_barlines);
         self.marks_at_notes(canvas, system, parts, end)?;
+        // What is at the rests of a staff that is left out, but for its lyrics, is only drawn to
+        // know what goes on after them
+        let mut unseen = Canvas::new();
         let mut room = room_of_staves(parts);
-        for part in parts.iter_mut() {
+        for (index, part) in parts.iter_mut().enumerate() {
             // Those of the last voice first, so that those of the first one stay away from them
             for voice in part.voices.iter_mut().rev() {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
                 let boxes = &voice.boxes;
                 voice.trill_line = self.trill_lines(
                     canvas,
@@ -466,8 +580,13 @@ impl Engraver {
                 voice.add_to(&mut room);
             }
         }
-        for part in parts.iter_mut() {
+        for (index, part) in parts.iter_mut().enumerate() {
             for voice in &mut part.voices {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
                 let system_end = SystemEnd {
                     x: end,
                     barline: last_barline,
@@ -479,56 +598,107 @@ impl Engraver {
                 voice.add_to(&mut room);
             }
         }
-        for part in parts.iter_mut() {
+        for (index, part) in parts.iter_mut().enumerate() {
             for voice in &mut part.voices {
+                let canvas = if voice.is_left_out(system, index) {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
                 let open = voice.words_line.take();
                 voice.words_line =
                     self.words_lines(canvas, system, &voice.boxes, &mut room, open, end)?;
             }
         }
         for (staff, room) in room.iter_mut().enumerate() {
+            let is_left_out = system.is_left_out(staff);
+            let canvas = if is_left_out {
+                &mut unseen
+            } else {
+                &mut *canvas
+            };
             self.words_and_pedals(canvas, system, parts, staff, room, end)?;
+            if is_left_out {
+                room.clear();
+            }
         }
-        if let Some(bottom) = room.last_mut() {
-            self.jump_words(canvas, system, parts, &places, bottom)?;
-        }
+        self.jump_words(canvas, system, parts, &places, &mut room[system.bottom()])?;
         for (staff, room) in room.iter_mut().enumerate() {
             let y = system.staves[staff];
+            let lines = system.lines_of(staff);
             self.lyrics(canvas, lines, y, &parts[staff], room, end)?;
             self.chord_names(canvas, lines, y, &parts[staff], room, end)?;
         }
         for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
             let y = system.staves[staff];
             let (low, high) = clef_reaches[staff];
-            part.over = high - y - lines.height();
+            let lines = system.lines_of(staff);
+            let top = system.top_line(staff);
+            part.over = high - top;
             part.under = y - low;
+            if lines.is_row() {
+                (part.over, part.under) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+            }
+            // The other signs at the start are as high as on five lines, also where there are fewer
+            let beyond = lines.signs_beyond();
+            if beyond > 0.0 {
+                part.over = part.over.max(beyond);
+                part.under = part.under.max(beyond);
+            }
             for each in &room {
-                part.over = part.over.max(each.high - y - lines.height());
+                // A skip in a row takes no room
+                if lines.is_row() && each.high <= each.low {
+                    continue;
+                }
+                part.over = part.over.max(each.high - top);
                 part.under = part.under.max(y - each.low);
             }
             part.changes = room;
         }
         // Over all of that, then what players jump by with the tempo marks in between, and the
         // rehearsal marks at the very top
-        self.ending_brackets(canvas, system, &mut parts[0], &places.edges, end)?;
-        let top = system.staves[0];
+        self.ending_brackets(canvas, system, &mut parts[top_staff], &places.edges, end)?;
+        let top = system.staves[top_staff];
         let mut reach = self.barline_words(canvas, system, parts, &places)?;
-        reach = reach.max(self.tempos(canvas, lines, top, parts, &places.times)?);
+        let top_lines = system.lines_of(top_staff);
+        reach = reach.max(self.tempos(canvas, top_lines, top, parts, top_staff, &places.times)?);
         reach = reach.max(self.jump_signs(canvas, system, parts, &places)?);
         reach = reach.max(self.marks(canvas, system, parts, &places)?);
-        parts[0].over = parts[0].over.max(reach - top - lines.height());
-        for part in parts.iter_mut() {
+        let top_part = &mut parts[top_staff];
+        top_part.over = top_part.over.max(reach - system.top_line(top_staff));
+        for (staff, part) in parts.iter_mut().enumerate() {
+            let y = system.staves[staff];
+            part.outline = outline(&part.changes, y);
+            let lines = system.lines_of(staff);
+            if !lines.is_row() {
+                let (low, high) = clef_reaches[staff];
+                part.outline.push(ChangeBox {
+                    left: 0.0,
+                    right: lines_end,
+                    low: 0.0,
+                    high: lines.height(),
+                });
+                part.outline.push(ChangeBox {
+                    left: 0.0,
+                    right: clefs_end,
+                    low: low - y,
+                    high: high - y,
+                });
+            }
             for voice in &mut part.voices {
                 voice.boxes.clear();
             }
             part.changes.clear();
+            part.sung.clear();
         }
 
-        if system.staves.len() > 1 {
-            lines.barline(canvas, 0.0, &system.staves, THIN_BARLINE);
+        let bottom_staff = system.bottom();
+        if bottom_staff > top_staff {
+            let heights = (system.staves[bottom_staff], system.top_line(top_staff));
+            lines.barline(canvas, 0.0, heights, THIN_BARLINE);
         }
-        for &staff in &system.staves {
-            for line in 0..lines.count {
+        for (index, &staff) in system.staves.iter().enumerate() {
+            for line in 0..system.lines_of(index).count {
                 canvas.line(0.0, lines_end, staff + line as f32 * space, lines.thickness);
             }
         }
@@ -549,12 +719,16 @@ impl Engraver {
             graces.push(part.graces.clone());
         }
         let mut around = graces.clone();
-        for part in parts.iter_mut() {
+        let mut unseen = Canvas::new();
+        for (index, part) in parts.iter_mut().enumerate() {
             for voice in &mut part.voices {
                 self.voice_marks(canvas, system, voice, &graces, MarkChoice::AtStem)?;
             }
             // The first voice is last, as only its slurs can go on around all of them
             for voice in part.voices.iter_mut().rev() {
+                // A row has no tuplets, and a staff that is left out no slurs either
+                let is_row = voice.is_on_rows(system, index);
+                let canvas = if is_row { &mut unseen } else { &mut *canvas };
                 let boxes = &mut voice.boxes;
                 self.tuplets(canvas, system, boxes)?;
                 let mut open: Vec<OpenSlur> = Vec::new();
@@ -588,8 +762,18 @@ impl Engraver {
             .chunk_by_mut(|one, other| one.staff == other.staff)
         {
             let staff = boxes[0].staff;
+            if system.is_left_out(staff) {
+                continue;
+            }
             let y = system.staves[staff];
-            self.outer_marks(canvas, system.lines, y, boxes, &around[staff], which)?;
+            self.outer_marks(
+                canvas,
+                system.lines_of(staff),
+                y,
+                boxes,
+                &around[staff],
+                which,
+            )?;
         }
         voice
             .boxes
@@ -608,7 +792,7 @@ impl Engraver {
         room: &mut Vec<ChangeBox>,
         end: f32,
     ) -> Option<()> {
-        let lines = system.lines;
+        let lines = system.lines_of(staff);
         let y = system.staves[staff];
         let mut voices: Vec<Vec<EventBox>> = Vec::new();
         for part in parts.iter() {
@@ -657,25 +841,29 @@ impl Engraver {
         } else {
             bar.end
         };
+        let looks = system.looks(StaffSign::BarLine, tick);
+        if !system.has_barlines(&looks) {
+            return Some(x);
+        }
         if let Some(&sign) = system.repeat_signs.get(&tick) {
             let sign = RepeatSign {
                 ends: sign.ends,
                 starts: sign.starts && !ends_system,
             };
             if sign.ends || sign.starts {
-                return self.repeat_sign(canvas, system, sign, x);
+                return self.repeat_sign(canvas, system, sign, &looks, x);
             }
         }
         if let Some(&barline) = system.barlines.get(&tick) {
-            return self.own_barline(canvas, system, barline, x);
+            return self.own_barline(canvas, system, barline, &looks, x);
         }
         if ends_music {
-            return Some(final_barline(canvas, system, x));
+            return Some(final_barline(canvas, system, &looks, x));
         }
         if system.bars_go_on.contains(&tick) {
             return Some(x);
         }
-        Some(system.barline(canvas, x, THIN_BARLINE))
+        Some(system.barline(canvas, &looks, x, THIN_BARLINE))
     }
 
     /// Draws the notes and rests of one bar from `x`, and the clefs that change after them;
@@ -736,18 +924,26 @@ impl Engraver {
                     barline = places.edges.get(&start).map(|edge| edge.left);
                 } else {
                     let left = x;
-                    if let Some(&sign) = system.repeat_signs.get(&start) {
+                    let looks = system.looks(StaffSign::BarLine, start);
+                    if !system.has_barlines(&looks) {
+                        // Nothing is there
+                    } else if let Some(&sign) = system.repeat_signs.get(&start) {
                         barline = Some(left);
-                        x = self.repeat_sign(canvas, system, sign, x)? + space;
-                    } else if let Some(&own) = system.barlines.get(&start) {
+                        x = self.repeat_sign(canvas, system, sign, &looks, x)? + space;
+                    } else if let Some(&own) = system.barlines.get(&start)
+                        && own != Barline::Hidden
+                    {
                         barline = Some(left);
-                        x = self.own_barline(canvas, system, own, x)? + space;
+                        x = self.own_barline(canvas, system, own, &looks, x)? + space;
                     }
                 }
                 x = self.key_changes(canvas, system, parts, start, x)?;
                 if let Some(time) = system.time_at(start) {
-                    places.times.push(x);
-                    x = self.time_signature(canvas, system, time, start, x)?;
+                    let left = x;
+                    x = self.time_signature(canvas, system, time, start, left)?;
+                    if x > left {
+                        places.times.push(left);
+                    }
                 }
             }
             places
@@ -758,18 +954,30 @@ impl Engraver {
             let mut layouts: Vec<Vec<Option<Layout>>> = Vec::new();
             for (staff, written) in written.iter_mut().enumerate() {
                 written.set_line_start(start == system.start);
+                written.set_now(start);
                 written.set_style(system.accidental_style(staff, start));
             }
+            let mut graces: Vec<Vec<GraceGroup>> = Vec::new();
             for part in parts.iter() {
-                layouts.push(self.part_layouts(system.lines, part, start, &mut written)?);
+                graces.push(self.part_graces(system, part, start, &mut written)?);
             }
+            system.groups.share_notes(&mut written);
+            for (part, graces) in parts.iter().zip(graces) {
+                layouts.push(self.part_layouts(system, part, start, graces, &mut written)?);
+            }
+            system.groups.share_notes(&mut written);
             make_room_for_visitors(&mut layouts);
             let mut laters: Vec<Vec<LaterLayout>> = Vec::new();
             for part in parts.iter() {
                 laters.push(self.later_layouts(system.lines, part, start)?);
             }
-            for later in laters.iter().flatten() {
-                room = room.max(later.room);
+            for (part, laters) in parts.iter().zip(&laters) {
+                for later in laters {
+                    room = room.max(later.room);
+                    if let Some(front) = later.verse_numbers {
+                        room = room.max(part.lyrics_end + front - x);
+                    }
+                }
             }
             for (part, layouts) in parts.iter().zip(&layouts) {
                 for layout in layouts.iter().flatten() {
@@ -816,6 +1024,8 @@ impl Engraver {
                     }
                     part.lyrics_end = part.lyrics_end.max(x + layout.lyrics_right);
                     if layout.placed.event.fills_bar() {
+                        let head = self.width(smufl::NOTEHEAD_BLACK)?;
+                        part.sung.extend(SungBox::of(&layout.placed.event, x, head));
                         has_many_rests |= layout.placed.event.bar_count() > 1;
                         advance =
                             advance.max(self.bar_rest_width(system.lines, &layout.placed.event)?);
@@ -839,7 +1049,8 @@ impl Engraver {
                     }
                     let width = self.event(canvas, system, &layout, at, voice)?;
                     if let Some(trill) = &layout.trill_head {
-                        let taken = self.draw_trill_head(canvas, system.lines, trill, at)?;
+                        let lines = system.lines_of(layout.placed.staff);
+                        let taken = self.draw_trill_head(canvas, lines, trill, at)?;
                         graces.push((layout.placed.staff, taken));
                     }
                     if let Some(event) = voice.boxes.last_mut() {
@@ -862,8 +1073,12 @@ impl Engraver {
                     if let Some(word_end) = later.word_end {
                         part.word_end = x + word_end;
                     }
+                    part.lyrics_end = part.lyrics_end.max(x + later.lyrics_right);
+                    part.sung.extend(later.sung(x));
                     // They belong to the note that goes on, which is the last one of its voice
-                    if let Some(event) = part.voices[later.voice].boxes.last_mut() {
+                    if later.has_dynamic()
+                        && let Some(event) = part.voices[later.voice].boxes.last_mut()
+                    {
                         event.signs_later.push(later.sign(x, column_right));
                     }
                 }

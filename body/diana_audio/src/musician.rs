@@ -1,16 +1,17 @@
 use std::time::Duration;
 
 use diana_clock_spi::{Job, Waiter};
-use diana_music::{Event, KeyChange, Meter, PedalChange, Pitch, TempoChange};
+use diana_music::{Event, Meter, MidiNote, Pitch, TempoChange};
 use log::{debug, info};
 
-use crate::MidiPlayer;
 use crate::articulation::{own_articulations, sounding_time};
 use crate::loudness::{grace_velocities, own_velocity, velocities};
 use crate::ornament::{OrnamentNote, ornaments};
 use crate::pedal::PedalState;
 use crate::slide::slide_steps;
+use crate::staff_change::{instrument_at, middle_c_at};
 use crate::timeline::Timeline;
+use crate::{MidiPlayer, StaffChanges};
 
 /// How much of its written length a grace note sounds
 const GRACE_PART: f64 = 9.0 / 40.0;
@@ -25,8 +26,7 @@ pub struct Musician {
     events: Vec<Event>,
     meter: Meter,
     timeline: Timeline,
-    pedals: Vec<PedalChange>,
-    keys: Vec<KeyChange>,
+    changes: StaffChanges,
     player: MidiPlayer,
 }
 
@@ -35,13 +35,10 @@ impl Musician {
     /// [`Score::unfolded`] does it, and every other voice needs a musician of its own, see
     /// [`voices`]; `meter` and `tempos` are those of that whole score, as
     /// [`Score::meter`] and [`Score::tempo_changes`] give them, so that all of its musicians stay
-    /// together; `pedals` and `keys` are those of the whole staff, from [`pedal_changes`] and
-    /// [`Staff::key_changes`]
+    /// together; `changes` are those of the whole staff
     ///
     /// [`Score::unfolded`]: diana_music::Score::unfolded
     /// [`voices`]: diana_music::voices
-    /// [`pedal_changes`]: diana_music::pedal_changes
-    /// [`Staff::key_changes`]: diana_music::Staff::key_changes
     /// [`Score::meter`]: diana_music::Score::meter
     /// [`Score::tempo_changes`]: diana_music::Score::tempo_changes
     pub fn new(
@@ -49,21 +46,22 @@ impl Musician {
         events: Vec<Event>,
         meter: Meter,
         tempos: Vec<TempoChange>,
-        pedals: Vec<PedalChange>,
-        keys: Vec<KeyChange>,
+        changes: StaffChanges,
         player: MidiPlayer,
     ) -> Musician {
         let mut strokes: Vec<Event> = Vec::new();
+        let mut start = 0;
         for event in &events {
-            strokes.extend(event.strokes());
+            let changed = with_changes_of_graces(event, start, &changes);
+            strokes.extend(changed.strokes());
+            start += event.ticks();
         }
         Musician {
             name: name.to_string(),
             events: strokes,
             meter,
             timeline: Timeline::new(tempos),
-            pedals,
-            keys,
+            changes,
             player: if has_drums(&events) {
                 player.for_drums()
             } else {
@@ -162,7 +160,7 @@ impl Musician {
     fn early_ends(&self, index: usize, start: u32, end: f64) -> Vec<NoteEnd> {
         let event = &self.events[index];
         let seconds_per_tick = self.timeline.tempo(start).seconds_per_tick();
-        let held = note_numbers(event, &self.held_after(index));
+        let held = midi_notes(event, &self.held_after(index));
         let times = (f64::from(start), f64::from(event.ticks()));
         early_ends(event, &held, times, seconds_per_tick, end)
     }
@@ -175,15 +173,20 @@ impl Musician {
     /// written after, which is as much shorter; the notes of an ornament share the time of theirs,
     /// and so do the half steps of a slide
     pub fn play(&mut self, waiter: &mut dyn Waiter) {
+        self.player.tune();
+        let first_instrument = instrument_at(&self.changes.instruments, 0);
+        self.player.play_as(first_instrument);
+        let middle_c = middle_c_at(&self.changes.transpositions, 0);
+        self.player.transpose(middle_c);
         let start = self.meter.start();
         let pickup_bars = if start == 0 { 0 } else { 1 };
         let bar_count = self.meter.bars(start + self.ticks()).len() - pickup_bars as usize;
         info!("{}: playing {} notes", self.name, self.note_count());
 
-        let mut sounding: Vec<u8> = Vec::new();
-        let mut pedals = PedalState::new(self.pedals.clone());
-        let velocities = velocities(&self.events);
-        let ornaments = ornaments(&self.events, &self.meter, &self.keys);
+        let mut sounding: Vec<MidiNote> = Vec::new();
+        let mut pedals = PedalState::new(self.changes.pedals.clone());
+        let velocities = velocities(&self.events, &self.changes.instruments);
+        let ornaments = ornaments(&self.events, &self.meter, &self.changes.keys);
         let mut position = start;
         let mut last_bar_logged: Option<u32> = None;
         let mut finished = true;
@@ -230,13 +233,13 @@ impl Musician {
 
             let mut held_pitches = self.held_at(index);
             held_pitches.extend(self.held_from_graces(index));
-            let mut held = note_numbers(event, &held_pitches);
-            let mut notes = note_numbers(event, event.pitches());
+            let mut held = midi_notes(event, &held_pitches);
+            let mut notes = midi_notes(event, event.pitches());
             let ticks_per_second = 1.0 / self.timeline.tempo(event_start).seconds_per_tick();
             let slide_steps = slide_steps(
                 event,
                 graces.first().or(self.events.get(index + 1)),
-                &note_numbers(event, &self.held_after(index)),
+                &midi_notes(event, &self.held_after(index)),
                 (f64::from(event_start), end.min(grace_start)),
                 ticks_per_second,
             );
@@ -248,31 +251,35 @@ impl Musician {
             let mut ornament_notes: Vec<OrnamentNote> = Vec::new();
             if let Some(ornament) = &ornaments[index] {
                 // Its note is as long as the ornament
-                early.retain(|each| each.number != ornament.note);
+                early.retain(|each| each.note != ornament.note);
                 ornament_notes = ornament.notes(
                     f64::from(event_start),
                     slide_start,
                     ticks_per_second,
                     !self.held_after(index).is_empty(),
                 );
-                let first = ornament_notes.remove(0).number;
+                let first = ornament_notes.remove(0).note;
                 if first != ornament.note {
                     // It starts on a note next to the written one, which then does not sound, even
                     // where a tie would hold it on
-                    held.retain(|&number| number != ornament.note);
+                    held.retain(|&note| note != ornament.note);
                     replace(&mut notes, ornament.note, first);
                 }
             }
-            for &note_number in &sounding {
-                if !held.contains(&note_number) {
-                    self.player.note_off(note_number);
+            for &note in &sounding {
+                if !held.contains(&note) {
+                    self.player.note_off(note);
                 }
             }
+            let instrument = instrument_at(&self.changes.instruments, event_start);
+            self.player.play_as(instrument);
+            let middle_c = middle_c_at(&self.changes.transpositions, event_start);
+            self.player.transpose(middle_c);
             let pedal_change = pedals.before_notes(&mut self.player, position - start);
-            for &note_number in &notes {
-                if !held.contains(&note_number) {
-                    let velocity = own_velocity(event, note_number, velocities[index].velocity);
-                    self.player.note_on(note_number, velocity);
+            for &note in &notes {
+                if !held.contains(&note) {
+                    let velocity = own_velocity(event, note, velocities[index].velocity);
+                    self.player.note_on(note, velocity);
                 }
             }
             if let Some(change) = pedal_change {
@@ -281,7 +288,7 @@ impl Musician {
             sounding = notes;
 
             if let Some(ornament) = &ornaments[index] {
-                let mut chord = note_numbers(event, event.pitches());
+                let mut chord = midi_notes(event, event.pitches());
                 let velocity = own_velocity(event, ornament.note, velocities[index].velocity);
                 for note in &ornament_notes {
                     while !early.is_empty() && early[0].at <= note.at {
@@ -291,9 +298,9 @@ impl Musician {
                         if !finished {
                             break;
                         }
-                        self.player.note_off(ended.number);
-                        sounding.retain(|&number| number != ended.number);
-                        chord.retain(|&number| number != ended.number);
+                        self.player.note_off(ended.note);
+                        sounding.retain(|&note| note != ended.note);
+                        chord.retain(|&note| note != ended.note);
                     }
                     if !finished {
                         break;
@@ -303,7 +310,7 @@ impl Musician {
                         break;
                     }
                     let mut next = chord.clone();
-                    replace(&mut next, ornament.note, note.number);
+                    replace(&mut next, ornament.note, note.note);
                     change_notes(&mut self.player, &sounding, &next, velocity);
                     sounding = next;
                 }
@@ -316,8 +323,8 @@ impl Musician {
                     finished = false;
                     break;
                 }
-                self.player.note_off(ended.number);
-                sounding.retain(|&number| number != ended.number);
+                self.player.note_off(ended.note);
+                sounding.retain(|&note| note != ended.note);
             }
             if !finished {
                 break;
@@ -328,8 +335,8 @@ impl Musician {
                     break;
                 }
                 let velocity = velocities[index].velocity;
-                change_notes(&mut self.player, &sounding, &step.numbers, velocity);
-                sounding = step.numbers;
+                change_notes(&mut self.player, &sounding, &step.notes, velocity);
+                sounding = step.notes;
             }
             if !finished {
                 break;
@@ -340,10 +347,10 @@ impl Musician {
                     break;
                 }
                 // What a tie holds on is as long as the note it is tied to
-                let held_on = note_numbers(event, &self.held_after(index));
-                for &note_number in &sounding {
-                    if !held_on.contains(&note_number) {
-                        self.player.note_off(note_number);
+                let held_on = midi_notes(event, &self.held_after(index));
+                for &note in &sounding {
+                    if !held_on.contains(&note) {
+                        self.player.note_off(note);
                     }
                 }
                 sounding = held_on;
@@ -355,10 +362,10 @@ impl Musician {
                     finished = false;
                     break;
                 }
-                let held_on = note_numbers(event, &self.held_after(index));
-                for &note_number in &sounding {
-                    if !held_on.contains(&note_number) {
-                        self.player.note_off(note_number);
+                let held_on = midi_notes(event, &self.held_after(index));
+                for &note in &sounding {
+                    if !held_on.contains(&note) {
+                        self.player.note_off(note);
                     }
                 }
                 sounding = held_on;
@@ -376,9 +383,9 @@ impl Musician {
                     finished = false;
                     break;
                 };
-                for note_number in held_on {
-                    if !sounding.contains(&note_number) {
-                        sounding.push(note_number);
+                for note in held_on {
+                    if !sounding.contains(&note) {
+                        sounding.push(note);
                     }
                 }
             } else if !pedals.wait_until(event_end, &mut self.player, waiter, &self.timeline) {
@@ -386,8 +393,8 @@ impl Musician {
                 break;
             }
         }
-        for &note_number in &sounding {
-            self.player.note_off(note_number);
+        for &note in &sounding {
+            self.player.note_off(note);
         }
         pedals.lift_all(&mut self.player);
 
@@ -399,37 +406,53 @@ impl Musician {
     }
 }
 
-/// Puts another note number in the place of this one, unless it is there already
-fn replace(numbers: &mut Vec<u8>, old: u8, new: u8) {
-    numbers.retain(|&number| number != old);
-    if !numbers.contains(&new) {
-        numbers.push(new);
+/// The event, which starts at this tick, with its grace notes on the instrument that plays it, and
+/// transposed as it is: they are played before it, where the staff may have others
+fn with_changes_of_graces(event: &Event, start: u32, changes: &StaffChanges) -> Event {
+    let Some(grace) = event.grace() else {
+        return event.clone();
+    };
+    let mut grace = grace.clone();
+    if let Some(first) = grace.notes.first_mut() {
+        *first = first
+            .clone()
+            .with_instrument(instrument_at(&changes.instruments, start))
+            .with_transposition(middle_c_at(&changes.transpositions, start));
+    }
+    event.clone().with_grace(grace)
+}
+
+/// Puts another note in the place of this one, unless it is there already
+fn replace(notes: &mut Vec<MidiNote>, old: MidiNote, new: MidiNote) {
+    notes.retain(|&note| note != old);
+    if !notes.contains(&new) {
+        notes.push(new);
     }
 }
 
-/// A note, by its MIDI number, that ends at this tick, before the others of its chord
+/// A note that ends at this tick, before the others of its chord
 struct NoteEnd {
-    number: u8,
+    note: MidiNote,
     at: f64,
 }
 
 /// Ends the notes that are not among the next ones, and strikes those that are new
-fn change_notes(player: &mut MidiPlayer, sounding: &[u8], next: &[u8], velocity: u8) {
-    for &note_number in sounding {
-        if !next.contains(&note_number) {
-            player.note_off(note_number);
+fn change_notes(player: &mut MidiPlayer, sounding: &[MidiNote], next: &[MidiNote], velocity: u8) {
+    for &note in sounding {
+        if !next.contains(&note) {
+            player.note_off(note);
         }
     }
-    for &note_number in next {
-        if !sounding.contains(&note_number) {
-            player.note_on(note_number, velocity);
+    for &note in next {
+        if !sounding.contains(&note) {
+            player.note_on(note, velocity);
         }
     }
 }
 
 /// Plays these notes from tick `from` to tick `to`, where it is as loud as `before` in front of
-/// them and as `after` at the event that follows them, and waits until then; returns the note
-/// numbers that a tie holds on into `next`, that event, or None when it was stopped
+/// them and as `after` at the event that follows them, and waits until then; returns the
+/// notes that a tie holds on into `next`, that event, or None when it was stopped
 fn play_grace(
     player: &mut MidiPlayer,
     waiter: &mut dyn Waiter,
@@ -438,22 +461,28 @@ fn play_grace(
     (notes, next): (&[Event], Option<&Event>),
     (from, to): (f64, f64),
     (before, after): (f64, f64),
-) -> Option<Vec<u8>> {
+) -> Option<Vec<MidiNote>> {
     let total = f64::from(written_ticks(notes));
     let mut done = 0;
-    let mut held: Vec<u8> = Vec::new();
-    let velocities = grace_velocities(notes, before, after);
+    let mut held: Vec<MidiNote> = Vec::new();
+    let velocities = grace_velocities(notes, before, after, player.instrument());
     for (index, note) in notes.iter().enumerate() {
-        let mut numbers = note_numbers(note, note.pitches());
-        for &note_number in &numbers {
-            if !held.contains(&note_number) {
-                let velocity = own_velocity(note, note_number, velocities[index]);
-                player.note_on(note_number, velocity);
+        if let Some(instrument) = note.instrument() {
+            player.play_as(instrument);
+        }
+        if let Some(middle_c) = note.transposition() {
+            player.transpose(middle_c);
+        }
+        let mut sounding = midi_notes(note, note.pitches());
+        for &each in &sounding {
+            if !held.contains(&each) {
+                let velocity = own_velocity(note, each, velocities[index]);
+                player.note_on(each, velocity);
             }
         }
         let next = notes.get(index + 1).or(next);
         held = match next {
-            Some(next) => note_numbers(note, &note.held_into(next)),
+            Some(next) => midi_notes(note, &note.held_into(next)),
             None => Vec::new(),
         };
         let start = from + (to - from) * f64::from(done) / total;
@@ -480,8 +509,8 @@ fn play_grace(
             if !goes_on {
                 break;
             }
-            player.note_off(ended.number);
-            numbers.retain(|&number| number != ended.number);
+            player.note_off(ended.note);
+            sounding.retain(|&each| each != ended.note);
         }
         let times = (start, sound_end);
         for step in slide_steps(note, next, &held, times, 1.0 / seconds_per_tick) {
@@ -489,21 +518,21 @@ fn play_grace(
             if !goes_on {
                 break;
             }
-            change_notes(player, &numbers, &step.numbers, velocities[index]);
-            numbers = step.numbers;
+            change_notes(player, &sounding, &step.notes, velocities[index]);
+            sounding = step.notes;
         }
         goes_on = goes_on && pedals.wait_until(sound_end, player, waiter, timeline);
-        for &note_number in &numbers {
-            if !goes_on || !held.contains(&note_number) {
-                player.note_off(note_number);
+        for &each in &sounding {
+            if !goes_on || !held.contains(&each) {
+                player.note_off(each);
             }
         }
         if goes_on && sound_end < end {
             goes_on = pedals.wait_until(end, player, waiter, timeline);
         }
         if !goes_on {
-            for &note_number in &held {
-                player.note_off(note_number);
+            for &each in &held {
+                player.note_off(each);
             }
             return None;
         }
@@ -517,7 +546,7 @@ fn play_grace(
 /// None where the chord slides, as each of its notes goes on to the next chord there
 fn early_ends(
     event: &Event,
-    held: &[u8],
+    held: &[MidiNote],
     (start, ticks): (f64, f64),
     seconds_per_tick: f64,
     end: f64,
@@ -527,9 +556,9 @@ fn early_ends(
         return early;
     }
     let full = Duration::from_secs_f64(ticks * seconds_per_tick);
-    for number in note_numbers(event, event.pitches()) {
-        let mut articulations = own_articulations(event, number);
-        if articulations.is_empty() || held.contains(&number) {
+    for note in midi_notes(event, event.pitches()) {
+        let mut articulations = own_articulations(event, note);
+        if articulations.is_empty() || held.contains(&note) {
             continue;
         }
         articulations.extend(event.articulations());
@@ -540,7 +569,7 @@ fn early_ends(
             while place < early.len() && early[place].at <= at {
                 place += 1;
             }
-            early.insert(place, NoteEnd { number, at });
+            early.insert(place, NoteEnd { note, at });
         }
     }
     early
@@ -590,17 +619,17 @@ fn written_ticks(notes: &[Event]) -> u32 {
     ticks
 }
 
-/// The MIDI note numbers of these pitches of `event`, or of the drums written there, each one once:
-/// C sharp and D flat share one, and so do the hi-hat and the closed hi-hat
-fn note_numbers(event: &Event, pitches: &[Pitch]) -> Vec<u8> {
-    let mut numbers: Vec<u8> = Vec::new();
+/// These pitches of `event` as MIDI has them, or the drums written there, each one once: C sharp
+/// and D flat are the same there, and so are the hi-hat and the closed hi-hat
+fn midi_notes(event: &Event, pitches: &[Pitch]) -> Vec<MidiNote> {
+    let mut notes: Vec<MidiNote> = Vec::new();
     for &pitch in pitches {
-        let number = event.midi_note_number(pitch);
-        if !numbers.contains(&number) {
-            numbers.push(number);
+        let note = event.midi_note(pitch);
+        if !notes.contains(&note) {
+            notes.push(note);
         }
     }
-    numbers
+    notes
 }
 
 /// On a thread of its own a musician plays the whole part
