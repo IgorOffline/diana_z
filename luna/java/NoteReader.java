@@ -368,7 +368,10 @@ final class NoteReader {
     if (Tree.has(mark.text()) || Tree.has(mark.tremolo()) || Tree.has(mark.slurSign())) {
       return true;
     }
-    Token sign = !Tree.has(mark.sided()) ? mark.start : mark.sided().stop;
+    return isForGraceNotes(!Tree.has(mark.sided()) ? mark.start : mark.sided().stop);
+  }
+
+  private static boolean isForGraceNotes(Token sign) {
     switch (sign.getType()) {
       case LunaLexer.SLUR_LABEL:
       case LunaLexer.TIE:

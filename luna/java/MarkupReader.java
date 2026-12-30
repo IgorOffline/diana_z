@@ -234,9 +234,13 @@ final class MarkupReader {
   }
 
   /** \musicglyph "scripts.segno" -> the diana_music TextSign for it */
+  // The name in the quotes, as in \\musicglyph "scripts.segno"
+  private static String quoted(String text) {
+    return text.substring(text.indexOf('"') + 1, text.length() - 1);
+  }
+
   private static String glyph(Token token) {
-    String text = token.getText();
-    switch (text.substring(text.indexOf('"') + 1, text.length() - 1)) {
+    switch (quoted(token.getText())) {
       case "accidentals.flat":
         return accidental("\\flat");
       case "accidentals.natural":

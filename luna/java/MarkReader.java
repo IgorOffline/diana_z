@@ -194,41 +194,50 @@ final class MarkReader {
       MarkTokenGroup tokens, MarkGroup marks, int note, List<LunaParser.NoteSignContext> signs) {
     List<Token> articulations = new ArrayList<Token>();
     for (LunaParser.NoteSignContext one : signs) {
-      Token sign = one.stop;
-      Optional<Boolean> isAbove = isAbove(one.start);
-      switch (sign.getType()) {
-        case LunaLexer.FERMATA:
-          checkOnce(sign, tokens.fermata, "fermata");
-          tokens.fermata = Optional.of(sign);
-          marks.fermata = Optional.of(fermata(sign));
-          addSide(marks.sides, "Fermata", isAbove);
-          break;
-        case LunaLexer.DOWN_BOW:
-        case LunaLexer.UP_BOW:
-          checkOnce(sign, tokens.bow, "bow stroke");
-          tokens.bow = Optional.of(sign);
-          marks.bow = Optional.of(bow(sign));
-          addSide(marks.sides, "Bow", isAbove);
-          break;
-        case LunaLexer.TECHNIQUE:
-          checkOnce(sign, sameText(tokens.techniques, sign), sign.getText());
-          tokens.techniques.add(sign);
-          String technique = technique(sign);
-          checkSide(sign, technique, isAbove);
-          addSide(marks.sides, "Technique(Technique::" + technique + ")", isAbove);
-          marks.noteTechniques.add(new NoteTechnique(note, technique));
-          break;
-        default:
-          String name = articulation(sign);
-          if (sameKind(articulations, sign).isPresent()) {
-            throw CompileError.at(
-                sign, "a note in a chord has at most one " + name.toLowerCase(Locale.ROOT));
-          }
-          articulations.add(sign);
-          addSide(marks.sides, "NoteArticulation(" + marks.noteArticulations.size() + ")", isAbove);
-          marks.noteArticulations.add(new NoteArticulation(note, name));
-          break;
-      }
+      addNoteSign(tokens, marks, note, articulations, one.stop, isAbove(one.start));
+    }
+  }
+
+  /** One sign of the note; articulations has those of the note so far */
+  private static void addNoteSign(
+      MarkTokenGroup tokens,
+      MarkGroup marks,
+      int note,
+      List<Token> articulations,
+      Token sign,
+      Optional<Boolean> isAbove) {
+    switch (sign.getType()) {
+      case LunaLexer.FERMATA:
+        checkOnce(sign, tokens.fermata, "fermata");
+        tokens.fermata = Optional.of(sign);
+        marks.fermata = Optional.of(fermata(sign));
+        addSide(marks.sides, "Fermata", isAbove);
+        return;
+      case LunaLexer.DOWN_BOW:
+      case LunaLexer.UP_BOW:
+        checkOnce(sign, tokens.bow, "bow stroke");
+        tokens.bow = Optional.of(sign);
+        marks.bow = Optional.of(bow(sign));
+        addSide(marks.sides, "Bow", isAbove);
+        return;
+      case LunaLexer.TECHNIQUE:
+        checkOnce(sign, sameText(tokens.techniques, sign), sign.getText());
+        tokens.techniques.add(sign);
+        String technique = technique(sign);
+        checkSide(sign, technique, isAbove);
+        addSide(marks.sides, "Technique(Technique::" + technique + ")", isAbove);
+        marks.noteTechniques.add(new NoteTechnique(note, technique));
+        return;
+      default:
+        String name = articulation(sign);
+        if (sameKind(articulations, sign).isPresent()) {
+          throw CompileError.at(
+              sign, "a note in a chord has at most one " + name.toLowerCase(Locale.ROOT));
+        }
+        articulations.add(sign);
+        addSide(marks.sides, "NoteArticulation(" + marks.noteArticulations.size() + ")", isAbove);
+        marks.noteArticulations.add(new NoteArticulation(note, name));
+        return;
     }
   }
 

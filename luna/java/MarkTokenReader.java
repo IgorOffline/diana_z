@@ -47,159 +47,221 @@ final class MarkTokenReader {
             "a \\rest makes one note a rest at its height, so it comes right after that note and"
                 + " its length, like c4\\rest or c4\\rest\\p");
       }
-      String kind = token.getText();
-      Optional<Token> before;
-      switch (token.getType()) {
-        case LunaLexer.TIE:
-          before = marks.tie;
-          marks.tie = Optional.of(token);
-          break;
-        case LunaLexer.BEND:
-          before = marks.bend;
-          marks.bend = Optional.of(token);
-          kind = "\\bendAfter";
-          break;
-        case LunaLexer.OPEN_TIE_AFTER:
-          before = marks.openTieAfter;
-          marks.openTieAfter = Optional.of(token);
-          break;
-        case LunaLexer.OPEN_TIE_BEFORE:
-          before = marks.openTieBefore;
-          marks.openTieBefore = Optional.of(token);
-          break;
-        case LunaLexer.ARPEGGIO:
-          before = marks.arpeggio;
-          marks.arpeggio = Optional.of(token);
-          break;
-        case LunaLexer.HARMONIC:
-          before = marks.harmonic;
-          marks.harmonic = Optional.of(token);
-          break;
-        case LunaLexer.GLISSANDO:
-          before = marks.slide;
-          marks.slide = Optional.of(token);
-          break;
-        case LunaLexer.TRILL_START:
-          before = marks.trill.start;
-          marks.trill.start = Optional.of(token);
-          break;
-        case LunaLexer.TRILL_END:
-          before = marks.trill.end;
-          marks.trill.end = Optional.of(token);
-          break;
-        case LunaLexer.LINE_START:
-          before = marks.words.start;
-          marks.words.start = Optional.of(token);
-          marks.wordsWithLine = Optional.of(MarkReader.wordsBefore(mark, token));
-          break;
-        case LunaLexer.LINE_END:
-          before = marks.words.end;
-          marks.words.end = Optional.of(token);
-          break;
-        case LunaLexer.BEAM_START:
-          before = marks.beamStart;
-          marks.beamStart = Optional.of(token);
-          break;
-        case LunaLexer.BEAM_END:
-          before = marks.beamEnd;
-          marks.beamEnd = Optional.of(token);
-          break;
-        case LunaLexer.NO_BEAM:
-          before = marks.noBeam;
-          marks.noBeam = Optional.of(token);
-          break;
-        case LunaLexer.MELISMA_START:
-          before = marks.melismaStart;
-          marks.melismaStart = Optional.of(token);
-          break;
-        case LunaLexer.MELISMA_END:
-          before = marks.melismaEnd;
-          marks.melismaEnd = Optional.of(token);
-          break;
-        case LunaLexer.HAIRPIN_END:
-          before = marks.hairpinEnd;
-          marks.hairpinEnd = Optional.of(token);
-          break;
-        case LunaLexer.PEDAL_DOWN:
-          before = MarkReader.sameText(marks.pedalsDown, token);
-          marks.pedalsDown.add(token);
-          break;
-        case LunaLexer.PEDAL_UP:
-          before = MarkReader.sameText(marks.pedalsUp, token);
-          marks.pedalsUp.add(token);
-          break;
-        case LunaLexer.DYNAMIC:
-          kind = "dynamic";
-          before = marks.dynamic;
-          marks.dynamic = Optional.of(token);
-          break;
-        case LunaLexer.CRESCENDO:
-        case LunaLexer.DECRESCENDO:
-        case LunaLexer.HAIRPIN_WORD:
-          kind = "\\<, \\>, \\cresc, \\decresc or \\dim";
-          before = marks.hairpin;
-          marks.hairpin = Optional.of(token);
-          break;
-        case LunaLexer.FERMATA:
-          kind = "fermata";
-          before = marks.fermata;
-          marks.fermata = Optional.of(token);
-          break;
-        case LunaLexer.TREMOLO:
-          before = marks.tremolo;
-          marks.tremolo = Optional.of(token);
-          break;
-        case LunaLexer.DOWN_BOW:
-        case LunaLexer.UP_BOW:
-          kind = "bow stroke";
-          before = marks.bow;
-          marks.bow = Optional.of(token);
-          break;
-        case LunaLexer.FINGER:
-        case LunaLexer.THUMB:
-          before = Optional.empty();
-          marks.fingers.add(token);
-          break;
-        case LunaLexer.PLUCK:
-          kind = "\\rightHandFinger";
-          before = marks.pluck;
-          marks.pluck = Optional.of(token);
-          break;
-        case LunaLexer.STRING_NUMBER:
-          kind = "string";
-          before = marks.stringNumber;
-          marks.stringNumber = Optional.of(token);
-          break;
-        case LunaLexer.OVER:
-          before = Optional.empty();
-          marks.textsOver.add(mark.text());
-          break;
-        case LunaLexer.UNDER:
-          before = Optional.empty();
-          marks.textsUnder.add(mark.text());
-          break;
-        case LunaLexer.TECHNIQUE:
-          before = MarkReader.sameText(marks.techniques, token);
-          marks.techniques.add(token);
-          break;
-        default:
-          before = MarkReader.sameKind(marks.articulations, token);
-          marks.articulations.add(token);
-          break;
-      }
+      Optional<Token> before = sameAs(marks, token);
+      add(marks, mark, token);
       if (before.isPresent()) {
         throw CompileError.at(
             token,
             "a "
                 + owner
                 + " has at most one "
-                + kind
-                + (before.get().getText().equals(kind)
+                + kind(token)
+                + (before.get().getText().equals(kind(token))
                     ? ""
                     : ", and this one has " + before.get().getText() + " already"));
       }
     }
     return marks;
+  }
+
+  /** The sign of this kind that the group has already, which there may be only one of */
+  private static Optional<Token> sameAs(MarkTokenGroup marks, Token token) {
+    switch (token.getType()) {
+      case LunaLexer.TIE:
+        return marks.tie;
+      case LunaLexer.BEND:
+        return marks.bend;
+      case LunaLexer.OPEN_TIE_AFTER:
+        return marks.openTieAfter;
+      case LunaLexer.OPEN_TIE_BEFORE:
+        return marks.openTieBefore;
+      case LunaLexer.ARPEGGIO:
+        return marks.arpeggio;
+      case LunaLexer.HARMONIC:
+        return marks.harmonic;
+      case LunaLexer.GLISSANDO:
+        return marks.slide;
+      case LunaLexer.TRILL_START:
+        return marks.trill.start;
+      case LunaLexer.TRILL_END:
+        return marks.trill.end;
+      case LunaLexer.LINE_START:
+        return marks.words.start;
+      case LunaLexer.LINE_END:
+        return marks.words.end;
+      case LunaLexer.BEAM_START:
+        return marks.beamStart;
+      case LunaLexer.BEAM_END:
+        return marks.beamEnd;
+      case LunaLexer.NO_BEAM:
+        return marks.noBeam;
+      case LunaLexer.MELISMA_START:
+        return marks.melismaStart;
+      case LunaLexer.MELISMA_END:
+        return marks.melismaEnd;
+      case LunaLexer.HAIRPIN_END:
+        return marks.hairpinEnd;
+      case LunaLexer.PEDAL_DOWN:
+        return MarkReader.sameText(marks.pedalsDown, token);
+      case LunaLexer.PEDAL_UP:
+        return MarkReader.sameText(marks.pedalsUp, token);
+      case LunaLexer.DYNAMIC:
+        return marks.dynamic;
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
+        return marks.hairpin;
+      case LunaLexer.FERMATA:
+        return marks.fermata;
+      case LunaLexer.TREMOLO:
+        return marks.tremolo;
+      case LunaLexer.DOWN_BOW:
+      case LunaLexer.UP_BOW:
+        return marks.bow;
+      case LunaLexer.PLUCK:
+        return marks.pluck;
+      case LunaLexer.STRING_NUMBER:
+        return marks.stringNumber;
+      case LunaLexer.FINGER:
+      case LunaLexer.THUMB:
+      case LunaLexer.OVER:
+      case LunaLexer.UNDER:
+        // A note may have many of these
+        return Optional.empty();
+      case LunaLexer.TECHNIQUE:
+        return MarkReader.sameText(marks.techniques, token);
+      default:
+        return MarkReader.sameKind(marks.articulations, token);
+    }
+  }
+
+  /** The name of this kind of sign, for the error when there are two */
+  private static String kind(Token token) {
+    switch (token.getType()) {
+      case LunaLexer.BEND:
+        return "\\bendAfter";
+      case LunaLexer.DYNAMIC:
+        return "dynamic";
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
+        return "\\<, \\>, \\cresc, \\decresc or \\dim";
+      case LunaLexer.FERMATA:
+        return "fermata";
+      case LunaLexer.DOWN_BOW:
+      case LunaLexer.UP_BOW:
+        return "bow stroke";
+      case LunaLexer.PLUCK:
+        return "\\rightHandFinger";
+      case LunaLexer.STRING_NUMBER:
+        return "string";
+      default:
+        return token.getText();
+    }
+  }
+
+  /** Puts the sign into its place in the group */
+  private static void add(MarkTokenGroup marks, LunaParser.MarkContext mark, Token token) {
+    switch (token.getType()) {
+      case LunaLexer.TIE:
+        marks.tie = Optional.of(token);
+        return;
+      case LunaLexer.BEND:
+        marks.bend = Optional.of(token);
+        return;
+      case LunaLexer.OPEN_TIE_AFTER:
+        marks.openTieAfter = Optional.of(token);
+        return;
+      case LunaLexer.OPEN_TIE_BEFORE:
+        marks.openTieBefore = Optional.of(token);
+        return;
+      case LunaLexer.ARPEGGIO:
+        marks.arpeggio = Optional.of(token);
+        return;
+      case LunaLexer.HARMONIC:
+        marks.harmonic = Optional.of(token);
+        return;
+      case LunaLexer.GLISSANDO:
+        marks.slide = Optional.of(token);
+        return;
+      case LunaLexer.TRILL_START:
+        marks.trill.start = Optional.of(token);
+        return;
+      case LunaLexer.TRILL_END:
+        marks.trill.end = Optional.of(token);
+        return;
+      case LunaLexer.LINE_START:
+        marks.words.start = Optional.of(token);
+        marks.wordsWithLine = Optional.of(MarkReader.wordsBefore(mark, token));
+        return;
+      case LunaLexer.LINE_END:
+        marks.words.end = Optional.of(token);
+        return;
+      case LunaLexer.BEAM_START:
+        marks.beamStart = Optional.of(token);
+        return;
+      case LunaLexer.BEAM_END:
+        marks.beamEnd = Optional.of(token);
+        return;
+      case LunaLexer.NO_BEAM:
+        marks.noBeam = Optional.of(token);
+        return;
+      case LunaLexer.MELISMA_START:
+        marks.melismaStart = Optional.of(token);
+        return;
+      case LunaLexer.MELISMA_END:
+        marks.melismaEnd = Optional.of(token);
+        return;
+      case LunaLexer.HAIRPIN_END:
+        marks.hairpinEnd = Optional.of(token);
+        return;
+      case LunaLexer.PEDAL_DOWN:
+        marks.pedalsDown.add(token);
+        return;
+      case LunaLexer.PEDAL_UP:
+        marks.pedalsUp.add(token);
+        return;
+      case LunaLexer.DYNAMIC:
+        marks.dynamic = Optional.of(token);
+        return;
+      case LunaLexer.CRESCENDO:
+      case LunaLexer.DECRESCENDO:
+      case LunaLexer.HAIRPIN_WORD:
+        marks.hairpin = Optional.of(token);
+        return;
+      case LunaLexer.FERMATA:
+        marks.fermata = Optional.of(token);
+        return;
+      case LunaLexer.TREMOLO:
+        marks.tremolo = Optional.of(token);
+        return;
+      case LunaLexer.DOWN_BOW:
+      case LunaLexer.UP_BOW:
+        marks.bow = Optional.of(token);
+        return;
+      case LunaLexer.FINGER:
+      case LunaLexer.THUMB:
+        marks.fingers.add(token);
+        return;
+      case LunaLexer.PLUCK:
+        marks.pluck = Optional.of(token);
+        return;
+      case LunaLexer.STRING_NUMBER:
+        marks.stringNumber = Optional.of(token);
+        return;
+      case LunaLexer.OVER:
+        marks.textsOver.add(mark.text());
+        return;
+      case LunaLexer.UNDER:
+        marks.textsUnder.add(mark.text());
+        return;
+      case LunaLexer.TECHNIQUE:
+        marks.techniques.add(token);
+        return;
+      default:
+        marks.articulations.add(token);
+        return;
+    }
   }
 
   /** An \after has a length and then one sign: a dynamic, or the start or end of a hairpin */
@@ -225,7 +287,10 @@ final class MarkTokenReader {
               + ctx.mark(1).getText()
               + ", as in \\after 8 \\f \\after 8 \\> c4");
     }
-    LunaParser.MarkContext mark = ctx.mark(0);
+    checkAfterSign(ctx.mark(0));
+  }
+
+  private static void checkAfterSign(LunaParser.MarkContext mark) {
     switch (mark.start.getType()) {
       case LunaLexer.DYNAMIC:
       case LunaLexer.CRESCENDO:

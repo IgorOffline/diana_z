@@ -227,7 +227,10 @@ final class DrumReader {
     if (isWithoutPlace(drum)) {
       return Optional.empty();
     }
-    String name = drum.drum.get();
+    return sign(drum.drum.get());
+  }
+
+  private static Optional<String> sign(String name) {
     switch (name) {
       case "ShortGuiro":
         return Optional.of("\\staccato");
@@ -238,8 +241,12 @@ final class DrumReader {
       case "SplashHiHat":
         return Optional.of("\\open");
       default:
-        break;
+        return signByStart(name);
     }
+  }
+
+  // MuteCuica and the like are stopped, OpenTriangle and the like open
+  private static Optional<String> signByStart(String name) {
     if (name.startsWith("Mute")) {
       return Optional.of("\\stopped");
     }
@@ -249,25 +256,28 @@ final class DrumReader {
   /** The signs after a drum, or after several that are struck together */
   static void checkMarks(List<Pitch> drums, List<LunaParser.MarkContext> marks) {
     for (LunaParser.MarkContext mark : marks) {
-      Token sign = !Tree.has(mark.sided()) ? mark.start : mark.sided().stop;
-      switch (sign.getType()) {
-        case LunaLexer.PLACED_REST:
-          throw CompileError.at(sign, "a rest cannot be at the height of a drum: write r4");
-        case LunaLexer.GLISSANDO:
-        case LunaLexer.BEND:
-        case LunaLexer.ARPEGGIO:
-        case LunaLexer.HARMONIC:
-        case LunaLexer.STRING_NUMBER:
-        case LunaLexer.PLUCK:
-          throw notForDrums(sign);
-        case LunaLexer.TECHNIQUE:
-        case LunaLexer.STACCATO:
-        case LunaLexer.TENUTO:
-          checkOwnSign(drums, sign);
-          break;
-        default:
-          break;
-      }
+      checkMark(drums, !Tree.has(mark.sided()) ? mark.start : mark.sided().stop);
+    }
+  }
+
+  private static void checkMark(List<Pitch> drums, Token sign) {
+    switch (sign.getType()) {
+      case LunaLexer.PLACED_REST:
+        throw CompileError.at(sign, "a rest cannot be at the height of a drum: write r4");
+      case LunaLexer.GLISSANDO:
+      case LunaLexer.BEND:
+      case LunaLexer.ARPEGGIO:
+      case LunaLexer.HARMONIC:
+      case LunaLexer.STRING_NUMBER:
+      case LunaLexer.PLUCK:
+        throw notForDrums(sign);
+      case LunaLexer.TECHNIQUE:
+      case LunaLexer.STACCATO:
+      case LunaLexer.TENUTO:
+        checkOwnSign(drums, sign);
+        return;
+      default:
+        return;
     }
   }
 

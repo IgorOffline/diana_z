@@ -91,25 +91,29 @@ final class HeaderReader {
       if (isOption || instrument.isPresent() && field == instrument.get()) {
         continue;
       }
-      switch (field.name.getText()) {
-        case "instrumentName":
-          name.full = NameReader.words(field, "Violin");
-          break;
-        case "shortInstrumentName":
-          name.shortened = NameReader.words(field, "Vln.");
-          break;
-        default:
-          throw CompileError.at(
-              field.name,
-              "'"
-                  + field.name.getText()
-                  + "' is not supported in a \\with: only instrumentName,"
-                  + " shortInstrumentName, midiInstrument, drumStyleTable,"
-                  + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
-                  + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
-      }
+      addName(name, field);
     }
     return name;
+  }
+
+  private static void addName(InstrumentName name, LunaParser.FieldContext field) {
+    switch (field.name.getText()) {
+      case "instrumentName":
+        name.full = NameReader.words(field, "Violin");
+        return;
+      case "shortInstrumentName":
+        name.shortened = NameReader.words(field, "Vln.");
+        return;
+      default:
+        throw CompileError.at(
+            field.name,
+            "'"
+                + field.name.getText()
+                + "' is not supported in a \\with: only instrumentName,"
+                + " shortInstrumentName, midiInstrument, drumStyleTable,"
+                + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
+                + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
+    }
   }
 
   private static void checkOnce(List<LunaParser.FieldContext> fields, String where) {

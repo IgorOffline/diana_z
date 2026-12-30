@@ -50,7 +50,11 @@ final class TextStyle {
 
   /** The same with one more command, such as \bold; the last one of a kind counts */
   TextStyle with(String command, Token token) {
-    TextStyle style = copy();
+    return with(copy(), command, token);
+  }
+
+  // The style is a copy of this one, which the command changes
+  private TextStyle with(TextStyle style, String command, Token token) {
     switch (command) {
       case "\\bold":
         style.isBold = true;

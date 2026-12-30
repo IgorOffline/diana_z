@@ -112,7 +112,12 @@ class LicenseReader
     string Name()
     {
         if (words.Count == 0) throw new FormatException();
-        string word = words.Dequeue();
+        return Name(words.Dequeue());
+    }
+
+    // The word, which may not be one of the signs between names
+    static string Name(string word)
+    {
         switch (word)
         {
             case "(":

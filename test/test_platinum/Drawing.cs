@@ -452,6 +452,12 @@ public class Drawing
         if (name.StartsWith("small ") && name.Length == 7) return "E88" + name[6];
         if (name.StartsWith("rest sign ")) return "E4E" + name[10];
         if (name.StartsWith("letter ")) return ((int)name[7]).ToString("X");
+        return NamedCode(name);
+    }
+
+    // The code of a glyph whose whole name is known
+    static string NamedCode(string name)
+    {
         switch (name)
         {
             case "percent": return "E500";

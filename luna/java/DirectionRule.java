@@ -45,7 +45,6 @@ final class DirectionRule {
   }
 
   private static boolean canHave(Event event, String sign) {
-    MarkGroup marks = event.marks;
     switch (sign) {
       case "TupletNumber":
       case "TupletBracket":
@@ -55,23 +54,23 @@ final class DirectionRule {
       case "Rest":
         return event instanceof Rest;
       case "Beam":
-        return SpanCheck.isShort(event) || marks.tremoloPlace.isPresent();
+        return SpanCheck.isShort(event) || event.marks.tremoloPlace.isPresent();
       case "Slur":
-        return startsSlur(marks, false);
+        return startsSlur(event.marks, false);
       case "PhrasingSlur":
-        return startsSlur(marks, true);
+        return startsSlur(event.marks, true);
       case "Script":
         // Some drums have signs of their own; those of an R1 are of another kind
         return isDrum(event) || hasScript(event);
       case "Fingering":
-        return !marks.fingers.isEmpty() || !marks.noteFingers.isEmpty();
+        return !event.marks.fingers.isEmpty() || !event.marks.noteFingers.isEmpty();
       case "TextScript":
-        boolean hasText = !marks.textsOver.isEmpty() || !marks.textsUnder.isEmpty();
+        boolean hasText = !event.marks.textsOver.isEmpty() || !event.marks.textsUnder.isEmpty();
         return hasText && !(event instanceof BarRest);
       case "DynamicText":
-        return marks.dynamic.isPresent();
+        return event.marks.dynamic.isPresent();
       case "Hairpin":
-        return marks.hairpin.isPresent();
+        return event.marks.hairpin.isPresent();
       case "BreathingSign":
         // It comes after the note, and what is right before the note is not for it
         return false;
@@ -219,7 +218,11 @@ final class DirectionRule {
     if (!size.isPresent()) {
       return 0;
     }
-    switch (lastWord(size.get())) {
+    return steps(lastWord(size.get()));
+  }
+
+  private static int steps(String size) {
+    switch (size) {
       case "\\teeny":
         return -3;
       case "\\tiny":
