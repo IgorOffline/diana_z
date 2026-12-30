@@ -4,8 +4,8 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
 import luna.Music.Event;
-import luna.Music.Length;
 import luna.Music.Note;
+import luna.Timing.Length;
 
 /**
  * Reads what a \repeat tremolo repeats: one note, which becomes one like c4:16, or two that it goes

@@ -4,54 +4,38 @@ import compiler.RustName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
+import luna.Marking.StaffSignChange;
+import luna.Marking.TextPart;
 import luna.Music.Again;
 import luna.Music.BarRest;
-import luna.Music.BeamRule;
-import luna.Music.Block;
-import luna.Music.ChangeGroup;
-import luna.Music.ChordLine;
-import luna.Music.ChordName;
-import luna.Music.Clef;
-import luna.Music.Ending;
 import luna.Music.Event;
 import luna.Music.Grace;
-import luna.Music.Header;
-import luna.Music.InstrumentName;
-import luna.Music.Key;
-import luna.Music.LaterMark;
-import luna.Music.Length;
-import luna.Music.MarkGroup;
-import luna.Music.NameChange;
 import luna.Music.Note;
-import luna.Music.NoteArticulation;
-import luna.Music.NoteFinger;
-import luna.Music.NotePluck;
-import luna.Music.NoteString;
-import luna.Music.NoteTechnique;
-import luna.Music.PianoStaff;
 import luna.Music.Pitch;
-import luna.Music.RaisedStep;
 import luna.Music.RehearsalMark;
 import luna.Music.Rest;
-import luna.Music.Score;
-import luna.Music.ShownAccidental;
-import luna.Music.SignSide;
-import luna.Music.SignStyle;
 import luna.Music.Skip;
-import luna.Music.SlurPoint;
-import luna.Music.Staff;
-import luna.Music.StaffGroup;
-import luna.Music.StaffSignChange;
-import luna.Music.Syllable;
-import luna.Music.Tempo;
-import luna.Music.TextPart;
-import luna.Music.Time;
-import luna.Music.TrillNote;
-import luna.Music.Tuplet;
-import luna.Music.VerseNumber;
+import luna.Sheet.Block;
+import luna.Sheet.ChangeGroup;
+import luna.Sheet.ChordLine;
+import luna.Sheet.ChordName;
+import luna.Sheet.Clef;
+import luna.Sheet.Ending;
+import luna.Sheet.Header;
+import luna.Sheet.InstrumentName;
+import luna.Sheet.Key;
+import luna.Sheet.NameChange;
+import luna.Sheet.PianoStaff;
+import luna.Sheet.RaisedStep;
+import luna.Sheet.Score;
+import luna.Sheet.Staff;
+import luna.Sheet.StaffGroup;
+import luna.Sheet.Time;
+import luna.Timing.BeamRule;
+import luna.Timing.Length;
+import luna.Timing.Tempo;
+import luna.Timing.Tuplet;
 
 /**
  * Writes checked music as Rust functions, without any checks of its own: music d_major_scale { d4 e
@@ -61,7 +45,9 @@ import luna.Music.VerseNumber;
 public class RustMusic {
 
   /** diana_music names the emitted code uses, for the `use diana_music::{...}` line */
-  private final Set<String> imports;
+  final Set<String> imports;
+
+  final RustMark rustMark = new RustMark(this);
 
   public RustMusic(Set<String> imports) {
     this.imports = imports;
@@ -145,7 +131,7 @@ public class RustMusic {
   }
 
   /** ChordName::of("D", Accidental::Natural).with_quality("m").with_raised_words("7") */
-  private String chordName(ChordName name) {
+  String chordName(ChordName name) {
     imports.add("ChordName");
     if (name.root == null) {
       return "ChordName::no_chord()";
@@ -196,7 +182,7 @@ public class RustMusic {
   }
 
   private String nameParts(List<TextPart> words) {
-    return words.isEmpty() ? "Vec::new()" : textParts(words);
+    return words.isEmpty() ? "Vec::new()" : rustMark.textParts(words);
   }
 
   private List<String> heading(Header header) {
@@ -278,7 +264,7 @@ public class RustMusic {
    * for a whole bar; Event::again(Again { ... }) for the sign of a \repeat percent; then its
    * changes and marks
    */
-  private String event(Event event) {
+  String event(Event event) {
     if (event instanceof Again) {
       imports.addAll(Arrays.asList("Again", "AgainSign"));
       Again again = (Again) event;
@@ -290,7 +276,7 @@ public class RustMusic {
           + again.sign
           + " })"
           + changes(event.changes)
-          + lyrics(event);
+          + rustMark.lyrics(event);
     }
     if (event instanceof BarRest) {
       BarRest rest = (BarRest) event;
@@ -299,9 +285,9 @@ public class RustMusic {
           + time(rest.time)
           + ")"
           + changes(event.changes)
-          + marks(event)
-          + sides(event.changes.sides)
-          + styles(event.changes.styles)
+          + rustMark.marks(event)
+          + rustMark.sides(event.changes.sides)
+          + rustMark.styles(event.changes.styles)
           + (rest.goesOn ? ".going_on(" + rest.isCompressed + ")" : "");
     }
     if (!(event instanceof Note)) {
@@ -310,9 +296,9 @@ public class RustMusic {
           + length(event.length)
           + ")"
           + changes(event.changes)
-          + marks(event)
-          + sides(event.changes.sides)
-          + styles(event.changes.styles)
+          + rustMark.marks(event)
+          + rustMark.sides(event.changes.sides)
+          + rustMark.styles(event.changes.styles)
           + (height == null ? "" : ".at_pitch(" + pitch(height) + ")");
     }
     Note note = (Note) event;
@@ -336,9 +322,9 @@ public class RustMusic {
         + length(note.length)
         + ")"
         + changes(event.changes)
-        + marks(event)
-        + sides(event.changes.sides)
-        + styles(event.changes.styles);
+        + rustMark.marks(event)
+        + rustMark.sides(event.changes.sides)
+        + rustMark.styles(event.changes.styles);
   }
 
   /**
@@ -365,7 +351,7 @@ public class RustMusic {
         rust +=
             tempo.words.size() == 1 && isUsual
                 ? ".with_tempo_words(\"" + first.words + "\")"
-                : ".with_styled_tempo_words(" + textParts(tempo.words) + ")";
+                : ".with_styled_tempo_words(" + rustMark.textParts(tempo.words) + ")";
       }
     }
     if (changes.key != null) {
@@ -380,7 +366,7 @@ public class RustMusic {
       imports.addAll(Arrays.asList("Time", "Duration"));
       rust += ".with_time(" + time(changes.time) + ")";
     }
-    rust += changes.startWords == null ? "" : wordsAt("before", changes.startWords);
+    rust += changes.startWords == null ? "" : rustMark.wordsAt("before", changes.startWords);
     if (changes.mark != null) {
       RehearsalMark mark = changes.mark;
       if (mark.words == null) {
@@ -388,7 +374,7 @@ public class RustMusic {
       } else if (mark.words.size() == 1 && mark.words.get(0).isPlain()) {
         rust += ".with_mark_words(\"" + mark.words.get(0).words + "\")";
       } else {
-        rust += ".with_styled_mark_words(" + textParts(mark.words) + ")";
+        rust += ".with_styled_mark_words(" + rustMark.textParts(mark.words) + ")";
       }
     }
     rust += changes.numericTimes == null ? "" : ".with_numeric_times(" + changes.numericTimes + ")";
@@ -461,7 +447,7 @@ public class RustMusic {
       imports.add("JumpSign");
       rust += ".with_sign_after(JumpSign::" + changes.sign.kind + "(" + changes.sign.number + "))";
     }
-    rust += changes.endWords == null ? "" : wordsAt("after", changes.endWords);
+    rust += changes.endWords == null ? "" : rustMark.wordsAt("after", changes.endWords);
     rust += changes.jumpWords == null ? "" : ".with_jump_after(\"" + changes.jumpWords + "\")";
     rust +=
         changes.afterGrace == null ? "" : ".with_after_grace(" + grace(changes.afterGrace) + ")";
@@ -491,302 +477,8 @@ public class RustMusic {
         + " }";
   }
 
-  /** .with_text_over("pizz."), or .with_styled_text_over(vec![TextPart::new("dolce").italic()]) */
-  private String text(String side, List<TextPart> parts) {
-    if (parts.size() == 1 && parts.get(0).isPlain()) {
-      return ".with_text_" + side + "(\"" + parts.get(0).words + "\")";
-    }
-    return ".with_styled_text_" + side + "(" + textParts(parts) + ")";
-  }
-
-  /** .with_words_before("Trio"), or .with_styled_words_after(vec![...]) */
-  private String wordsAt(String side, List<TextPart> parts) {
-    if (parts.size() == 1 && parts.get(0).isPlain()) {
-      return ".with_words_" + side + "(\"" + parts.get(0).words + "\")";
-    }
-    return ".with_styled_words_" + side + "(" + textParts(parts) + ")";
-  }
-
-  /** vec![TextPart::new("a").bold(), TextPart::group(TextKind::Box, vec![TextPart::new("b")])] */
-  private String textParts(List<TextPart> parts) {
-    imports.add("TextPart");
-    List<String> all = new ArrayList<String>();
-    for (TextPart part : parts) {
-      String rust = "TextPart::new(\"" + part.words + "\")";
-      if (!part.parts.isEmpty()) {
-        imports.add("TextKind");
-        rust = "TextPart::group(TextKind::" + part.kind + ", " + textParts(part.parts) + ")";
-      }
-      if (part.sign != null) {
-        rust = "TextPart::sign(" + textSign(part.sign) + ")";
-      } else if (part.note != null) {
-        imports.add("Duration");
-        String note = "Duration::" + part.note.duration + ", " + part.note.dots;
-        rust = "TextPart::note(" + note + ", " + part.isStemUp + ")";
-      }
-      rust += part.isBold ? ".bold()" : "";
-      rust += part.isItalic ? ".italic()" : "";
-      rust += part.isDynamic ? ".dynamic()" : "";
-      rust += part.size == 0 ? "" : ".with_size(" + part.size + ")";
-      all.add(rust);
-    }
-    return "vec![" + String.join(", ", all) + "]";
-  }
-
-  /** Technique(Technique::Segno) -> TextSign::Technique(Technique::Segno) */
-  private String textSign(String sign) {
-    imports.add("TextSign");
-    if (sign.contains("(")) {
-      imports.add(sign.substring(0, sign.indexOf('(')));
-    }
-    return "TextSign::" + sign;
-  }
-
-  /** .slur_start(), .slur_start_at(0) for one at the first note of its chord, and so on */
-  private String slur(SlurPoint point) {
-    String end = point.isStart ? "start" : "end";
-    boolean isAtNote = point.note >= 0;
-    if (point.label < 0) {
-      String name = (point.isPhrase ? "phrase_" : "slur_") + end;
-      return "." + name + (isAtNote ? "_at(" + point.note + ")" : "()");
-    }
-    imports.add("Sign");
-    String note = isAtNote ? "Some(" + point.note + ")" : "None";
-    return ".with_slur_" + end + "(Sign::" + point.sign() + ", " + note + ")";
-  }
-
-  /** .with_syllable(0, "la", SyllableEnd::Plain) for each verse, and so on */
-  private String lyrics(Event event) {
-    String rust = "";
-    for (VerseNumber number : event.verseNumbers) {
-      rust += ".with_verse_number(" + number.verse + ", \"" + number.text + "\")";
-    }
-    for (Syllable syllable : event.syllables) {
-      imports.add("SyllableEnd");
-      boolean isPlain = syllable.parts.size() == 1 && syllable.parts.get(0).isPlain();
-      rust += isPlain ? ".with_syllable(" : ".with_styled_syllable(";
-      rust += syllable.verse + ", ";
-      rust += isPlain ? "\"" + syllable.parts.get(0).words + "\"" : textParts(syllable.parts);
-      rust += ", SyllableEnd::" + syllable.end + ")";
-    }
-    for (Map.Entry<Integer, Skip> later : event.sungLater.entrySet()) {
-      rust += ".with_syllables_later(" + later.getKey() + ", " + event(later.getValue()) + ")";
-    }
-    for (int verse : event.heldVerses) {
-      rust += ".held_in_verse(" + verse + ")";
-    }
-    return rust;
-  }
-
-  /** .tied().with_dynamic(Dynamic::P) for ~\p, .with_tied_note(0) for <c~ e>, and so on */
-  private String marks(Event event) {
-    MarkGroup marks = event.marks;
-    String rust = marks.isTied ? ".tied()" : "";
-    for (int note : marks.tiedNotes) {
-      rust += ".with_tied_note(" + note + ")";
-    }
-    rust += marks.bend != 0 ? ".with_bend_after(" + marks.bend + ")" : "";
-    rust += marks.hasOpenTieAfter ? ".with_open_tie_after()" : "";
-    rust += marks.hasOpenTieBefore ? ".with_open_tie_before()" : "";
-    for (int note : marks.openNotesAfter) {
-      rust += ".with_open_tie_after_note(" + note + ")";
-    }
-    for (int note : marks.openNotesBefore) {
-      rust += ".with_open_tie_before_note(" + note + ")";
-    }
-    if (event.headShape != null) {
-      imports.add("HeadShape");
-      rust += ".with_heads(HeadShape::" + event.headShape + ")";
-    }
-    rust += event.isHidden ? ".hidden()" : "";
-    for (int note : marks.hiddenHeads) {
-      rust += ".with_hidden_head(" + note + ")";
-    }
-    rust += marks.hidesRest ? ".with_hidden_rest()" : "";
-    rust += event.size != 0 ? ".with_size(" + event.size + ")" : "";
-    if (event.changes.breath == null) {
-      event.omissions.remove("BreathingSign");
-      event.hiddenSigns.remove("BreathingSign");
-    }
-    for (String omission : event.omissions) {
-      imports.add("Omission");
-      rust += ".without(Omission::" + omission + ")";
-    }
-    for (String sign : event.hiddenSigns) {
-      imports.add("Omission");
-      rust += ".with_hidden_sign(Omission::" + sign + ")";
-    }
-    for (int note : marks.harmonics) {
-      rust += ".with_harmonic(" + note + ")";
-    }
-    for (int note : marks.crosses) {
-      rust += ".with_cross(" + note + ")";
-    }
-    ChangeGroup changes = event.changes;
-    if (changes.isUpperVoice != null) {
-      imports.add("Side");
-      rust += ".with_voice_side(Side::" + (changes.isUpperVoice ? "Above" : "Below") + ")";
-    }
-    rust += changes.shift == null ? "" : ".with_shift(" + changes.shift + ")";
-    rust += changes.hasRoomForWords ? ".with_room_for_words()" : "";
-    if (event.changes.arpeggio != null) {
-      imports.add("Arpeggio");
-      rust += ".with_arpeggio(Arpeggio::" + event.changes.arpeggio + ")";
-    }
-    rust += marks.slides ? ".with_slide()" : "";
-    for (SlurPoint point : marks.slurs) {
-      rust += slur(point);
-    }
-    rust += marks.endsTrillLine ? ".trill_line_end()" : "";
-    rust += marks.startsTrillLine ? ".trill_line_start()" : "";
-    if (marks.trillNote != null) {
-      TrillNote second = marks.trillNote;
-      rust += ".with_trill_note(" + pitch(second.pitch) + ", " + second.showsAccidental + ")";
-    }
-    rust += marks.endsWordsLine ? ".words_line_end()" : "";
-    rust += marks.wordsWithLine == null ? "" : ".words_line_start(\"" + marks.wordsWithLine + "\")";
-    rust += marks.startsBeam ? ".beam_start()" : "";
-    rust += marks.endsBeam ? ".beam_end()" : "";
-    rust += marks.hasNoBeam || event.hasOwnFlag ? ".without_beam()" : beamRule(event.beamRule);
-    rust += marks.endsHairpin ? ".hairpin_end()" : "";
-    for (LaterMark later : marks.laters) {
-      rust += ".with_later(" + later(event, later) + ")";
-    }
-    for (String pedal : marks.liftedPedals) {
-      imports.add("Pedal");
-      rust += ".pedal_up(Pedal::" + pedal + ")";
-    }
-    for (String pedal : marks.pressedPedals) {
-      imports.add("Pedal");
-      rust += ".pedal_down(Pedal::" + pedal + ")";
-    }
-    if (marks.dynamic != null) {
-      imports.add("Dynamic");
-      rust += ".with_dynamic(Dynamic::" + marks.dynamic + ")";
-    }
-    String hairpinWord = hairpinWord(event);
-    if (hairpinWord != null) {
-      imports.add("HairpinWord");
-      rust += ".hairpin_word_start(HairpinWord::" + hairpinWord + ")";
-    } else if (marks.hairpin != null) {
-      imports.add("Hairpin");
-      rust += ".hairpin_start(Hairpin::" + marks.hairpin + ")";
-    }
-    if (marks.fermata != null) {
-      imports.add("Fermata");
-      rust += ".with_fermata(Fermata::" + marks.fermata + ")";
-    }
-    if (marks.bow != null) {
-      imports.add("Bow");
-      rust += ".bowed(Bow::" + marks.bow + ")";
-    }
-    for (int finger : marks.fingers) {
-      rust += ".with_finger(" + finger(finger) + ")";
-    }
-    for (NoteFinger one : marks.noteFingers) {
-      rust += ".with_note_finger(" + one.note + ", " + finger(one.finger) + ")";
-    }
-    for (NoteString one : marks.noteStrings) {
-      rust += ".with_note_string(" + one.note + ", " + one.string + ")";
-    }
-    for (NotePluck one : marks.notePlucks) {
-      rust += ".with_note_pluck(" + one.note + ", " + one.finger + ")";
-    }
-    rust += marks.isInParentheses ? ".in_parentheses()" : "";
-    for (int note : marks.notesInParentheses) {
-      rust += ".with_note_in_parentheses(" + note + ")";
-    }
-    for (ShownAccidental one : marks.shownAccidentals) {
-      rust += ".with_shown_accidental(" + one.note + ", " + one.hasParentheses + ")";
-    }
-    for (List<TextPart> parts : marks.textsOver) {
-      rust += text("over", parts);
-    }
-    for (List<TextPart> parts : marks.textsUnder) {
-      rust += text("under", parts);
-    }
-    rust += lyrics(event);
-    if (marks.chordName != null) {
-      rust += ".with_chord_name(" + chordName(marks.chordName) + ")";
-    }
-    for (String technique : marks.techniques) {
-      imports.add("Technique");
-      rust += ".with_technique(Technique::" + technique + ")";
-    }
-    for (NoteTechnique one : marks.noteTechniques) {
-      imports.add("Technique");
-      rust += ".with_note_technique(" + one.note + ", Technique::" + one.technique + ")";
-    }
-    if (marks.tremolo != null) {
-      imports.add("Duration");
-      String place = marks.tremoloPlace;
-      String method = place == null ? "with_tremolo" : "tremolo_" + place.toLowerCase(Locale.ROOT);
-      rust += "." + method + "(Duration::" + marks.tremolo + ")";
-    }
-    for (String articulation : marks.articulations) {
-      imports.add("Articulation");
-      rust += ".articulated(Articulation::" + articulation + ")";
-    }
-    for (NoteArticulation one : marks.noteArticulations) {
-      imports.add("Articulation");
-      rust += ".with_note_articulation(" + one.note + ", Articulation::" + one.articulation + ")";
-    }
-    List<SignSide> sides = new ArrayList<SignSide>(marks.sides);
-    for (SlurPoint point : marks.slurs) {
-      if (point.isAbove != null) {
-        sides.add(new SignSide(point.sign(), point.isAbove));
-      }
-    }
-    return rust + sides(sides);
-  }
-
-  /** The word of a \dim, or of a \> after a \dimTextDim; null for a wedge or without a hairpin */
-  private static String hairpinWord(Event event) {
-    if (event.marks.hairpin == null) {
-      return event.marks.hairpinWord;
-    }
-    return event.marks.hairpin.equals("Crescendo") ? event.louderWord : event.softerWord;
-  }
-
-  /** The \f of \after 8 \f c4 -> Event::skip(Length::new(Duration::Eighth, 0)).with_dynamic(...) */
-  private String later(Event event, LaterMark later) {
-    Skip skip = new Skip(later.wait, later.marks);
-    skip.size = event.laterSize;
-    skip.louderWord = event.louderWord;
-    skip.softerWord = event.softerWord;
-    HandDirection.addOmissions(skip, event.laterOmitted, skip.omissions);
-    HandDirection.addOmissions(skip, event.laterHidden, skip.hiddenSigns);
-    if (event.isLaterAbove != null) {
-      if (later.marks.dynamic != null) {
-        skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove));
-      }
-      if (later.marks.hairpin != null || later.marks.hairpinWord != null) {
-        skip.changes.sides.add(new SignSide("Hairpin", event.isLaterAbove));
-      }
-    }
-    return event(skip);
-  }
-
-  private String styles(List<SignStyle> styles) {
-    String rust = "";
-    for (SignStyle style : styles) {
-      imports.addAll(Arrays.asList("Sign", "CurveStyle"));
-      rust += ".with_curve_style(Sign::" + style.sign + ", CurveStyle::" + style.style + ")";
-    }
-    return rust;
-  }
-
-  private String sides(List<SignSide> sides) {
-    String rust = "";
-    for (SignSide side : sides) {
-      imports.addAll(Arrays.asList("Sign", "Side"));
-      rust += ".on_side(Sign::" + side.sign + ", Side::" + (side.isAbove ? "Above" : "Below") + ")";
-    }
-    return rust;
-  }
-
   /** Pitch::new(Letter::F, Accidental::Sharp, 4), or Drum::Snare */
-  private String pitch(Pitch pitch) {
+  String pitch(Pitch pitch) {
     if (pitch.drum != null) {
       imports.add("Drum");
       return "Drum::" + pitch.drum;
@@ -824,7 +516,7 @@ public class RustMusic {
   }
 
   /** .beamed_by(&[3, 2, 2]), .beamed_by_beat() and .with_divided_beam() */
-  private static String beamRule(BeamRule rule) {
+  static String beamRule(BeamRule rule) {
     String rust = "";
     if (rule.beats != null) {
       rust += ".beamed_by(&" + rule.beats + ")";
@@ -847,14 +539,6 @@ public class RustMusic {
       call = (tuplet.isPart ? ".ends_part_of_" : ".ends_") + name;
     }
     return call + "(" + tuplet.notes + ", " + tuplet.normal + ")";
-  }
-
-  private String finger(int finger) {
-    if (finger != MarkReader.THUMB) {
-      return finger + "";
-    }
-    imports.add("THUMB");
-    return "THUMB";
   }
 
   /** Clef::BASS, or Clef::TREBLE.with_octaves(-1) with an 8 under it */

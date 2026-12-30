@@ -3,10 +3,10 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.BeamRule;
 import luna.Music.Event;
 import luna.Music.Grace;
 import luna.Music.Note;
+import luna.Timing.BeamRule;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -102,7 +102,7 @@ final class BeamReader {
         addTo(voice, staff, position);
       }
       BeamRule around = ruleAt(staff, position);
-      if (event instanceof Note && LineCheck.isShort(event)) {
+      if (event instanceof Note && SpanCheck.isShort(event)) {
         event.beamRule = event.beamRule.within(around);
       } else {
         event.beamRule = new BeamRule();
@@ -120,7 +120,7 @@ final class BeamReader {
     }
     for (Event note : grace.notes) {
       BeamRule rule = new BeamRule();
-      if (LineCheck.isShort(note)) {
+      if (SpanCheck.isShort(note)) {
         rule.isDivided = note.beamRule.within(around).isDivided;
       }
       note.beamRule = rule;

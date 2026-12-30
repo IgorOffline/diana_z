@@ -66,7 +66,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   @Override
   public Void visitScore(LunaParser.ScoreContext ctx) {
     try {
-      Music.Score score = new MusicReader(music).score(ctx);
+      Sheet.Score score = new MusicReader(music).score(ctx);
       emit(new RustMusic(imports).function(score));
     } catch (CompileError error) {
       throw withUse(error, ctx, ctx.name.getText());
@@ -83,7 +83,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   @Override
   public Void visitMusic(LunaParser.MusicContext ctx) {
     try {
-      Music.Block block = new MusicReader(music).block(ctx);
+      Sheet.Block block = new MusicReader(music).block(ctx);
       emit(new RustMusic(imports).function(block));
     } catch (CompileError error) {
       if (used.contains(ctx.name.getText())) {

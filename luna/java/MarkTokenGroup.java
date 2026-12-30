@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import luna.Music.SlurPoint;
+import luna.Marking.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
 /** Where the marks after a note or rest are; null for those it does not have */

@@ -1,0 +1,523 @@
+package luna;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import luna.Music.Pitch;
+import luna.Sheet.ChordName;
+import luna.Timing.Length;
+
+/**
+ * What is written at a note or rest besides its pitch and length: words, syllables, fingers,
+ * articulations, slurs and the like; a part of Music
+ */
+public final class Marking {
+
+  private Marking() {}
+
+  /** One syllable of lyrics, sung to a note */
+  public static class Syllable {
+    /** Which \addlyrics it is in, from 0 */
+    public final int verse;
+
+    public final List<TextPart> parts;
+
+    /** Plain, Hyphen to the next syllable, or Extender: a line under the notes it is held for */
+    public String end = "Plain";
+
+    Syllable(int verse, List<TextPart> parts) {
+      this.verse = verse;
+      this.parts = parts;
+    }
+  }
+
+  /** 1. in front of a syllable, or any other words that say who sings it or when */
+  public static class VerseNumber {
+    /** Which \addlyrics it is in, from 0 */
+    public final int verse;
+
+    public final String text;
+
+    VerseNumber(int verse, String text) {
+      this.verse = verse;
+      this.text = text;
+    }
+  }
+
+  public static class NoteFinger {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    public final int finger;
+
+    NoteFinger(int note, int finger) {
+      this.note = note;
+      this.finger = finger;
+    }
+  }
+
+  public static class NoteArticulation {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** A diana_music Articulation such as Staccato */
+    public final String articulation;
+
+    NoteArticulation(int note, String articulation) {
+      this.note = note;
+      this.articulation = articulation;
+    }
+  }
+
+  public static class NoteTechnique {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** A diana_music Technique such as Trill */
+    public final String technique;
+
+    NoteTechnique(int note, String technique) {
+      this.note = note;
+      this.technique = technique;
+    }
+  }
+
+  /** The string that one note is played on, as on a guitar */
+  public static class NoteString {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** 1 is the highest one */
+    public final int string;
+
+    NoteString(int note, int string) {
+      this.note = note;
+      this.string = string;
+    }
+  }
+
+  /** The finger of the right hand that plucks one note, as on a guitar */
+  public static class NotePluck {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** 1 is the thumb */
+    public final int finger;
+
+    NotePluck(int note, int finger) {
+      this.note = note;
+      this.finger = finger;
+    }
+  }
+
+  /** A note whose accidental is drawn even where it would not be needed */
+  public static class ShownAccidental {
+    /** Which one of the chord's notes, counted from 0; 0 for a single note */
+    public final int note;
+
+    public final boolean hasParentheses;
+
+    ShownAccidental(int note, boolean hasParentheses) {
+      this.note = note;
+      this.hasParentheses = hasParentheses;
+    }
+  }
+
+  /** The second note of a trill */
+  public static class TrillNote {
+    public final Pitch pitch;
+
+    /** Whether its accidental is drawn even where it would not be needed */
+    public final boolean showsAccidental;
+
+    TrillNote(Pitch pitch, boolean showsAccidental) {
+      this.pitch = pitch;
+      this.showsAccidental = showsAccidental;
+    }
+  }
+
+  /** Where a slur starts or ends */
+  public static class SlurPoint {
+    public final boolean isStart;
+
+    /** Whether it is a longer one, around others */
+    public final boolean isPhrase;
+
+    /** The 1 of a \=1( that can overlap other slurs; below 0 without one */
+    public final int label;
+
+    /** The note in its chord that it is at; below 0 when it is at the whole chord */
+    public final int note;
+
+    /** The side for a ^( or _(, and null for any other */
+    public final Boolean isAbove;
+
+    SlurPoint(boolean isStart, boolean isPhrase, int label, int note, Boolean isAbove) {
+      this.isStart = isStart;
+      this.isPhrase = isPhrase;
+      this.label = label;
+      this.note = note;
+      this.isAbove = isAbove;
+    }
+
+    /** A diana_music Sign: Slur, Phrase, LabeledSlur(1) or LabeledPhrase(1) */
+    public String sign() {
+      String kind = isPhrase ? "Phrase" : "Slur";
+      return label < 0 ? kind : "Labeled" + kind + "(" + label + ")";
+    }
+  }
+
+  public static class SignSide {
+    /** A diana_music Sign such as Fermata or Articulation(Articulation::Staccato) */
+    public final String sign;
+
+    public final boolean isAbove;
+
+    SignSide(String sign, boolean isAbove) {
+      this.sign = sign;
+      this.isAbove = isAbove;
+    }
+  }
+
+  /** An \omit or \hide for a sign of a whole staff or score */
+  public static class StaffSignChange {
+    /** A diana_music StaffSign such as Clef */
+    public final String sign;
+
+    /** A diana_music SignLook: Omitted or Hidden */
+    public final String look;
+
+    /** A diana_music LookSpan: Here, FromHere or UntilHere */
+    public final String span;
+
+    StaffSignChange(String sign, String look, String span) {
+      this.sign = sign;
+      this.look = look;
+      this.span = span;
+    }
+  }
+
+  public static class SignStyle {
+    /** Slur, Phrase or Tie */
+    public final String sign;
+
+    /** A diana_music CurveStyle such as Dashed */
+    public final String style;
+
+    SignStyle(String sign, String style) {
+      this.sign = sign;
+      this.style = style;
+    }
+  }
+
+  /** Words of one style over or under a note, with a space before the next ones */
+  public static class TextPart {
+    /** A diana_music TextKind: Words, or another one such as Box or Column for a group of parts */
+    public final String kind;
+
+    /** Empty for a group */
+    public final String words;
+
+    /** Those of a group, such as the lines of a column; empty for words */
+    public final List<TextPart> parts;
+
+    public final boolean isBold;
+
+    public final boolean isItalic;
+
+    /** Whether it is a dynamic such as f, in the letters of dynamics */
+    public final boolean isDynamic;
+
+    /** Each step is about an eighth larger, and six are twice as large; 0 is that of plain words */
+    public final int size;
+
+    /** A diana_music TextSign such as Fermata, when the kind is Sign; otherwise null */
+    public String sign;
+
+    /** What it looks like and on which side its stem is, when the kind is Note; otherwise null */
+    public Length note;
+
+    public boolean isStemUp;
+
+    TextPart(String words, boolean isBold, boolean isItalic, boolean isDynamic, int size) {
+      this.kind = "Words";
+      this.words = words;
+      this.parts = new ArrayList<TextPart>();
+      this.isBold = isBold;
+      this.isItalic = isItalic;
+      this.isDynamic = isDynamic;
+      this.size = size;
+    }
+
+    /**
+     * A group
+     *
+     * @param size that of the letters around it, or how many steps farther its lines or words are
+     *     apart
+     */
+    TextPart(String kind, List<TextPart> parts, int size) {
+      this.kind = kind;
+      this.words = "";
+      this.parts = parts;
+      this.isBold = false;
+      this.isItalic = false;
+      this.isDynamic = false;
+      this.size = size;
+    }
+
+    static TextPart sign(String sign, int size) {
+      TextPart part = new TextPart("Sign", new ArrayList<TextPart>(), size);
+      part.sign = sign;
+      return part;
+    }
+
+    static TextPart note(Length note, boolean isStemUp, int size) {
+      TextPart part = new TextPart("Note", new ArrayList<TextPart>(), size);
+      part.note = note;
+      part.isStemUp = isStemUp;
+      return part;
+    }
+
+    boolean isWords() {
+      return kind.equals("Words");
+    }
+
+    boolean isPlain() {
+      return isWords() && !isBold && !isItalic && !isDynamic && size == 0;
+    }
+
+    TextPart withWords(String others) {
+      return new TextPart(others, isBold, isItalic, isDynamic, size);
+    }
+
+    /** Whether both are words, of one style */
+    boolean hasSameStyle(TextPart other) {
+      return isWords()
+          && other.isWords()
+          && isBold == other.isBold
+          && isItalic == other.isItalic
+          && isDynamic == other.isDynamic
+          && size == other.size;
+    }
+
+    /** How many groups are inside each other here */
+    int depth() {
+      int most = 0;
+      for (TextPart part : parts) {
+        most = Math.max(most, part.depth());
+      }
+      return parts.isEmpty() ? 0 : most + 1;
+    }
+
+    private boolean isSame(TextPart other) {
+      if (!isWords()) {
+        return kind.equals(other.kind)
+            && size == other.size
+            && Objects.equals(sign, other.sign)
+            && isSameNote(other)
+            && areSame(parts, other.parts);
+      }
+      return hasSameStyle(other) && words.equals(other.words);
+    }
+
+    private boolean isSameNote(TextPart other) {
+      return note == null
+          || note.duration.equals(other.note.duration)
+              && note.dots == other.note.dots
+              && isStemUp == other.isStemUp;
+    }
+
+    /** Either can be null, for no words */
+    static boolean areSame(List<TextPart> parts, List<TextPart> others) {
+      if (parts == null || others == null) {
+        return parts == others;
+      }
+      if (parts.size() != others.size()) {
+        return false;
+      }
+      for (int i = 0; i < parts.size(); i++) {
+        if (!parts.get(i).isSame(others.get(i))) {
+          return false;
+        }
+      }
+      return true;
+    }
+  }
+
+  /** What is written after a note or rest */
+  public static class MarkGroup {
+    /** Held on into the next note, as far as that one has the same pitches */
+    public boolean isTied;
+
+    /** Which of its notes are held on by a ~ of their own, by their places in the chord */
+    public final List<Integer> tiedNotes = new ArrayList<Integer>();
+
+    /** Whether a tie starts at it, at all of its notes or only at some */
+    public boolean hasTie() {
+      return isTied || !tiedNotes.isEmpty();
+    }
+
+    public boolean slides;
+
+    /** How many steps of the staff it rises after it, below 0 when it falls; 0 without that */
+    public int bend;
+
+    /** Has a short tie to nothing after it, to ring on */
+    public boolean hasOpenTieAfter;
+
+    /** Has a short tie from nothing before it */
+    public boolean hasOpenTieBefore;
+
+    /** Which of its notes have open ties of their own, by their places in the chord */
+    public final List<Integer> openNotesAfter = new ArrayList<Integer>();
+
+    public final List<Integer> openNotesBefore = new ArrayList<Integer>();
+
+    /** Has a wavy line in front of it, for notes played one after another */
+    public boolean hasArpeggio;
+
+    /** Whether an \xNote is for it, or for the { } that it is in */
+    public boolean hasCross;
+
+    /** Which of its notes have an \xNote of their own, by their places in the chord */
+    public final List<Integer> crosses = new ArrayList<Integer>();
+
+    /** Which of its notes have heads that are not drawn, by their places in the chord */
+    public final List<Integer> hiddenHeads = new ArrayList<Integer>();
+
+    /** The same for a rest */
+    public boolean hidesRest;
+
+    /** Where slurs start and end at it, phrasing slurs too */
+    public final List<SlurPoint> slurs = new ArrayList<SlurPoint>();
+
+    /** A trill with a wavy line goes from here to the next note with endsTrillLine */
+    public boolean startsTrillLine;
+
+    /** The second note of that trill, or null when it is the next one of the scale */
+    public TrillNote trillNote;
+
+    public boolean endsTrillLine;
+
+    /** Words such as rit. with a dashed line to the next event with endsWordsLine, or null */
+    public String wordsWithLine;
+
+    public boolean endsWordsLine;
+
+    /** One syllable is sung to all notes from here to the next one with endsMelisma */
+    public boolean startsMelisma;
+
+    public boolean endsMelisma;
+
+    /** One beam goes from here to the next note with endsBeam */
+    public boolean startsBeam;
+
+    public boolean endsBeam;
+
+    /** Keeps its flag */
+    public boolean hasNoBeam;
+
+    /** How loud it is from here on, a diana_music Dynamic such as Mf, or null */
+    public String dynamic;
+
+    /** What starts here with a \< or \>, a diana_music Hairpin such as Crescendo, or null */
+    public String hairpin;
+
+    /**
+     * What starts here with a word such as \dim, a diana_music HairpinWord such as Diminuendo, or
+     * null
+     */
+    public String hairpinWord;
+
+    public boolean endsHairpin;
+
+    /** What comes while it goes on, in order */
+    public final List<LaterMark> laters = new ArrayList<LaterMark>();
+
+    /** The pedals that go down here, each a diana_music Pedal; one that is in both goes up first */
+    public final List<String> pressedPedals = new ArrayList<String>();
+
+    public final List<String> liftedPedals = new ArrayList<String>();
+
+    /** How long it is held, a diana_music Fermata such as Normal, or null */
+    public String fermata;
+
+    /** Struck again and again, each time for a diana_music Duration such as Sixteenth, or null */
+    public String tremolo;
+
+    /**
+     * "Start" or "End" for the first or second of two notes that the tremolo goes between: each is
+     * written as long as both of them last
+     */
+    public String tremoloPlace;
+
+    /** A diana_music Bow, Down or Up, or null */
+    public String bow;
+
+    /** From 0 to 5, for all of the note or chord, in the order they are written */
+    public final List<Integer> fingers = new ArrayList<Integer>();
+
+    /** The words of ^"pizz.", in the order they are written */
+    public final List<List<TextPart>> textsOver = new ArrayList<List<TextPart>>();
+
+    public final List<List<TextPart>> textsUnder = new ArrayList<List<TextPart>>();
+
+    /** The name of the chord or N.C., in a line of chord names; null for anything else */
+    public ChordName chordName;
+
+    /**
+     * What a chord of a \chordmode is named after, where a line of chord names has it: its notes
+     * from the root up, however they are played, and the note after a /; null for other notes
+     */
+    List<Pitch> namedNotes;
+
+    Pitch namedBass;
+
+    /** Only for signs with a ^ or _ in front of them */
+    public final List<SignSide> sides = new ArrayList<SignSide>();
+
+    /** Each is a diana_music Technique such as Trill */
+    public final List<String> techniques = new ArrayList<String>();
+
+    /** Those that a chord has inside its < >, each for one note */
+    public final List<NoteTechnique> noteTechniques = new ArrayList<NoteTechnique>();
+
+    /** Whether all of it is in one pair of parentheses */
+    public boolean isInParentheses;
+
+    /** Which of its notes have a pair of their own, by their places in the chord */
+    public final List<Integer> notesInParentheses = new ArrayList<Integer>();
+
+    /** Which of its notes have the head of a harmonic, by their places in the chord */
+    public final List<Integer> harmonics = new ArrayList<Integer>();
+
+    /** Those that a chord has inside its < > */
+    public final List<NoteFinger> noteFingers = new ArrayList<NoteFinger>();
+
+    /** Those of a chord's notes, or the one of a single note */
+    public final List<NoteString> noteStrings = new ArrayList<NoteString>();
+
+    public final List<NotePluck> notePlucks = new ArrayList<NotePluck>();
+
+    public final List<ShownAccidental> shownAccidentals = new ArrayList<ShownAccidental>();
+
+    /** Each a diana_music Articulation such as Staccato, in the order they are written */
+    public final List<String> articulations = new ArrayList<String>();
+
+    /** Those that a chord has inside its < >, each for one note */
+    public final List<NoteArticulation> noteArticulations = new ArrayList<NoteArticulation>();
+  }
+
+  /** The dynamic or hairpin of an \after, which comes while a note goes on */
+  public static class LaterMark {
+    /** How long after the start of the note it comes */
+    public final Length wait;
+
+    public final MarkGroup marks;
+
+    LaterMark(Length wait, MarkGroup marks) {
+      this.wait = wait;
+      this.marks = marks;
+    }
+  }
+}

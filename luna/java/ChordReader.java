@@ -5,14 +5,14 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import luna.Music.ChordName;
+import luna.Marking.MarkGroup;
 import luna.Music.Event;
 import luna.Music.Interval;
-import luna.Music.MarkGroup;
 import luna.Music.Note;
 import luna.Music.Pitch;
 import luna.Music.Rest;
 import luna.Music.Skip;
+import luna.Sheet.ChordName;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -183,7 +183,7 @@ final class ChordReader {
     Pitch inChord = isAdded(bass) ? null : find(chord, lowest);
     List<Pitch> pitches = new ArrayList<Pitch>();
     if (inChord == null) {
-      if (LineCheck.isIn(chord, lowest)) {
+      if (SpanCheck.isIn(chord, lowest)) {
         throw CompileError.at(bass, lowest + " is already in this chord");
       }
       pitches.add(lowest);

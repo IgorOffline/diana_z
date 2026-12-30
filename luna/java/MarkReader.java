@@ -5,17 +5,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import luna.Music.Length;
-import luna.Music.MarkGroup;
-import luna.Music.NoteArticulation;
-import luna.Music.NotePluck;
-import luna.Music.NoteString;
-import luna.Music.NoteTechnique;
-import luna.Music.SignSide;
-import luna.Music.SlurPoint;
+import luna.Marking.MarkGroup;
+import luna.Marking.NoteArticulation;
+import luna.Marking.NotePluck;
+import luna.Marking.NoteString;
+import luna.Marking.NoteTechnique;
+import luna.Marking.SignSide;
+import luna.Marking.SlurPoint;
+import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
-/** Reads the marks after a note or rest, such as its ties, fingers and dynamics */
+/**
+ * Makes the marks after a note or rest, such as its ties, fingers and dynamics, into a MarkGroup;
+ * MarkTokenReader reads them first
+ */
 final class MarkReader {
   /** How many steps of the staff a \bendAfter may go up or down */
   private static final int MAX_BEND = 12;
@@ -248,7 +251,7 @@ final class MarkReader {
   }
 
   /** \=1^( -> the start of slur 1, over the notes; the note is that in its chord, or below 0 */
-  private static SlurToken slur(LunaParser.SlurSignContext ctx, int note) {
+  static SlurToken slur(LunaParser.SlurSignContext ctx, int note) {
     Token sign = ctx.stop;
     Boolean isAbove = null;
     if (ctx.OVER() != null) {
@@ -315,7 +318,7 @@ final class MarkReader {
   }
 
   /** The sign itself, without the ^ or _ in front of it; words are the ^ or _ before them */
-  private static Token sign(LunaParser.MarkContext mark) {
+  static Token sign(LunaParser.MarkContext mark) {
     boolean isFirst =
         mark.sided() == null && mark.wordsWithLine() == null && mark.slurSign() == null;
     LunaParser.WordsWithLineContext words = wordsWithLine(mark);
@@ -331,7 +334,7 @@ final class MarkReader {
   }
 
   /** The string in front of this \startTextSpan */
-  private static Token wordsBefore(LunaParser.MarkContext mark, Token lineStart) {
+  static Token wordsBefore(LunaParser.MarkContext mark, Token lineStart) {
     LunaParser.WordsWithLineContext ctx = wordsWithLine(mark);
     if (ctx.STRING() == null) {
       throw CompileError.at(
@@ -514,7 +517,7 @@ final class MarkReader {
     }
   }
 
-  private static Token sameText(List<Token> tokens, Token wanted) {
+  static Token sameText(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getText().equals(wanted.getText())) {
         return token;
@@ -550,277 +553,12 @@ final class MarkReader {
     }
   }
 
-  private static Token sameKind(List<Token> tokens, Token wanted) {
+  static Token sameKind(List<Token> tokens, Token wanted) {
     for (Token token : tokens) {
       if (token.getType() == wanted.getType()) {
         return token;
       }
     }
     return null;
-  }
-
-  /**
-   * The marks in any order, each at most once but for the fingers and the words
-   *
-   * @param owner what they are after: a note or a rest
-   */
-  static MarkTokenGroup marksAfter(List<LunaParser.MarkContext> ctx, String owner) {
-    MarkTokenGroup marks = new MarkTokenGroup();
-    for (LunaParser.MarkContext mark : ctx) {
-      if (mark.slurSign() != null) {
-        SlurToken slur = slur(mark.slurSign(), -1);
-        SlurPoint point = slur.point;
-        if (marks.slur(point.isStart, point.isPhrase, point.label) != null) {
-          throw CompileError.at(
-              slur.token, "a " + owner + " has at most one " + slur.text() + labelHint(slur));
-        }
-        marks.slurs.add(slur);
-        continue;
-      }
-      Token token = sign(mark);
-      if (token.getType() == LunaLexer.SLUR_LABEL) {
-        throw CompileError.at(token, NO_SLUR_AFTER_LABEL);
-      }
-      if (mark.text() == null && isAbove(mark.start) != null) {
-        marks.sides.put(token, isAbove(mark.start));
-      }
-      if (token.getType() == LunaLexer.PLACED_REST) {
-        throw CompileError.at(
-            token,
-            "a \\rest makes one note a rest at its height, so it comes right after that note and"
-                + " its length, like c4\\rest or c4\\rest\\p");
-      }
-      String kind = token.getText();
-      Token before;
-      switch (token.getType()) {
-        case LunaLexer.TIE:
-          before = marks.tie;
-          marks.tie = token;
-          break;
-        case LunaLexer.BEND:
-          before = marks.bend;
-          marks.bend = token;
-          kind = "\\bendAfter";
-          break;
-        case LunaLexer.OPEN_TIE_AFTER:
-          before = marks.openTieAfter;
-          marks.openTieAfter = token;
-          break;
-        case LunaLexer.OPEN_TIE_BEFORE:
-          before = marks.openTieBefore;
-          marks.openTieBefore = token;
-          break;
-        case LunaLexer.ARPEGGIO:
-          before = marks.arpeggio;
-          marks.arpeggio = token;
-          break;
-        case LunaLexer.HARMONIC:
-          before = marks.harmonic;
-          marks.harmonic = token;
-          break;
-        case LunaLexer.GLISSANDO:
-          before = marks.slide;
-          marks.slide = token;
-          break;
-        case LunaLexer.TRILL_START:
-          before = marks.trill.start;
-          marks.trill.start = token;
-          break;
-        case LunaLexer.TRILL_END:
-          before = marks.trill.end;
-          marks.trill.end = token;
-          break;
-        case LunaLexer.LINE_START:
-          before = marks.words.start;
-          marks.words.start = token;
-          marks.wordsWithLine = wordsBefore(mark, token);
-          break;
-        case LunaLexer.LINE_END:
-          before = marks.words.end;
-          marks.words.end = token;
-          break;
-        case LunaLexer.BEAM_START:
-          before = marks.beamStart;
-          marks.beamStart = token;
-          break;
-        case LunaLexer.BEAM_END:
-          before = marks.beamEnd;
-          marks.beamEnd = token;
-          break;
-        case LunaLexer.NO_BEAM:
-          before = marks.noBeam;
-          marks.noBeam = token;
-          break;
-        case LunaLexer.MELISMA_START:
-          before = marks.melismaStart;
-          marks.melismaStart = token;
-          break;
-        case LunaLexer.MELISMA_END:
-          before = marks.melismaEnd;
-          marks.melismaEnd = token;
-          break;
-        case LunaLexer.HAIRPIN_END:
-          before = marks.hairpinEnd;
-          marks.hairpinEnd = token;
-          break;
-        case LunaLexer.PEDAL_DOWN:
-          before = sameText(marks.pedalsDown, token);
-          marks.pedalsDown.add(token);
-          break;
-        case LunaLexer.PEDAL_UP:
-          before = sameText(marks.pedalsUp, token);
-          marks.pedalsUp.add(token);
-          break;
-        case LunaLexer.DYNAMIC:
-          kind = "dynamic";
-          before = marks.dynamic;
-          marks.dynamic = token;
-          break;
-        case LunaLexer.CRESCENDO:
-        case LunaLexer.DECRESCENDO:
-        case LunaLexer.HAIRPIN_WORD:
-          kind = "\\<, \\>, \\cresc, \\decresc or \\dim";
-          before = marks.hairpin;
-          marks.hairpin = token;
-          break;
-        case LunaLexer.FERMATA:
-          kind = "fermata";
-          before = marks.fermata;
-          marks.fermata = token;
-          break;
-        case LunaLexer.TREMOLO:
-          before = marks.tremolo;
-          marks.tremolo = token;
-          break;
-        case LunaLexer.DOWN_BOW:
-        case LunaLexer.UP_BOW:
-          kind = "bow stroke";
-          before = marks.bow;
-          marks.bow = token;
-          break;
-        case LunaLexer.FINGER:
-        case LunaLexer.THUMB:
-          before = null;
-          marks.fingers.add(token);
-          break;
-        case LunaLexer.PLUCK:
-          kind = "\\rightHandFinger";
-          before = marks.pluck;
-          marks.pluck = token;
-          break;
-        case LunaLexer.STRING_NUMBER:
-          kind = "string";
-          before = marks.stringNumber;
-          marks.stringNumber = token;
-          break;
-        case LunaLexer.OVER:
-          before = null;
-          marks.textsOver.add(mark.text());
-          break;
-        case LunaLexer.UNDER:
-          before = null;
-          marks.textsUnder.add(mark.text());
-          break;
-        case LunaLexer.TECHNIQUE:
-          before = sameText(marks.techniques, token);
-          marks.techniques.add(token);
-          break;
-        default:
-          before = sameKind(marks.articulations, token);
-          marks.articulations.add(token);
-          break;
-      }
-      if (before != null) {
-        throw CompileError.at(
-            token,
-            "a "
-                + owner
-                + " has at most one "
-                + kind
-                + (before.getText().equals(kind)
-                    ? ""
-                    : ", and this one has " + before.getText() + " already"));
-      }
-    }
-    return marks;
-  }
-
-  /** An \after has a length and then one sign: a dynamic, or the start or end of a hairpin */
-  static void checkAfter(LunaParser.AfterContext ctx) {
-    String example = ", as in \\after 8 \\f c4";
-    // Without a note right after it, \after 8 \f is read as if its 8 were one
-    if (ctx.noteLength() == null && ctx.sameNote() != null) {
-      throw noNoteAfter(ctx);
-    }
-    if (ctx.noteLength() == null) {
-      throw CompileError.at(
-          ctx,
-          "an \\after says first how long after the start of the note its sign comes" + example);
-    }
-    if (ctx.mark().isEmpty()) {
-      throw CompileError.at(
-          ctx, "an \\after needs a sign between its length and the note" + example);
-    }
-    if (ctx.mark().size() > 1) {
-      throw CompileError.at(
-          ctx.mark(1),
-          "an \\after is for one sign: write another one for this "
-              + ctx.mark(1).getText()
-              + ", as in \\after 8 \\f \\after 8 \\> c4");
-    }
-    LunaParser.MarkContext mark = ctx.mark(0);
-    switch (mark.start.getType()) {
-      case LunaLexer.DYNAMIC:
-      case LunaLexer.CRESCENDO:
-      case LunaLexer.DECRESCENDO:
-      case LunaLexer.HAIRPIN_WORD:
-      case LunaLexer.HAIRPIN_END:
-        return;
-      default:
-        throw CompileError.at(
-            mark,
-            "an \\after is only for a dynamic, \\<, \\>, \\cresc, \\decresc, \\dim or \\!, without"
-                + " a ^ or _ in front of it, not for "
-                + mark.getText());
-    }
-  }
-
-  static CompileError noNoteAfter(LunaParser.AfterContext ctx) {
-    return CompileError.at(
-        ctx,
-        "an \\after goes in front of one note, chord, r or s, as in \\after 8 \\f c4: write it"
-            + " right before that one");
-  }
-
-  static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks) {
-    for (LunaParser.MarkContext mark : marks) {
-      if (!isForRests(sign(mark)) && mark.PLACED_REST() == null) {
-        throw CompileError.at(mark, "a rest cannot have a " + mark.getText() + ", only a note can");
-      }
-    }
-    return marksAfter(marks, "rest");
-  }
-
-  private static boolean isForRests(Token mark) {
-    switch (mark.getType()) {
-      case LunaLexer.DYNAMIC:
-      case LunaLexer.CRESCENDO:
-      case LunaLexer.DECRESCENDO:
-      case LunaLexer.HAIRPIN_WORD:
-      case LunaLexer.HAIRPIN_END:
-      case LunaLexer.PEDAL_DOWN:
-      case LunaLexer.PEDAL_UP:
-      case LunaLexer.FERMATA:
-      case LunaLexer.OVER:
-      case LunaLexer.UNDER:
-      case LunaLexer.TRILL_END:
-      case LunaLexer.LINE_START:
-      case LunaLexer.LINE_END:
-      case LunaLexer.MELISMA_START:
-      case LunaLexer.MELISMA_END:
-        return true;
-      default:
-        return false;
-    }
   }
 }

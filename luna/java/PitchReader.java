@@ -1,0 +1,166 @@
+package luna;
+
+import compiler.CompileError;
+import java.util.List;
+import luna.Marking.TextPart;
+import luna.Music.Pitch;
+import luna.Sheet.Key;
+import luna.Timing.Length;
+import luna.Timing.Tempo;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
+
+/**
+ * Reads pitches, lengths and tempos for ItemReader, with what \relative, \fixed and \transpose do
+ * to them
+ */
+final class PitchReader {
+
+  private final ItemReader reader;
+
+  PitchReader(ItemReader reader) {
+    this.reader = reader;
+  }
+
+  /**
+   * fis' -> F#4, or inside \relative the F# nearest the note before it, and an octave up; then
+   * moved by the \transpose around it; or sn -> the snare, which nothing around it moves
+   */
+  Pitch pitch(LunaParser.PitchContext ctx) {
+    checkName(ctx);
+    if (DrumReader.isDrum(ctx)) {
+      return DrumReader.drum(ctx, reader.staff);
+    }
+    int octave;
+    if (reader.previous == null) {
+      octave = reader.octaveWithoutMarks + SymbolReader.marks(ctx.octave());
+    } else {
+      int up = Math.floorMod(SymbolReader.pitch(ctx, 0).steps() - reader.previous, 7);
+      if (up > 3) {
+        up -= 7;
+      }
+      int nearest = reader.previous + up;
+      reader.previous = nearest + 7 * SymbolReader.marks(ctx.octave());
+      octave = Math.floorDiv(reader.previous, 7);
+    }
+    return transposed(SymbolReader.pitch(ctx, octave), ctx.NOTE_NAME().getSymbol());
+  }
+
+  /** The names of drums are only in a \drummode, on a drum staff, and there are no others */
+  private void checkName(LunaParser.PitchContext ctx) {
+    boolean isDrum = DrumReader.isDrum(ctx);
+    boolean isForDrums = reader.staff != null && StaffReader.isForDrums(reader.staff);
+    if (!isDrum && (reader.isInDrumMode || isForDrums)) {
+      throw CompileError.at(
+          ctx,
+          ctx.getText()
+              + LunaError.DRUM_NAMES
+              + (reader.isInDrumMode ? "" : ", in a \\drummode { }"));
+    }
+    if (isDrum && !reader.isInDrumMode) {
+      throw CompileError.at(
+          ctx,
+          ctx.getText()
+              + " is the name of a drum, which needs a \\drummode, as in \\new DrumStaff"
+              + " \\drummode { bd4 sn }");
+    }
+    if (isDrum && reader.staff != null && !isForDrums) {
+      throw CompileError.at(
+          ctx, "drums need a staff of their own, as in \\new DrumStaff \\drummode { bd4 sn }");
+    }
+  }
+
+  /** The pitch written there, moved by every \transpose around it */
+  Pitch transposed(Pitch written, Token name) {
+    int accidental = written.accidentalAfter(reader.transposed);
+    if (Math.abs(accidental) > Music.MOST_QUARTER_TONES) {
+      throw CompileError.at(
+          name,
+          "\\transpose gives this "
+              + name.getText()
+              + " "
+              + Pitch.signs(accidental)
+              + ", but a note has at most 2: transpose to the same pitch by another name, such as"
+              + " des for cis");
+    }
+    return written.movedBy(reader.transposed);
+  }
+
+  /** The same for a note, which may be followed by others that are as long: c4*2/3 d e */
+  Length length(LunaParser.NoteLengthContext given, ParserRuleContext noteOrRest, String text) {
+    if (given == null) {
+      return length((LunaParser.LengthContext) null, noteOrRest, text);
+    }
+    Length length = length(given.length(), noteOrRest, text);
+    if (given.factor != null) {
+      length = SymbolReader.multiplied(length, given.factor);
+      reader.times = length.times;
+      reader.parts = length.parts;
+    }
+    return length;
+  }
+
+  /**
+   * 4. -> a dotted quarter; a missing length repeats the one before, or is an error without one
+   *
+   * @param text the note, chord or rest as it is written, without a length
+   */
+  Length length(LunaParser.LengthContext given, ParserRuleContext noteOrRest, String text) {
+    if (given == null && reader.duration == null) {
+      throw CompileError.at(
+          noteOrRest,
+          "'"
+              + text
+              + "' needs a length, like "
+              + text
+              + "4: it is the first in its staff or music block, so there is no length to repeat");
+    }
+    if (given == null && reader.isMultiplied) {
+      throw CompileError.at(
+          noteOrRest,
+          "'"
+              + text
+              + "' needs a length, like "
+              + text
+              + "4: the one before it has a *, which is not repeated");
+    }
+    reader.isMultiplied = false;
+    if (given != null) {
+      Length length = SymbolReader.written(given);
+      reader.duration = length.duration;
+      reader.dots = length.dots;
+      reader.times = 1;
+      reader.parts = 1;
+    }
+    return new Length(reader.duration, reader.dots).multiplied(reader.times, reader.parts);
+  }
+
+  /** \tempo "Allegro" 4. = 60 -> the words, and 60 dotted quarters a minute */
+  Item tempo(LunaParser.TempoContext ctx) {
+    reader.lastTempoWords = ctx.speed() == null ? ctx.stop : null;
+    List<TextPart> words = null;
+    if (ctx.words != null) {
+      words = MarkupReader.plain(ctx.words, TextStyle.ofTempo());
+    } else if (ctx.markup() != null) {
+      words = MarkupReader.parts(ctx.markup(), TextStyle.ofTempo());
+    }
+    Tempo tempo =
+        ctx.speed() == null ? new Tempo(words, null, 0, 0) : SymbolReader.tempo(words, ctx.speed());
+    return Item.tempo(new TempoMark(tempo, ctx.start));
+  }
+
+  /** \key d \major inside \transpose c d -> E major */
+  KeyMark transposedKey(LunaParser.KeySignatureContext ctx) {
+    reader.checkNotForDrums(ctx);
+    Key key = SymbolReader.key(ctx);
+    Pitch tonic = new Pitch(key.letter, key.accidental, 0);
+    Pitch moved = transposed(tonic, ctx.NOTE_NAME().getSymbol());
+    if (moved.isBetweenKeys()) {
+      throw CompileError.at(
+          ctx,
+          "\\transpose gives this key a quarter tone, which no key signature has: leave the \\key"
+              + " out, or transpose by semitones");
+    }
+    return new KeyMark(new Key(moved.letter, moved.accidental, key.mode), ctx);
+  }
+}

@@ -6,8 +6,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import luna.Music.Length;
-import luna.Music.TextPart;
+import luna.Marking.TextPart;
+import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
 /**

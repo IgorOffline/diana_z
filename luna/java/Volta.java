@@ -2,7 +2,7 @@ package luna;
 
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.Ending;
+import luna.Sheet.Ending;
 
 /** Where a \repeat volta is, in ticks after the start of the music */
 final class Volta {

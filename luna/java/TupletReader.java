@@ -3,7 +3,7 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.Tuplet;
+import luna.Timing.Tuplet;
 
 /** Puts notes into a tuplet, or into several equal ones after each other */
 final class TupletReader {

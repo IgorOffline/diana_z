@@ -169,7 +169,7 @@ STAFF_LOOK  : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )? '\\' ( 'omit' | 'hide' ) 
               ( 'Staff.' ( 'Clef' | 'KeySignature' | 'KeyCancellation' | 'TimeSignature'
               | 'BarLine' ) | 'Score.BarNumber' ) ;
 // From \omit Stem on notes have no stems, up to an \undo \omit Stem, and from \hide Stem on they
-// only have the room for them; LunaError.java refuses the names of other signs
+// only have the room for them; TokenCheck.java refuses the names of other signs
 OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )?
               ( '\\omit' [ \t\r\n]+ [a-zA-Z.]+ | '\\hide' [ \t\r\n]+ [A-Z] [a-zA-Z.]* ) ;
 // From \hideNotes on notes sound but are not drawn, as in an exercise that asks for them
@@ -241,7 +241,7 @@ fragment NAME_OF_NOTE
     // dosd (a half sharp), dodsd (one and a half), dosb (a half flat) and dobsb
     | ( 'do' | 're' | 'mi' | 'fa' | 'sol' | 'la' | 'si' ) ( 'sd' | 'dsd' | 'sb' | 'bsb' ) ;
 // The drums and cymbals of a drum set, each with a short name and a long one; DrumReader.java says
-// what they are, and ItemReader.java refuses them outside of a \drummode
+// what they are, and NoteReader.java refuses them outside of a \drummode
 DRUM_NAME   : 'bda' | 'acousticbassdrum' | 'bd' | 'bassdrum' | 'ss' | 'sidestick'
             | 'sna' | 'acousticsnare' | 'sn' | 'snare' | 'sne' | 'electricsnare' | 'hc' | 'handclap'
             | 'tomfl' | 'lowfloortom' | 'tomfh' | 'highfloortom' | 'toml' | 'lowtom'

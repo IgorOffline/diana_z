@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import luna.Music.Length;
-import luna.Music.Time;
+import luna.Sheet.Time;
+import luna.Timing.Length;
 
 /** Works out the bars of all staves together, from every \time, \partial and \cadenzaOn in them */
 final class BarReader {

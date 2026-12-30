@@ -1,6 +1,6 @@
 package luna;
 
-import luna.Music.SlurPoint;
+import luna.Marking.SlurPoint;
 import org.antlr.v4.runtime.Token;
 
 /** A (, ), \( or \) and what it means */

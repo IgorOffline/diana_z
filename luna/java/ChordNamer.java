@@ -3,10 +3,10 @@ package luna;
 import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.List;
-import luna.Music.ChordName;
 import luna.Music.Note;
 import luna.Music.Pitch;
-import luna.Music.RaisedStep;
+import luna.Sheet.ChordName;
+import luna.Sheet.RaisedStep;
 import org.antlr.v4.runtime.Token;
 
 /**
