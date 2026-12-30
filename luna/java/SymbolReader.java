@@ -365,8 +365,12 @@ final class SymbolReader {
     if (Tree.has(ctx.SECTION())) {
       return "Double";
     }
-    String text = ctx.kind.getText();
-    switch (text.substring(1, text.length() - 1)) {
+    return barline(ctx.kind);
+  }
+
+  private static String barline(Token kind) {
+    // Without the quotes around it
+    switch (kind.getText().substring(1, kind.getText().length() - 1)) {
       case "|":
         return "Single";
       case "||":
@@ -389,9 +393,9 @@ final class SymbolReader {
         return "RepeatBoth";
       default:
         throw CompileError.at(
-            ctx.kind,
+            kind,
             "\\bar "
-                + text
+                + kind.getText()
                 + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots,"
                 + " \"'\" for a tick, \"\" for none, or \".|:\", \":|.\" or \":..:\" for repeat"
                 + " signs that are only drawn, as \\repeat volta 2 { } plays them");

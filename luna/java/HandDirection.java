@@ -322,21 +322,22 @@ final class HandDirection {
     switch (name) {
       case "\\crescTextCresc":
         louderWord = Optional.of("Crescendo");
-        break;
+        return;
       case "\\crescHairpin":
         louderWord = Optional.empty();
-        break;
+        return;
       case "\\dimTextDecresc":
         softerWord = Optional.of("Decrescendo");
-        break;
+        return;
       case "\\dimTextDecr":
         softerWord = Optional.of("ShortDecrescendo");
-        break;
+        return;
       case "\\dimTextDim":
         softerWord = Optional.of("Diminuendo");
-        break;
+        return;
       default:
         softerWord = Optional.empty();
+        return;
     }
   }
 

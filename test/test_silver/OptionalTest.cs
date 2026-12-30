@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
 
@@ -9,31 +8,18 @@ using NUnit.Framework;
 [TestFixture]
 public class OptionalTest
 {
-    private static readonly string plugin =
-        Path.Combine(Project.Root, "compiler", "check", "OptionalCheck.java");
-
-    // Where the plugin is compiled to, and where the checked Java goes, which nobody needs
-    private string folder = "";
-    private string pluginClasses = "";
+    private JavacPlugin? plugin;
 
     [OneTimeSetUp]
     public void CompileThePlugin()
     {
-        folder = Directory.CreateTempSubdirectory("diana_optional_").FullName;
-        pluginClasses = Path.Combine(folder, "plugin");
-        CommandResult result = Javac("-d", pluginClasses, plugin);
-        Assert.That(result.ExitCode, Is.EqualTo(0), result.Output);
-        // javac finds a plugin by this file on its -processorpath
-        string services = Path.Combine(pluginClasses, "META-INF", "services");
-        Directory.CreateDirectory(services);
-        File.WriteAllText(Path.Combine(services, "com.sun.source.util.Plugin"),
-            "compiler.check.OptionalCheck\n");
+        plugin = new JavacPlugin("OptionalCheck");
     }
 
     [OneTimeTearDown]
-    public void RemoveTheFolder()
+    public void RemoveIt()
     {
-        if (folder != "") Directory.Delete(folder, true);
+        if (plugin is not null) plugin.Remove();
     }
 
     // All our Java, checked against the lexers and parsers that the demo has built
@@ -41,8 +27,8 @@ public class OptionalTest
     public void OurJavaUsesOptionalRightly()
     {
         List<string> sources = NullTest.Sources(".java");
-        Assert.That(sources, Has.Member(plugin));
-        CommandResult result = Check(sources.ToArray());
+        Assert.That(sources, Has.Member(JavacPlugin.Source("OptionalCheck")));
+        CommandResult result = Plugin().Check(sources.ToArray());
         Assert.That(result.ExitCode, Is.EqualTo(0), result.Output);
     }
 
@@ -51,8 +37,7 @@ public class OptionalTest
     [Test]
     public void TheCheckFindsEachMistake()
     {
-        string probe = Path.Combine(folder, "Probe.java");
-        File.WriteAllLines(probe, new string[]
+        string output = Plugin().CheckLines("Probe.java", new string[]
         {
             "import java.util.*;",
             "class ProbeParser { static class Part { Object field; Object part() { return 1; } } }",
@@ -78,8 +63,7 @@ public class OptionalTest
             "    Optional<String> value = Optional.ofNullable(map.get(\"a\"));",
             "  }",
             "}",
-        });
-        string output = Check(probe).Output;
+        }).Output;
         string[] expected =
         {
             "Probe.java:6: error: an Optional is written into text",
@@ -99,34 +83,8 @@ public class OptionalTest
         Assert.That(output, Does.Contain(expected.Length + " errors"));
     }
 
-    // javac with the plugin, which writes each mistake as an error
-    private CommandResult Check(params string[] sources)
+    private JavacPlugin Plugin()
     {
-        string[] antlr = Directory.GetFiles(Project.Tool, "antlr-*.jar");
-        string classes = Path.Combine(Project.Root, "target", "java", "classes");
-        List<string> arguments = new List<string>
-        {
-            "-processorpath", pluginClasses, "-Xplugin:OptionalCheck", "-Xmaxerrs", "1000",
-            "-implicit:none", "-cp", classes + Path.PathSeparator + antlr[0],
-            "-d", Path.Combine(folder, "checked"),
-        };
-        arguments.AddRange(sources);
-        return Javac(arguments.ToArray());
-    }
-
-    // What javac says, which it writes to standard error
-    private static CommandResult Javac(params string[] arguments)
-    {
-        ProcessStartInfo info = new ProcessStartInfo(Project.JdkTool("javac"));
-        info.WorkingDirectory = Project.Root;
-        info.RedirectStandardError = true;
-        foreach (string argument in arguments) info.ArgumentList.Add(argument);
-        using (Process process = Process.Start(info)
-            ?? throw new InvalidOperationException("could not start javac"))
-        {
-            string output = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            return new CommandResult(process.ExitCode, output);
-        }
+        return plugin ?? throw new InvalidOperationException("the plugin was not compiled");
     }
 }
