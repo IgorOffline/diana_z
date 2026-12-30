@@ -14,12 +14,12 @@ use super::event_box::{ChangeBox, EventBox};
 use super::group::{GroupMap, StaffRange};
 use super::line::Reading;
 use super::lyrics::SungBox;
-use super::note::TieStart;
 use super::other_pedal::PedalMove;
 use super::placed::{Placed, PlacedEvent, ReadingGroup};
 use super::slide::SlideEnd;
 use super::slur::OpenSlur;
 use super::system::System;
+use super::tie::TieStart;
 use super::trill_line::OpenTrill;
 use super::words_line::OpenText;
 

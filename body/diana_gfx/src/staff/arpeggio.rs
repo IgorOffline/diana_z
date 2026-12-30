@@ -6,7 +6,8 @@ use diana_music::{Arpeggio, Event, Technique};
 use super::canvas::Canvas;
 use super::layout::Head;
 use super::line::LineGroup;
-use super::note::{OPEN_TIE_ROOM, Spot};
+use super::note::Spot;
+use super::tie::OPEN_TIE_ROOM;
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: from the line to what is to the right of it
