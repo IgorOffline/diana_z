@@ -3,6 +3,7 @@
 
 mod stem;
 
+use super::ink::Ink;
 use diana_music::{Event, Omission, Side, Technique};
 
 use super::arpeggio::{arpeggio, schleifer_heads};
@@ -82,7 +83,7 @@ impl Engraver {
                     stem_up: role.stem_up,
                     is_rest: true,
                     is_hidden: event.is_hidden(),
-                    has_beam: !event.has_no(Omission::Beam),
+                    beam_ink: Ink::of(event, Omission::Beam).hidden_if(event.omits(Omission::Beam)),
                     is_placed: event.rest_pitch().is_some(),
                     from_y: y + near,
                     stem_y: y + near,
@@ -90,7 +91,8 @@ impl Engraver {
                     joined_beams: event.length().duration.beams(),
                     has_stem: false,
                     omits_stem: false,
-                    hides_stem: false,
+                    stem_ink: Ink::PLAIN,
+                    is_double: false,
                     tremolo_lines: 0,
                     place: role.place,
                     event_box: voice.boxes.len() - 1,
@@ -192,7 +194,7 @@ impl Engraver {
             if has_stem_on(&layout.placed.event, layout.stem_up, side) {
                 continue;
             }
-            canvas.hide(event.hides(Omission::Script));
+            canvas.dip(Ink::of(event, Omission::Script));
             if let Some(reach) = self.articulations(canvas, lines, layout, at, head, side)? {
                 event_box.include(reach);
             }
@@ -209,7 +211,7 @@ impl Engraver {
         if has_dots {
             let dot_x = at.x + layout.dots_left + scale * DOT_GAP * space;
             let mut end = dot_x;
-            canvas.hide(is_hidden || event.hides(Omission::Dots));
+            canvas.dip(Ink::of(event, Omission::Dots).hidden_if(is_hidden));
             for &position in &layout.dots {
                 let y = lines.y(at.staff, position);
                 end = self.dots(canvas, event, dot_x, y, space)?;
@@ -257,6 +259,7 @@ impl Engraver {
             // A note that stands aside has the head of another voice in front of it
             x: signs_left.min(at.x - layout.x),
             heads: heights(lines, &layout.placed.event, &layout.heads),
+            rising: layout.placed.event.rising_slides().to_vec(),
             staff: at.staff,
             system: system.index,
         };
@@ -313,7 +316,7 @@ impl Engraver {
                 in_chord,
                 side: layout.placed.event.side(diana_music::Sign::Tie),
                 style: layout.placed.event.curve_style(diana_music::Sign::Tie),
-                is_hidden: event.hides(Omission::Tie),
+                ink: Ink::of(event, Omission::Tie),
                 system: system.index,
             });
         }

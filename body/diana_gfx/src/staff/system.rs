@@ -13,6 +13,7 @@ use super::ending::{Edge, EndingSpan};
 use super::event_box::ChangeBox;
 use super::group::{GroupMap, StaffRange};
 use super::line::LineGroup;
+use super::merge::MergeMap;
 use super::outer_mark::MarkChoice;
 use super::part::{Part, note_barlines, room_of_staves};
 use super::place::outline;
@@ -53,6 +54,7 @@ pub(super) struct System {
     pub(super) accidental_styles: Vec<BTreeMap<u32, AccidentalStyle>>,
     /// Which clefs, signatures, barlines and bar numbers are not drawn, in the whole score
     pub(super) looks: LookMap,
+    pub(super) merges: MergeMap,
     /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
     pub(super) bars_go_on: BTreeSet<u32>,
     /// The repeat signs of the whole score, by their ticks
@@ -167,6 +169,20 @@ impl System {
         None
     }
 
+    /// The same, or the time signature from before for a staff that comes at this tick
+    pub(super) fn time_with_passing_at(&self, tick: u32) -> Option<Time> {
+        if !(0..self.staves.len()).any(|staff| self.looks.comes_at(staff, tick)) {
+            return self.time_at(tick);
+        }
+        let mut before: Option<Time> = None;
+        for new in &self.new_times {
+            if new.position <= tick {
+                before = Some(new.time);
+            }
+        }
+        before
+    }
+
     pub(super) fn accidental_style(&self, staff: usize, tick: u32) -> AccidentalStyle {
         match self.accidental_styles[staff].range(..=tick).next_back() {
             Some((_, &style)) => style,
@@ -188,6 +204,13 @@ impl System {
         if self.lines_of(staff).is_row() {
             return Look::Omitted;
         }
+        let has_lines = self.has_lines_from(staff, tick) || self.has_lines_until(staff, tick);
+        if sign == StaffSign::BarLine && !has_lines {
+            return Look::WithoutLines;
+        }
+        if sign != StaffSign::BarLine && !self.looks.is_there(staff, tick) {
+            return Look::Omitted;
+        }
         self.looks.at(staff, sign, tick)
     }
 
@@ -201,10 +224,12 @@ impl System {
 }
 
 /// Every moment in the bar where some part starts a note or rest, or where there is a barline
-/// or breath mark, or small notes at the end of a note, before the music ends, in order
+/// or breath mark, figured bass, or small notes at the end of a note, or where a staff comes or
+/// goes, before the music ends, in order
 pub(super) fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
     let mut starts: BTreeSet<u32> = BTreeSet::new();
     for part in parts {
+        starts.extend(part.figure_ticks(bar.start, bar.end.min(system.music_end)));
         for voice in &part.voices {
             for (&start, placed) in voice.placed.events.range(bar.start..bar.end) {
                 starts.insert(start);
@@ -220,6 +245,11 @@ pub(super) fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
                     }
                 }
             }
+        }
+    }
+    for tick in system.looks.passing_ticks() {
+        if tick > bar.start && tick < bar.end.min(system.music_end) {
+            starts.insert(tick);
         }
     }
     for &tick in system.barlines.keys() {
@@ -248,6 +278,7 @@ impl Engraver {
             part.word_end = 0.0;
             part.pedal_end = 0.0;
             part.lyrics_end = 0.0;
+            part.label_ends.clear();
         }
         // How far the clef of each staff reaches over and under it; taken now, as the clefs may
         // change in this system before the over and under of the parts are set
@@ -269,8 +300,9 @@ impl Engraver {
             times: Vec::new(),
             edges: BTreeMap::new(),
             after_barlines: Vec::new(),
+            line_turns: Vec::new(),
         };
-        if let Some(time) = system.time_at(system.start) {
+        if let Some(time) = system.time_with_passing_at(system.start) {
             let left = x;
             x = self.time_signature(canvas, system, time, system.start, left)?;
             if x > left {
@@ -292,6 +324,7 @@ impl Engraver {
         }
         x += 0.5 * space;
 
+        let music_left = x;
         let mut end = x;
         let mut last_barline = x;
         for (index, &bar) in system.bars.iter().enumerate() {
@@ -303,6 +336,8 @@ impl Engraver {
                 right: end,
             };
             places.edges.insert(bar.end, edge);
+            let turns = system.turns_at_barline(parts, bar, edge);
+            places.line_turns.extend(turns);
             last_barline = edge.left;
             // The music may end before its last bar does
             places.edges.entry(system.music_end).or_insert(edge);
@@ -391,6 +426,13 @@ impl Engraver {
             let y = system.staves[staff];
             let lines = system.lines_of(staff);
             self.lyrics(canvas, lines, y, &parts[staff], room, end)?;
+            self.figures(
+                canvas,
+                system,
+                (staff, &parts[staff]),
+                room,
+                (music_left, end),
+            )?;
             self.chord_names(canvas, lines, y, &parts[staff], room, end)?;
         }
         for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
@@ -454,18 +496,18 @@ impl Engraver {
             }
             part.changes.clear();
             part.sung.clear();
+            part.figure_columns.clear();
         }
 
-        let bottom_staff = system.bottom();
-        if bottom_staff > top_staff {
-            let heights = (system.staves[bottom_staff], system.top_line(top_staff));
+        if let Some(range) = system.with_lines_at_start(StaffRange {
+            first: 0,
+            last: parts.len() - 1,
+        }) && range.has_sign()
+        {
+            let heights = (system.staves[range.last], system.top_line(range.first));
             lines.barline(canvas, 0.0, heights, THIN_BARLINE);
         }
-        for (index, &staff) in system.staves.iter().enumerate() {
-            for line in 0..system.lines_of(index).count {
-                canvas.line(0.0, lines_end, staff + line as f32 * space, lines.thickness);
-            }
-        }
+        system.staff_lines(canvas, &places.line_turns, end, lines_end);
         Some(lines_end)
     }
 }

@@ -18,16 +18,21 @@ mod dynamic;
 mod empty_staff;
 mod ending;
 mod event_box;
+mod figure;
+mod fret;
+mod fret_diagram;
 mod grace;
 mod group;
 mod head;
 mod heading;
+mod ink;
 mod jump;
 mod later;
 mod layout;
 mod line;
 mod lyrics;
 mod mark;
+mod merge;
 mod note;
 mod other_pedal;
 mod ottava;
@@ -46,6 +51,7 @@ mod signature;
 mod size;
 mod slide;
 mod slur;
+mod staff_lines;
 mod system;
 mod tempo;
 mod text;
@@ -58,7 +64,7 @@ mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{Duration, Event, Score, TimeChange, drawn_events, split_by_bar};
+use diana_music::{Duration, Event, Score, StaffKind, TimeChange, drawn_events, split_by_bar};
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
@@ -66,12 +72,14 @@ use bar_rest::join_rests;
 use barline::own_barlines;
 use cadenza::bar_parts;
 use canvas::Canvas;
-use chord_name::{ChordRow, with_chord_names};
+use chord_name::{ChordRow, with_chord_labels};
 use empty_staff::{EmptyStaffMap, StaffRole};
 use ending::{Edge, endings};
+use figure::figure_rows;
 use group::GroupMap;
 use heading::{NameColumn, count_bars, foot_words};
 use line::{LineGroup, PlaceOnLines};
+use merge::MergeMap;
 pub use page::Paper;
 use page::{Page, SystemStart, earlier_page_end};
 use part::{
@@ -82,6 +90,7 @@ use place::LastStaff;
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
 use sign_look::LookMap;
+use staff_lines::LineTurn;
 use system::System;
 
 const THIN_BARLINE: f32 = 0.18;
@@ -121,6 +130,8 @@ struct PlaceMap {
     edges: BTreeMap<u32, Edge>,
     /// Every column that has a barline or a repeat sign right in front of it
     after_barlines: Vec<AfterBarline>,
+    /// Where the lines of staves stop and start again, from left to right
+    line_turns: Vec<LineTurn>,
 }
 
 /// A column with a barline or a repeat sign right in front of it
@@ -181,6 +192,7 @@ impl Engraver {
         let mm_per_unit = rastral.staff_height_mm / ((rastral.line_count - 1) as f32 * space);
         let lines = LineGroup {
             space,
+            spread: 1.0,
             thickness: rastral.line_thickness_mm / mm_per_unit,
             count: rastral.line_count,
         };
@@ -198,17 +210,23 @@ impl Engraver {
         for (index, staff) in score.staves.iter().enumerate() {
             // A note that runs over a barline, or over the middle of a bar, becomes tied notes
             let mut split = drawn_events(&split_by_bar(&staff.events, &meter));
+            if let Some(strings) = staff.kind.string_count() {
+                let is_full = matches!(staff.kind, StaffKind::FullTab(_));
+                split = Event::for_tab(&split, strings, is_full);
+            }
             let mut rows: Vec<ChordRow> = Vec::new();
             for (place, line) in score.chord_lines.iter().enumerate() {
                 if line.staff == index {
-                    split = with_chord_names(&split, &line.events, place);
+                    split = with_chord_labels(&split, &line.events, place);
                     let is_under = line.is_under;
                     rows.push(ChordRow { place, is_under });
                 }
             }
             chord_rows.push(rows);
             let place = PlaceOnLines::on(staff.kind, lines);
-            readings.push(ReadingGroup::new(&split, staff.clef, place, &meter));
+            readings.push(ReadingGroup::new(
+                &split, staff.clef, staff.key, place, &meter,
+            ));
             staff_lines.push(lines.of_kind(staff.kind));
             music.push(split);
         }
@@ -242,10 +260,14 @@ impl Engraver {
                 changes: Vec::new(),
                 graces: Vec::new(),
                 written: None,
+                clef_change: None,
                 word_end: 0.0,
                 pedal_end: 0.0,
                 lyrics_end: 0.0,
+                label_ends: BTreeMap::new(),
                 chord_lines: chord_rows[index].clone(),
+                figure_rows: figure_rows(score, index, meter.start()),
+                figure_columns: Vec::new(),
                 verses_over: staff.verses_over,
                 sung: Vec::new(),
                 is_sostenuto_down: false,
@@ -294,7 +316,8 @@ impl Engraver {
         let endings = endings(&parts);
         let numeric_times = numeric_times(&parts);
         let accidental_styles = accidental_styles(&parts, &groups);
-        let looks = LookMap::of(&parts);
+        let looks = LookMap::of(&parts, score, meter.start());
+        let merges = MergeMap::of(&parts);
 
         let names = NameColumn::of(score, meter.start());
         let mut sheets: Vec<Staff> = Vec::new();
@@ -362,6 +385,7 @@ impl Engraver {
                 numeric_times: numeric_times.clone(),
                 accidental_styles: accidental_styles.clone(),
                 looks: looks.clone(),
+                merges: merges.clone(),
                 endings: endings.clone(),
                 is_last: end_bar == bars.len(),
                 is_trial: true,

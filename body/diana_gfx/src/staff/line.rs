@@ -12,10 +12,15 @@ const MOST_LINES_WITH_LONG_BARLINE: usize = 2;
 /// How far the numbers of a time signature reach from the middle line, in staff spaces
 const SIGNS_FROM_MIDDLE: f32 = 2.0;
 
+/// How much farther than others the lines of a staff for frets are apart
+const TAB_SPREAD: f32 = 1.5;
+
 /// The lines of one staff, in font units
 #[derive(Clone, Copy)]
 pub(super) struct LineGroup {
     pub(super) space: f32,
+    /// How much farther its lines are apart than others: more than 1 when there are numbers on them
+    pub(super) spread: f32,
     pub(super) thickness: f32,
     /// 0 for a row of signs without lines
     pub(super) count: usize,
@@ -25,6 +30,11 @@ impl LineGroup {
     /// The same, but as many as a staff of this kind has
     pub(super) fn of_kind(self, kind: StaffKind) -> LineGroup {
         match kind.line_count() {
+            Some(count) if kind.string_count().is_some() => LineGroup {
+                count: usize::from(count).max(1),
+                spread: TAB_SPREAD,
+                ..self
+            },
             Some(_) if kind == StaffKind::Dynamics => self.without_lines(),
             Some(count) => LineGroup {
                 count: usize::from(count).max(1),
@@ -54,12 +64,12 @@ impl LineGroup {
     }
 
     pub(super) fn height(&self) -> f32 {
-        (self.count.max(1) - 1) as f32 * self.space
+        (self.count.max(1) - 1) as f32 * self.spread * self.space
     }
 
     /// The height of a staff position on the staff whose bottom line is at `staff`
     pub(super) fn y(&self, staff: f32, position: i32) -> f32 {
-        staff + position as f32 * self.space / 2.0
+        staff + position as f32 * self.spread * self.space / 2.0
     }
 
     /// How far a barline goes over the top line and under the bottom one: on one or two lines it
@@ -108,6 +118,8 @@ pub(super) enum PlaceOnLines {
     ByClef { lowered: i32 },
     /// All at the same position, as only their rhythm counts
     Always(i32),
+    /// Each on its string: their pitches say how many steps over the bottom line that is
+    Strings { middle: i32 },
     /// There are none, only a row of signs
     Nowhere,
 }
@@ -122,15 +134,21 @@ impl PlaceOnLines {
                 lowered: MIDDLE_OF_FIVE - middle,
             },
             StaffKind::Rhythmic(_) => PlaceOnLines::Always(middle),
+            StaffKind::Tab(_) | StaffKind::FullTab(_) => PlaceOnLines::Strings { middle },
             StaffKind::Dynamics => PlaceOnLines::Nowhere,
         }
     }
 }
 
 impl Reading {
-    /// Whether its notes show no pitches
+    /// Whether only the rhythm of its notes can be seen, so that it has no clef
     pub(super) fn is_rhythmic(&self) -> bool {
-        !matches!(self.place, PlaceOnLines::ByClef { .. })
+        matches!(self.place, PlaceOnLines::Always(_) | PlaceOnLines::Nowhere)
+    }
+
+    /// Whether it has a key and accidentals
+    pub(super) fn has_pitches(&self) -> bool {
+        matches!(self.place, PlaceOnLines::ByClef { .. })
     }
 
     /// The position of the line that the clef stands on
@@ -138,6 +156,7 @@ impl Reading {
         match self.place {
             PlaceOnLines::ByClef { lowered } => self.clef.line - lowered,
             PlaceOnLines::Always(position) => position,
+            PlaceOnLines::Strings { middle } => middle,
             PlaceOnLines::Nowhere => 0,
         }
     }
@@ -158,6 +177,7 @@ pub(super) fn staff_position(reading: Reading, pitch: Pitch) -> i32 {
     match reading.place {
         PlaceOnLines::ByClef { lowered } => written - reading.clef.bottom_line() - lowered,
         PlaceOnLines::Always(position) => position,
+        PlaceOnLines::Strings { .. } => pitch.diatonic_index(),
         PlaceOnLines::Nowhere => 0,
     }
 }

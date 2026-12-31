@@ -101,7 +101,7 @@ impl Engraver {
         let right = notes[notes.len() - 1].right;
         let middle = (left + right) / 2.0;
         let mut digit_x = middle - width / 2.0;
-        canvas.hide(notes[0].hides_tuplet_number);
+        canvas.dip(notes[0].tuplet_number_ink);
         for digit in digits {
             let bounds = self.outline(digit)?.bounds;
             let digit_y = y - scale * (bounds.y_min + bounds.y_max) / 2.0;
@@ -142,7 +142,7 @@ impl Engraver {
         if middle - half_gap <= left {
             return Some(());
         }
-        canvas.hide(notes[0].hides_tuplet_bracket);
+        canvas.dip(notes[0].tuplet_bracket_ink);
         canvas.line(left, middle - half_gap, y, thickness);
         canvas.line(middle + half_gap, right, y, thickness);
         let hook = HOOK * space;

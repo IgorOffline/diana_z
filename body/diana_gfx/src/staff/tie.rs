@@ -1,5 +1,6 @@
 //! Ties: the curves that hold a note on into the next one with the same pitch
 
+use super::ink::Ink;
 use diana_music::{CurveStyle, Event, Pitch, Side};
 
 use super::System;
@@ -37,8 +38,7 @@ pub(super) struct TieStart {
     pub(super) stem_up: bool,
     /// Whether its head is above the middle line, which decides when the stems go different ways
     pub(super) is_high: bool,
-    /// It has its room, but is not drawn
-    pub(super) is_hidden: bool,
+    pub(super) ink: Ink,
     /// Whether its note is in a chord, where ties go beside the heads and not over them
     pub(super) in_chord: bool,
     /// That of one of several voices, which decides before all else
@@ -96,7 +96,7 @@ pub(super) fn small_ties(
                 taller: 0.0,
                 stem_up: note.stem_up,
                 is_high: is_high(note.lines, note.staff, each.position),
-                is_hidden: false,
+                ink: Ink::PLAIN,
                 in_chord,
                 side: note.event.side(diana_music::Sign::Tie),
                 style: note.event.curve_style(diana_music::Sign::Tie),
@@ -183,7 +183,7 @@ pub(super) fn draw_ties(
         } else {
             None
         };
-        canvas.hide(pair.start.is_hidden);
+        canvas.dip(pair.start.ink);
         draw_tie(canvas, system, pair.start, pair.end, above);
         canvas.hide(false);
     }

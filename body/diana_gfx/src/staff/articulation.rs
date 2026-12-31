@@ -63,6 +63,7 @@ impl Engraver {
         let away = if above { 1.0 } else { -1.0 };
         // Counted away from the middle line, so that it is the same above and below
         let middle = lines.middle_position();
+        let line_distance = lines.spread * lines.space;
         let outer = if above { row.heads.len() - 1 } else { 0 };
         let nearest = if above {
             row.heads[outer].position - middle
@@ -70,24 +71,27 @@ impl Engraver {
             middle - row.heads[outer].position
         };
         let mut edge = nearest as f32;
-        edge += row.scale * (row.head_edge + 2.0 * beyond_head(row.heads[outer].shape));
+        edge +=
+            row.scale * (row.head_edge + 2.0 * beyond_head(row.heads[outer].shape)) / lines.spread;
         let half_staff = middle as f32;
-        let clearance = row.scale * CLEARANCE;
+        let clearance = row.scale * CLEARANCE / lines.spread;
+        // Between two strings there is only room for numbers
+        let has_spaces = lines.spread == 1.0;
 
         for &articulation in row.signs {
             let glyph = smufl::articulation(articulation, above);
             let bounds = self.outline(glyph)?.bounds;
-            let height = row.scale * 2.0 * (bounds.y_max - bounds.y_min) / lines.space;
+            let height = row.scale * 2.0 * (bounds.y_max - bounds.y_min) / line_distance;
             let mut center = edge + clearance + height / 2.0;
             let in_space = row.scale * IN_SPACE;
-            if is_small(articulation) && edge + in_space < half_staff {
+            if has_spaces && is_small(articulation) && edge + in_space < half_staff {
                 center = space_from(edge + in_space, middle);
             } else {
                 center = center.max(half_staff + clearance + height / 2.0);
             }
             edge = center + height / 2.0;
 
-            let y = staff + (half_staff + away * center) * lines.space / 2.0;
+            let y = staff + (half_staff + away * center) * line_distance / 2.0;
             canvas.scaled_glyph(
                 self,
                 glyph,
@@ -96,7 +100,9 @@ impl Engraver {
                 row.scale,
             )?;
         }
-        Some(Some(staff + (half_staff + away * edge) * lines.space / 2.0))
+        Some(Some(
+            staff + (half_staff + away * edge) * line_distance / 2.0,
+        ))
     }
 }
 

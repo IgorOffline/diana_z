@@ -1,6 +1,7 @@
 //! Rests: their glyphs, their heights on the staff and in several voices, and their dots
 
-use diana_music::{Duration, Event, Side};
+use super::ink::Ink;
+use diana_music::{Duration, Event, Omission, Side};
 
 use super::again::again_glyph;
 use super::bar_rest::MOST_BARS_IN_SIGNS;
@@ -36,7 +37,10 @@ impl Engraver {
         if event.again_sign().is_some() {
             return self.again(canvas, lines, event, at.x, y);
         }
-        canvas.hide(event.is_hidden() || event.hides_rest());
+        canvas.dip(Ink {
+            is_hidden: event.is_hidden() || event.hides_rest(),
+            color: event.color(Omission::Rest),
+        });
         let width = canvas.scaled_glyph(self, glyph, at.x, y, scale)?;
         for position in rest_lines(lines, glyph, layout.rest_position) {
             let beyond = scale * LEDGER_BEYOND_HEAD * space;
@@ -69,7 +73,9 @@ impl Engraver {
         let position = lines.middle_position() + layout.rest_position;
         let lower = if position % 2 == 0 { 0.0 } else { 0.5 };
         let dot_y = y - under + (dot_space - lower) * space;
+        canvas.dip(Ink::of(event, Omission::Dots).hidden_if(event.is_hidden()));
         let end = self.dots(canvas, event, dot_x, dot_y, space)?;
+        canvas.hide(event.is_hidden());
         Some(width.max(end - at.x))
     }
 }

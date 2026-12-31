@@ -3,7 +3,7 @@
 
 use super::{Event, find};
 use crate::{
-    Again, Arpeggio, Articulation, Barline, BeamRule, Bow, ChordName, CurveStyle, Duration,
+    Again, Arpeggio, Articulation, Barline, BeamRule, Bow, ChordLabel, Color, CurveStyle, Duration,
     Dynamic, Fermata, Hairpin, HairpinWord, HeadShape, JumpSign, Later, NoteArticulation,
     NoteFinger, NotePluck, NoteString, Omission, Pedal, Pitch, ShownAccidental, Side, Sign,
     Syllable, Technique, TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
@@ -93,10 +93,57 @@ impl Event {
         self.hidden_signs.contains(&sign)
     }
 
+    /// The color of this sign; None for the usual one. A flag goes by its stem, unless it has its own
+    pub fn color(&self, sign: Omission) -> Option<Color> {
+        for &(each, color) in &self.colors {
+            if each == sign {
+                return Some(color);
+            }
+        }
+        if sign == Omission::Flag {
+            return self.color(Omission::Stem);
+        }
+        None
+    }
+
+    /// The same for the head of its note of this pitch
+    pub fn head_color(&self, pitch: Pitch) -> Option<Color> {
+        for &(note, color) in &self.head_colors {
+            if self.pitches.get(note) == Some(&pitch) {
+                return Some(color);
+            }
+        }
+        self.color(Omission::NoteHead)
+    }
+
     /// Whether it looks like an event of the first of several voices, with its stem and signs
     /// above, or of the second one, although it is in the only one; None when it does not
     pub fn voice_side(&self) -> Option<Side> {
         self.voice_side
+    }
+
+    /// How long the longest of its other voices is
+    pub fn other_voices_ticks(&self) -> u32 {
+        let mut longest = 0;
+        for voice in &self.other_voices {
+            let mut ticks = 0;
+            for event in voice {
+                ticks += event.ticks();
+            }
+            longest = longest.max(ticks);
+        }
+        longest
+    }
+
+    /// Whether another voice than the one before it starts here, although the music goes on in one
+    /// row: no beam goes over this place
+    pub fn starts_voice(&self) -> bool {
+        self.starts_voice
+    }
+
+    /// Whether it looks like the only voice of its staff, although it is in one of several
+    pub fn is_alone(&self) -> bool {
+        self.is_alone
     }
 
     /// How far aside it stands when other voices have their stems on the same side: 0 for the
@@ -184,6 +231,11 @@ impl Event {
 
     /// The head of this one of its pitches; a drum has its own, unless the music asks for another
     pub fn head_shape(&self, pitch: Pitch) -> HeadShape {
+        for (note, &head) in self.fret_heads.iter().enumerate() {
+            if self.pitches().get(note) == Some(&pitch) {
+                return head;
+            }
+        }
         for &note in &self.harmonics {
             if self.pitches().get(note) == Some(&pitch) {
                 return HeadShape::Diamond;
@@ -197,7 +249,10 @@ impl Event {
         {
             return drum.head(self.drum_style);
         }
-        self.heads
+        match self.shape_notes {
+            Some(shapes) => shapes.head(pitch.letter, self.tonic),
+            None => self.heads,
+        }
     }
 
     pub fn arpeggio(&self) -> Option<Arpeggio> {
@@ -380,14 +435,14 @@ impl Event {
         &self.held_verses
     }
 
-    /// The name of its chord, or N.C., in a [`crate::ChordLine`]
-    pub fn chord_name(&self) -> Option<&ChordName> {
-        self.chord_names.first().map(|(_, name)| name)
+    /// The name of its chord, or N.C., or where its fingers go, in a [`crate::ChordLine`]
+    pub fn chord_label(&self) -> Option<&ChordLabel> {
+        self.chord_labels.first().map(|(_, label)| label)
     }
 
     /// Those of all the lines that are drawn at its staff, each with the place of its line
-    pub fn chord_names(&self) -> &[(usize, ChordName)] {
-        &self.chord_names
+    pub fn chord_labels(&self) -> &[(usize, ChordLabel)] {
+        &self.chord_labels
     }
 
     pub fn techniques(&self) -> &[Technique] {

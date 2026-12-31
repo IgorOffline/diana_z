@@ -2,9 +2,12 @@
 
 mod shape;
 
-use diana_glyph_spi::Outline;
-use diana_music::CurveStyle;
+pub(super) use shape::ShapeNote;
 
+use diana_glyph_spi::Outline;
+use diana_music::{Color, CurveStyle};
+
+use super::ink::Ink;
 use crate::Engraver;
 
 const TIE_MAX_HEIGHT: f32 = 0.8;
@@ -120,7 +123,9 @@ pub(super) struct Wedge {
 #[derive(Clone)]
 pub(super) struct Canvas {
     paths: Vec<String>,
-    is_hiding: bool,
+    ink: Ink,
+    /// Where staff lines have a gap for what stands on them: from left to right, and how high
+    gaps: Vec<(f32, f32, f32)>,
     min_x: f32,
     min_y: f32,
     max_x: f32,
@@ -131,7 +136,8 @@ impl Canvas {
     pub(super) fn new() -> Canvas {
         Canvas {
             paths: Vec::new(),
-            is_hiding: false,
+            ink: Ink::PLAIN,
+            gaps: Vec::new(),
             min_x: f32::INFINITY,
             min_y: f32::INFINITY,
             max_x: f32::NEG_INFINITY,
@@ -141,13 +147,39 @@ impl Canvas {
 
     /// What is drawn while `is_hiding` takes its room, but cannot be seen
     pub(super) fn hide(&mut self, is_hiding: bool) {
-        self.is_hiding = is_hiding;
+        self.ink = Ink::PLAIN.hidden_if(is_hiding);
+    }
+
+    /// What is drawn from here on has this ink; returns the one before
+    pub(super) fn dip(&mut self, ink: Ink) -> Ink {
+        std::mem::replace(&mut self.ink, ink)
+    }
+
+    /// The same, but what could not be seen stays so
+    pub(super) fn dip_unless_hidden(&mut self, ink: Ink) -> Ink {
+        self.dip(ink.hidden_if(self.ink.is_hidden))
+    }
+
+    /// The same with a color for whatever can be seen
+    pub(super) fn dip_color(&mut self, color: Color) -> Ink {
+        self.dip(Ink {
+            color: Some(color),
+            ..self.ink
+        })
     }
 
     fn draw(&mut self, path: String) {
-        if !self.is_hiding {
-            self.paths.push(path);
+        if self.ink.is_hidden {
+            return;
         }
+        let Some(color) = self.ink.color else {
+            self.paths.push(path);
+            return;
+        };
+        let Color { red, green, blue } = color;
+        let name = format!("#{red:02x}{green:02x}{blue:02x}");
+        let path = path.replace("currentColor", &name);
+        self.paths.push(format!(r#"<g fill="{name}">{path}</g>"#));
     }
 
     fn include(&mut self, x: f32, y: f32) {
@@ -218,6 +250,35 @@ impl Canvas {
 
     /// A tie: an arch from (from_x, y) to (to_x, y), thickest in the middle,
     /// bulging up when `above`, down otherwise
+    /// Leaves this part of a staff line at the height `y` out when it is drawn later, unless what is
+    /// drawn now cannot be seen
+    pub(super) fn leave_gap(&mut self, (from, to): (f32, f32), y: f32) {
+        if !self.ink.is_hidden {
+            self.gaps.push((from, to, y));
+        }
+    }
+
+    pub(super) fn forget_gaps(&mut self) {
+        self.gaps.clear();
+    }
+
+    /// A staff line without what was left out of it
+    pub(super) fn cut_line(&mut self, (from, to): (f32, f32), y: f32, thickness: f32) {
+        let mut gaps = self.gaps.clone();
+        gaps.retain(|gap| (gap.2 - y).abs() < thickness);
+        gaps.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let mut start = from;
+        for (left, right, _) in gaps {
+            if left > start {
+                self.line(start, left.min(to), y, thickness);
+            }
+            start = start.max(right);
+        }
+        if start < to {
+            self.line(start, to, y, thickness);
+        }
+    }
+
     pub(super) fn tie(
         &mut self,
         from_x: f32,

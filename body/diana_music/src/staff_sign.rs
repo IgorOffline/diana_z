@@ -11,6 +11,8 @@ pub enum StaffSign {
     BarLine,
     /// That of the first bar of a system, for the whole score
     BarNumber,
+    /// The lines of the staff: where these are omitted it has no barlines either, but all else
+    Lines,
 }
 
 /// How a sign is not drawn

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use super::ink::Ink;
 use diana_music::BreathMark;
 
 use super::canvas::Canvas;
@@ -18,7 +19,7 @@ pub(super) struct Breath {
     pub(super) staff: usize,
     pub(super) mark: BreathMark,
     pub(super) size: i8,
-    pub(super) is_hidden: bool,
+    pub(super) ink: Ink,
 }
 
 impl Engraver {
@@ -50,7 +51,7 @@ impl Engraver {
             let scale = scale(breath.size);
             let top = system.top_line(staff);
             let y = top - scale * (bounds.y_min + bounds.y_max) / 2.0;
-            canvas.hide(breath.is_hidden || system.lines_of(staff).is_row());
+            canvas.dip(breath.ink.hidden_if(system.lines_of(staff).is_row()));
             canvas.scaled_glyph(self, glyph, left - scale * bounds.x_min, y, scale)?;
             canvas.hide(false);
             let right = left + scale * (bounds.x_max - bounds.x_min);

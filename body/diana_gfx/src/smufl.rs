@@ -21,6 +21,8 @@ pub const F_CLEF: char = '\u{E062}';
 /// Two thick strokes for drums, and the same as a tall box
 pub const PERCUSSION_CLEF: char = '\u{E069}';
 pub const PERCUSSION_BOX_CLEF: char = '\u{E06A}';
+/// The letters TAB, as high as six lines
+pub const TAB_CLEF: char = '\u{E06D}';
 /// The G, C and F clefs, smaller, for where the clef changes
 pub const SMALL_G_CLEF: char = '\u{E07A}';
 pub const SMALL_C_CLEF: char = '\u{E07B}';
@@ -398,8 +400,8 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
 }
 
 /// The bare head of a note in this shape, as for [`notehead`]; the font has no hollow x for longer
-/// notes, but `Canvas::hollow_cross` draws one that is as large as this; it has no slashes or thin
-/// diamonds at all
+/// notes, but `Canvas::hollow_cross` draws one that is as large as this; it has no slashes, thin
+/// diamonds or shape notes at all
 pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<char> {
     let glyph = match shape {
         HeadShape::Normal => notehead(duration),
@@ -422,7 +424,12 @@ pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<cha
             _ => NOTEHEAD_TRIANGLE_BLACK,
         },
         HeadShape::CircledCross => NOTEHEAD_CIRCLED_CROSS,
-        HeadShape::Slash | HeadShape::ThinDiamond => return None,
+        HeadShape::Slash
+        | HeadShape::ThinDiamond
+        | HeadShape::Scale(_)
+        | HeadShape::Fret(_)
+        | HeadShape::HarmonicFret(_)
+        | HeadShape::MutedString => return None,
     };
     Some(glyph)
 }

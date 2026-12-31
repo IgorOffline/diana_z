@@ -1,9 +1,10 @@
-//! The names of chords, such as Dm⁷ or C/E, in lines over all else that is at a staff, or under it
+//! The names of chords, such as Dm⁷ or C/E, or grids that show where their fingers go, in lines over
+//! all else that is at a staff, or under it
 
-use diana_music::{Accidental, ChordName, ChordRaised, ChordSign, Event};
+use diana_music::{Accidental, ChordLabel, ChordName, ChordRaised, ChordSign, Event};
 
 use super::canvas::Canvas;
-use super::event_box::{ChangeBox, highest, lowest};
+use super::event_box::ChangeBox;
 use super::line::LineGroup;
 use super::part::Part;
 use super::text::{TextBox, sized_text};
@@ -30,22 +31,83 @@ const SYLLABLE_GAP: f32 = 0.35;
 const SYLLABLE_RAISED_BY: f32 = 0.4;
 const AFTER_SYLLABLE: f32 = 0.4;
 /// Between a name and the next one
-pub(super) const NAME_GAP: f32 = 0.8;
+const NAME_GAP: f32 = 0.8;
 
-/// A line of names at a staff, by its place among all of the score
+/// Over and under a grid
+const DIAGRAM_GAP: f32 = 0.4;
+
+/// A line of names or grids at a staff, by its place among all of the score
 #[derive(Clone, Copy)]
 pub(super) struct ChordRow {
     pub(super) place: usize,
     pub(super) is_under: bool,
 }
 
+/// How far a name or grid reaches to both sides of where its chord starts, with the room after it
+#[derive(Clone, Copy)]
+pub(super) struct LabelReach {
+    /// The place of its line among all of the score
+    pub(super) line: usize,
+    pub(super) left: f32,
+    pub(super) right: f32,
+}
+
 impl Engraver {
-    /// How wide a chord name is
-    pub(super) fn chord_name_width(&self, lines: LineGroup, name: &ChordName) -> Option<f32> {
-        Some(
-            self.chord_name(&mut Canvas::new(), lines, name, 0.0, 0.0)?
-                .right,
-        )
+    /// The room that each name or grid at an event needs next to the others in its line
+    pub(super) fn label_reaches(&self, lines: LineGroup, event: &Event) -> Option<Vec<LabelReach>> {
+        let mut reaches: Vec<LabelReach> = Vec::new();
+        for (line, label) in event.chord_labels() {
+            let size = self.chord_label(&mut Canvas::new(), lines, label, 0.0, 0.0)?;
+            reaches.push(LabelReach {
+                line: *line,
+                left: -size.left,
+                right: size.right + NAME_GAP * lines.space,
+            });
+        }
+        Some(reaches)
+    }
+
+    fn chord_label(
+        &self,
+        canvas: &mut Canvas,
+        lines: LineGroup,
+        label: &ChordLabel,
+        x: f32,
+        base: f32,
+    ) -> Option<TextBox> {
+        match label {
+            ChordLabel::Name(name) => self.chord_name(canvas, lines, name, x, base),
+            ChordLabel::Diagram(diagram) => {
+                let size = self.fret_diagram(canvas, diagram, x, base, lines.space)?;
+                let gap = DIAGRAM_GAP * lines.space;
+                Some(TextBox {
+                    low: size.low - gap,
+                    high: size.high + gap,
+                    ..size
+                })
+            }
+        }
+    }
+
+    /// How far the names or grids of the line at this place reach under and over the line that they
+    /// stand on; None where it has none
+    fn reach_of_line(
+        &self,
+        lines: LineGroup,
+        part: &Part,
+        place: usize,
+    ) -> Option<Option<(f32, f32)>> {
+        let mut reach: Option<(f32, f32)> = None;
+        for event in &part.voices.first()?.boxes {
+            for (line, label) in &event.chord_labels {
+                if *line == place {
+                    let size = self.chord_label(&mut Canvas::new(), lines, label, 0.0, 0.0)?;
+                    let (down, up) = reach.unwrap_or((0.0, 0.0));
+                    reach = Some((down.max(-size.low), up.max(size.high)));
+                }
+            }
+        }
+        Some(reach)
     }
 
     /// Draws the chord names of the staff whose bottom line is at `staff`, over all that is there
@@ -60,27 +122,28 @@ impl Engraver {
         end: f32,
     ) -> Option<()> {
         let space = lines.space;
-        let mut high = (staff + lines.height()).max(highest(&[], room, 0.0, end));
-        let mut low = staff.min(lowest(&[], room, 0.0, end));
-        for voice in &part.voices {
-            high = high.max(highest(&voice.boxes, &[], 0.0, end));
-            low = low.min(lowest(&voice.boxes, &[], 0.0, end));
-        }
+        let (mut low, mut high) = part.reach(lines, staff, room, end);
         high += CLEARANCE * space;
         low -= CLEARANCE * space;
         // The last of those over the staff is nearest to it, and so is the first under it
         for line in part.chord_lines.iter().rev() {
-            if !line.is_under && has_names(part, line.place) {
-                self.chord_line(canvas, lines, part, line.place, high + DESCENT * space)?;
-                high += (DESCENT + ASCENT) * space;
-                room.push(room_of_line(high, space, end));
+            if line.is_under {
+                continue;
+            }
+            if let Some((down, up)) = self.reach_of_line(lines, part, line.place)? {
+                self.chord_line(canvas, lines, part, line.place, high + down)?;
+                room.push(room_of_line(high, high + down + up, end));
+                high += down + up;
             }
         }
         for line in &part.chord_lines {
-            if line.is_under && has_names(part, line.place) {
-                self.chord_line(canvas, lines, part, line.place, low - ASCENT * space)?;
-                room.push(room_of_line(low, space, end));
-                low -= (DESCENT + ASCENT) * space;
+            if !line.is_under {
+                continue;
+            }
+            if let Some((down, up)) = self.reach_of_line(lines, part, line.place)? {
+                self.chord_line(canvas, lines, part, line.place, low - up)?;
+                room.push(room_of_line(low - up - down, low, end));
+                low -= down + up;
             }
         }
         Some(())
@@ -97,9 +160,9 @@ impl Engraver {
     ) -> Option<()> {
         let main = part.voices.first()?;
         for event in &main.boxes {
-            for (line, name) in &event.chord_names {
+            for (line, label) in &event.chord_labels {
                 if *line == place {
-                    self.chord_name(canvas, lines, name, event.head_left, base)?;
+                    self.chord_label(canvas, lines, label, event.head_left, base)?;
                 }
             }
         }
@@ -215,26 +278,12 @@ fn is_syllable(name: &str) -> bool {
     name.chars().count() > 1
 }
 
-fn has_names(part: &Part, place: usize) -> bool {
-    let Some(main) = part.voices.first() else {
-        return false;
-    };
-    for event in &main.boxes {
-        for (line, _) in &event.chord_names {
-            if *line == place {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// That of a whole line of names under this height
-fn room_of_line(high: f32, space: f32, end: f32) -> ChangeBox {
+/// That of a whole line of names between these heights
+const fn room_of_line(low: f32, high: f32, end: f32) -> ChangeBox {
     ChangeBox {
         left: 0.0,
         right: end,
-        low: high - (DESCENT + ASCENT) * space,
+        low,
         high,
     }
 }
@@ -261,9 +310,9 @@ const fn sign_glyph(sign: ChordSign) -> char {
     }
 }
 
-/// The events of a staff with the names of the chords in the line at this place, each on the event
+/// The events of a staff with the names or grids of the chords in the line at this place, each on the event
 /// that starts where its chord does; one that starts where no event does is left out
-pub(super) fn with_chord_names(events: &[Event], chords: &[Event], line: usize) -> Vec<Event> {
+pub(super) fn with_chord_labels(events: &[Event], chords: &[Event], line: usize) -> Vec<Event> {
     let mut named: Vec<Event> = Vec::new();
     let mut at = 0;
     let mut chord_at = 0;
@@ -276,9 +325,9 @@ pub(super) fn with_chord_names(events: &[Event], chords: &[Event], line: usize) 
         let mut event = event.clone();
         if next < chords.len()
             && chord_at == at
-            && let Some(name) = chords[next].chord_name()
+            && let Some(label) = chords[next].chord_label()
         {
-            event = event.with_chord_name_in(line, name.clone());
+            event = event.with_chord_label_in(line, label.clone());
         }
         at += event.ticks();
         named.push(event);

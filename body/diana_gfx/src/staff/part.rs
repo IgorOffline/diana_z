@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::ink::Ink;
 use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Omission, Pedal};
 
 use super::AfterBarline;
@@ -10,9 +11,10 @@ use super::beam::BeamedNote;
 use super::breath::Breath;
 use super::chord_name::ChordRow;
 use super::dynamic::OpenHairpin;
-use super::event_box::{ChangeBox, EventBox};
+use super::event_box::{ChangeBox, EventBox, highest, lowest};
+use super::figure::{FigureColumn, FigureRows};
 use super::group::{GroupMap, StaffRange};
-use super::line::Reading;
+use super::line::{LineGroup, Reading};
 use super::lyrics::SungBox;
 use super::other_pedal::PedalMove;
 use super::placed::{Placed, PlacedEvent, ReadingGroup};
@@ -100,6 +102,13 @@ fn ends_at_small_notes(grace: Option<&Grace>) -> bool {
     grace.is_some_and(Grace::ends_hairpin)
 }
 
+/// Where a small clef is
+#[derive(Clone, Copy)]
+pub(super) struct ClefChange {
+    pub(super) tick: u32,
+    pub(super) left: f32,
+}
+
 /// One staff's music, and what is still open while it is drawn
 #[derive(Clone)]
 pub(super) struct Part {
@@ -113,6 +122,8 @@ pub(super) struct Part {
     pub(super) changes: Vec<ChangeBox>,
     /// The room of the grace notes and breath marks on this staff, which slurs go around
     pub(super) graces: Vec<ChangeBox>,
+    /// The last small clef on this staff in the system
+    pub(super) clef_change: Option<ClefChange>,
     /// What the bar has so far, for one that goes on
     pub(super) written: Option<AccidentalMemory>,
     /// How far the last word in place of a hairpin reaches in this system; 0 without one
@@ -120,8 +131,13 @@ pub(super) struct Part {
     pub(super) pedal_end: f32,
     /// Where the syllables end, for the number of a verse after them
     pub(super) lyrics_end: f32,
+    /// Where the last name or grid of each line of chords ends, by the place of the line
+    pub(super) label_ends: BTreeMap<usize, f32>,
     /// From the top down
     pub(super) chord_lines: Vec<ChordRow>,
+    /// The same for figured bass, and where each of its stacks is in this system
+    pub(super) figure_rows: Vec<FigureRows>,
+    pub(super) figure_columns: Vec<FigureColumn>,
     /// How many verses are over the staff
     pub(super) verses_over: usize,
     /// The syllables of the system that come while a note goes on, or at a rest for a whole bar
@@ -152,6 +168,24 @@ pub(super) fn note_barlines(parts: &mut [Part], after_barlines: &[AfterBarline])
 }
 
 impl Part {
+    /// How far down and up all goes that is at the staff whose bottom line is at `staff`, or in
+    /// `room`, in this system up to `end`
+    pub(super) fn reach(
+        &self,
+        lines: LineGroup,
+        staff: f32,
+        room: &[ChangeBox],
+        end: f32,
+    ) -> (f32, f32) {
+        let mut high = (staff + lines.height()).max(highest(&[], room, 0.0, end));
+        let mut low = staff.min(lowest(&[], room, 0.0, end));
+        for voice in &self.voices {
+            high = high.max(highest(&voice.boxes, &[], 0.0, end));
+            low = low.min(lowest(&voice.boxes, &[], 0.0, end));
+        }
+        (low, high)
+    }
+
     /// How its notes are written where it is drawn now
     pub(super) fn reading(&self) -> Reading {
         Reading {
@@ -165,9 +199,14 @@ impl Part {
         self.readings.at(0).is_rhythmic()
     }
 
+    /// Whether it has a key and accidentals
+    pub(super) fn has_pitches(&self) -> bool {
+        self.readings.at(0).has_pitches()
+    }
+
     /// The key that starts at this tick, in any voice; None when none does
     pub(super) fn key_at(&self, tick: u32) -> Option<Key> {
-        if self.is_rhythmic() {
+        if !self.has_pitches() {
             return None;
         }
         for voice in &self.voices {
@@ -234,7 +273,11 @@ impl Part {
                     staff: placed.staff,
                     mark: breath,
                     size: if is_comma { next.event.size() } else { 0 },
-                    is_hidden: is_comma && placed.event.hides(Omission::BreathingSign),
+                    ink: if is_comma {
+                        Ink::of(&placed.event, Omission::BreathingSign)
+                    } else {
+                        Ink::PLAIN
+                    },
                 });
             }
         }
@@ -243,6 +286,14 @@ impl Part {
 
     pub(super) fn clef_at(&self, tick: u32) -> Clef {
         self.readings.at(tick).clef
+    }
+
+    /// Where the small clef for this tick starts; None when the clef does not change there
+    pub(super) fn clef_left_at(&self, tick: u32) -> Option<f32> {
+        match self.clef_change {
+            Some(change) if change.tick == tick => Some(change.left),
+            _ => None,
+        }
     }
 }
 

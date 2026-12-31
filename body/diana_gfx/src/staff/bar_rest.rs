@@ -59,6 +59,9 @@ pub(super) fn join_rests(parts: &mut [Part], bars: Vec<Bar>) -> Vec<Bar> {
 fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
     let mut is_compressed = false;
     for part in parts {
+        if !part.figure_ticks(start + 1, bar.end).is_empty() {
+            return false;
+        }
         for voice in &part.voices {
             let events = &voice.placed.events;
             // A syllable that comes while they go on needs a bar of its own
@@ -79,7 +82,7 @@ fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
             };
             let has_lyrics =
                 !placed.event.syllables().is_empty() || !placed.event.verse_numbers().is_empty();
-            if placed.event.chord_name().is_some() || has_lyrics {
+            if placed.event.chord_label().is_some() || has_lyrics {
                 return false;
             }
             is_compressed |= is_asked;

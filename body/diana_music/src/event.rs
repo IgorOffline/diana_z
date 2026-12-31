@@ -2,17 +2,19 @@ mod addition;
 mod drawn;
 mod piece;
 mod sign_addition;
+mod tab;
 mod written;
 
 pub use drawn::drawn_events;
 
 use crate::{
     AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, BeamRule, Bow, BreathMark,
-    ChordName, Clef, CurveStyle, Drum, DrumStyle, Duration, Dynamic, Ending, Fermata, Grace,
-    Hairpin, HairpinWord, HeadShape, Instrument, JumpSign, Key, Later, Length, Mark, MidiNote,
-    NoteArticulation, NoteFinger, NotePluck, NoteString, NoteTechnique, Omission, Pedal, Pitch,
-    ShownAccidental, Side, Sign, StaffSignChange, Syllable, Technique, Tempo, TextPart, Time,
-    TremoloPlace, TrillNote, VerseNumber,
+    ChordLabel, Clef, Color, CurveStyle, Drum, DrumStyle, Duration, Dynamic, Ending, Fermata,
+    Grace, Hairpin, HairpinWord, HeadShape, Instrument, JumpSign, Key, Later, Length, Letter, Mark,
+    MergeChange, MidiNote, NoteArticulation, NoteFinger, NoteFret, NotePluck, NoteString,
+    NoteTechnique, Omission, Pedal, Pitch, ShapeNotes, ShownAccidental, Side, Sign,
+    StaffSignChange, Syllable, Technique, Tempo, TextPart, Time, TremoloPlace, TrillNote,
+    VerseNumber,
 };
 
 /// Where a slur starts or ends
@@ -57,6 +59,7 @@ pub struct Event {
     numeric_times: Option<bool>,
     accidental_style: Option<AccidentalStyle>,
     staff_signs: Vec<StaffSignChange>,
+    merges: Vec<MergeChange>,
     instrument: Option<Instrument>,
     /// What a written middle C sounds like from here on
     transposition: Option<Pitch>,
@@ -89,6 +92,10 @@ pub struct Event {
     tied_notes: Vec<usize>,
     slides: bool,
     heads: HeadShape,
+    /// Heads that go by the places of the notes in the scale, instead of `heads`
+    shape_notes: Option<ShapeNotes>,
+    /// That of its key, which only shape notes need
+    tonic: Letter,
     is_hidden: bool,
     /// Which of its notes have a head that is not drawn, by their places in `pitches`
     hidden_heads: Vec<usize>,
@@ -96,7 +103,12 @@ pub struct Event {
     size: i8,
     omissions: Vec<Omission>,
     hidden_signs: Vec<Omission>,
+    colors: Vec<(Omission, Color)>,
+    /// Those of single heads, by their places in `pitches`
+    head_colors: Vec<(usize, Color)>,
     voice_side: Option<Side>,
+    starts_voice: bool,
+    is_alone: bool,
     shift: Option<u8>,
     has_room_for_words: bool,
     /// The notes of a chord with the head of a harmonic, whatever the others have
@@ -135,6 +147,13 @@ pub struct Event {
     fingers: Vec<u8>,
     note_fingers: Vec<NoteFinger>,
     note_strings: Vec<NoteString>,
+    note_frets: Vec<NoteFret>,
+    /// The heads in place of those of its notes, on a staff that shows frets
+    fret_heads: Vec<HeadShape>,
+    /// Which of its notes only go on from the one before, on such a staff
+    held_frets: Vec<usize>,
+    /// The same for the slides after it: whether each goes up
+    rising_slides: Vec<bool>,
     note_plucks: Vec<NotePluck>,
     shown_accidentals: Vec<ShownAccidental>,
     is_in_parentheses: bool,
@@ -144,7 +163,7 @@ pub struct Event {
     syllables: Vec<Syllable>,
     verse_numbers: Vec<VerseNumber>,
     held_verses: Vec<usize>,
-    chord_names: Vec<(usize, ChordName)>,
+    chord_labels: Vec<(usize, ChordLabel)>,
     techniques: Vec<Technique>,
     /// Those of `techniques` that are for one note of a chord
     note_techniques: Vec<NoteTechnique>,
@@ -187,6 +206,7 @@ impl Event {
             numeric_times: None,
             accidental_style: None,
             staff_signs: Vec::new(),
+            merges: Vec::new(),
             instrument: None,
             transposition: None,
             ottava: None,
@@ -216,13 +236,19 @@ impl Event {
             tied_notes: Vec::new(),
             slides: false,
             heads: HeadShape::Normal,
+            shape_notes: None,
+            tonic: Letter::C,
             is_hidden: false,
             hidden_heads: Vec::new(),
             hides_rest: false,
             size: 0,
             omissions: Vec::new(),
             hidden_signs: Vec::new(),
+            colors: Vec::new(),
+            head_colors: Vec::new(),
             voice_side: None,
+            starts_voice: false,
+            is_alone: false,
             shift: None,
             has_room_for_words: false,
             harmonics: Vec::new(),
@@ -256,6 +282,10 @@ impl Event {
             fingers: Vec::new(),
             note_fingers: Vec::new(),
             note_strings: Vec::new(),
+            note_frets: Vec::new(),
+            fret_heads: Vec::new(),
+            held_frets: Vec::new(),
+            rising_slides: Vec::new(),
             note_plucks: Vec::new(),
             shown_accidentals: Vec::new(),
             is_in_parentheses: false,
@@ -265,7 +295,7 @@ impl Event {
             syllables: Vec::new(),
             verse_numbers: Vec::new(),
             held_verses: Vec::new(),
-            chord_names: Vec::new(),
+            chord_labels: Vec::new(),
             techniques: Vec::new(),
             note_techniques: Vec::new(),
             tremolo: None,
@@ -477,18 +507,6 @@ impl Event {
         &self.other_voices
     }
 
-    pub fn other_voices_ticks(&self) -> u32 {
-        let mut longest = 0;
-        for voice in &self.other_voices {
-            let mut ticks = 0;
-            for event in voice {
-                ticks += event.ticks();
-            }
-            longest = longest.max(ticks);
-        }
-        longest
-    }
-
     /// How long after its start the bar that it is in ends; None when the time signature says so
     pub fn partial(&self) -> Option<Length> {
         self.partial
@@ -551,6 +569,11 @@ impl Event {
     /// Which signs of its staff look another way from here on, or only here, in this order
     pub fn staff_signs(&self) -> &[StaffSignChange] {
         &self.staff_signs
+    }
+
+    /// Which different notes of its staff share one place from here on, or only here, in this order
+    pub fn merges(&self) -> &[MergeChange] {
+        &self.merges
     }
 
     /// Whether time signatures are only numbers from here on; None when it stays as before

@@ -1,13 +1,15 @@
 //! The stems of notes and chords, and the strokes of their tremolos
 
+use crate::staff::ink::Ink;
 use diana_music::{BeamPlace, Duration, HeadShape, Omission, TremoloPlace};
 
 use crate::staff::beam::{
-    BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, extra_stem, own_stem_length,
-    tremolo_from_end,
+    BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, draw_stem, extra_stem,
+    own_stem_length, tremolo_from_end,
 };
 use crate::staff::canvas::Canvas;
 use crate::staff::event_box::is_across;
+use crate::staff::fret::is_on_string;
 use crate::staff::head::{HeadColumn, stem_from_head, stem_length_from_head};
 use crate::staff::layout::Layout;
 use crate::staff::line::LineGroup;
@@ -35,13 +37,13 @@ impl Engraver {
         let scale = scale_of(event);
         let mut is_whole = true;
         for sign in [Omission::Stem, Omission::Flag] {
-            is_whole &= !event.omits(sign) && !event.hides(sign);
+            is_whole &= !event.omits(sign) && Ink::of(event, sign) == Ink::PLAIN;
         }
         let is_one_glyph = is_plain
             && duration != Duration::Longa
             && scale == 1.0
             && is_whole
-            && !layout.heads[0].is_hidden;
+            && layout.heads[0].ink == Ink::PLAIN;
         if is_one_glyph && layout.placed.beam.is_none() && tremolo_lines == 0 {
             // A single glyph has the head, the stem and the flag; a tremolo may need a longer stem
             let note = smufl::staff_note(duration, layout.stem_up);
@@ -58,7 +60,7 @@ impl Engraver {
         };
         for each in &layout.heads {
             let y = lines.y(at.staff, each.position);
-            canvas.hide(event.is_hidden() || each.is_hidden);
+            canvas.dip(each.ink.hidden_if(event.is_hidden() || each.is_merged));
             self.head(canvas, &column, each, (at.x + each.x, y))?;
         }
         canvas.hide(event.is_hidden());
@@ -113,15 +115,11 @@ impl Engraver {
         let thickness = STEM_THICKNESS * lines.space;
         let event = &layout.placed.event;
         if !stem.omits_stem {
-            canvas.hide(stem.hides_stem);
-            canvas.rect(
-                stem.stem_x,
-                stem.from_y.min(end),
-                thickness,
-                (end - stem.from_y).abs(),
-            );
+            canvas.dip(stem.stem_ink);
+            draw_stem(canvas, &stem, end, lines.space);
         }
-        canvas.hide(stem.hides_stem || event.hides(Omission::Flag));
+        let flag_ink = Ink::of(event, Omission::Flag);
+        canvas.dip(flag_ink.hidden_if(stem.stem_ink.is_hidden));
         let mut reach = thickness;
         if let Some(flag) = smufl::flag(event.length().duration, layout.stem_up)
             && !event.omits(Omission::Flag)
@@ -247,11 +245,13 @@ pub(super) fn stem(
     let duration = layout.placed.event.length().duration;
     let event = &layout.placed.event;
     let scale = scale_of(event);
+    let is_fret = is_on_string(first.shape);
     let from_head = scale * stem_from_head(duration, first.shape, layout.stem_up) * lines.space;
     let to_head =
         scale * stem_length_from_head(duration, first.shape, layout.stem_up) * lines.space;
     let omits_stem = event.omits(Omission::Stem);
-    let hides_stem = event.is_hidden() || event.hides(Omission::Stem);
+    let stem_ink = Ink::of(event, Omission::Stem).hidden_if(event.is_hidden());
+    let beam_ink = Ink::of(event, Omission::Beam).hidden_if(event.omits(Omission::Beam));
     let (beams, joined_beams) = match (event.tremolo_place(), event.tremolo()) {
         (Some(_), Some(each)) => (each.beams(), beams_on_stems(duration, each)),
         _ => (duration.beams(), duration.beams()),
@@ -266,6 +266,7 @@ pub(super) fn stem(
     let stem_x = match event.tremolo_place() {
         Some(TremoloPlace::Start) if !has_stem => at.x + head - STEM_THICKNESS * lines.space,
         Some(TremoloPlace::End) if !has_stem => at.x,
+        _ if is_fret => at.x + (head - STEM_THICKNESS * lines.space) / 2.0,
         _ if layout.stem_up => at.x + head - STEM_THICKNESS * lines.space,
         _ => at.x,
     };
@@ -275,15 +276,17 @@ pub(super) fn stem(
             stem_up: true,
             is_rest: false,
             is_hidden: event.is_hidden(),
-            has_beam: !event.has_no(Omission::Beam),
+            beam_ink,
             is_placed: false,
-            from_y: lowest + from_head,
+            // It does not go through the numbers of a chord
+            from_y: if is_fret { highest } else { lowest } + from_head,
             stem_y: highest + to_head,
             beams,
             joined_beams,
             has_stem,
             omits_stem,
-            hides_stem,
+            stem_ink,
+            is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
             place,
             event_box,
@@ -294,15 +297,16 @@ pub(super) fn stem(
             stem_up: false,
             is_rest: false,
             is_hidden: event.is_hidden(),
-            has_beam: !event.has_no(Omission::Beam),
+            beam_ink,
             is_placed: false,
-            from_y: highest - from_head,
+            from_y: if is_fret { lowest } else { highest } - from_head,
             stem_y: lowest - to_head,
             beams,
             joined_beams,
             has_stem,
             omits_stem,
-            hides_stem,
+            stem_ink,
+            is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
             place,
             event_box,

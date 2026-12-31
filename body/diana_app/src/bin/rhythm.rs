@@ -16,6 +16,7 @@ fn main() -> Result<(), String> {
         pianos: Vec::new(),
         groups: Vec::new(),
         chord_lines: Vec::new(),
+        figure_lines: Vec::new(),
     };
     show_and_play(&score, &["rhythm"])
 }
@@ -41,6 +42,7 @@ fn bass_staff(events: Vec<Event>) -> Staff {
         },
         pickup: None,
         verses_over: 0,
+        starts_at: None,
         events,
     }
 }

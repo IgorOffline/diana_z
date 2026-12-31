@@ -14,6 +14,7 @@ use super::lyrics::SungBox;
 use super::note::Spot;
 use super::part::Part;
 use super::repeat::RepeatSign;
+use super::staff_lines::ColumnFront;
 use super::system::{System, columns};
 use super::voice::make_room_for_visitors;
 use crate::{Engraver, smufl};
@@ -98,6 +99,8 @@ impl Engraver {
         let mut x = x;
         for (index, &start) in columns.iter().enumerate() {
             let mut barline: Option<f32> = None;
+            let mut own_barline: Option<Edge> = None;
+            let mut signs_left = x;
             if start != system.start {
                 // Those at the start of the bar were drawn before its barline, as the breath marks
                 // below were
@@ -115,6 +118,7 @@ impl Engraver {
                 if start != bar.start {
                     x = self.breaths(canvas, system, parts, start, x)?;
                 }
+                signs_left = x;
                 x = self.clef_changes(canvas, system, parts, start, x)?;
                 if start == bar.start {
                     barline = places.edges.get(&start).map(|edge| edge.left);
@@ -125,16 +129,20 @@ impl Engraver {
                         // Nothing is there
                     } else if let Some(&sign) = system.repeat_signs.get(&start) {
                         barline = Some(left);
-                        x = self.repeat_sign(canvas, system, sign, &looks, x)? + space;
+                        let right = self.repeat_sign(canvas, system, sign, &looks, x)?;
+                        own_barline = Some(Edge { left, right });
+                        x = right + space;
                     } else if let Some(&own) = system.barlines.get(&start)
                         && own != Barline::Hidden
                     {
                         barline = Some(left);
-                        x = self.own_barline(canvas, system, own, &looks, x)? + space;
+                        let right = self.own_barline(canvas, system, own, &looks, x)?;
+                        own_barline = Some(Edge { left, right });
+                        x = right + space;
                     }
                 }
                 x = self.key_changes(canvas, system, parts, start, x)?;
-                if let Some(time) = system.time_at(start) {
+                if let Some(time) = system.time_with_passing_at(start) {
                     let left = x;
                     x = self.time_signature(canvas, system, time, start, left)?;
                     if x > left {
@@ -175,12 +183,24 @@ impl Engraver {
                     }
                 }
             }
+            let mut figures_end = 0.0_f32;
+            for part in parts.iter() {
+                let (left, right) = self.figure_room(system.lines, part, start)?;
+                room = room.max(left);
+                figures_end = figures_end.max(right);
+            }
             for (part, layouts) in parts.iter().zip(&layouts) {
                 for layout in layouts.iter().flatten() {
                     room = room.max(layout.room);
                     // The sign of the middle pedal starts after the last one
                     if let Some(reach) = &layout.sostenuto {
                         room = room.max(part.pedal_end + reach.left - x);
+                    }
+                    // Names and grids of chords may be over other notes, but not over each other
+                    for label in &layout.labels {
+                        if let Some(end) = part.label_ends.get(&label.line) {
+                            room = room.max(end + label.left - layout.x - x);
+                        }
                     }
                     // The number of a verse too, which may be under a clef
                     if let Some(front) = layout.verse_numbers {
@@ -196,9 +216,22 @@ impl Engraver {
             if let Some(barline) = barline {
                 places.after_barlines.push(AfterBarline { x, barline });
             }
+            if start != bar.start {
+                let front = ColumnFront {
+                    tick: start,
+                    signs: signs_left,
+                    barline: own_barline,
+                    notes: x,
+                };
+                let turns = system.turns_in_bar(parts, &layouts, &front);
+                places.line_turns.extend(turns);
+            }
 
             let mut advance = 0.0_f32;
-            let mut marks_end = 0.0_f32;
+            let mut marks_end = figures_end;
+            for part in parts.iter_mut() {
+                part.place_figures(start, x);
+            }
             // Where the notes and rests at this place end, in all voices
             let mut column_right = x;
             let mut graces: Vec<(usize, ChangeBox)> = Vec::new();
@@ -219,6 +252,10 @@ impl Engraver {
                         part.pedal_end = x + reach.right;
                     }
                     part.lyrics_end = part.lyrics_end.max(x + layout.lyrics_right);
+                    for label in &layout.labels {
+                        let end = x + layout.x + label.right;
+                        part.label_ends.insert(label.line, end);
+                    }
                     if layout.placed.event.fills_bar() {
                         let head = self.width(smufl::NOTEHEAD_BLACK)?;
                         part.sung.extend(SungBox::of(&layout.placed.event, x, head));
@@ -290,6 +327,9 @@ impl Engraver {
                 }
                 if next == system.end {
                     x = x.max(part.pedal_end);
+                    for end in part.label_ends.values() {
+                        x = x.max(*end);
+                    }
                 }
             }
         }

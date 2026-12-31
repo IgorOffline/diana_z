@@ -2,6 +2,7 @@
 
 use std::slice;
 
+use super::ink::Ink;
 use diana_music::{
     Event, HeadShape, Omission, Pedal, Pitch, ShownAccidental, Side, Technique, TremoloPlace,
 };
@@ -11,7 +12,7 @@ use super::arpeggio::{arpeggio_room, schleifer_room};
 use super::beam::STEM_THICKNESS;
 use super::bend::BEND_ROOM;
 use super::canvas::Canvas;
-use super::chord_name::NAME_GAP;
+use super::chord_name::LabelReach;
 use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
 use super::line::{LineGroup, Reading, staff_position};
@@ -84,13 +85,17 @@ pub(super) struct Layout {
     pub(super) verse_numbers: Option<f32>,
     /// How far its syllables reach to the right, with those it holds on
     pub(super) lyrics_right: f32,
+    /// Its chord name and grid
+    pub(super) labels: Vec<LabelReach>,
 }
 
 pub(super) struct Head {
     pub(super) pitch: Pitch,
     pub(super) shape: HeadShape,
-    /// Its place is empty, but its stem and ledger lines are there
-    pub(super) is_hidden: bool,
+    /// When it is hidden, its stem and ledger lines are still there
+    pub(super) ink: Ink,
+    /// Whether a head of another voice is drawn for it, together with the dots of that one
+    pub(super) is_merged: bool,
     pub(super) position: i32,
     /// From its column: 0, unless the head is on the other side of the stem,
     /// because the one next to it is only a step away
@@ -104,7 +109,7 @@ pub(super) struct Sign {
     pub(super) has_parentheses: bool,
     /// Smaller than 1 in front of a small note
     pub(super) scale: f32,
-    pub(super) is_hidden: bool,
+    pub(super) ink: Ink,
     pub(super) position: i32,
     /// From its column, so below 0; with parentheses it is where the left one starts
     pub(super) x: f32,
@@ -116,9 +121,15 @@ impl Engraver {
     pub(super) fn layout(
         &self,
         lines: LineGroup,
-        placed: PlacedEvent,
+        mut placed: PlacedEvent,
         written: &mut AccidentalMemory,
     ) -> Option<Layout> {
+        if !placed.event.held_frets().is_empty() {
+            let event = &placed.event;
+            let starts_line_after = event.slides() || !event.slur_starts().is_empty();
+            let is_shown = starts_line_after || written.starts_line();
+            placed.event = placed.event.with_held_frets(is_shown);
+        }
         let reading = placed.reading;
         let stem_up = match placed.beam {
             Some(role) => role.stem_up,
@@ -280,11 +291,7 @@ impl Engraver {
                 }
             }
         }
-        // Chord names over or under it start where it does
-        for (_, name) in placed.event.chord_names() {
-            let width = self.chord_name_width(lines, name)?;
-            marks_end = marks_end.max(width + NAME_GAP * lines.space);
-        }
+        let labels = self.label_reaches(lines, &placed.event)?;
         let mut dots_left = 0.0_f32;
         for each in &heads {
             dots_left = dots_left.max(each.x + head);
@@ -320,6 +327,7 @@ impl Engraver {
             sostenuto,
             verse_numbers,
             lyrics_right,
+            labels,
         })
     }
 
@@ -375,7 +383,7 @@ impl Engraver {
             let shown = shown_accidental(event, pitch);
             let is_tied_in = tied_in.contains(&pitch);
             seen.push(pitch);
-            if !reading.is_rhythmic()
+            if reading.has_pitches()
                 && let Some(sign) = written.next(pitch, is_tied_in, shown.is_some())
             {
                 let has_parentheses =
@@ -389,7 +397,11 @@ impl Engraver {
                     has_parentheses,
                     scale: scale_of(event),
                     // Those in parentheses are signs of another kind
-                    is_hidden: event.hides(Omission::Accidental) && !has_parentheses,
+                    ink: if has_parentheses {
+                        Ink::PLAIN
+                    } else {
+                        Ink::of(event, Omission::Accidental)
+                    },
                     position: staff_position(reading, pitch),
                     x: 0.0,
                 });
@@ -466,9 +478,10 @@ impl Engraver {
         let scale = scale * sign.scale;
         let y = lines.y(at.staff, sign.position);
         let gap = PARENTHESIS_GAP * lines.space;
-        if sign.is_hidden {
+        if sign.ink.is_hidden {
             return Some(());
         }
+        let before = canvas.dip_unless_hidden(sign.ink);
         if sign.has_parentheses {
             canvas.scaled_glyph(self, smufl::LEFT_PARENTHESIS, x, y, scale)?;
             x += scale * (self.width(smufl::LEFT_PARENTHESIS)? + gap);
@@ -482,6 +495,7 @@ impl Engraver {
             x += scale * (self.width(sign.glyph)? + gap);
             canvas.scaled_glyph(self, smufl::RIGHT_PARENTHESIS, x, y, scale)?;
         }
+        canvas.dip(before);
         Some(())
     }
 }
@@ -514,9 +528,13 @@ fn heads(
     let mut heads: Vec<Head> = Vec::new();
     for &pitch in pitches {
         heads.push(Head {
+            is_merged: false,
             pitch,
             shape: event.head_shape(pitch),
-            is_hidden: event.hides_head(pitch) || event.omits(Omission::NoteHead),
+            ink: Ink {
+                is_hidden: event.hides_head(pitch) || event.omits(Omission::NoteHead),
+                color: event.head_color(pitch),
+            },
             position: staff_position(reading, pitch),
             x: 0.0,
         });

@@ -1,7 +1,23 @@
 //! Shapes drawn with lines and curves: crosses, slashes, diamonds, circles, frames, cups, rings
 //! and brackets
 
+use diana_music::ScaleStep;
+
 use super::Canvas;
+
+/// How far over the middle of a shape note the round side of a bowl starts, and that of a cone, as
+/// parts of its height
+const BOWL_EDGE: f32 = 0.17;
+const CONE_EDGE: f32 = 0.13;
+
+/// What the head of a shape note looks like
+pub(in crate::staff) struct ShapeNote {
+    pub(in crate::staff) step: ScaleStep,
+    pub(in crate::staff) stem_up: bool,
+    pub(in crate::staff) is_hollow: bool,
+    /// How thick its sides are
+    pub(in crate::staff) side: f32,
+}
 
 impl Canvas {
     /// A filled shape with this path, whose edge is drawn too, with round corners
@@ -37,6 +53,64 @@ impl Canvas {
         ));
         self.include(x, y - 0.4 * width);
         self.include(x + width, y + 0.4 * width);
+    }
+
+    /// The head of a shape note whose left end is at `x` and whose middle is at the height `y`
+    pub(in crate::staff) fn shape_note(
+        &mut self,
+        (x, y): (f32, f32),
+        (width, height): (f32, f32),
+        head: &ShapeNote,
+    ) {
+        // The line around it is as thick as its sides, with half of that on each side of the path
+        let half = head.side / 2.0;
+        let (left, right) = (x + half, x + width - half);
+        let (low, high) = (y - height / 2.0 + half, y + height / 2.0 - half);
+        let middle = x + width / 2.0;
+        let path = match head.step {
+            ScaleStep::Do => format!("M {left} {low} L {right} {low} L {middle} {high} Z"),
+            ScaleStep::Re => {
+                let edge = y + BOWL_EDGE * height;
+                let round = low - (edge - low) / 3.0;
+                format!(
+                    "M {left} {high} L {right} {high} L {right} {edge} \
+                     C {right} {round} {left} {round} {left} {edge} Z"
+                )
+            }
+            ScaleStep::Mi => {
+                format!("M {left} {y} L {middle} {high} L {right} {y} L {middle} {low} Z")
+            }
+            // Its upright edge is at the stem
+            ScaleStep::Fa if head.stem_up => {
+                format!("M {left} {high} L {right} {high} L {right} {low} Z")
+            }
+            ScaleStep::Fa => format!("M {right} {low} L {left} {low} L {left} {high} Z"),
+            ScaleStep::La => {
+                format!("M {left} {low} L {left} {high} L {right} {high} L {right} {low} Z")
+            }
+            ScaleStep::Ti => {
+                let edge = y + CONE_EDGE * height;
+                let round = high + (high - edge) / 3.0;
+                let quarter = (right - left) / 4.0;
+                format!(
+                    "M {middle} {low} L {left} {edge} \
+                     C {} {round} {} {round} {right} {edge} Z",
+                    left + quarter,
+                    right - quarter
+                )
+            }
+        };
+        let fill = if head.is_hollow {
+            "none"
+        } else {
+            "currentColor"
+        };
+        self.draw(format!(
+            r#"<path fill="{fill}" stroke="currentColor" stroke-linejoin="round" stroke-width="{}" d="{path}"/>"#,
+            head.side
+        ));
+        self.include(x, y - height / 2.0);
+        self.include(x + width, y + height / 2.0);
     }
 
     /// A slanting bar from its lower left end at `x` to its upper right one, with its middle at the
@@ -115,6 +189,13 @@ impl Canvas {
         let edge = radius + thickness / 2.0;
         self.include(x - edge, y - edge);
         self.include(x + edge, y + edge);
+    }
+
+    /// A filled circle
+    pub(in crate::staff) fn disc(&mut self, (x, y): (f32, f32), radius: f32) {
+        self.draw(format!(r#"<circle cx="{x}" cy="{y}" r="{radius}"/>"#));
+        self.include(x - radius, y - radius);
+        self.include(x + radius, y + radius);
     }
 
     /// A box between these two corners, which are the middle of its line; its own corners are round
