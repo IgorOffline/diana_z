@@ -46,7 +46,7 @@ cargo run --features dynamic_linking
 tool/dotnet-sdk-11.0.101/dotnet test test.slnx
 ```
 
-Individual
+Individual: `test_gold`, or `test_silver` and `test_platinum` with `_beginner`, `_intermediate` or `_advanced` after it, such as `test/test_silver_beginner`
 
 ```
 tool/dotnet-sdk-11.0.101/dotnet test test/test_gold
