@@ -12,7 +12,7 @@ expectFail : EXPECTED DI items DO end=EXPECT_FAIL ;
 // A .dini file
 settingFile : section* EOF ;
 section     : SECTION setting* ;
-setting     : title=ID COLON value ;
+setting     : title=ID COLON ( operation | value ) ;  // the only operation here is ara_new
 
 function  : header DI statement* DO end=ID ;
 header    : title=ID                  # plainHeader
