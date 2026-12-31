@@ -50,9 +50,15 @@ static class Core
     static readonly string classes = Path.Combine(javaBuild, "classes");
 
     // The C# tests in the test folder, all of them in test.slnx: silver needs no Rust programs
-    // of its own, gold builds and runs some, and platinum looks at the finished picture; what
-    // they share is in test/test_common
-    static readonly string[] testProjects = { "test_silver", "test_gold", "test_platinum" };
+    // of its own, gold builds and runs some, and platinum looks at the finished picture. In silver
+    // and platinum, beginner has notes, bars, clefs and keys, and in silver also Diana and the
+    // checks of the code; intermediate has signs, slurs, words, lyrics, voices and whole scores;
+    // advanced has special notation, such as tablature. What they share is in test/test_common
+    static readonly string[] testProjects =
+    {
+        "test_silver_beginner", "test_silver_intermediate", "test_silver_advanced", "test_gold",
+        "test_platinum_beginner", "test_platinum_intermediate", "test_platinum_advanced",
+    };
 
     // The small Rust programs of the C# tests, and what cargo has compiled for them
     static readonly string testBuild = Rooted("target/test");
@@ -470,7 +476,7 @@ static class Core
         File.WriteAllText(Path.Combine(Crate(language), "lib.rs"), lib.ToString());
     }
 
-    // Runs the three test projects with NUnit; each of them has to say that its tests passed, as
+    // Runs the test projects with NUnit; each of them has to say that its tests passed, as
     // dotnet test also succeeds when a project has no tests
     static void Test()
     {

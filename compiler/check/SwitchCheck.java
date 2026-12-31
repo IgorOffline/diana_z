@@ -27,7 +27,7 @@ import javax.tools.Diagnostic;
  *
  * <p>Like OptionalCheck, it uses only javac's public API. javac finds it through
  * META-INF/services/com.sun.source.util.Plugin on its -processorpath, and runs it with
- * -Xplugin:SwitchCheck; test/test_silver/SwitchTest.cs does both.
+ * -Xplugin:SwitchCheck; SwitchTest.cs in test/test_silver_beginner does both.
  */
 public final class SwitchCheck implements Plugin {
   public String getName() {

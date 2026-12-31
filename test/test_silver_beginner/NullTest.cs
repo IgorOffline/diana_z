@@ -23,7 +23,7 @@ public class NullTest
     {
         Assert.That(Sources(".java").Count, Is.GreaterThan(80));
         Assert.That(Sources(".cs").Count, Is.GreaterThan(80));
-        Assert.That(Sources(".csproj").Count, Is.EqualTo(4));
+        Assert.That(Sources(".csproj").Count, Is.EqualTo(8));
     }
 
     // Java has no nullable types, so any null is a raw one: a missing value is an empty Optional,

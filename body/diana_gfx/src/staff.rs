@@ -150,7 +150,7 @@ impl Engraver {
     /// is cut there; a rest for a whole bar is in the middle of it, and one that is a skip is not
     /// drawn
     ///
-    /// Each of its rules has a test of its own in test_platinum
+    /// Each of its rules has a test of its own in one of the platinum projects
     ///
     /// None when the staves do not share their time signatures and pickup, when a key needs
     /// triple sharps or flats, when there is no music, when a note is on a staff that is not in the

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 /// <summary>The words for single notes, pitches, signs, verses, syllables and repeats</summary>
-static partial class LunaRust
+public static partial class LunaRust
 {
     static string Note(Match match)
     {

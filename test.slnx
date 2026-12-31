@@ -1,6 +1,10 @@
 <Solution>
   <Project Path="test/test_common/test_common.csproj" />
-  <Project Path="test/test_silver/test_silver.csproj" />
+  <Project Path="test/test_silver_beginner/test_silver_beginner.csproj" />
+  <Project Path="test/test_silver_intermediate/test_silver_intermediate.csproj" />
+  <Project Path="test/test_silver_advanced/test_silver_advanced.csproj" />
   <Project Path="test/test_gold/test_gold.csproj" />
-  <Project Path="test/test_platinum/test_platinum.csproj" />
+  <Project Path="test/test_platinum_beginner/test_platinum_beginner.csproj" />
+  <Project Path="test/test_platinum_intermediate/test_platinum_intermediate.csproj" />
+  <Project Path="test/test_platinum_advanced/test_platinum_advanced.csproj" />
 </Solution>

@@ -6,7 +6,7 @@ using System.Globalization;
 
 /// <summary>On which barline the first double percent sign is, counted from 1 in its line of music
 /// </summary>
-class DoublePercentReader : IDrawingReader
+public class DoublePercentReader : IDrawingReader
 {
     const double Width = 300;
 
@@ -21,7 +21,7 @@ class DoublePercentReader : IDrawingReader
 }
 
 /// <summary>What is at the first eighth rest: a p, or else the end of a hairpin</summary>
-class RestReader : IDrawingReader
+public class RestReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -36,7 +36,7 @@ class RestReader : IDrawingReader
 }
 
 /// <summary>Whether two sharps are above each other</summary>
-class SharpReader : IDrawingReader
+public class SharpReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -47,7 +47,7 @@ class SharpReader : IDrawingReader
 
 /// <summary>Whether the outer beams of the first group and the last one start equally high
 /// </summary>
-class BeamHeightReader : IDrawingReader
+public class BeamHeightReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -58,7 +58,7 @@ class BeamHeightReader : IDrawingReader
 }
 
 /// <summary>On which side of the heads the first beam is</summary>
-class BeamReader : IDrawingReader
+public class BeamReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -79,7 +79,7 @@ class BeamReader : IDrawingReader
 }
 
 /// <summary>From left to right, what notes and their grace notes are drawn with</summary>
-class GraceReader : IDrawingReader
+public class GraceReader : IDrawingReader
 {
     static readonly string[] things = { "sharp", "head", "half stem down" };
 
@@ -99,7 +99,7 @@ class GraceReader : IDrawingReader
 }
 
 /// <summary>The steps of the noteheads that are at each place, from left to right</summary>
-class GraceColumnReader : IDrawingReader
+public class GraceColumnReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -120,7 +120,7 @@ class GraceColumnReader : IDrawingReader
 }
 
 /// <summary>Whether two beams on one side of the first sixteenth rest leave room for it</summary>
-class RestBeamReader : IDrawingReader
+public class RestBeamReader : IDrawingReader
 {
     // Every glyph of the test's font reaches this far up from its place
     const double Height = 250;
@@ -135,7 +135,7 @@ class RestBeamReader : IDrawingReader
 }
 
 /// <summary>Where the short second beam is that a lone sixteenth has; it is drawn last</summary>
-class ShortBeamReader : IDrawingReader
+public class ShortBeamReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -152,7 +152,7 @@ class ShortBeamReader : IDrawingReader
 }
 
 /// <summary>How long the longest upright box is: a stem, when it is longer than a barline</summary>
-class LongestStemReader : IDrawingReader
+public class LongestStemReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -162,7 +162,7 @@ class LongestStemReader : IDrawingReader
 
 /// <summary>How far a flag is over the highest head, counted from where the stem starts beside
 /// that head</summary>
-class FlagReader : IDrawingReader
+public class FlagReader : IDrawingReader
 {
     const double StemFromHead = 0.17 * Drawing.StaffSpace;
 
@@ -182,7 +182,7 @@ class FlagReader : IDrawingReader
 }
 
 /// <summary>How far the dot of a rest is over the middle of the staff, where the rest is</summary>
-class RestDotReader : IDrawingReader
+public class RestDotReader : IDrawingReader
 {
     readonly string rest;
 
@@ -199,7 +199,7 @@ class RestDotReader : IDrawingReader
 }
 
 /// <summary>Whether the first two heads of two voices are at the same place</summary>
-class TwoHeadsReader : IDrawingReader
+public class TwoHeadsReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -215,7 +215,7 @@ class TwoHeadsReader : IDrawingReader
 /// <summary>For each pair of small parentheses: how far the first one is in front of a glyph, how
 /// far the second one is behind the end of another, and how much higher than the first glyph they
 /// are, in staff spaces</summary>
-class ParenthesesReader : IDrawingReader
+public class ParenthesesReader : IDrawingReader
 {
     // Every glyph of the test's font is that wide
     const double Width = 300;
@@ -285,7 +285,7 @@ class ParenthesesReader : IDrawingReader
 /// <summary>Each second note of a trill, which is a small head: its accidental, how many steps it
 /// is above the bottom line, the number of the note that it comes after, and whether it is in
 /// parentheses and does not touch what is next to it</summary>
-class TrillHeadReader : IDrawingReader
+public class TrillHeadReader : IDrawingReader
 {
     // Every glyph of the test's font is that wide
     const double Width = 300;

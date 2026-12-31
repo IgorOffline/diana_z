@@ -28,8 +28,8 @@ import org.antlr.v4.runtime.Token;
  * Reads music from the parse tree and checks it, without writing any Rust: notes, rests and
  * settings become Music values, and every error is reported here
  *
- * <p>The comments in luna/g4 show each piece of the syntax, and the Luna tests in test_silver what
- * it means
+ * <p>The comments in luna/g4 show each piece of the syntax, and the Luna tests in the silver
+ * projects what it means
  */
 public class MusicReader {
   /** The highest number that a \mark, \segnoMark or \codaMark may have */

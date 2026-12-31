@@ -6,7 +6,7 @@ using System.Globalization;
 
 /// <summary>How many of a word's first letter there are, and where the dashes are: after it, in the
 /// line after it, and whether they end soon before what ends them</summary>
-class DashReader : IDrawingReader
+public class DashReader : IDrawingReader
 {
     readonly string letter;
     readonly string end;
@@ -43,7 +43,7 @@ class DashReader : IDrawingReader
 }
 
 /// <summary>Whether each hairpin opens or closes, and that there is enough of it to see</summary>
-class HairpinReader : IDrawingReader
+public class HairpinReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -65,7 +65,7 @@ class HairpinReader : IDrawingReader
 }
 
 /// <summary>Whether the first hairpin ends in front of a barline, or at a note</summary>
-class HairpinEndReader : IDrawingReader
+public class HairpinEndReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -80,7 +80,7 @@ class HairpinEndReader : IDrawingReader
 
 /// <summary>Whether the longest slur is above all others; of two that are just as long, the higher
 /// one counts as longer</summary>
-class SlurAroundReader : IDrawingReader
+public class SlurAroundReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -109,7 +109,7 @@ class SlurAroundReader : IDrawingReader
 
 /// <summary>Of every tr from left to right: whether it is over or under the staff, the note it
 /// starts at, and the last note that its wavy line goes over</summary>
-class TrillLineReader : IDrawingReader
+public class TrillLineReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -145,7 +145,7 @@ class TrillLineReader : IDrawingReader
 }
 
 /// <summary>Whether the slur is over all of the beams of the grace notes under it</summary>
-class GraceSlurReader : IDrawingReader
+public class GraceSlurReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -160,7 +160,7 @@ class GraceSlurReader : IDrawingReader
 
 /// <summary>Whether the first slur ends next to the head of the last such note, and not at the end
 /// of its stem</summary>
-class SmallSlurReader : IDrawingReader
+public class SmallSlurReader : IDrawingReader
 {
     readonly string name;
 
@@ -182,7 +182,7 @@ class SmallSlurReader : IDrawingReader
 
 /// <summary>The dynamics and hairpins in their order from left to right, and whether each is over
 /// or under the notes of its line of music</summary>
-class DynamicSideReader : IDrawingReader
+public class DynamicSideReader : IDrawingReader
 {
     static readonly string[] notes = { "head", "quarter stem up", "quarter stem down", "whole" };
 
@@ -219,7 +219,7 @@ class DynamicSideReader : IDrawingReader
 
 /// <summary>For each curve after a note: how far it is from the end of the first glyph with some
 /// name, how far it goes up or down, and how far it ends in front of the glyph after it</summary>
-class BendReader : IDrawingReader
+public class BendReader : IDrawingReader
 {
     // Every glyph of the test's font is that wide
     const double Width = 300;
@@ -284,7 +284,7 @@ class BendReader : IDrawingReader
 /// <summary>The notes, rests, dynamics and hairpins in their order from left to right: how far each
 /// dynamic is from the note or rest before it, and each hairpin from there at both of its ends
 /// </summary>
-class LaterReader : IDrawingReader
+public class LaterReader : IDrawingReader
 {
     static readonly string[] notes =
     {
@@ -333,7 +333,7 @@ class LaterReader : IDrawingReader
 
 /// <summary>Whether the first p is over or under each slur and each number of a triplet, or touches
 /// it</summary>
-class LaterHeightReader : IDrawingReader
+public class LaterHeightReader : IDrawingReader
 {
     // Every glyph of the test's font is that wide and high
     const double Width = 300;
@@ -365,7 +365,7 @@ class LaterHeightReader : IDrawingReader
 }
 
 /// <summary>Whether a slur runs through one of the letters, or near enough to touch it</summary>
-class WordsAtSlurReader : IDrawingReader
+public class WordsAtSlurReader : IDrawingReader
 {
     private const int Steps = 40;
 

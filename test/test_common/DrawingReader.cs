@@ -9,7 +9,7 @@ public interface IDrawingReader
 }
 
 /// <summary>Counts the things named in a text such as "1 tie, 2 sharp"</summary>
-class CountReader : IDrawingReader
+public class CountReader : IDrawingReader
 {
     readonly string counts;
 
@@ -32,7 +32,7 @@ class CountReader : IDrawingReader
 }
 
 /// <summary>How many steps above the bottom line of the first staff the named glyphs are</summary>
-class StepReader : IDrawingReader
+public class StepReader : IDrawingReader
 {
     readonly string[] names;
 
@@ -60,7 +60,7 @@ class StepReader : IDrawingReader
 
 /// <summary>How many steps above the bottom line the named rests and their ledger lines are
 /// </summary>
-class RestHeightReader : IDrawingReader
+public class RestHeightReader : IDrawingReader
 {
     readonly string name;
 
@@ -83,7 +83,7 @@ class RestHeightReader : IDrawingReader
 }
 
 /// <summary>How long the barlines are, from left to right, in staff spaces</summary>
-class BarlineLengthReader : IDrawingReader
+public class BarlineLengthReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -98,7 +98,7 @@ class BarlineLengthReader : IDrawingReader
 
 /// <summary>Whether a glyph is under everything else that is drawn at the same place, and under
 /// the staff</summary>
-class UnderReader : IDrawingReader
+public class UnderReader : IDrawingReader
 {
     static readonly string[] others =
     {
@@ -139,7 +139,7 @@ class UnderReader : IDrawingReader
 
 /// <summary>Whether a glyph is over everything else that is drawn at the same place, and over
 /// the staff</summary>
-class OverReader : IDrawingReader
+public class OverReader : IDrawingReader
 {
     static readonly string[] others =
     {
@@ -191,7 +191,7 @@ class OverReader : IDrawingReader
 
 /// <summary>How far each of some glyphs is from the only note, or that it is outside the staff
 /// </summary>
-class NearReader : IDrawingReader
+public class NearReader : IDrawingReader
 {
     readonly string[] names;
 
@@ -222,7 +222,7 @@ class NearReader : IDrawingReader
 }
 
 /// <summary>How high the first of these glyphs is from the bottom line, in staff spaces</summary>
-class GlyphHeightReader : IDrawingReader
+public class GlyphHeightReader : IDrawingReader
 {
     readonly string name;
 
@@ -238,7 +238,7 @@ class GlyphHeightReader : IDrawingReader
 }
 
 /// <summary>Whether the first two named glyphs start at the same place from left to right</summary>
-class LeftReader : IDrawingReader
+public class LeftReader : IDrawingReader
 {
     readonly string name;
     readonly string other;
@@ -287,7 +287,7 @@ class LeftReader : IDrawingReader
 }
 
 /// <summary>From the first quarter to the second one</summary>
-class DistanceReader : IDrawingReader
+public class DistanceReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -297,7 +297,7 @@ class DistanceReader : IDrawingReader
 }
 
 /// <summary>Whether one thing is over or under another one; both are there once</summary>
-class HeightReader : IDrawingReader
+public class HeightReader : IDrawingReader
 {
     readonly string name;
     readonly string other;
@@ -348,7 +348,7 @@ class HeightReader : IDrawingReader
 
 /// <summary>Whether things that are there once are next to each other, from left to right, and
 /// how far apart two letters are</summary>
-class OrderReader : IDrawingReader
+public class OrderReader : IDrawingReader
 {
     // Each is 400 of the 1000 units of its font, which are 2.2 staff spaces
     const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
@@ -378,7 +378,7 @@ class OrderReader : IDrawingReader
 }
 
 /// <summary>How far the last glyph with some name is from the first one</summary>
-class NoteRoomReader : IDrawingReader
+public class NoteRoomReader : IDrawingReader
 {
     readonly string name;
 
@@ -397,7 +397,7 @@ class NoteRoomReader : IDrawingReader
 
 /// <summary>How high the first slash of a rhythm is, and whether a sign is over it
 /// </summary>
-class SlashReader : IDrawingReader
+public class SlashReader : IDrawingReader
 {
     readonly string sign;
 

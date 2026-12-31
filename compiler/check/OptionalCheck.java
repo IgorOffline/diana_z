@@ -36,7 +36,7 @@ import javax.tools.Diagnostic;
  *
  * <p>It uses only javac's public API, so a new JDK does not break it. javac finds it through
  * META-INF/services/com.sun.source.util.Plugin on its -processorpath, and runs it with
- * -Xplugin:OptionalCheck; test/test_silver/OptionalTest.cs does both.
+ * -Xplugin:OptionalCheck; OptionalTest.cs in test/test_silver_beginner does both.
  */
 public final class OptionalCheck implements Plugin {
   public String getName() {
