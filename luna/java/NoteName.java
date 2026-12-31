@@ -189,9 +189,7 @@ final class NoteName {
    * chord, in the language in force there
    */
   static String[] find(String name, Token at) {
-    Optional<Map.Entry<Integer, String>> entry =
-        Optional.ofNullable(IN_FORCE.floorEntry(at.getStartIndex()));
-    String language = entry.isPresent() ? entry.get().getValue() : DEFAULT;
+    String language = languageAt(at);
     if (LANGUAGES.get(language).containsKey(name)) {
       return LANGUAGES.get(language).get(name);
     }
@@ -209,6 +207,30 @@ final class NoteName {
       }
     }
     throw CompileError.at(at, error);
+  }
+
+  /** The name of a note at this token, without its octave: bes for B flat, or bf in English */
+  static String written(Pitch pitch, Token at) {
+    String shortest = "";
+    for (Map.Entry<String, String[]> entry : LANGUAGES.get(languageAt(at)).entrySet()) {
+      String[] found = entry.getValue();
+      String name = entry.getKey();
+      // Some notes have two names, such as es and ees
+      boolean isBetter =
+          shortest.isEmpty()
+              || name.length() < shortest.length()
+              || name.length() == shortest.length() && name.compareTo(shortest) < 0;
+      if (found[0].equals(pitch.letter) && found[1].equals(pitch.accidental) && isBetter) {
+        shortest = name;
+      }
+    }
+    return shortest;
+  }
+
+  private static String languageAt(Token at) {
+    Optional<Map.Entry<Integer, String>> entry =
+        Optional.ofNullable(IN_FORCE.floorEntry(at.getStartIndex()));
+    return entry.isPresent() ? entry.get().getValue() : DEFAULT;
   }
 
   /**

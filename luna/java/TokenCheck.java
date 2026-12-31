@@ -62,6 +62,28 @@ final class TokenCheck {
         || type == LunaLexer.SET_ONLY_BY_BEAT;
   }
 
+  /** The name of a tag is between quotes, as in \tag "part" */
+  static void checkTag(Optional<Token> before, Token token) {
+    if (!before.isPresent()) {
+      return;
+    }
+    int type = before.get().getType();
+    boolean isTag =
+        type == LunaLexer.TAG || type == LunaLexer.KEEP_TAG || type == LunaLexer.REMOVE_TAG;
+    boolean isName =
+        token.getType() == LunaLexer.STRING || token.getType() == LunaLexer.UNCLOSED_STRING;
+    if (isTag && !isName) {
+      throw CompileError.at(
+          token,
+          "a "
+              + before.get().getText()
+              + " needs the name of its tag in quotes, as in "
+              + before.get().getText()
+              + " \"part\""
+              + (type == LunaLexer.TAG ? " c4" : " { c4 }"));
+    }
+  }
+
   /** Stops at an \omit of a sign that is always drawn, and at a \once without an \omit or a size */
   static void checkOmission(Token token) {
     String text = token.getText();
@@ -75,8 +97,8 @@ final class TokenCheck {
     if (text.equals("\\once")) {
       throw CompileError.at(
           token,
-          "a \\once is only for a size, an \\omit or a \\hide, as in \\once \\tiny c4 or \\once"
-              + " \\omit Stem c4");
+          "a \\once is only for a size, a color, an \\omit or a \\hide, as in \\once \\tiny c4 or"
+              + " \\once \\omit Stem c4");
     }
     if (token.getType() != LunaLexer.OMIT) {
       return;
@@ -109,7 +131,12 @@ final class TokenCheck {
   static boolean canBeHidden(Token token) {
     int type = token.getType();
     boolean isBefore = type == LunaLexer.PARENTHESIZE || type == LunaLexer.PITCHED_TRILL;
-    return isBefore || type != LunaLexer.HIDE_HEAD && canBeInParentheses(token);
+    return isBefore || !isHeadLook(token) && canBeInParentheses(token);
+  }
+
+  /** Whether it is a \hide or a \tweak color, for only the heads of what is after it */
+  static boolean isHeadLook(Token token) {
+    return token.getType() == LunaLexer.HIDE_HEAD || token.getType() == LunaLexer.TWEAK_COLOR;
   }
 
   static boolean canBeInParentheses(Token token) {
@@ -120,7 +147,7 @@ final class TokenCheck {
         || type == LunaLexer.BREVE
         || type == LunaLexer.LONGA
         || type == LunaLexer.CROSS
-        || type == LunaLexer.HIDE_HEAD
+        || isHeadLook(token)
         || type == LunaLexer.CHORD_START
         || type == LunaLexer.SAME_CHORD
         || type == LunaLexer.REST;
@@ -130,6 +157,7 @@ final class TokenCheck {
     return token.getType() == LunaLexer.STAFF
         || token.getType() == LunaLexer.DRUM_STAFF
         || token.getType() == LunaLexer.RHYTHMIC_STAFF
+        || token.getType() == LunaLexer.TAB_STAFF
         || token.getType() == LunaLexer.DYNAMICS;
   }
 
@@ -149,6 +177,12 @@ final class TokenCheck {
       case LunaLexer.RELATIVE:
       case LunaLexer.FIXED:
       case LunaLexer.TRANSPOSE:
+      case LunaLexer.KEEP_TAG:
+      case LunaLexer.REMOVE_TAG:
+      case LunaLexer.RETROGRADE:
+      case LunaLexer.INVERSION:
+      case LunaLexer.MODAL_TRANSPOSE:
+      case LunaLexer.MODAL_INVERSION:
         return true;
       default:
         return false;
@@ -171,6 +205,8 @@ final class TokenCheck {
       case LunaLexer.DRUM_MODE:
       case LunaLexer.DRUMS:
       case LunaLexer.CHORDS:
+      case LunaLexer.FIGURE_MODE:
+      case LunaLexer.FIGURES:
         return 1;
       case LunaLexer.RBRACE:
       case LunaLexer.SIM_END:

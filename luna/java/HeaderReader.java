@@ -87,6 +87,7 @@ final class HeaderReader {
     checkOnce(ctx.field(), "\\with");
     for (LunaParser.FieldContext field : ctx.field()) {
       boolean isOption = StaffOption.isOption(field) || StaffOption.isWhenEmpty(field);
+      isOption |= TabOption.isName(field.name.getText());
       Optional<LunaParser.FieldContext> instrument = InstrumentReader.field(with);
       if (isOption || instrument.isPresent() && field == instrument.get()) {
         continue;
@@ -110,13 +111,14 @@ final class HeaderReader {
             "'"
                 + field.name.getText()
                 + "' is not supported in a \\with: only instrumentName,"
-                + " shortInstrumentName, midiInstrument, drumStyleTable,"
+                + " shortInstrumentName, midiInstrument, drumStyleTable, stringTunings,"
+                + " minimumFret, restrainOpenStrings,"
                 + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
                 + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
     }
   }
 
-  private static void checkOnce(List<LunaParser.FieldContext> fields, String where) {
+  static void checkOnce(List<LunaParser.FieldContext> fields, String where) {
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.FieldContext field : fields) {
       String name = field.name.getText();

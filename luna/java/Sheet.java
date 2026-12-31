@@ -17,6 +17,7 @@ import luna.Music.Pitch;
 import luna.Music.RehearsalMark;
 import luna.Timing.Length;
 import luna.Timing.Tempo;
+import org.antlr.v4.runtime.Token;
 
 /**
  * What holds for a whole staff or score: what changes there, such as a key or a repeat sign, the
@@ -78,6 +79,9 @@ public final class Sheet {
 
     /** Which clefs, barlines and so on of the staff are not drawn, from here on or only here */
     public final List<StaffSignChange> staffSigns = new ArrayList<StaffSignChange>();
+
+    /** Which different notes of the staff share one place, from here on or only here */
+    final List<HeadMerge> merges = new ArrayList<HeadMerge>();
 
     /**
      * A diana_music Instrument such as Violin, for the whole staff; empty when it stays as it was
@@ -150,6 +154,19 @@ public final class Sheet {
 
     /** A diana_music Barline such as Double, which is right after it; if any */
     public Optional<String> barline = Optional.empty();
+
+    /** Whether it is in another voice of a \partCombine than what is before it */
+    public boolean startsPart;
+
+    /** Whether it looks like the only voice, although it is in one of several */
+    public boolean isAlone;
+
+    /** What a \partCombine has over it, such as Solo, if anything */
+    public Optional<String> partWords = Optional.empty();
+
+    void addMerge(Token merge) {
+      merges.add(HeadMerge.read(merge));
+    }
   }
 
   /** An ending of a repeat, for some of its passes, counted from 1 */
@@ -411,6 +428,9 @@ public final class Sheet {
     /** How many verses of its lyrics are over it, from the first one on */
     public final int versesOver;
 
+    /** The tick where a staff for only a part of the music comes; empty for all others */
+    public final Optional<Integer> startsAt;
+
     public final List<Event> events;
 
     private Staff(
@@ -423,6 +443,7 @@ public final class Sheet {
         Time time,
         Optional<Length> pickup,
         int versesOver,
+        Optional<Integer> startsAt,
         List<Event> events) {
       this.name = name;
       this.kind = kind;
@@ -433,6 +454,7 @@ public final class Sheet {
       this.time = time;
       this.pickup = pickup;
       this.versesOver = versesOver;
+      this.startsAt = startsAt;
       this.events = events;
     }
 
@@ -447,6 +469,7 @@ public final class Sheet {
       private Optional<Time> time = Optional.empty();
       private Optional<Length> pickup = Optional.empty();
       private Optional<Integer> versesOver = Optional.empty();
+      private Optional<Integer> startsAt = Optional.empty();
       private Optional<List<Event>> events = Optional.empty();
 
       public Builder name(InstrumentName name) {
@@ -494,6 +517,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder startsAt(Optional<Integer> startsAt) {
+        this.startsAt = startsAt;
+        return this;
+      }
+
       public Builder events(List<Event> events) {
         this.events = Optional.of(events);
         return this;
@@ -523,6 +551,7 @@ public final class Sheet {
             time.get(),
             pickup,
             versesOver.get(),
+            startsAt,
             events.get());
       }
     }
@@ -685,6 +714,7 @@ public final class Sheet {
     public final List<PianoStaff> pianos;
     public final List<StaffGroup> groups;
     public final List<ChordLine> chordLines;
+    public final List<FigureLine> figureLines;
 
     public Score(
         String name,
@@ -692,13 +722,15 @@ public final class Sheet {
         List<Staff> staves,
         List<PianoStaff> pianos,
         List<StaffGroup> groups,
-        List<ChordLine> chordLines) {
+        List<ChordLine> chordLines,
+        List<FigureLine> figureLines) {
       this.name = name;
       this.header = header;
       this.staves = staves;
       this.pianos = pianos;
       this.groups = groups;
       this.chordLines = chordLines;
+      this.figureLines = figureLines;
     }
   }
 

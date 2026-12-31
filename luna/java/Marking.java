@@ -2,7 +2,9 @@ package luna;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import luna.Music.Pitch;
 import luna.Sheet.ChordName;
 import luna.Timing.Length;
@@ -138,6 +140,53 @@ public final class Marking {
           throw new IllegalStateException("a NoteString needs its note and string");
         }
         return new NoteString(note.get(), string.get());
+      }
+    }
+  }
+
+  /** Where one note is played on a \new TabStaff */
+  public static class NoteFret {
+    /** Which one of the chord's notes, counted from 0 */
+    public final int note;
+
+    /** 1 is the highest one */
+    public final int string;
+
+    /** 0 is the open string */
+    public final int fret;
+
+    private NoteFret(int note, int string, int fret) {
+      this.note = note;
+      this.string = string;
+      this.fret = fret;
+    }
+
+    /** Names each value as it is given, so that two of one type cannot trade places */
+    static final class Builder {
+      private Optional<Integer> note = Optional.empty();
+      private Optional<Integer> string = Optional.empty();
+      private Optional<Integer> fret = Optional.empty();
+
+      Builder note(int note) {
+        this.note = Optional.of(note);
+        return this;
+      }
+
+      Builder string(int string) {
+        this.string = Optional.of(string);
+        return this;
+      }
+
+      Builder fret(int fret) {
+        this.fret = Optional.of(fret);
+        return this;
+      }
+
+      NoteFret build() {
+        if (!note.isPresent() || !string.isPresent() || !fret.isPresent()) {
+          throw new IllegalStateException("a NoteFret needs its note, string and fret");
+        }
+        return new NoteFret(note.get(), string.get(), fret.get());
       }
     }
   }
@@ -406,6 +455,12 @@ public final class Marking {
 
     public boolean isStemUp;
 
+    /** Where the fingers go, when the kind is Diagram; otherwise empty */
+    Optional<FretDiagram> diagram = Optional.empty();
+
+    /** By a \with-color, such as Color::new(..); empty for that of what is around it */
+    public Optional<String> color = Optional.empty();
+
     private TextPart(String words, boolean isBold, boolean isItalic, boolean isDynamic, int size) {
       this.kind = "Words";
       this.words = words;
@@ -491,22 +546,35 @@ public final class Marking {
       return part;
     }
 
+    static TextPart diagram(FretDiagram diagram) {
+      TextPart part = new TextPart("Diagram", new ArrayList<TextPart>(), 0);
+      part.diagram = Optional.of(diagram);
+      return part;
+    }
+
     boolean isWords() {
       return kind.equals("Words");
     }
 
     boolean isPlain() {
-      return isWords() && !isBold && !isItalic && !isDynamic && size == 0;
+      return isWords() && !isBold && !isItalic && !isDynamic && size == 0 && !color.isPresent();
     }
 
     TextPart withWords(String others) {
-      return new TextPart.Builder()
-          .words(others)
-          .isBold(isBold)
-          .isItalic(isItalic)
-          .isDynamic(isDynamic)
-          .size(size)
-          .build();
+      TextPart part =
+          new TextPart.Builder()
+              .words(others)
+              .isBold(isBold)
+              .isItalic(isItalic)
+              .isDynamic(isDynamic)
+              .size(size)
+              .build();
+      return part.colored(color);
+    }
+
+    TextPart colored(Optional<String> color) {
+      this.color = color;
+      return this;
     }
 
     /** Whether both are words, of one style */
@@ -516,7 +584,8 @@ public final class Marking {
           && isBold == other.isBold
           && isItalic == other.isItalic
           && isDynamic == other.isDynamic
-          && size == other.size;
+          && size == other.size
+          && color.equals(other.color);
     }
 
     /** How many groups are inside each other here */
@@ -528,12 +597,18 @@ public final class Marking {
       return parts.isEmpty() ? 0 : most + 1;
     }
 
+    private static String rust(Optional<FretDiagram> diagram) {
+      return diagram.isPresent() ? diagram.get().rust() : "";
+    }
+
     private boolean isSame(TextPart other) {
       if (!isWords()) {
         return kind.equals(other.kind)
             && size == other.size
+            && color.equals(other.color)
             && sign.equals(other.sign)
             && isSameNote(other)
+            && rust(diagram).equals(rust(other.diagram))
             && areSame(parts, other.parts);
       }
       return hasSameStyle(other) && words.equals(other.words);
@@ -614,6 +689,14 @@ public final class Marking {
     /** The same for a rest */
     public boolean hidesRest;
 
+    /**
+     * Those of its notes with a \tweak color, by their places in the chord, such as Color::new(..)
+     */
+    public final Map<Integer, String> headColors = new TreeMap<Integer, String>();
+
+    /** The same for a rest; empty without one */
+    public Optional<String> restColor = Optional.empty();
+
     /** Where slurs start and end at it, phrasing slurs too */
     public final List<SlurPoint> slurs = new ArrayList<SlurPoint>();
 
@@ -691,6 +774,9 @@ public final class Marking {
     /** The name of the chord or N.C., in a line of chord names; empty for anything else */
     public Optional<ChordName> chordName = Optional.empty();
 
+    /** Where its fingers go, in a \new FretBoards; empty in all else */
+    Optional<FretDiagram> diagram = Optional.empty();
+
     /**
      * What a chord of a \chordmode is named after, where a line of chord names has it: its notes
      * from the root up, however they are played, and the note after a /; empty for other notes
@@ -722,6 +808,9 @@ public final class Marking {
 
     /** Those of a chord's notes, or the one of a single note */
     public final List<NoteString> noteStrings = new ArrayList<NoteString>();
+
+    /** One for each note on a \new TabStaff; none on all others */
+    public final List<NoteFret> noteFrets = new ArrayList<NoteFret>();
 
     public final List<NotePluck> notePlucks = new ArrayList<NotePluck>();
 

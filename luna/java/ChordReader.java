@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +39,11 @@ final class ChordReader {
       BarCounter bars,
       int staffTicks,
       List<Event> nearest) {
+    boolean isInFretBoards = Tree.has(ctx.FRET_BOARDS());
+    List<Optional<FretDiagram>> diagrams = new ArrayList<Optional<FretDiagram>>();
+    if (isInFretBoards) {
+      diagrams = FretBoardReader.diagrams(ctx, items);
+    }
     Set<Integer> starts = new HashSet<Integer>();
     int start = bars.start;
     for (Event event : nearest) {
@@ -47,7 +53,8 @@ final class ChordReader {
     int position = bars.start;
     String style = "\\englishChords";
     List<Event> events = new ArrayList<Event>();
-    for (Item item : items) {
+    for (int i = 0; i < items.size(); i++) {
+      Item item = items.get(i);
       if (item.chordStyle.isPresent()) {
         style = item.chordStyle.get().getText();
       }
@@ -57,35 +64,45 @@ final class ChordReader {
       Token at = item.marks.start.isPresent() ? item.marks.start.get() : ctx.start;
       if (!item.marks.noteTies.isEmpty()) {
         throw CompileError.at(
-            item.marks.noteTies.get(0), "the names of chords have no ties: leave out this ~");
+            item.marks.noteTies.get(0),
+            (isInFretBoards ? "the grids" : "the names")
+                + " of chords have no ties: leave out this ~");
       }
       MarkGroup marks = new MarkGroup();
       Event event;
-      if (item.isNote()) {
+      if (item.isNote() && isInFretBoards) {
+        // A skip, as a grid is not played
+        marks.diagram = diagrams.get(i);
+        event = new Skip(item.event.get().length, marks);
+      } else if (item.isNote()) {
         Note note = (Note) item.event.get();
         marks.chordName = Optional.of(ChordNamer.name(note, style, at));
         event = new Note(note.pitches, note.length, marks);
-      } else if (item.isRest()) {
+      } else if (item.isRest() && !isInFretBoards) {
         marks.chordName = Optional.of(new ChordName.Builder().build());
         event = new Rest(item.event.get().length, Optional.<Pitch>empty(), marks);
       } else {
         event = new Skip(item.event.get().length, marks);
       }
-      if (marks.chordName.isPresent()
+      if ((marks.chordName.isPresent() || marks.diagram.isPresent())
           && !starts.contains(position)
           && bars.intoBar(position) != 0) {
         throw CompileError.at(
             at,
-            "this chord starts inside a note or rest of the staff next to it: a chord name starts"
-                + " where one of them does, or at a barline, so write that note as tied notes, as"
-                + " in c2~ c");
+            "this chord starts inside a note or rest of the staff next to it: "
+                + (isInFretBoards ? "its grid" : "a chord name")
+                + " starts where one of them does, or at a barline, so write that note as tied"
+                + " notes, as in c2~ c");
       }
       position += event.ticks();
       events.add(event);
     }
     BarCheck.checkBars(items, bars, bars.start);
     if (position - bars.start > staffTicks) {
-      throw CompileError.at(ctx, "these chord names last longer than the music of the staves");
+      throw CompileError.at(
+          ctx,
+          (isInFretBoards ? "these grids" : "these chord names")
+              + " last longer than the music of the staves");
     }
     return events;
   }

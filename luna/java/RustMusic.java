@@ -126,6 +126,7 @@ public class RustMusic {
       }
       lines.add("        ],");
     }
+    lines.addAll(new RustFigure(imports, this).lines(score.figureLines));
     lines.add("    }");
     lines.add("}");
     return lines;
@@ -218,7 +219,10 @@ public class RustMusic {
     return words.isPresent() ? "Some(\"" + words.get() + "\".to_string())" : "None";
   }
 
-  /** Staff { name, kind, when_empty, instrument, clef, key, time, pickup, verses_over, events } */
+  /**
+   * Staff { name, kind, when_empty, instrument, clef, key, time, pickup, verses_over, starts_at,
+   * events }
+   */
   private List<String> staff(Staff staff, String indent) {
     imports.addAll(
         Arrays.asList(
@@ -245,6 +249,8 @@ public class RustMusic {
     String pickup = !staff.pickup.isPresent() ? "None" : "Some(" + length(staff.pickup.get()) + ")";
     lines.add(indent + "    pickup: " + pickup + ",");
     lines.add(indent + "    verses_over: " + staff.versesOver + ",");
+    String startsAt = staff.startsAt.isPresent() ? "Some(" + staff.startsAt.get() + ")" : "None";
+    lines.add(indent + "    starts_at: " + startsAt + ",");
     lines.addAll(eventVec(indent + "    ", "events: ", staff.events));
     lines.set(lines.size() - 1, lines.get(lines.size() - 1) + ",");
     lines.add(indent + "},");
@@ -401,6 +407,11 @@ public class RustMusic {
       rust += ".with_staff_sign(StaffSign::" + each.sign;
       rust += ", SignLook::" + each.look + ", LookSpan::" + each.span + ")";
     }
+    for (HeadMerge merge : changes.merges) {
+      imports.add("MergeKind");
+      rust += merge.isOnce ? ".with_merge_once(" : ".with_merge(";
+      rust += "MergeKind::" + merge.kind + ", " + merge.isOn + ")";
+    }
     if (changes.instrument.isPresent()) {
       imports.add("Instrument");
       rust += ".with_instrument(Instrument::" + changes.instrument.get() + ")";
@@ -522,7 +533,7 @@ public class RustMusic {
    * or .ends_tuplet(3, 2) in a triplet, and then .in_inner_tuplet(5, 4) or .ends_inner_tuplet(5, 4)
    * in another one inside it, and .lasting(775) where that does not say it exactly
    */
-  private String length(Length length) {
+  String length(Length length) {
     imports.addAll(Arrays.asList("Length", "Duration"));
     String multiplied = "";
     if (length.times != length.parts) {

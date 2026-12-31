@@ -44,7 +44,7 @@ final class DirectionRule {
     }
   }
 
-  private static boolean canHave(Event event, String sign) {
+  static boolean canHave(Event event, String sign) {
     switch (sign) {
       case "TupletNumber":
       case "TupletBracket":
@@ -91,11 +91,13 @@ final class DirectionRule {
       }
       if (hasSign) {
         String name = kind(one.getValue());
+        boolean isColor = one.getValue().getType() == LunaLexer.COLOR;
         throw CompileError.at(
             one.getValue(),
             "grace notes after this "
                 + name
-                + " are not supported yet: write \\undo "
+                + " are not supported yet: write "
+                + (isColor ? "\\revert " : "\\undo ")
                 + name
                 + " before them");
       }
@@ -163,6 +165,9 @@ final class DirectionRule {
     }
     if (direction.getType() == LunaLexer.OMIT) {
       return (isHide(direction) ? "\\hide " : "\\omit ") + lastWord(direction);
+    }
+    if (direction.getType() == LunaLexer.COLOR) {
+      return SignColor.sign(direction) + ".color";
     }
     if (direction.getType() == LunaLexer.CURVE_STYLE) {
       // Not the same as that of a \slurUp, which holds together with a \slurDashed

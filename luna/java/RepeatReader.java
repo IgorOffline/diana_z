@@ -159,7 +159,7 @@ final class RepeatReader {
       inside = endingsOf(ctx, Optional.<ParseTree>of(ctx.event().get(ctx.event().size() - 1)));
     }
     ParserRuleContext event = ctx.getParent();
-    while (isAloneUnfolded(event.getParent())) {
+    while (isAroundOne(event.getParent())) {
       event = event.getParent().getParent();
     }
     Optional<LunaParser.EndingsContext> after = endingsOf(ctx, sibling(event, 1));
@@ -188,7 +188,10 @@ final class RepeatReader {
   }
 
   /** unfoldRepeats \repeat volta 2 { c1 }, without braces around the repeat */
-  private static boolean isAloneUnfolded(ParserRuleContext ctx) {
+  private static boolean isAroundOne(ParserRuleContext ctx) {
+    if (ctx instanceof LunaParser.TaggedContext) {
+      return !Tree.has(((LunaParser.TaggedContext) ctx).MUSIC_LBRACE());
+    }
     return ctx instanceof LunaParser.UnfoldedContext
         && !Tree.has(((LunaParser.UnfoldedContext) ctx).MUSIC_LBRACE());
   }
@@ -233,11 +236,17 @@ final class RepeatReader {
     return Optional.empty();
   }
 
-  /** This \repeat, or the one of an unfoldRepeats without braces; empty for anything else */
+  /**
+   * This \repeat, or the one of an unfoldRepeats or \tag without braces; empty for anything else
+   */
   private static Optional<LunaParser.RepeatContext> repeatIn(LunaParser.EventContext event) {
     LunaParser.UnfoldedContext unfolded = event.unfolded();
     if (Tree.has(unfolded) && !Tree.has(unfolded.MUSIC_LBRACE())) {
       return repeatIn(unfolded.event(0));
+    }
+    LunaParser.TaggedContext tagged = event.tagged();
+    if (Tree.has(tagged) && !Tree.has(tagged.MUSIC_LBRACE()) && !tagged.event().isEmpty()) {
+      return repeatIn(tagged.event(0));
     }
     return Optional.ofNullable(event.repeat());
   }
@@ -403,7 +412,8 @@ final class RepeatReader {
   /**
    * The staves go back together, so each one that is still playing has the same repeats: a repeat
    * sign is drawn on every staff, so every staff that is still playing must have it. Only a \new
-   * Dynamics may go without, as it is not played, unless it has a \tempo, which is
+   * Dynamics may go without, as it is not played, unless it has a \tempo, which is; so may a staff
+   * for a part of the music, which is played with the others
    */
   static void checkSameRepeats(List<List<Item>> music, List<LunaParser.StaffContext> staves) {
     for (List<Item> staff : music) {
@@ -412,6 +422,7 @@ final class RepeatReader {
           boolean isPlayed =
               !StaffReader.isDynamics(staves.get(other)) || hasTempo(music.get(other));
           if (isPlayed
+              && !PassingStaff.isOne(staves.get(other))
               && Item.ticks(music.get(other)) > volta.start
               && !hasAsMany(music.get(other), staff, volta)) {
             throw CompileError.at(

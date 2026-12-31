@@ -362,6 +362,9 @@ public final class Music {
     /** Cross, Diamond or Slash, by an \xNotesOn, \xNote or the like; empty for the usual heads */
     Optional<String> headShape = Optional.empty();
 
+    /** A diana_music ShapeNotes such as Aiken, by an \aikenHeads or the like; empty without one */
+    Optional<String> shapeNotes = Optional.empty();
+
     /** Whether it is not drawn, by a \hideNotes before it */
     boolean isHidden;
 
@@ -390,6 +393,12 @@ public final class Music {
     final List<String> laterOmitted = new ArrayList<String>();
 
     final List<String> laterHidden = new ArrayList<String>();
+
+    /** The color of each sign that has one, such as Color::new(..), by the name of that sign */
+    final Map<String, String> colors = new TreeMap<String, String>();
+
+    /** Those for what comes while it goes on, which leave out a \once \override before it */
+    final Map<String, String> laterColors = new TreeMap<String, String>();
 
     /** Whether it is under a beam after its first note, which \autoBeamOff sings to one syllable */
     boolean isHeldByBeam;

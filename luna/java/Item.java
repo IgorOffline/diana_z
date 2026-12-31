@@ -40,7 +40,14 @@ final class Item {
   Optional<LunaParser.NameChangeContext> nameChange = Optional.empty();
   Optional<LunaParser.BeamChangeContext> beamChange = Optional.empty();
 
+  Optional<LunaParser.TabChangeContext> tabChange = Optional.empty();
+
   Optional<StaffLook> staffLook = Optional.empty();
+
+  /** Another staff that is only there from here on, for as long as its own music */
+  Optional<PassingStaff> passingStaff = Optional.empty();
+
+  Optional<LunaParser.HeadMergeContext> headMerge = Optional.empty();
 
   Optional<Token> cadenza = Optional.empty();
 
@@ -55,6 +62,9 @@ final class Item {
   Optional<TempoMark> tempo = Optional.empty();
 
   Optional<LunaParser.RehearsalMarkContext> rehearsalMark = Optional.empty();
+
+  /** The figures of a <6 4>4, or a \bassFigureExtendersOn or Off between them */
+  Optional<LunaParser.FigureEventContext> figures = Optional.empty();
 
   /** A \germanChords or the like in a line of chord names */
   Optional<Token> chordStyle = Optional.empty();
@@ -74,7 +84,16 @@ final class Item {
   /** A \stemUp, \slurDown, \tieNeutral or the like; empty for anything else */
   Optional<Token> direction = Optional.empty();
 
-  Optional<LunaParser.StaffChangeContext> staffChange = Optional.empty();
+  Optional<StaffMove> staffChange = Optional.empty();
+
+  /** The \autoChange that starts with this, for its first item; empty for all others */
+  Optional<Token> startsAutoChange = Optional.empty();
+
+  /** The same for its last item */
+  Optional<Token> endsAutoChange = Optional.empty();
+
+  /** Whether nothing comes before it in its staff */
+  boolean isFirstOfStaff;
 
   Optional<LunaParser.TimeSignatureContext> time = Optional.empty();
 
@@ -119,6 +138,21 @@ final class Item {
   Optional<LunaParser.EndingsContext> endings = Optional.empty();
 
   boolean isEndingEnd;
+
+  /** Where it is written; empty when it is not all of an event */
+  Optional<LunaParser.EventContext> written = Optional.empty();
+
+  /** The \partCombine that starts here, if any */
+  Optional<PartPair> partsStart = Optional.empty();
+
+  /** Whether the last \partCombine ends here */
+  boolean isPartsEnd;
+
+  /** Where a \partCombine puts it; empty outside of one */
+  Optional<PartVoice> partVoice = Optional.empty();
+
+  /** What a \partCombine writes over it, such as Solo, if anything */
+  Optional<String> partWords = Optional.empty();
 
   /** The \fine that ends the music after the event before it, if any */
   Optional<Token> fine = Optional.empty();
@@ -172,9 +206,21 @@ final class Item {
     return item;
   }
 
+  static Item headMerge(LunaParser.HeadMergeContext merge) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.headMerge = Optional.of(merge);
+    return item;
+  }
+
   static Item staffLook(StaffLook look) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.staffLook = Optional.of(look);
+    return item;
+  }
+
+  static Item passingStaff(PassingStaff staff) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.passingStaff = Optional.of(staff);
     return item;
   }
 
@@ -193,6 +239,21 @@ final class Item {
   static Item beamChange(LunaParser.BeamChangeContext beamChange) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.beamChange = Optional.of(beamChange);
+    return item;
+  }
+
+  static Item tabChange(LunaParser.TabChangeContext tabChange) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.tabChange = Optional.of(tabChange);
+    return item;
+  }
+
+  /**
+   * @param event a skip that lasts as long as the figures; empty for what is between them
+   */
+  static Item figures(LunaParser.FigureEventContext figures, Optional<Event> event) {
+    Item item = new Item(event, new MarkTokenGroup(), Optional.<Token>empty());
+    item.figures = Optional.of(figures);
     return item;
   }
 
@@ -328,7 +389,19 @@ final class Item {
     return isAtBarline || isAtNote || isJump || endWords.isPresent();
   }
 
-  static Item staffChange(LunaParser.StaffChangeContext staffChange) {
+  static Item partsStart(PartPair parts) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.partsStart = Optional.of(parts);
+    return item;
+  }
+
+  static Item partsEnd() {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.isPartsEnd = true;
+    return item;
+  }
+
+  static Item staffChange(StaffMove staffChange) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.staffChange = Optional.of(staffChange);
     return item;
@@ -414,6 +487,20 @@ final class Item {
     Item item = new Item(Optional.of(event.get().withLength(length)), marks, tuplet);
     item.isChord = isChord;
     item.repeat = repeat;
+    return item;
+  }
+
+  /** The same note or rest in a voice of a \partCombine, with these words over it, if any */
+  Item inPart(PartVoice voice, Optional<String> words) {
+    return inPart(event.get(), marks, voice, words);
+  }
+
+  /** The same, but with this event and these marks in place of its own */
+  Item inPart(Event event, MarkTokenGroup marks, PartVoice voice, Optional<String> words) {
+    Item item = new Item(Optional.of(event), marks, tuplet);
+    item.isChord = isChord;
+    item.partVoice = Optional.of(voice);
+    item.partWords = words;
     return item;
   }
 

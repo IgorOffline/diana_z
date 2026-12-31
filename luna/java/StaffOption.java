@@ -78,7 +78,7 @@ final class StaffOption {
 
   /** Whether a # is after the = of this */
   static boolean isName(String name) {
-    return name.equals(DRUM_STYLE) || name.equals(LINE_COUNT);
+    return name.equals(DRUM_STYLE) || name.equals(LINE_COUNT) || TabOption.isName(name);
   }
 
   /** Only a staff has these, and not a piano or a group */
@@ -87,7 +87,7 @@ final class StaffOption {
       return;
     }
     for (LunaParser.FieldContext field : with.get().field()) {
-      if (isOption(field)) {
+      if (isOption(field) || TabOption.isName(field.name.getText())) {
         throw CompileError.at(
             field, name(field) + " is for a single staff: write it in the \\with of that one");
       }

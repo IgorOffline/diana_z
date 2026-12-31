@@ -67,8 +67,8 @@ final class PrefixReader {
       items.add(pitchedTrill(ctx.pitchedTrill()));
     } else if (Tree.has(ctx.crossed())) {
       items.addAll(crossed(ctx.crossed()));
-    } else if (Tree.has(ctx.hidden())) {
-      items.add(hidden(ctx.hidden()));
+    } else if (Tree.has(ctx.headLook())) {
+      items.add(headLook(ctx.headLook()));
     } else if (Tree.has(ctx.note())) {
       items.add(reader.noteReader.note(ctx.note()));
     } else if (Tree.has(ctx.sameNote())) {
@@ -142,8 +142,8 @@ final class PrefixReader {
       items.addAll(afterGrace(ctx.afterGrace()));
     } else if (Tree.has(ctx.crossed())) {
       items.add(oneCrossed(ctx.crossed()));
-    } else if (Tree.has(ctx.hidden())) {
-      items.add(hidden(ctx.hidden()));
+    } else if (Tree.has(ctx.headLook())) {
+      items.add(headLook(ctx.headLook()));
     } else if (Tree.has(ctx.parenthesized())) {
       items.add(parenthesized(ctx.parenthesized()));
     } else if (Tree.has(ctx.pitchedTrill())) {
@@ -220,8 +220,8 @@ final class PrefixReader {
       main = pitchedTrill(ctx.pitchedTrill());
     } else if (Tree.has(ctx.crossed())) {
       main = oneCrossed(ctx.crossed());
-    } else if (Tree.has(ctx.hidden())) {
-      main = hidden(ctx.hidden());
+    } else if (Tree.has(ctx.headLook())) {
+      main = headLook(ctx.headLook());
     } else if (Tree.has(ctx.note())) {
       main = reader.noteReader.note(ctx.note());
     } else if (Tree.has(ctx.chord())) {
@@ -255,8 +255,8 @@ final class PrefixReader {
     Item item;
     if (Tree.has(ctx.crossed())) {
       item = oneCrossed(ctx.crossed());
-    } else if (Tree.has(ctx.hidden())) {
-      item = hidden(ctx.hidden());
+    } else if (Tree.has(ctx.headLook())) {
+      item = headLook(ctx.headLook());
     } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
     } else if (Tree.has(ctx.sameNote())) {
@@ -308,8 +308,8 @@ final class PrefixReader {
       item = parenthesized(ctx.parenthesized());
     } else if (Tree.has(ctx.pitchedTrill())) {
       item = pitchedTrill(ctx.pitchedTrill());
-    } else if (Tree.has(ctx.hidden())) {
-      item = hidden(ctx.hidden());
+    } else if (Tree.has(ctx.headLook())) {
+      item = headLook(ctx.headLook());
     } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
     } else if (Tree.has(ctx.sameNote())) {
@@ -343,9 +343,12 @@ final class PrefixReader {
         "a length alone after this " + sign.getText() + " cannot repeat a chord: write a q");
   }
 
-  /** \hide c4 -> the same note, with an empty place for its head; all heads of a chord or a rest */
-  Item hidden(LunaParser.HiddenContext ctx) {
-    Token hide = ctx.HIDE_HEAD().getSymbol();
+  /**
+   * \hide c4 -> the same note, with an empty place for its head, and \tweak color "red" c4 with one
+   * in a color; the same for all heads of a chord, or for a rest
+   */
+  Item headLook(LunaParser.HeadLookContext ctx) {
+    Token look = ctx.start;
     Item item;
     if (Tree.has(ctx.parenthesized())) {
       item = parenthesized(ctx.parenthesized());
@@ -357,7 +360,7 @@ final class PrefixReader {
       item = reader.noteReader.note(ctx.note());
     } else if (Tree.has(ctx.sameNote())) {
       if (reader.lastNotes.isPresent() && reader.lastNotes.get().size() > 1) {
-        throw noChordAfter(hide, ctx.sameNote());
+        throw noChordAfter(look, ctx.sameNote());
       }
       item = reader.noteReader.sameNote(ctx.sameNote());
     } else if (Tree.has(ctx.chord())) {
@@ -368,6 +371,10 @@ final class PrefixReader {
       item = reader.noteReader.rest(ctx.rest());
     }
     MarkGroup marks = item.event.get().marks;
+    if (look.getType() == LunaLexer.TWEAK_COLOR) {
+      addColor(item, ColorName.rust(look));
+      return item;
+    }
     if (!(item.isNote())) {
       marks.hidesRest = true;
       return item;
@@ -378,6 +385,20 @@ final class PrefixReader {
       marks.hiddenHeads.add(note);
     }
     return item;
+  }
+
+  /** One note of a chord keeps a color of its own */
+  private static void addColor(Item item, String color) {
+    MarkGroup marks = item.event.get().marks;
+    if (!item.isNote()) {
+      marks.restColor = Optional.of(color);
+      return;
+    }
+    for (int note = 0; note < ((Note) item.event.get()).pitches.size(); note++) {
+      if (!marks.headColors.containsKey(note)) {
+        marks.headColors.put(note, color);
+      }
+    }
   }
 
   static String bothHeads(Token cross) {
@@ -428,8 +449,8 @@ final class PrefixReader {
     Item item;
     if (Tree.has(ctx.parenthesized())) {
       item = parenthesized(ctx.parenthesized());
-    } else if (Tree.has(ctx.hidden())) {
-      item = hidden(ctx.hidden());
+    } else if (Tree.has(ctx.headLook())) {
+      item = headLook(ctx.headLook());
     } else if (Tree.has(ctx.note())) {
       item = reader.noteReader.note(ctx.note());
     } else if (Tree.has(ctx.sameNote())) {
@@ -476,5 +497,23 @@ final class PrefixReader {
         Optional.of(new TrillNote(reader.pitchReader.pitch(second.pitch()), !shown.isEmpty()));
     reader.previous = main;
     return item;
+  }
+
+  /** \breathe, whose marks would be for the note before it */
+  static Item breath(LunaParser.BreathContext ctx) {
+    if (!ctx.mark().isEmpty()) {
+      LunaParser.MarkContext mark = ctx.mark(0);
+      throw CompileError.at(
+          mark,
+          "a "
+              + ctx.kind.getText()
+              + " cannot have a "
+              + mark.getText()
+              + ": write it at the note before, like c4"
+              + mark.getText()
+              + " "
+              + ctx.kind.getText());
+    }
+    return Item.breath(ctx.kind);
   }
 }

@@ -20,7 +20,10 @@ final class VoiceItemReader {
     this.reader = reader;
   }
 
-  /** Drums are only in a \new DrumVoice, and other notes only in a \new Voice */
+  /**
+   * Drums are only in a \new DrumVoice, frets only in a \new TabVoice, and other notes only in a
+   * \new Voice
+   */
   void checkVoiceKind(LunaParser.VoiceContext ctx) {
     if (!reader.staff.isPresent()) {
       return;
@@ -28,8 +31,16 @@ final class VoiceItemReader {
     if (StaffReader.isDynamics(reader.staff.get())) {
       throw CompileError.at(ctx, StaffCheck.NO_VOICES_IN_DYNAMICS);
     }
+    boolean isTab = StaffReader.isTab(reader.staff.get());
+    if (isTab != (ctx.kind.getType() == LunaLexer.TAB_VOICE)) {
+      throw CompileError.at(
+          ctx.kind,
+          isTab
+              ? "a voice on a \\new TabStaff is a \\new TabVoice"
+              : "a \\new TabVoice is only for a \\new TabStaff");
+    }
     boolean isForDrums = StaffReader.isForDrums(reader.staff.get());
-    if (isForDrums != (ctx.kind.getType() == LunaLexer.DRUM_VOICE)) {
+    if (!isTab && isForDrums != (ctx.kind.getType() == LunaLexer.DRUM_VOICE)) {
       throw CompileError.at(
           ctx.kind,
           isForDrums
@@ -104,6 +115,9 @@ final class VoiceItemReader {
     if (!ctx.voice().isEmpty()) {
       return passingVoices(ctx);
     }
+    if (!ctx.staff().isEmpty()) {
+      return withPassingStaves(ctx);
+    }
     if (ctx.body().size() < 2 || ctx.body().size() > ItemReader.MAX_VOICES) {
       throw CompileError.at(
           ctx,
@@ -118,6 +132,46 @@ final class VoiceItemReader {
     }
     reader.tupletSpan = spanBefore;
     return together(voices);
+  }
+
+  /** << { d'1 e' } \new Staff { g'1 a' } >>: the notes in the first braces, and who joins them */
+  private List<Item> withPassingStaves(LunaParser.VoicesContext ctx) {
+    PassingStaff.checkPlace(ctx);
+    List<Item> notes = reader.items(ctx.body(0));
+    if (!Item.hasEvent(notes)) {
+      throw CompileError.at(ctx.body(0), "nothing is played here: write s1, for example");
+    }
+    List<Item> items = new ArrayList<Item>();
+    for (LunaParser.StaffContext staff : ctx.staff()) {
+      List<Item> others = passingItems(staff);
+      if (!Item.hasEvent(others)) {
+        throw CompileError.at(staff, "nothing is played on this staff: write s1, for example");
+      }
+      if (Item.ticks(others) > Item.ticks(notes)) {
+        throw CompileError.at(
+            staff,
+            "this staff lasts longer than the notes before it in the same << >>: fill these up with"
+                + " rests, or with s for silence");
+      }
+      items.add(Item.passingStaff(new PassingStaff(staff, others)));
+    }
+    items.addAll(notes);
+    return items;
+  }
+
+  /** What is in a staff for a part of the music, which goes on with the last length and octave */
+  private List<Item> passingItems(LunaParser.StaffContext ctx) {
+    Optional<LunaParser.StaffContext> staffBefore = reader.staff;
+    Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
+    boolean wasInDrumMode = reader.isInDrumMode;
+    reader.staff = Optional.of(ctx);
+    reader.tupletSpan = Optional.empty();
+    reader.isInDrumMode = false;
+    List<Item> items = reader.itemsOf(ctx);
+    reader.staff = staffBefore;
+    reader.tupletSpan = spanBefore;
+    reader.isInDrumMode = wasInDrumMode;
+    return items;
   }
 
   /** A voice that is as long as the first of those before it, if there are any */

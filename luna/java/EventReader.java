@@ -29,6 +29,8 @@ final class EventReader {
    * @param settings the \key and \clef before all of them, if any
    */
   List<Event> events(List<Item> items, BarCounter bars, StaffSetup settings) {
+    StaffCheck.checkAutoChanges(items, settings);
+    PartCombineLook.checkBefore(items);
     BarCheck.checkBars(items, bars, bars.start);
     items = BarCheck.withBars(items, bars, bars.start);
     musicReader.sharedReader.checkTempos(items);
@@ -41,6 +43,11 @@ final class EventReader {
     if (settings.isDynamics) {
       StaffCheck.checkDynamics(items);
     }
+    if (settings.tuning.isPresent()) {
+      TabReader.addFrets(items, settings);
+    } else {
+      TabReader.checkOtherStaff(items, settings);
+    }
     StaffCheck.checkStaffChanges(items, settings.index, settings);
     StaffCheck.checkKeysAndClefs(items, settings);
     StaffCheck.checkOttavas(items);
@@ -49,6 +56,9 @@ final class EventReader {
     StaffCheck.checkSounds(items, true);
     LineCheck.checkGraces(items);
     LineCheck.checkTies(items);
+    if (settings.isFullTab) {
+      TabReader.checkTies(items);
+    }
     LineCheck.checkSlides(items);
     LineCheck.checkSlurs(items);
     SpanCheck.checkLines(items);
@@ -84,6 +94,9 @@ final class EventReader {
     List<Integer> repeatPositions = new ArrayList<Integer>();
     List<Integer> endingCounts = new ArrayList<Integer>();
     Optional<Ending> ending = Optional.empty();
+    // What holds for the staff around a \partCombine does not hold for the voices in it
+    HandDirection outside = around;
+    Optional<PartVoice> lastPart = Optional.empty();
     for (Item item : items) {
       if (item.rehearsalMark.isPresent()) {
         lastMark = Optional.of(item.rehearsalMark.get().start);
@@ -134,6 +147,17 @@ final class EventReader {
           staff = staffAround;
           changes.staff = Optional.of(staff);
         }
+      } else if (item.partsStart.isPresent()) {
+        for (List<Item> part : item.partsStart.get().both()) {
+          checkOtherVoice(part, bars, bars.start + position);
+        }
+        outside = around;
+        outside.endOnce();
+        around = new HandDirection(false);
+        directions = around;
+      } else if (item.isPartsEnd) {
+        around = outside;
+        directions = around;
       } else if (item.repeatStart.isPresent()) {
         changes.repeatStarts++;
         openRepeats.add(item.repeatStart.get());
@@ -212,6 +236,8 @@ final class EventReader {
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
         changes.staffSigns.add(item.staffLook.get().change);
+      } else if (item.headMerge.isPresent()) {
+        changes.addMerge(item.headMerge.get().start);
       } else if (item.instrument.isPresent()) {
         changes.instrument = Optional.of(InstrumentReader.instrument(item.instrument.get()));
       } else if (item.transposition.isPresent()) {
@@ -264,6 +290,8 @@ final class EventReader {
         directions.addTo(item.event.get(), changes);
         Event event = item.event.get().withChanges(changes);
         event.isInVoices = isInVoices;
+        PartCombineLook.addTo(event, item, isInVoices, lastPart);
+        lastPart = item.partVoice;
         directions.addLook(event);
         checked.add(event);
         changes = new ChangeGroup();
@@ -286,8 +314,13 @@ final class EventReader {
   private static void checkOtherVoice(List<Item> items, BarCounter bars, int start) {
     BarCheck.checkBars(items, bars, start);
     items = BarCheck.withBars(items, bars, start);
-    LineCheck.checkGraces(items);
     SpanCheck.checkBeams(items, Optional.of(bars), start);
+    checkLines(items);
+  }
+
+  /** Checks what goes from note to note in one voice, wherever its bars are */
+  static void checkLines(List<Item> items) {
+    LineCheck.checkGraces(items);
     LineCheck.checkTies(items);
     LineCheck.checkSlides(items);
     LineCheck.checkSlurs(items);
@@ -313,6 +346,7 @@ final class EventReader {
     Optional<Token> lastMark = Optional.empty();
     Optional<Token> lastSign = Optional.empty();
     int position = start - bars.start;
+    Optional<PartVoice> lastPart = items.get(0).partVoice;
     for (Item item : items) {
       if (item.rehearsalMark.isPresent()) {
         lastMark = Optional.of(item.rehearsalMark.get().start);
@@ -343,6 +377,8 @@ final class EventReader {
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
         changes.staffSigns.add(item.staffLook.get().change);
+      } else if (item.headMerge.isPresent()) {
+        changes.addMerge(item.headMerge.get().start);
       } else if (item.instrument.isPresent()) {
         changes.instrument = Optional.of(InstrumentReader.instrument(item.instrument.get()));
       } else if (item.transposition.isPresent()) {
@@ -379,6 +415,8 @@ final class EventReader {
       } else if (item.event.isPresent()) {
         directions.addTo(item.event.get(), changes);
         Event event = item.event.get().withChanges(changes);
+        PartCombineLook.addTo(event, item, true, lastPart);
+        lastPart = item.partVoice;
         directions.addLook(event);
         events.add(event);
         changes = new ChangeGroup();

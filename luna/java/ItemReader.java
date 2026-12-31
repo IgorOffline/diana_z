@@ -74,8 +74,22 @@ final class ItemReader {
   /** The octave of a note without ' or , marks; \relative does not use it */
   int octaveWithoutMarks = SymbolReader.OCTAVE_WITHOUT_MARKS;
 
-  /** How far every \transpose around the music moves it, all together */
+  /** How far every \transpose around the music moves it, all together, up to the turn around it */
   Interval transposed = Interval.NONE;
+
+  /**
+   * The \inversion, \modalTranspose or \modalInversion inside those that the music is in, if any
+   */
+  Optional<PitchTurn> turn = Optional.empty();
+
+  /** Each \keepWithTag and \removeWithTag around the music, the outer ones first */
+  final List<TagFilter> filters = new ArrayList<TagFilter>();
+
+  /** How many \relative and \fixed the music is in, which say what the octaves in it mean */
+  int octavesAround = 0;
+
+  /** How many \retrograde it is in */
+  int retrogradesAround = 0;
 
   int tupletsAround = 0;
 
@@ -121,6 +135,7 @@ final class ItemReader {
   /** Every music block of the file by its name, for the places that use it, such as \melody */
   private final Map<String, LunaParser.MusicContext> music;
 
+  final FigureReader figureReader = new FigureReader(this);
   final ChordModeReader chordModeReader = new ChordModeReader(this);
   final VoiceItemReader voiceItemReader = new VoiceItemReader(this);
 
@@ -129,9 +144,17 @@ final class ItemReader {
   final PrefixReader prefixReader = new PrefixReader(this);
   final NoteReader noteReader = new NoteReader(this);
   final PitchReader pitchReader = new PitchReader(this);
+  final TagReader tagReader = new TagReader(this);
+  private final AutoChangeReader autoChangeReader = new AutoChangeReader(this);
+  private final PartCombineReader partCombineReader = new PartCombineReader(this);
+  final TurnReader turnReader = new TurnReader(this);
+  final RetrogradeReader retrogradeReader = new RetrogradeReader(this);
 
   /** Whether this is a line of chord names, which has only chords */
   boolean isInChordNames;
+
+  /** Whether its chords are shown as grids */
+  boolean isInFretBoards;
 
   ItemReader(Map<String, LunaParser.MusicContext> music) {
     this.music = music;
@@ -143,7 +166,11 @@ final class ItemReader {
     tupletSpan = Optional.empty();
     isInDrumMode = Tree.has(ctx.DRUMS());
     forgetLast();
+    return itemsOf(ctx);
+  }
 
+  /** The same, but the last length and so on are as before */
+  List<Item> itemsOf(LunaParser.StaffContext ctx) {
     // These may also be before, between or after the settings
     List<Item> items = new ArrayList<Item>();
     for (StaffLook look : StaffLook.read(Optional.ofNullable(ctx.with()))) {
@@ -156,6 +183,8 @@ final class ItemReader {
         items.add(Item.accidentalStyle(start.accidentalStyle()));
       } else if (Tree.has(start.staffLook())) {
         items.add(Item.staffLook(StaffLook.read(start.staffLook())));
+      } else if (Tree.has(start.headMerge())) {
+        items.add(Item.headMerge(start.headMerge()));
       } else if (Tree.has(start.instrument())) {
         items.add(Item.instrument(start.instrument()));
       } else if (Tree.has(start.transposition())) {
@@ -164,6 +193,8 @@ final class ItemReader {
         items.add(Item.nameChange(start.nameChange()));
       } else if (Tree.has(start.beamChange())) {
         items.add(Item.beamChange(start.beamChange()));
+      } else if (Tree.has(start.tabChange())) {
+        items.add(Item.tabChange(start.tabChange()));
       } else if (Tree.has(start.tempo())) {
         items.add(pitchReader.tempo(start.tempo()));
       } else if (Tree.has(start.rehearsalMark())) {
@@ -184,7 +215,21 @@ final class ItemReader {
     } else {
       items.addAll(voiceItemReader.newVoices(ctx.voice()));
     }
+    if (ctx.staffStart().isEmpty()) {
+      markFirst(items);
+    }
     return items;
+  }
+
+  /** What the \with of a staff has does not come before its music */
+  private static void markFirst(List<Item> items) {
+    for (Item item : items) {
+      boolean isOfWith = item.staffLook.isPresent() && item.staffLook.get().isOfWith();
+      if (!isOfWith && !item.isVoicesEdge) {
+        item.isFirstOfStaff = true;
+        return;
+      }
+    }
   }
 
   /** \drummode { bd4 sn }, where names are those of drums; all else is read as around it */
@@ -197,7 +242,7 @@ final class ItemReader {
   }
 
   /** Each staff starts without a length, note or chord to repeat, even after another staff */
-  private void forgetLast() {
+  void forgetLast() {
     duration = Optional.empty();
     lastChord = Optional.empty();
     lastNotes = Optional.empty();
@@ -214,27 +259,12 @@ final class ItemReader {
     isInDrumMode = false;
     forgetLast();
     isInChordNames = true;
+    isInFretBoards = Tree.has(ctx.FRET_BOARDS());
     List<Item> items =
         Tree.has(ctx.CHORDS()) ? chordModeReader.chords(ctx.chordEvent()) : items(ctx.body());
     isInChordNames = false;
+    isInFretBoards = false;
     return items;
-  }
-
-  static Item breath(LunaParser.BreathContext ctx) {
-    if (!ctx.mark().isEmpty()) {
-      LunaParser.MarkContext mark = ctx.mark(0);
-      throw CompileError.at(
-          mark,
-          "a "
-              + ctx.kind.getText()
-              + " cannot have a "
-              + mark.getText()
-              + ": write it at the note before, like c4"
-              + mark.getText()
-              + " "
-              + ctx.kind.getText());
-    }
-    return Item.breath(ctx.kind);
   }
 
   /** Every event in the order it is written, with what \repeat unfold repeats written out */
@@ -242,8 +272,9 @@ final class ItemReader {
     VoiceReader.checkOneVoice(events, voicesAround > 0);
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.EventContext event : events) {
+      int count = items.size();
       if (isInChordNames && !Tree.has(event.LANGUAGE())) {
-        ChordModeReader.checkInChordNames(event);
+        ChordModeReader.checkInChordNames(event, isInFretBoards);
       }
       if (Tree.has(event.note())) {
         items.add(noteReader.note(event.note()));
@@ -267,8 +298,8 @@ final class ItemReader {
         items.add(prefixReader.pitchedTrill(event.pitchedTrill()));
       } else if (Tree.has(event.crossed())) {
         items.addAll(prefixReader.crossed(event.crossed()));
-      } else if (Tree.has(event.hidden())) {
-        items.add(prefixReader.hidden(event.hidden()));
+      } else if (Tree.has(event.headLook())) {
+        items.add(prefixReader.headLook(event.headLook()));
       } else if (Tree.has(event.after())) {
         items.addAll(prefixReader.after(event.after()));
       } else if (Tree.has(event.compressed())) {
@@ -293,6 +324,18 @@ final class ItemReader {
         items.addAll(fixed(event.fixed()));
       } else if (Tree.has(event.transpose())) {
         items.addAll(transpose(event.transpose()));
+      } else if (Tree.has(event.tagged())) {
+        items.addAll(tagReader.tagged(event.tagged()));
+      } else if (Tree.has(event.filtered())) {
+        items.addAll(tagReader.filtered(event.filtered()));
+      } else if (Tree.has(event.retrograde())) {
+        items.addAll(retrogradeReader.retrograde(event.retrograde()));
+      } else if (Tree.has(event.inversion())) {
+        items.addAll(turnReader.inversion(event.inversion()));
+      } else if (Tree.has(event.modal())) {
+        items.addAll(turnReader.modal(event.modal()));
+      } else if (Tree.has(event.octaveCheck())) {
+        pitchReader.checkOctave(event.octaveCheck());
       } else if (Tree.has(event.tuplet())) {
         items.addAll(scaledReader.tuplet(event.tuplet()));
       } else if (Tree.has(event.scaled())) {
@@ -301,6 +344,10 @@ final class ItemReader {
         items.addAll(scaledReader.feathered(event.feathered()));
       } else if (Tree.has(event.beamChange())) {
         items.add(Item.beamChange(event.beamChange()));
+      } else if (Tree.has(event.tabChange())) {
+        items.add(Item.tabChange(event.tabChange()));
+      } else if (Tree.has(event.figureEvent())) {
+        items.add(figureReader.item(event.figureEvent()));
       } else if (Tree.has(event.voices())) {
         items.addAll(voiceItemReader.voices(event.voices()));
       } else if (Tree.has(event.grace())) {
@@ -317,6 +364,12 @@ final class ItemReader {
         items.add(Item.accidentalStyle(event.accidentalStyle()));
       } else if (Tree.has(event.staffLook())) {
         items.add(Item.staffLook(StaffLook.read(event.staffLook())));
+      } else if (Tree.has(event.headMerge())) {
+        items.add(Item.headMerge(event.headMerge()));
+      } else if (Tree.has(event.autoChange())) {
+        items.addAll(autoChangeReader.autoChange(event.autoChange()));
+      } else if (Tree.has(event.partCombine())) {
+        items.addAll(partCombineReader.partCombine(event.partCombine()));
       } else if (Tree.has(event.instrument())) {
         items.add(Item.instrument(event.instrument()));
       } else if (Tree.has(event.transposition())) {
@@ -328,7 +381,7 @@ final class ItemReader {
       } else if (Tree.has(event.lineBreak())) {
         items.add(Item.lineBreak(event.lineBreak().start));
       } else if (Tree.has(event.breath())) {
-        items.add(breath(event.breath()));
+        items.add(PrefixReader.breath(event.breath()));
       } else if (Tree.has(event.barline())) {
         items.add(Item.barline(event.barline()));
       } else if (Tree.has(event.tempo())) {
@@ -351,7 +404,7 @@ final class ItemReader {
       } else if (Tree.has(event.clef())) {
         items.add(Item.clef(event.clef()));
       } else if (Tree.has(event.staffChange())) {
-        items.add(Item.staffChange(event.staffChange()));
+        items.add(Item.staffChange(StaffMove.read(event.staffChange())));
       } else if (Tree.has(event.voiceNumber())) {
         if (isInNewVoice) {
           items.add(Item.voiceNumber(event.start));
@@ -397,6 +450,9 @@ final class ItemReader {
         items.add(Item.jump(event.jump()));
       } else if (Tree.has(event.unfolded())) {
         items.addAll(repeatItemReader.unfolded(event.unfolded()));
+      }
+      if (items.size() == count + 1 && !items.get(count).written.isPresent()) {
+        items.get(count).written = Optional.of(event);
       }
     }
     return items;
@@ -455,16 +511,26 @@ final class ItemReader {
    */
   private List<Item> relative(LunaParser.RelativeContext ctx) {
     checkNotForDrums(ctx);
+    retrogradeReader.checkOctaves(ctx);
     Pitch start =
         !Tree.has(ctx.pitch()) ? RELATIVE_DEFAULT_START : SymbolReader.absolute(ctx.pitch());
     // A \transpose in it is not \relative, and does not go by a \fixed around it either
-    return items(ctx.body(), Optional.of(start.steps()), SymbolReader.OCTAVE_WITHOUT_MARKS);
+    octavesAround++;
+    List<Item> items =
+        items(ctx.body(), Optional.of(start.steps()), SymbolReader.OCTAVE_WITHOUT_MARKS);
+    octavesAround--;
+    return items;
   }
 
   /** \fixed c' { ... }: only the octave of this pitch counts, so fis' would do the same */
   private List<Item> fixed(LunaParser.FixedContext ctx) {
     checkNotForDrums(ctx);
-    return items(ctx.body(), Optional.<Integer>empty(), SymbolReader.absolute(ctx.pitch()).octave);
+    retrogradeReader.checkOctaves(ctx);
+    octavesAround++;
+    List<Item> items =
+        items(ctx.body(), Optional.<Integer>empty(), SymbolReader.absolute(ctx.pitch()).octave);
+    octavesAround--;
+    return items;
   }
 
   /** \transpose c d { c4 e } -> D3 and F#3 */
@@ -507,6 +573,18 @@ final class ItemReader {
     }
     if (Tree.has(body.transpose())) {
       return transpose(body.transpose());
+    }
+    if (Tree.has(body.filtered())) {
+      return tagReader.filtered(body.filtered());
+    }
+    if (Tree.has(body.retrograde())) {
+      return retrogradeReader.retrograde(body.retrograde());
+    }
+    if (Tree.has(body.inversion())) {
+      return turnReader.inversion(body.inversion());
+    }
+    if (Tree.has(body.modal())) {
+      return turnReader.modal(body.modal());
     }
     if (Tree.has(body.compressed())) {
       return compressed(body.compressed());

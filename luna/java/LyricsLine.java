@@ -22,6 +22,9 @@ final class LyricsLine {
   /** Whether it is right after the chord names over the next staff */
   final boolean isAfterChords;
 
+  /** Whether it comes after the figured bass under the staff before it */
+  boolean isAfterFigures;
+
   /** What has its syllables: the same as `place`, a \context, or empty until it is found */
   Optional<LunaParser.LyricsLineContext> written = Optional.empty();
 

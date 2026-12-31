@@ -101,7 +101,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " \\textEndMark \"Fine\", \\jump \"D.S.\", \\key d \\major, \\clef bass, \\ottava 1,"
           + " directions like \\stemUp, \\slurDown or \\tieNeutral, \\slurDashed, \\tieDotted,"
           + " \\crescTextCresc, \\autoBeamOff, \\arpeggioArrowDown, \\xNotesOn, \\harmonicsOff,"
-          + " \\improvisationOn, \\hideNotes, \\tiny, \\normalsize, \\omit Stem, \\time 3/4, \\time"
+          + " \\improvisationOn, \\hideNotes, \\tiny, \\normalsize, \\omit Stem, \\override"
+          + " NoteHead.color = \"red\", \\tweak color \"red\" c4, \\time 3/4, \\time"
           + " 2,2,3 7/8, \\partial 4, \\numericTimeSignature, \\accidentalStyle modern, \\set"
           + " Staff.midiInstrument = \"violin\", \\set Staff.shortInstrumentName = \"Vln.\", \\set"
           + " Timing.beatStructure = 3,2,2, \\set subdivideBeams = ##t, \\transposition bes,"
@@ -110,9 +111,11 @@ public final class LunaError implements CompileError.LexerErrorWording {
           + " 2 \\fine \\volta 1 { e } }, \\unfoldRepeats { }, \\chordmode { c4 g:7 }, \\fine,"
           + " \\section, \\sectionLabel \"Trio\", \\tuplet 3/2 { }, \\scaleDurations 2/3 { },"
           + " \\grace d8 c4, \\afterGrace c2 { d16 e }, \\after 4 \\f c2, << { c'4 } \\\\ { e4 }"
-          + " >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\change Staff = \"left\","
-          + " \\drummode { bd4 sn hh } for drums on a \\new DrumStaff, or \\melody for what is in"
-          + " music melody { }, and close with }";
+          + " >>, \\relative { }, \\fixed c' { }, \\transpose c d { }, \\inversion c' c' { },"
+          + " \\modalTranspose c d { c d e f g a b } { }, \\retrograde { }, \\tag \"part\" c4,"
+          + " \\keepWithTag \"part\" { }, \\octaveCheck c', \\change Staff = \"left\", \\drummode {"
+          + " bd4 sn hh } for drums on a \\new DrumStaff, or \\melody for what is in music melody {"
+          + " }, and close with }";
 
   /** Whether there is a token, and it is of this type */
   private static boolean is(Optional<Token> token, int type) {
@@ -125,6 +128,9 @@ public final class LunaError implements CompileError.LexerErrorWording {
    */
   static void refuseUnusable(CommonTokenStream tokens) {
     tokens.fill();
+    StoredShape.check(tokens.getTokens());
+    TabOption.check(tokens.getTokens());
+    FigureError.checkBraces(tokens.getTokens());
     // A ^, _ or - that has nothing after it yet
     Optional<Token> side = Optional.empty();
     Optional<Token> lastMarkup = Optional.empty();
@@ -180,14 +186,18 @@ public final class LunaError implements CompileError.LexerErrorWording {
       }
       isAfterParenthesize = token.getType() == LunaLexer.PARENTHESIZE;
       if (isAfterHide && !TokenCheck.canBeHidden(token)) {
+        if (before.get().getType() == LunaLexer.TWEAK_COLOR) {
+          throw CompileError.at(token, SignColor.NOT_BEFORE_NOTE);
+        }
         throw CompileError.at(
             token,
             "a \\hide goes in front of one note, chord or rest, as in \\hide c4, or of one note in"
                 + " a chord, as in <c \\hide e>4; \\hideNotes hides all from there on, and \\omit"
                 + " Stem only the stems");
       }
-      isAfterHide = token.getType() == LunaLexer.HIDE_HEAD;
+      isAfterHide = TokenCheck.isHeadLook(token);
       TokenCheck.checkOmission(token);
+      SignColor.check(token);
       boolean isRest = token.getType() == LunaLexer.REST;
       if (isAfterCross && (isRest || token.getType() == LunaLexer.SKIP_REST)) {
         throw CompileError.at(
@@ -254,6 +264,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
             "a \\transposition needs the note that a written c' sounds like, as in \\transposition"
                 + " bes for a clarinet in B flat");
       }
+      TokenCheck.checkTag(before, token);
       if (token.getType() != LunaLexer.LYRICS_OTHER && token.getText().equals("\\set")) {
         throw CompileError.at(
             token,
@@ -296,6 +307,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + token.getText()
                 + " { c1 g:7 }");
       }
+      FigureError.check(token, before);
       if (token.getText().equals("\\drummode") || token.getText().equals("\\drums")) {
         throw CompileError.at(
             token,
@@ -400,7 +412,10 @@ public final class LunaError implements CompileError.LexerErrorWording {
       boolean isStaffName = isAfterStaffEquals;
       boolean isVoiceName = isAfterVoiceEquals;
       isAfterVoiceEquals =
-          isEquals && (is(before, LunaLexer.VOICE) || is(before, LunaLexer.DRUM_VOICE));
+          isEquals
+              && (is(before, LunaLexer.VOICE)
+                  || is(before, LunaLexer.DRUM_VOICE)
+                  || is(before, LunaLexer.TAB_VOICE));
       isAfterStaffEquals = isEquals && before.isPresent() && TokenCheck.isStaff(before.get());
       boolean isAfterNew = is(before, LunaLexer.NEW);
       boolean isAfterChordNames = is(before, LunaLexer.CHORD_NAMES);
@@ -422,10 +437,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
             "\\new "
                 + token.getText()
                 + " is not supported: use \\new Staff { }, \\new DrumStaff \\drummode { } for"
-                + " drums, \\new RhythmicStaff { } where only the rhythm counts, \\new PianoStaff"
+                + " drums, \\new RhythmicStaff { } where only the rhythm counts, \\new TabStaff { }"
+                + " for the frets of a guitar, \\new PianoStaff"
                 + " << >> with the staves of a piano, \\new ChoirStaff << >> or \\new StaffGroup <<"
                 + " >> with those of singers or other players, \\new ChordNames \\chordmode { }"
-                + " over a staff, or \\new Dynamics { } between two staves");
+                + " over a staff, \\new FretBoards { } for where the fingers of its chords go,"
+                + " \\new FiguredBass \\figuremode { } under one, or \\new Dynamics { } between"
+                + " two staves");
       }
       if (isVoiceName && token.getType() != LunaLexer.STRING) {
         throw CompileError.at(
@@ -473,6 +491,13 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + "' is not allowed among named chords: write chords like c1, g4:7, a:m/c,"
                 + " fis2:m7.5- or c:9^7, r for no chord, s for nothing, bar checks | and the"
                 + " \\germanChords, for example, that the names follow");
+      }
+      if (is(beforeThat, LunaLexer.FRET_BOARDS)
+          && !TokenCheck.startsBody(token)
+          && token.getType() != LunaLexer.WITH) {
+        throw CompileError.at(
+            token,
+            "the chords are after a \\new FretBoards, as in \\new FretBoards { <c e g c' e'>1 }");
       }
       if (isAfterChordNames && !TokenCheck.startsBody(token)) {
         throw CompileError.at(

@@ -43,7 +43,9 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     }
     Map<String, Integer> defined = new HashMap<String, Integer>();
     for (ParseTree child : ctx.children) {
-      if (child instanceof ParserRuleContext) {
+      if (child instanceof LunaParser.StoredShapeContext) {
+        checkPlace((LunaParser.StoredShapeContext) child, ctx);
+      } else if (child instanceof ParserRuleContext) {
         ParserRuleContext block = (ParserRuleContext) child;
         String name = block.getToken(LunaLexer.ID, 0).getText();
         if (defined.containsKey(name)) {
@@ -59,7 +61,22 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     for (ParseTree use : Trees.findAllRuleNodes(ctx, LunaParser.RULE_named)) {
       used.add(((LunaParser.NamedContext) use).MUSIC_NAME().getText().substring(1));
     }
+    TagReader.checkNames(ctx);
+    for (LunaParser.StoredShapeContext shape : ctx.storedShape()) {
+      StoredShape.add(shape, new ItemReader(music));
+    }
     return visitChildren(ctx);
+  }
+
+  /** Others would also use a shape in the scores before it */
+  private static void checkPlace(LunaParser.StoredShapeContext shape, LunaParser.FileContext file) {
+    boolean isAfterScore =
+        !file.score().isEmpty()
+            && file.score(0).start.getTokenIndex() < shape.start.getTokenIndex();
+    if (isAfterScore) {
+      throw CompileError.at(
+          shape, "a \\storePredefinedDiagram is for all scores: write it before the first one");
+    }
   }
 
   /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... } */
