@@ -1,8 +1,11 @@
 //! The room that each note, chord or rest takes, for what goes over or under several of them
 
+use super::fret::is_on_string;
+use super::head::STEM_FROM_FRET;
+use super::ink::Ink;
 use diana_music::{
-    Articulation, ChordName, Dynamic, Event, Fermata, Omission, Pedal, Pitch, Side, Sign, Syllable,
-    Tempo, TextPart, Tuplet, VerseNumber,
+    Articulation, ChordLabel, Dynamic, Event, Fermata, Omission, Pedal, Pitch, Side, Sign,
+    Syllable, Tempo, TextPart, Tuplet, VerseNumber,
 };
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length};
@@ -138,9 +141,9 @@ pub(super) struct SmallSign {
     pub(super) right: f32,
     pub(super) dynamic: Option<Dynamic>,
     pub(super) dynamic_side: Option<Side>,
-    pub(super) hides_dynamic: bool,
+    pub(super) dynamic_ink: Ink,
     pub(super) hairpin: Option<HairpinStyle>,
-    pub(super) hides_hairpin: bool,
+    pub(super) hairpin_ink: Ink,
     pub(super) hairpin_side: Option<Side>,
     pub(super) ends_hairpin: bool,
     pub(super) texts_over: Vec<Vec<TextPart>>,
@@ -201,8 +204,8 @@ pub(super) struct EventBox {
     /// Whether a tuplet that starts here has no number, or no bracket
     pub(super) omits_tuplet_number: bool,
     pub(super) omits_tuplet_bracket: bool,
-    pub(super) hides_tuplet_number: bool,
-    pub(super) hides_tuplet_bracket: bool,
+    pub(super) tuplet_number_ink: Ink,
+    pub(super) tuplet_bracket_ink: Ink,
     pub(super) slur_starts: Vec<OpenSlur>,
     pub(super) slur_ends: Vec<Sign>,
     pub(super) slur_heads: SlurHeads,
@@ -240,11 +243,11 @@ pub(super) struct EventBox {
     /// The same under it
     pub(super) texts_under: Vec<Vec<TextPart>>,
     /// Whether these are not drawn, but have their room
-    pub(super) hides_scripts: bool,
-    pub(super) hides_fingers: bool,
-    pub(super) hides_texts: bool,
-    pub(super) hides_dynamic: bool,
-    pub(super) hides_hairpin: bool,
+    pub(super) script_ink: Ink,
+    pub(super) finger_ink: Ink,
+    pub(super) text_ink: Ink,
+    pub(super) dynamic_ink: Ink,
+    pub(super) hairpin_ink: Ink,
     /// Where the head of a note or chord, or a rest, is: lyrics are centered under it
     pub(super) head_left: f32,
     pub(super) head_right: f32,
@@ -254,7 +257,7 @@ pub(super) struct EventBox {
     pub(super) held_after: Vec<usize>,
     /// Drawn over the staff from `head_left`
     /// Each with the place of its line
-    pub(super) chord_names: Vec<(usize, ChordName)>,
+    pub(super) chord_labels: Vec<(usize, ChordLabel)>,
 }
 
 impl EventBox {
@@ -317,8 +320,8 @@ impl EventBox {
             tuplet_side: event.side(Sign::Tuplet),
             omits_tuplet_number: event.omits(Omission::TupletNumber),
             omits_tuplet_bracket: event.omits(Omission::TupletBracket),
-            hides_tuplet_number: event.hides(Omission::TupletNumber),
-            hides_tuplet_bracket: event.hides(Omission::TupletBracket),
+            tuplet_number_ink: Ink::of(event, Omission::TupletNumber),
+            tuplet_bracket_ink: Ink::of(event, Omission::TupletBracket),
             slur_starts: layout.placed.slur_starts.clone(),
             slur_ends: event.slur_ends(),
             slur_heads: SlurHeads::of(lines, event, &layout.heads, at, width, 1.0),
@@ -344,18 +347,18 @@ impl EventBox {
             marks_under: outer_marks(event, layout.stem_up, Side::Below),
             texts_over: event.texts_over().to_vec(),
             texts_under: event.texts_under().to_vec(),
-            hides_scripts: event.hides(Omission::Script),
-            hides_fingers: event.hides(Omission::Fingering),
-            hides_texts: event.hides(Omission::TextScript),
-            hides_dynamic: event.hides(Omission::DynamicText),
-            hides_hairpin: event.hides(Omission::Hairpin),
+            script_ink: Ink::of(event, Omission::Script),
+            finger_ink: Ink::of(event, Omission::Fingering),
+            text_ink: Ink::of(event, Omission::TextScript),
+            dynamic_ink: Ink::of(event, Omission::DynamicText),
+            hairpin_ink: Ink::of(event, Omission::Hairpin),
             head_left: at.x,
             head_right: at.x + width,
             syllables: event.syllables().to_vec(),
             verse_numbers: event.verse_numbers().to_vec(),
             held_verses: event.held_verses().to_vec(),
             held_after: layout.placed.held_after.clone(),
-            chord_names: event.chord_names().to_vec(),
+            chord_labels: event.chord_labels().to_vec(),
         };
         if lines.is_row() {
             (event_box.low, event_box.high) = (middle, middle);
@@ -366,8 +369,12 @@ impl EventBox {
             && event.length().duration.has_stem()
             && layout.placed.beam.is_none()
             && (has_flag || !event.omits(Omission::Stem));
-        let stem =
+        let mut stem =
             own_stem_length(event.length().duration.beams(), event.tremolo_lines()) * lines.space;
+        if layout.heads.iter().any(|head| is_on_string(head.shape)) {
+            // It starts beyond the number
+            stem += scale * STEM_FROM_FRET * lines.space;
+        }
         if has_own_stem && layout.stem_up {
             event_box.include(highest + stem);
         } else if has_own_stem {

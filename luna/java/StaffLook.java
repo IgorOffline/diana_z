@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -9,7 +10,10 @@ import luna.Marking.StaffSignChange;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
-/** An \omit or \hide for a sign of a whole staff or score, such as Staff.Clef */
+/**
+ * An \omit or \hide for a sign of a whole staff or score, such as Staff.Clef; or a \stopStaff or
+ * \startStaff, for its lines
+ */
 final class StaffLook {
   /** Each is a diana_music StaffSign too, as is BarNumber, which is for the whole score */
   private static final List<String> OF_STAFF =
@@ -24,9 +28,19 @@ final class StaffLook {
     this.ctx = ctx;
   }
 
-  /** \once \omit Staff.Clef in the music */
+  /** Whether it is in a \with, and not in the music */
+  boolean isOfWith() {
+    return ctx instanceof LunaParser.WithContext;
+  }
+
+  /** \once \omit Staff.Clef or \stopStaff in the music */
   static StaffLook read(LunaParser.StaffLookContext ctx) {
     String text = ctx.start.getText();
+    if (Tree.has(ctx.STAFF_LINES())) {
+      String span = text.equals("\\stopStaff") ? "FromHere" : "UntilHere";
+      return new StaffLook(
+          new StaffSignChange.Builder().sign("Lines").look("Omitted").span(span).build(), ctx);
+    }
     String span = "FromHere";
     if (text.startsWith("\\once")) {
       span = "Here";

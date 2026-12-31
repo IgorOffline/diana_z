@@ -3,10 +3,11 @@
 
 use super::{Event, SlurPoint};
 use crate::{
-    Arpeggio, Articulation, Bow, ChordName, CurveStyle, Duration, Dynamic, Fermata, Hairpin,
-    HairpinWord, HeadShape, Later, Length, NoteArticulation, NoteFinger, NotePluck, NoteString,
-    NoteTechnique, Omission, Pedal, Pitch, ShownAccidental, Side, Sign, Syllable, SyllableEnd,
-    Technique, TextPart, TremoloPlace, TrillNote, VerseNumber,
+    Arpeggio, Articulation, Bow, ChordLabel, ChordName, Color, CurveStyle, Duration, Dynamic,
+    Fermata, FretDiagram, Hairpin, HairpinWord, HeadShape, Later, Length, Letter, NoteArticulation,
+    NoteFinger, NoteFret, NotePluck, NoteString, NoteTechnique, Omission, Pedal, Pitch, ShapeNotes,
+    ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, TextPart, TremoloPlace,
+    TrillNote, VerseNumber,
 };
 
 impl Event {
@@ -19,6 +20,27 @@ impl Event {
     pub fn with_heads(mut self, heads: HeadShape) -> Event {
         self.heads = heads;
         self
+    }
+
+    /// The same, with heads that show the places of its notes in the scale: see
+    /// [`Event::set_tonic`]
+    pub fn with_shape_notes(mut self, shapes: ShapeNotes) -> Event {
+        self.shape_notes = Some(shapes);
+        self
+    }
+
+    /// Tells it and its small notes the tonic of the key that they are in, by which shape notes
+    /// choose their heads
+    pub fn set_tonic(&mut self, tonic: Letter) {
+        self.tonic = tonic;
+        for grace in [&mut self.grace, &mut self.after_grace]
+            .into_iter()
+            .flatten()
+        {
+            for note in &mut grace.notes {
+                note.tonic = tonic;
+            }
+        }
     }
 
     /// The same, but not drawn: see [`Event::is_hidden`]
@@ -58,9 +80,33 @@ impl Event {
         self
     }
 
+    /// The same, with this sign in a color; it may be given for several signs
+    pub fn with_color(mut self, sign: Omission, color: Color) -> Event {
+        self.colors.push((sign, color));
+        self
+    }
+
+    /// The same, with the head of `pitches()[note]` in a color, whatever the others have
+    pub fn with_head_color(mut self, note: usize, color: Color) -> Event {
+        self.head_colors.push((note, color));
+        self
+    }
+
     /// The same, with its stem and signs on this side: see [`Event::voice_side`]
     pub fn with_voice_side(mut self, side: Side) -> Event {
         self.voice_side = Some(side);
+        self
+    }
+
+    /// The same, as the start of another voice: see [`Event::starts_voice`]
+    pub fn with_voice_start(mut self) -> Event {
+        self.starts_voice = true;
+        self
+    }
+
+    /// The same, with a stem and signs like those of the only voice: see [`Event::is_alone`]
+    pub fn alone(mut self) -> Event {
+        self.is_alone = true;
         self
     }
 
@@ -340,6 +386,12 @@ impl Event {
         self
     }
 
+    /// The same, with `pitches()[note]` at this fret of this string, for a staff that shows it
+    pub fn with_note_fret(mut self, note: usize, string: u8, fret: u8) -> Event {
+        self.note_frets.push(NoteFret { note, string, fret });
+        self
+    }
+
     /// The same, with `pitches()[note]` plucked by this finger of the right hand, 1 to 5
     pub fn with_note_pluck(mut self, note: usize, finger: u8) -> Event {
         self.note_plucks.push(NotePluck { note, finger });
@@ -413,14 +465,19 @@ impl Event {
         self
     }
 
-    /// The same, with the name of its chord: see [`Event::chord_name`]
+    /// The same, with the name of its chord: see [`Event::chord_label`]
     pub fn with_chord_name(self, name: ChordName) -> Event {
-        self.with_chord_name_in(0, name)
+        self.with_chord_label_in(0, ChordLabel::Name(name))
     }
 
-    /// The same for one that is drawn in the line of chord names at this place
-    pub fn with_chord_name_in(mut self, line: usize, name: ChordName) -> Event {
-        self.chord_names.push((line, name));
+    /// The same, with a grid that shows where the fingers go
+    pub fn with_fret_diagram(self, diagram: FretDiagram) -> Event {
+        self.with_chord_label_in(0, ChordLabel::Diagram(diagram))
+    }
+
+    /// The same for a name or grid that is drawn in the line of chords at this place
+    pub fn with_chord_label_in(mut self, line: usize, label: ChordLabel) -> Event {
+        self.chord_labels.push((line, label));
         self
     }
 

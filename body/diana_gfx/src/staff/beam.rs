@@ -1,5 +1,6 @@
 //! Stems and beams for beamed groups of eighths and shorter notes
 
+use super::ink::Ink;
 use diana_music::{BeamPlace, Duration};
 
 use super::canvas::Canvas;
@@ -11,6 +12,8 @@ pub(super) const STEM_THICKNESS: f32 = 0.12;
 pub(super) const STEM_FROM_HEAD: f32 = 0.17;
 /// How long a stem is with up to two beams or flags, see [`stem_length`]
 const STEM_LENGTH: f32 = 3.5;
+/// From one of two stems to the other
+const DOUBLE_STEM: f32 = 0.5;
 const BEAM_THICKNESS: f32 = 0.5;
 /// From the outer edge of one beam to the outer edge of the next one, farther in
 const BEAM_DISTANCE: f32 = 0.75;
@@ -100,22 +103,17 @@ pub(super) fn beam_group(
         if !note.has_stem || note.omits_stem {
             continue;
         }
-        canvas.hide(note.hides_stem);
-        canvas.rect(
-            note.stem_x,
-            note.from_y.min(end),
-            stem,
-            (end - note.from_y).abs(),
-        );
+        canvas.dip(note.stem_ink);
+        draw_stem(canvas, note, end, space);
     }
     // The beams of notes that can be seen are whole, but the first stem has its beams with it when
     // only that is hidden
     let hides_first = match notes.iter().find(|note| !note.is_rest) {
-        Some(note) => note.hides_stem && !note.is_hidden,
+        Some(note) => note.stem_ink.is_hidden && !note.is_hidden,
         None => false,
     };
-    let is_hidden = hides_first || !first.has_beam;
-    canvas.hide(is_hidden || notes.iter().all(|note| note.is_hidden || note.is_rest));
+    let hides_all = notes.iter().all(|note| note.is_hidden || note.is_rest);
+    canvas.dip(first.beam_ink.hidden_if(hides_first || hides_all));
     if first.joined_beams < first.beams {
         tremolo_beams(canvas, &beam, first, last);
         canvas.hide(false);
@@ -128,6 +126,20 @@ pub(super) fn beam_group(
     }
     canvas.hide(false);
     ends
+}
+
+/// The stem of this note up to `end`, or its two stems side by side
+pub(super) fn draw_stem(canvas: &mut Canvas, note: &BeamedNote, end: f32, space: f32) {
+    let low = note.from_y.min(end);
+    let height = (end - note.from_y).abs();
+    let thickness = STEM_THICKNESS * space;
+    if !note.is_double {
+        canvas.rect(note.stem_x, low, thickness, height);
+        return;
+    }
+    let aside = DOUBLE_STEM / 2.0 * space;
+    canvas.rect(note.stem_x - aside, low, thickness, height);
+    canvas.rect(note.stem_x + aside, low, thickness, height);
 }
 
 /// The beams of a tremolo between two notes: those that do not join the stems leave a gap there
@@ -316,8 +328,8 @@ pub(super) struct BeamedNote {
     pub(super) is_rest: bool,
     /// Its own stem is not drawn
     pub(super) is_hidden: bool,
-    /// Whether the beam that starts at it is drawn
-    pub(super) has_beam: bool,
+    /// That of the beam that starts at it
+    pub(super) beam_ink: Ink,
     /// A rest as high as the music says, which the beam does not stay away from
     pub(super) is_placed: bool,
     /// At the head nearest to the beam, which is the same one unless it is a chord;
@@ -331,8 +343,10 @@ pub(super) struct BeamedNote {
     pub(super) has_stem: bool,
     /// It would have one, and the beam is where that would end
     pub(super) omits_stem: bool,
-    /// It has the room of a stem, but neither the stem nor its flag is drawn
-    pub(super) hides_stem: bool,
+    /// When it hides the stem, its flag is not drawn either
+    pub(super) stem_ink: Ink,
+    /// A half note on a staff for strings has two stems, as its number does not say how long it is
+    pub(super) is_double: bool,
     pub(super) tremolo_lines: u32,
     pub(super) place: BeamPlace,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn

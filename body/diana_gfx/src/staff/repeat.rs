@@ -103,7 +103,8 @@ impl Engraver {
             let middle = system.lines_of(index).middle_position();
             let away = if middle % 2 == 0 { 1 } else { 2 };
             for position in [middle - away, middle + away] {
-                let y = system.lines.y(staff, position) - (bounds.y_min + bounds.y_max) / 2.0;
+                let y =
+                    system.lines_of(index).y(staff, position) - (bounds.y_min + bounds.y_max) / 2.0;
                 canvas.glyph(self, REPEAT_DOT, x - bounds.x_min, y)?;
             }
         }

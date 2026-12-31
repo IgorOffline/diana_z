@@ -142,7 +142,8 @@ final class NameReader {
     boolean isOwn =
         owner.equals("Staff") && !StaffReader.isDynamics(written)
             || owner.equals("DrumStaff") && StaffReader.isForDrums(written)
-            || owner.equals("RhythmicStaff") && StaffReader.isRhythmic(written);
+            || owner.equals("RhythmicStaff") && StaffReader.isRhythmic(written)
+            || owner.equals("TabStaff") && StaffReader.isTab(written);
     if (isOwn) {
       return staves.get(staff).name;
     }

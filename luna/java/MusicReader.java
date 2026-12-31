@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import luna.FigureLine.FigureStack;
 import luna.Music.Event;
 import luna.Sheet.Block;
 import luna.Sheet.ChordLine;
@@ -44,6 +45,9 @@ public class MusicReader {
   /** The same for a drum staff */
   private static final Clef DRUM_CLEF =
       new Clef.Builder().name("PERCUSSION").octaves(0).number("Plain").build();
+
+  private static final Clef TAB_CLEF =
+      new Clef.Builder().name("TAB").octaves(0).number("Plain").build();
 
   private static final Key DEFAULT_KEY =
       new Key.Builder().letter("C").accidental("Natural").mode("Major").build();
@@ -144,7 +148,9 @@ public class MusicReader {
     StaffReader parts = new StaffReader();
     parts.read(ctx.scorePart());
     parts.checkChords();
+    parts.checkFigures();
     parts.placeLyrics();
+    parts.placePassingStaves();
     parts.checkHasNotes();
     List<LunaParser.StaffContext> written = parts.staves;
     List<StaffSetup> settings = new ArrayList<StaffSetup>();
@@ -165,9 +171,12 @@ public class MusicReader {
       times.put(0, shared.get());
     }
     TreeMap<Integer, Item> endings = new TreeMap<Integer, Item>();
+    Map<LunaParser.StaffContext, PassingStaff> passing =
+        new HashMap<LunaParser.StaffContext, PassingStaff>();
+    List<List<Item>> all = staffItems(written, passing);
     List<List<Item>> music = new ArrayList<List<Item>>();
     for (int i = 0; i < written.size(); i++) {
-      List<Item> items = reader.items(written.get(i));
+      List<Item> items = all.get(i);
       checkTotal(items, written.get(i).start);
       BarReader.findPickup(items, settings.get(i));
       BarReader.addTimes(items, times);
@@ -181,7 +190,7 @@ public class MusicReader {
       chordItems.add(items);
     }
     RepeatReader.checkSameRepeats(music, written);
-    RepeatReader.checkTimesOfEndings(music, times);
+    RepeatReader.checkTimesOfEndings(lasting(music, written), times);
     RepeatReader.checkBarlines(music);
     Optional<Length> pickup = BarReader.sharedPickup(settings, BarReader.firstTime(times));
     BarCounter bars =
@@ -192,15 +201,23 @@ public class MusicReader {
       StaffSetup staff = settings.get(i);
       Clef clef = staff.isForDrums ? DRUM_CLEF : DEFAULT_CLEF;
       // One that cannot be seen moves no rest either, as in a'4\rest
-      if (staff.clef.isPresent() && !staff.isRhythmic) {
+      if (staff.tuning.isPresent()) {
+        clef = TAB_CLEF;
+      } else if (staff.clef.isPresent() && !staff.isRhythmic) {
         clef = SymbolReader.clef(staff.clef.get());
       }
       Key key = !staff.key.isPresent() ? DEFAULT_KEY : staff.key.get().key;
       List<Event> events = eventReader.events(music.get(i), bars, staff);
       List<LyricsLine> lyrics = parts.lyrics(i);
       LyricsReader.add(written.get(i), lyrics, events, bars);
-      InstrumentName name = HeaderReader.instrumentName(Optional.ofNullable(written.get(i).with()));
-      String kind = StaffReader.kind(written.get(i));
+      Optional<PassingStaff> part = Optional.ofNullable(passing.get(written.get(i)));
+      InstrumentName name =
+          part.isPresent()
+              ? new InstrumentName()
+              : HeaderReader.instrumentName(Optional.ofNullable(written.get(i).with()));
+      Optional<Integer> startsAt =
+          part.isPresent() ? Optional.of(part.get().startsAt) : Optional.<Integer>empty();
+      String kind = StaffReader.kind(written.get(i), staff.isFullTab);
       String whenEmpty = parts.whenEmpty(i);
       String instrument = parts.instrument(i);
       Time time = BarReader.firstTime(times);
@@ -216,6 +233,7 @@ public class MusicReader {
               .time(time)
               .pickup(pickup)
               .versesOver(versesOver)
+              .startsAt(startsAt)
               .events(events)
               .build());
     }
@@ -248,13 +266,59 @@ public class MusicReader {
           ChordReader.events(parts.chordNames.get(i), items, bars, staffTicks, nearest);
       chordLines.add(new ChordLine(staff, isUnder, chords));
     }
+    List<Volta> repeats = new ArrayList<Volta>();
+    for (List<Item> items : music) {
+      repeats.addAll(RepeatReader.voltas(items));
+    }
+    List<FigureLine> figureLines = new ArrayList<FigureLine>();
+    for (int i = 0; i < parts.figuredBasses.size(); i++) {
+      int stavesBefore = parts.stavesBeforeFigures.get(i);
+      boolean isUnder = stavesBefore > 0;
+      List<FigureStack> stacks =
+          reader.figureReader.stacks(parts.figuredBasses.get(i), bars, staffTicks, repeats);
+      figureLines.add(new FigureLine(isUnder ? stavesBefore - 1 : 0, isUnder, stacks));
+    }
     return new Score(
         ctx.name.getText(),
         HeaderReader.header(ctx.header()),
         staves,
         parts.pianos,
         parts.groups,
-        chordLines);
+        chordLines,
+        figureLines);
+  }
+
+  /**
+   * The music of each staff; that of one for a part of the music is found in that of another one
+   */
+  private List<List<Item>> staffItems(
+      List<LunaParser.StaffContext> written, Map<LunaParser.StaffContext, PassingStaff> passing) {
+    Map<LunaParser.StaffContext, List<Item>> found =
+        new HashMap<LunaParser.StaffContext, List<Item>>();
+    for (LunaParser.StaffContext staff : written) {
+      if (!PassingStaff.isOne(staff)) {
+        List<Item> items = reader.items(staff);
+        found.put(staff, items);
+        PassingStaff.addAll(items, passing);
+      }
+    }
+    List<List<Item>> music = new ArrayList<List<Item>>();
+    for (LunaParser.StaffContext staff : written) {
+      music.add(found.containsKey(staff) ? found.get(staff) : passing.get(staff).items);
+    }
+    return music;
+  }
+
+  /** The music of the staves that are there from start to end */
+  private static List<List<Item>> lasting(
+      List<List<Item>> music, List<LunaParser.StaffContext> written) {
+    List<List<Item>> lasting = new ArrayList<List<Item>>();
+    for (int i = 0; i < written.size(); i++) {
+      if (!PassingStaff.isOne(written.get(i))) {
+        lasting.add(music.get(i));
+      }
+    }
+    return lasting;
   }
 
   /** Tells every staff where the staves with a name are, as in \new Staff = "left" { ... } */
@@ -270,7 +334,8 @@ public class MusicReader {
       }
       Token name = written.get(i).name;
       StaffSetup staff = settings.get(i);
-      if (staff.isForDrums || staff.isRhythmic || staff.isDynamics) {
+      boolean isTab = staff.tuning.isPresent();
+      if (staff.isForDrums || staff.isRhythmic || staff.isDynamics || isTab) {
         withoutPitches.add(name.getText());
       }
       Optional<Integer> before = Optional.ofNullable(places.put(name.getText(), i));
@@ -292,6 +357,7 @@ public class MusicReader {
     settings.isForDrums = StaffReader.isForDrums(ctx);
     settings.isRhythmic = StaffReader.isRhythmic(ctx);
     settings.isDynamics = StaffReader.isDynamics(ctx);
+    TabOption.addTo(settings, ctx);
     // Also where no drum asks for it
     StaffOption.drumStyle(ctx);
     Map<String, Integer> given = new HashMap<String, Integer>();

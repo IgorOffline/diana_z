@@ -2,6 +2,7 @@
 
 mod glyph;
 
+use super::ink::Ink;
 use diana_glyph_spi::GlyphSource;
 use diana_music::{Side, TextKind, TextPart};
 
@@ -175,7 +176,7 @@ impl Engraver {
             Side::Above => place.near + (-size.low).max(DESCENT * space),
             Side::Below => -place.near - size.high.max(ASCENT * space),
         };
-        canvas.hide(words.is_hidden);
+        canvas.dip(words.ink);
         let x = place.left + GAP * space - size.left;
         self.parts_from(canvas, words.parts, x, base, measure)?;
         canvas.hide(false);
@@ -259,6 +260,23 @@ impl Engraver {
         base: f32,
         measure: TextSpace,
     ) -> Option<TextBox> {
+        let Some(color) = part.color else {
+            return self.part_in_ink(canvas, part, x, base, measure);
+        };
+        let before = canvas.dip_color(color);
+        let size = self.part_in_ink(canvas, part, x, base, measure);
+        canvas.dip(before);
+        size
+    }
+
+    fn part_in_ink(
+        &self,
+        canvas: &mut Canvas,
+        part: &TextPart,
+        x: f32,
+        base: f32,
+        measure: TextSpace,
+    ) -> Option<TextBox> {
         let space = measure.space;
         let larger = SIZE_STEP.powi(i32::from(part.size));
         let parts = &part.parts;
@@ -303,6 +321,7 @@ impl Engraver {
                 let size = self.parts_from(canvas, parts, x, base, measure)?;
                 Some(parenthesized(canvas, size, space * larger))
             }
+            TextKind::Diagram => self.fret_diagram(canvas, part.diagram.as_ref()?, x, base, space),
             TextKind::Sign(sign) => self.sign(canvas, sign, x, base, space * larger),
             TextKind::Note {
                 duration,
@@ -345,7 +364,7 @@ impl Engraver {
 /// Whether this part, or one inside of it, can reach to the left of where it starts
 fn can_reach_left(part: &TextPart) -> bool {
     match part.kind {
-        TextKind::Centered | TextKind::Parentheses => return true,
+        TextKind::Centered | TextKind::Parentheses | TextKind::Diagram => return true,
         TextKind::Sign(sign) => return is_centered(sign),
         TextKind::LeftColumn => return false,
         _ => {}
@@ -370,7 +389,7 @@ struct SpotWords<'a> {
     spot: WordSpot,
     parts: &'a [TextPart],
     scale: f32,
-    is_hidden: bool,
+    ink: Ink,
 }
 
 /// The words on one side of an event and of the small notes before and after it, from left to
@@ -393,7 +412,7 @@ fn words_of(event: &EventBox, side: Side) -> Vec<SpotWords<'_>> {
             spot,
             parts,
             scale: event.scale,
-            is_hidden: event.hides_texts,
+            ink: event.text_ink,
         });
     }
     add_small_words(&mut all, &event.signs_after, side);
@@ -411,7 +430,7 @@ fn add_small_words<'a>(all: &mut Vec<SpotWords<'a>>, signs: &'a [SmallSign], sid
                 spot: WordSpot::Start(sign.left),
                 parts,
                 scale: 1.0,
-                is_hidden: false,
+                ink: Ink::PLAIN,
             });
         }
     }

@@ -164,7 +164,7 @@ final class LineCheck {
   }
 
   /** Where the first event after this one is; the number of items when there is none */
-  private static int nextEvent(List<Item> items, int index) {
+  static int nextEvent(List<Item> items, int index) {
     int next = index + 1;
     while (next < items.size() && !items.get(next).event.isPresent()) {
       next++;

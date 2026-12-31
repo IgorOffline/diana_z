@@ -10,6 +10,7 @@ import luna.Marking.LaterMark;
 import luna.Marking.MarkGroup;
 import luna.Marking.NoteArticulation;
 import luna.Marking.NoteFinger;
+import luna.Marking.NoteFret;
 import luna.Marking.NotePluck;
 import luna.Marking.NoteString;
 import luna.Marking.NoteTechnique;
@@ -57,15 +58,27 @@ final class RustMark {
       writer.imports.add("HeadShape");
       rust += ".with_heads(HeadShape::" + event.headShape.get() + ")";
     }
+    if (event.shapeNotes.isPresent()) {
+      writer.imports.add("ShapeNotes");
+      rust += ".with_shape_notes(ShapeNotes::" + event.shapeNotes.get() + ")";
+    }
     rust += event.isHidden ? ".hidden()" : "";
     for (int note : marks.hiddenHeads) {
       rust += ".with_hidden_head(" + note + ")";
     }
     rust += marks.hidesRest ? ".with_hidden_rest()" : "";
+    for (Map.Entry<Integer, String> head : marks.headColors.entrySet()) {
+      writer.imports.add("Color");
+      rust += ".with_head_color(" + head.getKey() + ", " + head.getValue() + ")";
+    }
+    if (marks.restColor.isPresent()) {
+      event.colors.put("Rest", marks.restColor.get());
+    }
     rust += event.size != 0 ? ".with_size(" + event.size + ")" : "";
     if (!event.changes.breath.isPresent()) {
       event.omissions.remove("BreathingSign");
       event.hiddenSigns.remove("BreathingSign");
+      event.colors.remove("BreathingSign");
     }
     for (String omission : event.omissions) {
       writer.imports.add("Omission");
@@ -74,6 +87,11 @@ final class RustMark {
     for (String sign : event.hiddenSigns) {
       writer.imports.add("Omission");
       rust += ".with_hidden_sign(Omission::" + sign + ")";
+    }
+    for (Map.Entry<String, String> one : event.colors.entrySet()) {
+      writer.imports.add("Omission");
+      writer.imports.add("Color");
+      rust += ".with_color(Omission::" + one.getKey() + ", " + one.getValue() + ")";
     }
     for (int note : marks.harmonics) {
       rust += ".with_harmonic(" + note + ")";
@@ -86,6 +104,8 @@ final class RustMark {
       writer.imports.add("Side");
       rust += ".with_voice_side(Side::" + (changes.isUpperVoice.get() ? "Above" : "Below") + ")";
     }
+    rust += changes.startsPart ? ".with_voice_start()" : "";
+    rust += changes.isAlone ? ".alone()" : "";
     rust += !changes.shift.isPresent() ? "" : ".with_shift(" + changes.shift.get() + ")";
     rust += changes.hasRoomForWords ? ".with_room_for_words()" : "";
     if (event.changes.arpeggio.isPresent()) {
@@ -155,6 +175,9 @@ final class RustMark {
     for (NoteString one : marks.noteStrings) {
       rust += ".with_note_string(" + one.note + ", " + one.string + ")";
     }
+    for (NoteFret one : marks.noteFrets) {
+      rust += ".with_note_fret(" + one.note + ", " + one.string + ", " + one.fret + ")";
+    }
     for (NotePluck one : marks.notePlucks) {
       rust += ".with_note_pluck(" + one.note + ", " + one.finger + ")";
     }
@@ -168,12 +191,18 @@ final class RustMark {
     for (List<TextPart> parts : marks.textsOver) {
       rust += text("over", parts);
     }
+    if (changes.partWords.isPresent()) {
+      rust += text("over", Arrays.asList(TextStyle.ofTempo().part(changes.partWords.get())));
+    }
     for (List<TextPart> parts : marks.textsUnder) {
       rust += text("under", parts);
     }
     rust += lyrics(event);
     if (marks.chordName.isPresent()) {
       rust += ".with_chord_name(" + writer.chordName(marks.chordName.get()) + ")";
+    }
+    if (marks.diagram.isPresent()) {
+      rust += ".with_fret_diagram(" + diagram(marks.diagram.get()) + ")";
     }
     for (String technique : marks.techniques) {
       writer.imports.add("Technique");
@@ -215,6 +244,7 @@ final class RustMark {
     skip.softerWord = event.softerWord;
     DirectionRule.addOmissions(skip, event.laterOmitted, skip.omissions);
     DirectionRule.addOmissions(skip, event.laterHidden, skip.hiddenSigns);
+    SignColor.addTo(skip, event.laterColors);
     if (event.isLaterAbove.isPresent()) {
       if (later.marks.dynamic.isPresent()) {
         skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove.get()));
@@ -273,6 +303,14 @@ final class RustMark {
     return "THUMB";
   }
 
+  private String diagram(FretDiagram diagram) {
+    writer.imports.add("FretDiagram");
+    if (!diagram.fingers.equals("Hidden")) {
+      writer.imports.add("DiagramFingers");
+    }
+    return diagram.rust();
+  }
+
   /** .with_text_over("pizz."), or .with_styled_text_over(vec![TextPart::new("dolce").italic()]) */
   private String text(String side, List<TextPart> parts) {
     if (parts.size() == 1 && parts.get(0).isPlain()) {
@@ -306,10 +344,17 @@ final class RustMark {
         String note = "Duration::" + part.note.get().duration + ", " + part.note.get().dots;
         rust = "TextPart::note(" + note + ", " + part.isStemUp + ")";
       }
+      if (part.diagram.isPresent()) {
+        rust = "TextPart::diagram(" + diagram(part.diagram.get()) + ")";
+      }
       rust += part.isBold ? ".bold()" : "";
       rust += part.isItalic ? ".italic()" : "";
       rust += part.isDynamic ? ".dynamic()" : "";
       rust += part.size == 0 ? "" : ".with_size(" + part.size + ")";
+      if (part.color.isPresent()) {
+        writer.imports.add("Color");
+        rust += ".with_color(" + part.color.get() + ")";
+      }
       all.add(rust);
     }
     return "vec![" + String.join(", ", all) + "]";

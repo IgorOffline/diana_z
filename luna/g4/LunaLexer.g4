@@ -13,6 +13,11 @@ HEADER      : '\\header' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
 LANGUAGE    : LANGUAGE_NAME ;
 fragment LANGUAGE_NAME : '\\language' ( [ \t\r\n]* '"' ~["\\\r\n]* '"' )? ;
 
+// \storePredefinedDiagram #default-fret-table \chordmode { c:7 } #guitar-tuning
+// "x;3-3;2-2;3-4;1-1;o;": how all \new FretBoards show this chord
+STORE_SHAPE : '\\storePredefinedDiagram' ( [ \t\r\n]* '#default-fret-table' )?
+              -> pushMode(STORED_SHAPE_MODE) ;
+
 ID  : [a-z_] [a-z0-9_]* ;
 WS  : [ \t\r\n]+ -> skip ;
 
@@ -44,6 +49,22 @@ ALTERNATIVE : '\\alternative' ;
 RELATIVE    : '\\relative' ;
 FIXED       : '\\fixed' ;
 TRANSPOSE   : '\\transpose' ;
+// \tag "part" c'4 is only for a player: \keepWithTag "score" { ... } leaves it out, and so does
+// \removeWithTag "part" { ... }
+TAG         : '\\tag' ;
+KEEP_TAG    : '\\keepWithTag' ;
+REMOVE_TAG  : '\\removeWithTag' ;
+AUTO_CHANGE : '\\autoChange' ;  // Notes that choose their staff by themselves
+// Two parts on one staff, with one stem where they can share it; those with a choice, such as
+// \partCombineApart, get a clear error
+PART_COMBINE : '\\partCombine'
+               ( 'Up' | 'Down' | 'Apart' | 'Chords' | 'Unisono' | 'SoloI' | 'SoloII'
+               | 'Automatic' )? ;
+RETROGRADE  : '\\retrograde' ;  // The same music from its end to its start
+INVERSION   : '\\inversion' ;  // What goes up goes down, as far as it went up
+MODAL_TRANSPOSE : '\\modalTranspose' ;  // Up or down by the notes of a scale
+MODAL_INVERSION : '\\modalInversion' ;
+OCTAVE_CHECK : '\\octaveCheck' ;  // Which octave the notes in a \relative have reached
 NEW         : '\\new' ;
 STAFF       : 'Staff' ;
 // \new DrumStaff \drummode { bd4 sn hh cymc }, or \drums { bd4 sn hh cymc }: a staff for drums,
@@ -52,6 +73,9 @@ DRUM_STAFF  : 'DrumStaff' ;
 RHYTHMIC_STAFF : 'RhythmicStaff' ;  // One line, where only the rhythm of the notes can be seen
 // \new Dynamics { s2\p s2\f }: a row of dynamics and words between two staves, for both of them
 DYNAMICS    : 'Dynamics' ;
+// \new TabStaff { c4 e g c' }: a line for each string of a guitar, and the frets on them
+TAB_STAFF   : 'TabStaff' ;
+TAB_VOICE   : 'TabVoice' ;  // One of several voices on such a staff
 DRUM_VOICE  : 'DrumVoice' ;  // One of several voices on such a staff
 DRUM_MODE   : '\\drummode' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
 DRUMS       : '\\drums' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
@@ -77,7 +101,7 @@ SET_INSTRUMENT : '\\set' [ \t\r\n]+ 'Staff' [ \t\r\n]* '.' [ \t\r\n]* 'midiInstr
 // \set Staff.shortInstrumentName = "Picc.": another name in front of the lines that start from here
 // on, of the staff or of a piano or group around it; LunaError.java refuses any other \set
 SET_NAME    : '\\set' [ \t\r\n]+
-              ( 'Staff' | 'DrumStaff' | 'RhythmicStaff' | 'PianoStaff' | 'GrandStaff' | 'StaffGroup'
+              ( 'Staff' | 'DrumStaff' | 'RhythmicStaff' | 'TabStaff' | 'PianoStaff' | 'GrandStaff' | 'StaffGroup'
               | 'ChoirStaff' )
               [ \t\r\n]* '.' [ \t\r\n]* ( 'instrumentName' | 'shortInstrumentName' ) ;
 // \set Timing.beatStructure = 3,2,2: beams go over so many beats from here, up to the next \time;
@@ -89,6 +113,19 @@ NO_EXCEPTIONS : '#\'()' ;
 // \set subdivideBeams = ##t: a long group of short notes has fewer beams between its parts
 SET_DIVIDED : '\\set' [ \t\r\n]+ BEAM_OWNER? 'subdivideBeams' ;
 ON_OR_OFF   : '##' [tf] ;
+// \set TabStaff.minimumFret = #5: the hand is that far up from here on
+SET_LOWEST_FRET : '\\set' [ \t\r\n]+ 'TabStaff' [ \t\r\n]* '.' [ \t\r\n]* 'minimumFret' ;
+// \set TabStaff.restrainOpenStrings = ##t: no open strings then either
+SET_NO_OPEN : '\\set' [ \t\r\n]+ 'TabStaff' [ \t\r\n]* '.' [ \t\r\n]* 'restrainOpenStrings' ;
+// \tabFullNotation: a \new TabStaff with stems, beams and rests too
+FULL_TAB    : '\\tabFullNotation' ;
+// Only a \with has these; TabOption.java refuses it in music, with the rest of its line
+MISPLACED_TUNING : '\\set' [ \t\r\n]+ ( [a-zA-Z]+ [ \t]* '.' [ \t]* )? 'stringTunings' ~[\r\n]* ;
+// Only right in front of the scores; LunaError.java refuses it in music, with the rest of its line
+MISPLACED_SHAPE : '\\storePredefinedDiagram' ~[\r\n]* ;
+// \predefinedFretboardsOff: a \new FretBoards has no common shapes from here on
+SHAPES      : '\\predefinedFretboards' ( 'On' | 'Off' ) ;
+FRET        : '#' [0-9]+ ;
 fragment BEAM_OWNER : ( 'Timing' | 'Score' | 'Staff' | 'Voice' ) [ \t\r\n]* '.' [ \t\r\n]* ;
 // \transposition bes: a written c' sounds like this note from here on, as on a clarinet in B flat
 TRANSPOSITION : '\\transposition' ;
@@ -100,10 +137,18 @@ CHOIR_STAFF : 'ChoirStaff' ;  // The same, but its barlines leave room for the w
 // \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }: the names of chords over the
 // staff after them, whose chords are played too
 CHORD_NAMES : 'ChordNames' ;
+// \new FretBoards { <c e g c' e'>1 }: small grids that show where the fingers go, which are only
+// drawn
+FRET_BOARDS : 'FretBoards' ;
 CHORD_MODE  : '\\chordmode' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
 // \germanChords, in one of them: from here on B is H, and B flat is B; others have other names
 CHORD_STYLE : '\\' ( 'english' | 'french' | 'german' | 'italian' | 'semiGerman' ) 'Chords' ;
 CHORDS      : '\\chords' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
+// \new FiguredBass \figuremode { <6 4>4 <5+> }, or \figures { <6 4>4 <5+> }: figured bass under
+// the staff before it, which is only drawn
+FIGURED_BASS : 'FiguredBass' ;
+FIGURE_MODE : '\\figuremode' [ \t\r\n]* '{' -> pushMode(FIGURE_MODE_BEATS) ;
+FIGURES     : '\\figures' [ \t\r\n]* '{' -> pushMode(FIGURE_MODE_BEATS) ;
 BREAK       : '\\break' ;  // \break, at the end of a bar: the next one starts a new line
 PAGE_BREAK  : '\\pageBreak' ;  // the same, but it starts a new page too
 // \noBreak at the end of a bar: the line goes on, and \noPageBreak: the page goes on
@@ -124,7 +169,7 @@ UNFOLD_REPEATS : '\\unfoldRepeats' ;
 CLEF        : '\\clef' ;
 CLEF_NAME   : 'treble' | 'violin' | 'french' | 'soprano' | 'mezzosoprano' | 'alto' | 'tenor'
             | 'baritone' | 'varbaritone' | 'bass' | 'subbass' | 'percussion' | 'varpercussion'
-            | 'tenorG' ;
+            | 'tenorG' | 'tab' ;
 OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave lower, under an 8
 // \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on; \dynamicUp has
 // p, \< and so on over the staff, as in songs with their words under it, and \tupletUp the numbers
@@ -136,6 +181,11 @@ DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner'
 // How far aside the notes of a voice stand when other voices have their stems on the same side:
 // those with \shiftOff are nearest to where all notes are, and those with \shiftOnnn farthest away
 SHIFT       : '\\shift' ( 'Off' | 'On' | 'Onn' | 'Onnn' ) ;
+// Two voices share one head where they have the same note: from \mergeDifferentlyHeadedOn on also
+// when one of them has a half note, but not when the other has a quarter note, and from
+// \mergeDifferentlyDottedOn on also when only one of them has a dot
+HEAD_MERGE  : ( '\\once' [ \t\r\n]+ )?
+              '\\mergeDifferently' ( 'Headed' | 'Dotted' ) ( 'On' | 'Off' ) ;
 // From \textLengthOn on what comes after the start of words such as c4^"pizz." waits for their end
 TEXT_LENGTH : '\\textLength' ( 'On' | 'Off' ) ;
 // How the slurs, ties or phrasing slurs that start from here on are drawn: \slurHalfDashed has the
@@ -153,7 +203,11 @@ ARPEGGIO_SHAPE : '\\arpeggio' ( 'ArrowUp' | 'ArrowDown' | 'Bracket' | 'Parenthes
 // From \xNotesOn on the heads of notes are an x, as for words that are spoken, and from
 // \harmonicsOn on they are diamonds; \deadNotesOn is the same as \xNotesOn, for muted strings;
 // from \improvisationOn on they are slashes without accidentals, for a rhythm to improvise on
-HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' ) ;
+// after \aikenHeads or \sacredHarpHeads they show the places of the notes in the scale of the key,
+// up to an \unset shapeNoteStyles
+HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' )
+            | '\\' ( 'aikenHeads' | 'sacredHarpHeads' ) 'Minor'?
+            | '\\unset' [ \t\r\n]+ 'shapeNoteStyles' ;
 // \xNote c4 is an x for one note, chord or { }, and in <\xNote c e>4 for one note of a chord;
 // \deadNote is the same
 CROSS       : '\\xNote' | '\\deadNote' ;
@@ -168,10 +222,23 @@ SIZE        : ( '\\once' [ \t\r\n]+ )?
 STAFF_LOOK  : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )? '\\' ( 'omit' | 'hide' ) [ \t\r\n]+
               ( 'Staff.' ( 'Clef' | 'KeySignature' | 'KeyCancellation' | 'TimeSignature'
               | 'BarLine' ) | 'Score.BarNumber' ) ;
+// From \stopStaff to \startStaff a staff has no lines
+STAFF_LINES : '\\' ( 'stopStaff' | 'startStaff' ) ;
 // From \omit Stem on notes have no stems, up to an \undo \omit Stem, and from \hide Stem on they
 // only have the room for them; TokenCheck.java refuses the names of other signs
 OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )?
               ( '\\omit' [ \t\r\n]+ [a-zA-Z.]+ | '\\hide' [ \t\r\n]+ [A-Z] [a-zA-Z.]* ) ;
+// \override NoteHead.color = "red" has the heads from there on in a color, up to a \revert
+// NoteHead.color; SignColor.java refuses the names of other signs
+COLOR       : ( '\\once' [ \t\r\n]+ )? '\\override' [ \t\r\n]+ [a-zA-Z.]+ '.color'
+              [ \t\r\n]* '=' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"'
+            | '\\revert' [ \t\r\n]+ [a-zA-Z.]+ '.color' ;
+// Any other one gets a clear error
+OVERRIDE    : ( '\\once' [ \t\r\n]+ )? '\\' ( 'override' | 'revert' )
+              ( [ \t\r\n]+ [a-zA-Z.\-]+ ( [ \t\r\n]* '=' [ \t\r\n]* '#' ~[ \t\r\n"{}]* )? )? ;
+// \tweak color "red" c4 has only the head of one note in a color, or all heads of a chord, and
+// <\tweak color "red" c e>4 that of one of its notes
+TWEAK_COLOR : '\\tweak' [ \t\r\n]+ 'color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 // From \hideNotes on notes sound but are not drawn, as in an exercise that asks for them
 HIDE        : '\\hideNotes' | '\\unHideNotes' ;
 // After the >> of << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>: only one voice again
@@ -299,6 +366,7 @@ TRILL_START : '\\startTrillSpan' ;  // c4\startTrillSpan d e\stopTrillSpan: a tr
 TRILL_END   : '\\stopTrillSpan' ;
 // c4\tweak bound-details.left.text "rit." \startTextSpan d e\stopTextSpan: rit. - - - over them
 LINE_WORDS  : '\\tweak' [ \t\r\n]+ 'bound-details.left.text' ;
+TWEAK       : '\\tweak' ( [ \t\r\n]+ [a-zA-Z.\-]+ )? ;  // any other one gets a clear error
 LINE_START  : '\\startTextSpan' ;
 LINE_END    : '\\stopTextSpan' ;
 BEAM_START  : '[' ;  // c8[ d e] has one beam, whatever the time signature is
@@ -398,6 +466,9 @@ FIELD_MARKUP    : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 FIELD_OVERRIDE  : '\\override' ;
 // \omit TimeSignature, only in a \with; StaffLook.java refuses the names of other signs
 FIELD_LOOK      : '\\' ( 'omit' | 'hide' ) [ \t\r\n]+ [a-zA-Z.]+ ;
+// stringTunings = \stringTuning <c g d' a'>; Tuning.java reads its notes
+OWN_TUNING      : STRING_TUNING ;
+fragment STRING_TUNING : '\\stringTuning' ( [ \t\r\n]* '<' ~[<>{}"%\\]* '>' )? ;
 FIELD_CODE      : '#' ~[ \t\r\n{}="%]* | [0-9]+ ;
 // Anything else, also with braces of its own, so that Java can say what is wrong with it
 FIELD           : ~[ \t\r\n{}="%]+ ;
@@ -445,6 +516,7 @@ mode MARKUP_HEAD_MODE;
 HEAD_LBRACE     : [{] -> type(MARKUP_LBRACE), mode(MARKUP_MODE) ;
 HEAD_SIGN       : MARKUP_SIGN -> type(MARKUP_SIGN), popMode ;
 HEAD_GLYPH      : MARKUP_GLYPH -> type(MARKUP_GLYPH), popMode ;
+HEAD_DIAGRAM    : MARKUP_DIAGRAM -> type(MARKUP_DIAGRAM), popMode ;
 HEAD_NOTE       : MARKUP_NOTE -> type(MARKUP_NOTE), popMode ;
 HEAD_COMMAND    : MARKUP_COMMAND -> type(MARKUP_COMMAND) ;
 HEAD_NUMBER     : MARKUP_NUMBER -> type(MARKUP_NUMBER) ;
@@ -468,9 +540,11 @@ MARKUP_SIGN     : '\\' ( 'flat' | 'natural' | 'sharp' | 'doubleflat' | 'doublesh
                 | 'sesquiflat' | 'semisharp' | 'sesquisharp' ) ;
 // \musicglyph "scripts.segno"
 MARKUP_GLYPH    : '\\musicglyph' [ \t\r\n]* '#'? '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
+// \fret-diagram "6-x;5-3;4-2;3-o;2-1;1-o;"; DiagramReader.java reads what is in it
+MARKUP_DIAGRAM  : '\\fret-diagram' '-terse'? [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 // \note { 4. } #1 is a dotted quarter with its stem up; MarkupReader.java reads what is in it
 MARKUP_NOTE     : '\\note' [ \t\r\n]* '{' ~["{}%]* '}' ( [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]* )? ;
-MARKUP_COMMAND  : '\\' [a-zA-Z\-]* ;
+MARKUP_COMMAND  : '\\' [a-zA-Z\-]* | '\\with-color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 MARKUP_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
 MARKUP_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // The number after a \fontsize; MarkupReader.java refuses any other
@@ -496,6 +570,7 @@ CHORD_DOT       : '.' -> type(DOT) ;
 CHORD_UP        : '\'' -> type(OCTAVE_UP) ;
 CHORD_DOWN      : ',' -> type(OCTAVE_DOWN) ;
 CHORD_NAME_STYLE : CHORD_STYLE -> type(CHORD_STYLE) ;
+CHORD_SHAPES    : SHAPES -> type(SHAPES) ;
 CHORD_BAR_CHECK : '|' -> type(BAR_CHECK) ;
 // :m7.5- after the root and its length, which ChordSteps.java reads
 CHORD_KIND      : ':' [a-z0-9.+\-]* ;
@@ -509,3 +584,78 @@ CHORD_WS        : [ \t\r\n]+ -> skip ;
 CHORD_LINE_COMMENT     : LINE -> skip ;
 CHORD_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 CHORD_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside \figuremode { ... }: <6 4>4 is a 6 over a 4 that last a quarter; r and s are no figures
+mode FIGURE_MODE_BEATS;
+
+FIGURE_MODE_END : [}] -> type(RBRACE), popMode ;
+FIGURES_OPEN    : [<] -> pushMode(FIGURE_MODE_STACK) ;
+FIGURE_REST     : 'r' -> type(REST) ;
+FIGURE_SKIP     : 's' -> type(SKIP_REST) ;
+FIGURE_LENGTH   : [0-9]+ -> type(NUMBER) ;
+FIGURE_FRACTION : [0-9]+ '/' [0-9]+ -> type(FRACTION) ;
+FIGURE_BREVE    : '\\breve' -> type(BREVE) ;
+FIGURE_LONGA    : '\\longa' -> type(LONGA) ;
+FIGURE_DOT      : '.' -> type(DOT) ;
+FIGURE_MULTIPLY : '*' -> type(MULTIPLY) ;
+FIGURE_BAR_CHECK : '|' -> type(BAR_CHECK) ;
+// From here on a figure that stays the same is a line, or a number again
+FIGURE_LINES    : '\\bassFigureExtenders' ( 'On' | 'Off' ) ;
+// \repeat unfold 2 { <6>2 } \alternative { { <7>2 } { <5>2 } }, read as in music
+// Each starts with a [ ], as a word that is written twice as '...' has no name in error messages
+FIGURE_REPEAT   : [\\] 'repeat' -> type(REPEAT) ;
+FIGURE_UNFOLD   : [u] 'nfold' -> type(UNFOLD) ;
+FIGURE_VOLTA    : [v] 'olta' -> type(VOLTA) ;
+FIGURE_SEGNO    : [s] 'egno' -> type(SEGNO_REPEAT) ;
+FIGURE_PERCENT  : [p] 'ercent' -> type(PERCENT) ;
+FIGURE_TREMOLO  : [t] 'remolo' -> type(TREMOLO_REPEAT) ;
+FIGURE_ENDINGS  : [\\] 'alternative' -> type(ALTERNATIVE) ;
+FIGURE_PASSES   : [\\] 'volta' -> type(IN_PASSES) ;
+FIGURE_COMMA    : [,] -> type(OCTAVE_DOWN) ;
+FIGURE_LBRACE   : [{] -> type(MUSIC_LBRACE), pushMode(FIGURE_MODE_BEATS) ;
+// Anything else; FigureError.java refuses it
+FIGURE_OTHER    : '\\' [a-zA-Z]* | ~[ \t\r\n}%] ;
+FIGURE_WS       : [ \t\r\n]+ -> skip ;
+FIGURE_LINE_COMMENT     : LINE -> skip ;
+FIGURE_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+FIGURE_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// Inside < ... >: the figures of one beat, from the top down; signs that other modes have too are
+// written as sets here, so that errors go on to name them as '>'
+mode FIGURE_MODE_STACK;
+
+FIGURES_CLOSE    : [>] -> popMode ;
+FIGURE_NUMBER    : [0-9]+ -> type(NUMBER) ;
+FIGURE_EMPTY     : [_] ;  // A row without a figure, or with only an accidental, as in _+
+FIGURE_STRING    : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+FIGURE_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
+// 6+ has a sharp, 6- a flat, 6! a natural, and 6[+] a sharp in brackets
+FIGURE_ALTERATION : [+\-!]+ | '[' [ \t]* [+\-!]+ [ \t]* ']' ;
+FIGURE_SLASH     : [/] ;
+FIGURE_BACKSLASH : '\\' [\\] ;
+FIGURE_PLUS      : '\\' [+] ;
+FIGURE_AGAIN     : '\\' [!] ;  // Written out, also where it could be a line
+FIGURE_LBRACKET  : [[] ;
+FIGURE_RBRACKET  : [\]] ;
+STACK_OTHER      : ( '\\' [a-zA-Z]* | ~[ \t\r\n%] ) -> type(FIGURE_OTHER) ;
+STACK_WS         : [ \t\r\n]+ -> skip ;
+STACK_LINE_COMMENT     : LINE -> skip ;
+STACK_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+STACK_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// After \storePredefinedDiagram #default-fret-table: a chord, and then its strings and its shape
+mode STORED_SHAPE_MODE;
+
+STORED_SHAPE     : ( '#' [a-z0-9\-]+ | STRING_TUNING ) [ \t\r\n]*
+                   '#'? '"' ~["\\\r\n]* '"' -> popMode ;
+STORED_CHORD_MODE : '\\chordmode' [ \t\r\n]* '{' -> type(CHORD_MODE), pushMode(CHORD_MODE_NOTES) ;
+STORED_CHORD_START : [<] -> type(CHORD_START) ;
+STORED_CHORD_END : [>] -> type(CHORD_END) ;
+STORED_NOTE      : NAME_OF_NOTE -> type(NOTE_NAME) ;
+STORED_UP        : ['] -> type(OCTAVE_UP) ;
+STORED_DOWN      : [,] -> type(OCTAVE_DOWN) ;
+STORED_OTHER     : ~[ \t\r\n%] ;  // LunaError.java refuses it
+STORED_WS        : [ \t\r\n]+ -> skip ;
+STORED_LINE_COMMENT     : LINE -> skip ;
+STORED_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+STORED_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;

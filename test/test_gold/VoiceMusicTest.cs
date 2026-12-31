@@ -25,6 +25,16 @@ public class VoiceMusicTest : MusicTest
     }
 
     // Nor is what is sung to one syllable
+    // A staff for a part of the music waits for it, also when what is before it is repeated
+    [Test]
+    public void StaffThatComesLater()
+    {
+        Assert.That(
+            PlayedVoicesOfScore(
+                @"\new Staff { \repeat volta 2 { c1 } << { d1 } \new Staff { e2 f } >> g1 }"),
+            Is.EqualTo(new[] { "c1 c1 d1 g1 on 0", "r1 r1 e2 f2 on 1" }));
+    }
+
     [Test]
     public void MelismaIsNotHeard()
     {

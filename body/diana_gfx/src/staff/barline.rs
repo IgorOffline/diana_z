@@ -52,12 +52,21 @@ impl System {
     /// Draws one line of a barline from `x`, through each group, but not on the staves that these
     /// `looks` say it cannot be seen on; returns where it ends
     pub(super) fn barline(&self, canvas: &mut Canvas, looks: &[Look], x: f32, width: f32) -> f32 {
-        for group in &self.groups.barlines {
-            for heights in self.barline_parts(group, looks) {
+        for group in self.barline_groups(looks) {
+            for heights in self.barline_parts(&group, looks) {
                 self.lines.barline(canvas, x, heights, width);
             }
         }
         x + width * self.lines.space
+    }
+
+    /// The staves that a barline with these `looks` goes through without a gap
+    fn barline_groups(&self, looks: &[Look]) -> Vec<StaffRange> {
+        let mut groups: Vec<StaffRange> = Vec::new();
+        for group in &self.groups.barlines {
+            groups.extend(self.with_barline(*group, looks));
+        }
+        groups
     }
 
     /// From where to where the barlines of a group go, from the bottom up: what is between two
@@ -69,7 +78,7 @@ impl System {
             if self.lines_of(staff).is_row() {
                 continue;
             }
-            if looks[staff] != Look::Shown {
+            if matches!(looks[staff], Look::Hidden | Look::Omitted) {
                 let to = self.barline_bottom(staff);
                 if to > from {
                     parts.push((from, to));
@@ -87,10 +96,11 @@ impl System {
     /// Whether barlines with these `looks` take any room
     pub(super) fn has_barlines(&self, looks: &[Look]) -> bool {
         let mut has_some = false;
-        for group in &self.groups.barlines {
-            has_some |= group.first < group.last;
+        for group in self.barline_groups(looks) {
+            has_some |= group.has_sign();
         }
-        has_some || looks.iter().any(|&look| look != Look::Omitted)
+        let is_seen = |&look: &Look| matches!(look, Look::Shown | Look::Hidden);
+        has_some || looks.iter().any(is_seen)
     }
 }
 
@@ -115,8 +125,8 @@ impl Engraver {
             }
             Barline::Final => Some(final_barline(canvas, system, looks, x)),
             Barline::Dashed => {
-                for group in &system.groups.barlines {
-                    dashed_barline(canvas, system, group, looks, x);
+                for group in system.barline_groups(looks) {
+                    dashed_barline(canvas, system, &group, looks, x);
                 }
                 Some(x + THIN_BARLINE * lines.space)
             }
@@ -162,13 +172,17 @@ impl Engraver {
                 continue;
             }
             let bottom = system.barline_bottom(staff);
-            let spaces = ((system.barline_top(staff) - bottom) / lines.space).round();
+            let own = system.lines_of(staff);
+            let height = system.barline_top(staff) - bottom;
+            let spaces = (height / (own.spread * own.space)).round();
             for space in 0..spaces as i32 {
-                heights.push(lines.y(bottom, 2 * space + 1));
+                heights.push(own.y(bottom, 2 * space + 1));
             }
         }
-        for group in &system.groups.barlines {
-            for pair in system.with_lines(*group).windows(2) {
+        for group in system.barline_groups(looks) {
+            let mut staves = system.with_lines(group);
+            staves.retain(|&staff| looks[staff] != Look::WithoutLines);
+            for pair in staves.windows(2) {
                 let from = system.barline_top(pair[1]) - lines.space / 2.0;
                 let distance = system.barline_bottom(pair[0]) + lines.space / 2.0 - from;
                 let count = (distance / lines.space).round();
@@ -204,7 +218,7 @@ fn dashed_barline(
     let lines = system.lines;
     let bottom = system.barline_bottom(group.last);
     let height = system.barline_top(group.first) - bottom;
-    let count = (height / lines.space).round();
+    let count = (height / (system.lines_of(group.first).spread * lines.space)).round();
     let distance = height / count;
     let dash = DASH_PART * distance;
     let width = THIN_BARLINE * lines.space;
@@ -224,7 +238,8 @@ fn is_shown_at(y: f32, system: &System, group: &StaffRange, looks: &[Look]) -> b
         let is_on_staff =
             y > system.barline_bottom(staff) - near && y < system.barline_top(staff) + near;
         let is_in_group = group.first <= staff && staff <= group.last;
-        let is_hidden = look != Look::Shown && !system.lines_of(staff).is_row();
+        let is_hidden =
+            matches!(look, Look::Hidden | Look::Omitted) && !system.lines_of(staff).is_row();
         if is_in_group && is_on_staff && is_hidden {
             return false;
         }

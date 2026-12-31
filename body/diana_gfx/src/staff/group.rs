@@ -32,7 +32,7 @@ impl StaffRange {
     }
 
     /// A single staff has no brace and no bracket
-    fn has_sign(&self) -> bool {
+    pub(super) fn has_sign(&self) -> bool {
         self.first < self.last
     }
 }
@@ -41,6 +41,14 @@ fn ranges_without_rows(ranges: &[StaffRange], system: &System) -> Vec<StaffRange
     let mut all: Vec<StaffRange> = Vec::new();
     for range in ranges {
         all.extend(system.without_rows(*range));
+    }
+    all
+}
+
+fn ranges_at_start(ranges: &[StaffRange], system: &System) -> Vec<StaffRange> {
+    let mut all: Vec<StaffRange> = Vec::new();
+    for range in ranges {
+        all.extend(system.with_lines_at_start(*range));
     }
     all
 }
@@ -105,6 +113,15 @@ impl GroupMap {
             barlines: ranges_without_rows(&self.barlines, system),
             braces: ranges_without_rows(&self.braces, system),
             brackets: ranges_without_rows(&self.brackets, system),
+        }
+    }
+
+    /// The same for the start of a system, where some staves may have no lines yet
+    pub(super) fn at_start(&self, system: &System) -> GroupMap {
+        GroupMap {
+            barlines: self.barlines.clone(),
+            braces: ranges_at_start(&self.braces, system),
+            brackets: ranges_at_start(&self.brackets, system),
         }
     }
 
@@ -216,7 +233,7 @@ impl Engraver {
     pub(super) fn group_signs(&self, canvas: &mut Canvas, system: &System) -> Option<f32> {
         let space = system.lines.space;
         let mut left = 0.0_f32;
-        let groups = &system.groups;
+        let groups = &system.groups.at_start(system);
         for (index, range) in groups.brackets.iter().enumerate() {
             if range.has_sign() {
                 let around = groups.brackets_around(range, index);

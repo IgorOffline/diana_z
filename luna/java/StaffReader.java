@@ -24,6 +24,13 @@ final class StaffReader {
   /** The place of the staff after each of them; too high for those that are under the last one */
   final List<Integer> stavesOfChords = new ArrayList<Integer>();
 
+  /** Every figured bass, from the top down */
+  final List<LunaParser.FiguredBassContext> figuredBasses =
+      new ArrayList<LunaParser.FiguredBassContext>();
+
+  /** How many staves are before each of them */
+  final List<Integer> stavesBeforeFigures = new ArrayList<Integer>();
+
   private static final String LYRICS_AT_DYNAMICS =
       "lyrics are for a staff with notes: write them right after that staff, before a \\new"
           + " Dynamics";
@@ -37,8 +44,17 @@ final class StaffReader {
   /** The same for a staff that is left out where it is empty: a diana_music WhenEmpty */
   private final TreeMap<Integer, String> whenEmpty = new TreeMap<Integer, String>();
 
+  /** Those for a part of the music that are under all others, and the staff that they start in */
+  private final List<LunaParser.StaffContext> passingStaves =
+      new ArrayList<LunaParser.StaffContext>();
+
+  private Optional<LunaParser.StaffContext> staffOfPassing = Optional.empty();
+
   /** Whether there is no staff after the last chord names yet */
   private boolean isAfterChords;
+
+  /** The same for figured bass */
+  private boolean isAfterFigures;
 
   /** \new DrumStaff \drummode { bd4 sn }, or \drums { bd4 sn } */
   static boolean isForDrums(LunaParser.StaffContext ctx) {
@@ -50,17 +66,27 @@ final class StaffReader {
     return !Tree.has(ctx.DRUMS()) && ctx.kind.getType() == LunaLexer.RHYTHMIC_STAFF;
   }
 
+  /** \new TabStaff { c4 e g c' }, with a line for each string */
+  static boolean isTab(LunaParser.StaffContext ctx) {
+    return !Tree.has(ctx.DRUMS()) && ctx.kind.getType() == LunaLexer.TAB_STAFF;
+  }
+
   /** \new Dynamics { s2\p s2\f }, a row of signs without lines */
   static boolean isDynamics(LunaParser.StaffContext ctx) {
     return !Tree.has(ctx.DRUMS()) && ctx.kind.getType() == LunaLexer.DYNAMICS;
   }
 
-  /** The diana_music StaffKind */
-  static String kind(LunaParser.StaffContext ctx) {
+  /** The diana_music StaffKind; `isFullTab` is whether it has a \tabFullNotation */
+  static String kind(LunaParser.StaffContext ctx, boolean isFullTab) {
     if (isDynamics(ctx)) {
       return "Dynamics";
     }
     Optional<Integer> lines = StaffOption.lineCount(ctx);
+    if (isTab(ctx)) {
+      return (isFullTab ? "FullTab(" : "Tab(")
+          + TabOption.tuning(Optional.ofNullable(ctx.with())).stringCount()
+          + ")";
+    }
     if (isRhythmic(ctx)) {
       return "Rhythmic(" + lines.orElse(1) + ")";
     }
@@ -116,6 +142,8 @@ final class StaffReader {
     for (LunaParser.ScorePartContext part : parts) {
       if (Tree.has(part.chordNames())) {
         addChords(part.chordNames());
+      } else if (Tree.has(part.figuredBass())) {
+        addFigures(part.figuredBass());
       } else if (Tree.has(part.lyricsLine())) {
         addLyrics(part.lyricsLine());
       } else if (Tree.has(part.staffGroup())) {
@@ -141,8 +169,98 @@ final class StaffReader {
         throw CompileError.at(staff.lyrics(0), LYRICS_AT_DYNAMICS);
       }
     }
+    addPassingStaves(staff);
     isAfterChords = false;
+    isAfterFigures = false;
     staves.add(staff);
+  }
+
+  /** Those in the music of this staff: right over it, or else under all staves, see below */
+  private void addPassingStaves(LunaParser.StaffContext staff) {
+    for (LunaParser.StaffContext passing : PassingStaff.in(staff)) {
+      if (PassingStaff.isAbove(passing, staff)) {
+        boolean isAfterLyrics = staves.isEmpty() && !lyricsLines.isEmpty();
+        if (isAfterChords || isAfterLyrics || staves.isEmpty() && isAfterFigures) {
+          throw CompileError.at(
+              passing,
+              "this staff would be between the staff under it and what that has over it: leave out"
+                  + " its alignAboveContext, or those chord names, figured bass or lyrics");
+        }
+        staves.add(passing);
+      } else {
+        if (staffOfPassing.isPresent() && staffOfPassing.get() != staff) {
+          throw notAtBottom(passing, "only one staff of a score can have others under all staves");
+        }
+        staffOfPassing = Optional.of(staff);
+        passingStaves.add(passing);
+      }
+    }
+  }
+
+  private static CompileError notAtBottom(LunaParser.StaffContext passing, String why) {
+    return CompileError.at(
+        passing,
+        why
+            + ": write this one over the staff that it starts in, as in \\new Staff = \"melody\" {"
+            + " << { c'1 } \\new Staff \\with { alignAboveContext = \"melody\" } { e'1 } >> }");
+  }
+
+  /**
+   * Adds the staves that are under all others, once these are known; where the staff that they
+   * start in is in a piano or a group, that one has to be the last, as they are in it too
+   */
+  void placePassingStaves() {
+    if (passingStaves.isEmpty()) {
+      return;
+    }
+    LunaParser.StaffContext first = passingStaves.get(0);
+    if (isAfterChords) {
+      throw notAtBottom(first, "a staff cannot be under the chord names under the last staff");
+    }
+    int around = staves.indexOf(staffOfPassing.get());
+    int last = staves.size() - 1;
+    int count = 0;
+    for (int i = 0; i < pianos.size(); i++) {
+      PianoStaff piano = pianos.get(i);
+      if (piano.first <= around && around <= piano.last) {
+        count++;
+        checkIsLast(piano.last, first);
+        pianos.set(
+            i,
+            new PianoStaff.Builder()
+                .first(piano.first)
+                .last(last + passingStaves.size())
+                .name(piano.name)
+                .staysTogether(piano.staysTogether)
+                .build());
+      }
+    }
+    for (int i = 0; i < groups.size(); i++) {
+      StaffGroup group = groups.get(i);
+      if (group.first <= around && around <= group.last) {
+        count++;
+        checkIsLast(group.last, first);
+        groups.set(
+            i,
+            new StaffGroup.Builder()
+                .first(group.first)
+                .last(last + passingStaves.size())
+                .name(group.name)
+                .joinsBarlines(group.joinsBarlines)
+                .build());
+      }
+    }
+    if (count > 1) {
+      throw notAtBottom(first, "a staff cannot be under all others from a group inside of another");
+    }
+    staves.addAll(passingStaves);
+  }
+
+  private void checkIsLast(int last, LunaParser.StaffContext passing) {
+    if (last < staves.size() - 1) {
+      throw notAtBottom(
+          passing, "a staff cannot be under all others from a group that has staves under it");
+    }
   }
 
   /** A score of only dynamics has nothing that they are for */
@@ -158,7 +276,53 @@ final class StaffReader {
     }
   }
 
+  /** Those before the first staff are over it, and all others under the staff before them */
+  private void addFigures(LunaParser.FiguredBassContext figures) {
+    if (staves.isEmpty() && !lyricsLines.isEmpty()) {
+      throw CompileError.at(
+          figures, "figured bass over a staff is over its lyrics too: write it before them");
+    }
+    if (!staves.isEmpty() && isAfterChords) {
+      throw CompileError.at(
+          figures,
+          "figured bass is under the staff before it: write it right after that staff and its"
+              + " lyrics, before these chord names");
+    }
+    if (!staves.isEmpty() && isDynamics(staves.get(staves.size() - 1))) {
+      throw CompileError.at(
+          figures,
+          "figured bass is under a staff with notes: write it right after that staff, before this"
+              + " \\new Dynamics");
+    }
+    isAfterFigures = true;
+    figuredBasses.add(figures);
+    stavesBeforeFigures.add(staves.size());
+  }
+
+  /** Figured bass needs notes that it is for */
+  void checkFigures() {
+    if (figuredBasses.isEmpty()) {
+      return;
+    }
+    if (staves.isEmpty()) {
+      throw CompileError.at(
+          figuredBasses.get(0),
+          "figured bass needs a \\new Staff { } that it is under, as in \\new Staff { c1 }"
+              + " \\figures { <6>1 }");
+    }
+    if (stavesBeforeFigures.get(0) == 0 && isDynamics(staves.get(0))) {
+      throw CompileError.at(
+          figuredBasses.get(0),
+          "figured bass is at a staff with notes: write it after this \\new Dynamics and the staff"
+              + " after that");
+    }
+  }
+
   private void addChords(LunaParser.ChordNamesContext chords) {
+    if (staves.isEmpty() && isAfterFigures) {
+      throw CompileError.at(
+          chords, "chord names over a staff are over its figured bass too: write them before it");
+    }
     isAfterChords = true;
     chordNames.add(chords);
     stavesOfChords.add(staves.size());
@@ -190,6 +354,7 @@ final class StaffReader {
     LyricsLine line;
     if (ctx.kind.getType() == LunaLexer.NEW) {
       line = new LyricsLine(ctx, staves.size(), isAfterChords);
+      line.isAfterFigures = isAfterFigures;
       Optional<LyricsLine> before = lyricsLine(ctx.name);
       if (before.isPresent()) {
         throw CompileError.at(
@@ -322,6 +487,12 @@ final class StaffReader {
         throw CompileError.at(
             line.place,
             "these lyrics are under the staff before the chord names: write them right after that"
+                + " staff");
+      }
+      if (!line.isOver && line.isAfterFigures) {
+        throw CompileError.at(
+            line.place,
+            "these lyrics are under the staff before the figured bass: write them right after that"
                 + " staff");
       }
       if (!line.isOver && over.isPresent() && over.get().stavesBefore == line.stavesBefore) {

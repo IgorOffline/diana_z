@@ -138,6 +138,11 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                merges: if is_first {
+                    self.merges.clone()
+                } else {
+                    Vec::new()
+                },
                 ottava: if is_first { self.ottava } else { None },
                 grace: if is_first { self.grace.clone() } else { None },
                 other_voices: if is_first {
@@ -185,13 +190,19 @@ impl Event {
                 tied_notes: self.tied_notes.clone(),
                 slides: self.slides && is_last,
                 heads: self.heads,
+                shape_notes: self.shape_notes,
+                tonic: self.tonic,
                 is_hidden: self.is_hidden,
                 hidden_heads: self.hidden_heads.clone(),
                 hides_rest: self.hides_rest,
                 size: self.size,
                 omissions: self.omissions.clone(),
                 hidden_signs: self.hidden_signs.clone(),
+                colors: self.colors.clone(),
+                head_colors: self.head_colors.clone(),
                 voice_side: self.voice_side,
+                starts_voice: self.starts_voice && is_first,
+                is_alone: self.is_alone,
                 shift: self.shift,
                 has_room_for_words: self.has_room_for_words,
                 harmonics: self.harmonics.clone(),
@@ -257,6 +268,10 @@ impl Event {
                 } else {
                     Vec::new()
                 },
+                note_frets: self.note_frets.clone(),
+                fret_heads: self.fret_heads.clone(),
+                held_frets: self.held_frets.clone(),
+                rising_slides: self.rising_slides.clone(),
                 note_plucks: if is_first {
                     self.note_plucks.clone()
                 } else {
@@ -289,8 +304,8 @@ impl Event {
                 } else {
                     Vec::new()
                 },
-                chord_names: if is_first {
-                    self.chord_names.clone()
+                chord_labels: if is_first {
+                    self.chord_labels.clone()
                 } else {
                     Vec::new()
                 },
@@ -357,6 +372,10 @@ impl Event {
         for sign in [Omission::DynamicText, Omission::Hairpin] {
             self.omissions.retain(|&each| each != sign);
             self.hidden_signs.retain(|&each| each != sign);
+            self.colors.retain(|&(each, _)| each != sign);
+            if let Some(color) = marks.color(sign) {
+                self.colors.push((sign, color));
+            }
             if marks.omits(sign) {
                 self.omissions.push(sign);
             }

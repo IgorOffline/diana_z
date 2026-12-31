@@ -360,7 +360,7 @@ final class SpanCheck {
     }
   }
 
-  private static Optional<Token> withText(List<Token> tokens, String text) {
+  static Optional<Token> withText(List<Token> tokens, String text) {
     for (Token token : tokens) {
       if (token.getText().equals(text)) {
         return Optional.of(token);

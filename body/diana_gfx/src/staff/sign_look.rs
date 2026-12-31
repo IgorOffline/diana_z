@@ -1,6 +1,6 @@
 //! Which clefs, signatures, barlines and bar numbers are left out, or only not drawn
 
-use diana_music::{LookSpan, SignLook, StaffSign, StaffSignChange};
+use diana_music::{Event, LookSpan, Score, SignLook, StaffKind, StaffSign, StaffSignChange};
 
 use super::Part;
 
@@ -12,6 +12,8 @@ pub(super) enum Look {
     Hidden,
     /// It has no room either
     Omitted,
+    /// It is a barline, and its staff has no lines there: it is as if that staff were not there
+    WithoutLines,
 }
 
 /// From this tick on a sign is drawn this way
@@ -22,6 +24,12 @@ struct LookFrom {
     look: Look,
 }
 
+const OMITTED_TIME: StaffSignChange = StaffSignChange {
+    sign: StaffSign::TimeSignature,
+    look: SignLook::Omitted,
+    span: LookSpan::FromHere,
+};
+
 /// The looks of all signs of a score
 #[derive(Clone)]
 pub(super) struct LookMap {
@@ -29,6 +37,9 @@ pub(super) struct LookMap {
     staves: Vec<Vec<LookFrom>>,
     /// Those of the bar numbers, which are for all staves
     numbers: Vec<LookFrom>,
+    /// For each staff that is only there for a part of the music, from which tick to which other
+    /// one; None for all others
+    passing: Vec<Option<(u32, u32)>>,
 }
 
 /// What holds for one sign at some place in the music
@@ -58,11 +69,17 @@ impl SignState {
 }
 
 impl LookMap {
-    pub(super) fn of(parts: &[Part]) -> LookMap {
+    pub(super) fn of(parts: &[Part], score: &Score, start: u32) -> LookMap {
         let mut staves: Vec<Vec<LookFrom>> = Vec::new();
         let mut all: Vec<(u32, StaffSignChange)> = Vec::new();
-        for part in parts {
-            let changes = changes(part);
+        for (part, staff) in parts.iter().zip(&score.staves) {
+            let mut changes = changes(part);
+            all.extend(&changes);
+            if matches!(staff.kind, StaffKind::Tab(_)) {
+                // It shows no lengths either
+                changes.retain(|(_, change)| change.sign != StaffSign::TimeSignature);
+                changes.insert(0, (0, OMITTED_TIME));
+            }
             let mut looks: Vec<LookFrom> = Vec::new();
             for sign in [
                 StaffSign::Clef,
@@ -73,12 +90,22 @@ impl LookMap {
             ] {
                 looks.extend(looks_of(sign, &changes));
             }
+            // Lines that stop and start at the same place just go on, in whichever order that is
+            changes.sort_by_key(|&(tick, change)| (tick, change.span == LookSpan::UntilHere));
+            looks.extend(looks_of(StaffSign::Lines, &changes));
             staves.push(looks);
-            all.extend(changes);
         }
         all.sort_by_key(|&(tick, _)| tick);
+        let mut passing: Vec<Option<(u32, u32)>> = Vec::new();
+        for staff in &score.staves {
+            passing.push(staff.starts_at.map(|from| {
+                let ticks: u32 = staff.events.iter().map(Event::ticks).sum();
+                (start + from, start + ticks)
+            }));
+        }
         LookMap {
             staves,
+            passing,
             numbers: looks_of(StaffSign::BarNumber, &all),
         }
     }
@@ -86,6 +113,30 @@ impl LookMap {
     /// How this sign is drawn on this staff at this tick
     pub(super) fn at(&self, staff: usize, sign: StaffSign, tick: u32) -> Look {
         look_at(&self.staves[staff], sign, tick)
+    }
+
+    /// Whether this staff is there from this tick on, at least for a while
+    pub(super) fn is_there(&self, staff: usize, tick: u32) -> bool {
+        self.passing[staff].is_none_or(|(from, to)| from <= tick && tick < to)
+    }
+
+    /// The same at any time between these ticks
+    pub(super) fn is_there_between(&self, staff: usize, start: u32, end: u32) -> bool {
+        self.passing[staff].is_none_or(|(from, to)| from < end && start < to)
+    }
+
+    /// Whether this staff comes at this tick, after others
+    pub(super) fn comes_at(&self, staff: usize, tick: u32) -> bool {
+        self.passing[staff].is_some_and(|(from, _)| from == tick)
+    }
+
+    /// Where such staves come and go, in no order
+    pub(super) fn passing_ticks(&self) -> Vec<u32> {
+        let mut ticks: Vec<u32> = Vec::new();
+        for &(from, to) in self.passing.iter().flatten() {
+            ticks.extend([from, to]);
+        }
+        ticks
     }
 
     pub(super) fn of_number_at(&self, tick: u32) -> Look {

@@ -1,0 +1,173 @@
+package luna;
+
+import compiler.CompileError;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import luna.Music.Event;
+import luna.Music.Grace;
+import org.antlr.v4.runtime.Token;
+
+/** Which signs of a voice have a color, by each \override NoteHead.color = "red" before them */
+final class SignColor {
+  private static final String EXAMPLE =
+      "write one for the signs from there on, as in \\override NoteHead.color = \"red\", up to a"
+          + " \\revert NoteHead.color";
+
+  static final String NOT_BEFORE_NOTE =
+      "a \\tweak color goes in front of one note, chord or rest, as in \\tweak color \"red\" c4, or"
+          + " of one note in a chord, as in <c \\tweak color \"red\" e>4: "
+          + EXAMPLE;
+
+  private static final String BREATH = "BreathingSign";
+
+  /** The \override for each sign that has a color, by the name of that sign */
+  private final Map<String, Token> always = new TreeMap<String, Token>();
+
+  /** The same after a \once, only for the next note or rest */
+  private final Map<String, Token> once = new TreeMap<String, Token>();
+
+  void takeAll(SignColor other) {
+    always.putAll(other.always);
+  }
+
+  void takeOnce(SignColor other) {
+    once.putAll(other.once);
+  }
+
+  void endOnce() {
+    once.clear();
+  }
+
+  void change(Token direction) {
+    String sign = sign(direction);
+    if (DirectionRule.isOnce(direction)) {
+      once.put(sign, direction);
+    } else if (DirectionRule.name(direction).equals("\\revert")) {
+      // What a \once before it says still counts for the next note
+      always.remove(sign);
+    } else {
+      always.put(sign, direction);
+      once.remove(sign);
+    }
+  }
+
+  /** NoteHead for an \override NoteHead.color = "red" */
+  static String sign(Token direction) {
+    String text = direction.getText();
+    String[] words = text.substring(0, text.indexOf(".color")).split("\\s+");
+    return words[words.length - 1];
+  }
+
+  /** Gives this note or rest the colors of those signs that it can have */
+  void addTo(Event event) {
+    for (Map.Entry<String, Token> one : always.entrySet()) {
+      event.laterColors.put(one.getKey(), ColorName.rust(one.getValue()));
+    }
+    Map<String, String> all = new TreeMap<String, String>(event.laterColors);
+    for (Map.Entry<String, Token> one : once.entrySet()) {
+      all.put(one.getKey(), ColorName.rust(one.getValue()));
+    }
+    addTo(event, all);
+  }
+
+  static void addTo(Event event, Map<String, String> colors) {
+    for (Map.Entry<String, String> one : colors.entrySet()) {
+      if (DirectionRule.canHave(event, one.getKey())) {
+        event.colors.put(one.getKey(), one.getValue());
+      }
+    }
+  }
+
+  /**
+   * The breath mark between the last note and this one goes by what is in force here; that after
+   * this one does, until the next one says otherwise, by what holds from there on
+   */
+  void addBreath(Optional<Event> last, Event event) {
+    if (last.isPresent()) {
+      last.get().colors.remove(BREATH);
+      addBreath(last.get(), once.containsKey(BREATH) ? once : always);
+    }
+    addBreath(event, always);
+  }
+
+  private static void addBreath(Event event, Map<String, Token> tokens) {
+    if (tokens.containsKey(BREATH)) {
+      event.colors.put(BREATH, ColorName.rust(tokens.get(BREATH)));
+    }
+  }
+
+  /** Stops at a color that only the first of these small notes has, or that they cannot have yet */
+  void checkBefore(Grace grace) {
+    for (Token direction : once.values()) {
+      throw DirectionRule.onceBeforeGrace(direction);
+    }
+    Map<String, Token> others = new TreeMap<String, Token>(always);
+    others.remove("NoteHead");
+    others.remove("Accidental");
+    others.remove("Dots");
+    others.remove("Stem");
+    others.remove("Flag");
+    others.remove("Beam");
+    DirectionRule.checkOmissions(others, grace);
+  }
+
+  /** Stops at an \override, \revert or \tweak that is not for the color of a sign of a voice */
+  static void check(Token token) {
+    if (token.getType() == LunaLexer.OVERRIDE) {
+      throw notColor(token);
+    }
+    if (token.getType() == LunaLexer.TWEAK) {
+      throw CompileError.at(
+          token,
+          "a \\tweak is only for the color of a note, chord or rest, as in \\tweak color \"red\""
+              + " c4, or for words with a line, as in d4\\tweak bound-details.left.text \"rit.\""
+              + " \\startTextSpan");
+    }
+    if (token.getType() == LunaLexer.TWEAK_COLOR) {
+      ColorName.rust(token);
+    }
+    if (token.getType() == LunaLexer.COLOR) {
+      checkSign(token);
+    }
+  }
+
+  private static void checkSign(Token token) {
+    String sign = sign(token);
+    List<String> all = LunaError.OMITTED_SIGNS;
+    String ofVoice = sign.replaceFirst("^(Voice|Staff|Score)\\.", "");
+    if (!all.contains(sign) && all.contains(ofVoice)) {
+      throw CompileError.at(
+          token, sign + ".color is only supported for one voice: write " + ofVoice + ".color");
+    }
+    if (!all.contains(sign)) {
+      throw CompileError.at(
+          token,
+          "a color for "
+              + sign
+              + " is not supported: write it for "
+              + String.join(", ", all.subList(0, all.size() - 1))
+              + " or "
+              + all.get(all.size() - 1));
+    }
+    if (!DirectionRule.name(token).equals("\\revert")) {
+      ColorName.rust(token);
+    }
+  }
+
+  private static CompileError notColor(Token token) {
+    String text = String.join(" ", token.getText().split("\\s+"));
+    if (text.startsWith("\\once \\revert")) {
+      return CompileError.at(
+          token, "a \\revert is for all signs from there on: write it without the \\once");
+    }
+    if (text.startsWith("\\revert")) {
+      return CompileError.at(token, "a \\revert only ends a color: " + EXAMPLE);
+    }
+    if (text.contains(".color")) {
+      return CompileError.at(token, "this color needs a = and its name in quotes: " + EXAMPLE);
+    }
+    return CompileError.at(token, "an \\override is only for a color: " + EXAMPLE);
+  }
+}

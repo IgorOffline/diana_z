@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::slice;
 
-use diana_music::{Clef, Event, Meter, Omission, Pitch, Side, Sign, beam_groups_from, beam_places};
+use super::ink::Ink;
+use diana_music::{
+    Clef, Event, Key, Meter, Omission, Pitch, Side, Sign, beam_groups_from, beam_places,
+};
 
 use super::beam::BeamRole;
 use super::line::{PlaceOnLines, Reading, staff_position};
@@ -127,12 +130,13 @@ impl Placed {
             run.staves.push(staff);
             run.places.push(place_of(staff, readings));
             run.readings.push(readings[staff].at(position));
-            position += event.ticks();
             run.sides.push(side);
-            run.events.push(match side {
+            let sided = match side {
                 Some(side) => with_signs_on(event, side),
                 None => event.clone(),
-            });
+            };
+            run.events.push(readings[staff].in_key(position, sided));
+            position += event.ticks();
         }
         let mut placed = Placed {
             events: BTreeMap::new(),
@@ -186,10 +190,15 @@ impl Placed {
                     staff = event.staff().unwrap_or(staff);
                     run.staves.push(staff);
                     run.places.push(place_of(staff, readings));
-                    run.events.push(with_signs_on(event, side));
+                    let own_side = if event.is_alone() { None } else { Some(side) };
+                    let sided = match own_side {
+                        Some(side) => with_signs_on(event, side),
+                        None => event.clone(),
+                    };
+                    run.events.push(readings[staff].in_key(run_end, sided));
                     run.readings.push(readings[staff].at(run_end));
                     run_end += event.ticks();
-                    run.sides.push(Some(side));
+                    run.sides.push(own_side);
                 }
             }
         }
@@ -289,7 +298,9 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
         if !event.other_voices().is_empty() {
             voices_end = position + event.other_voices_ticks();
         }
-        sides.push(if position < voices_end {
+        sides.push(if event.is_alone() {
+            None
+        } else if position < voices_end {
             Some(Side::Above)
         } else {
             event.voice_side()
@@ -305,23 +316,27 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
 pub(super) struct ReadingGroup {
     clefs: BTreeMap<u32, Clef>,
     octaves: BTreeMap<u32, i32>,
+    keys: BTreeMap<u32, Key>,
     place: PlaceOnLines,
 }
 
 impl ReadingGroup {
-    /// `clef` is before all others
+    /// `clef` and `key` are before all others
     pub(super) fn new(
         part: &[Event],
         clef: Clef,
+        key: Key,
         place: PlaceOnLines,
         meter: &Meter,
     ) -> ReadingGroup {
         let mut readings = ReadingGroup {
             clefs: BTreeMap::new(),
             octaves: BTreeMap::new(),
+            keys: BTreeMap::new(),
             place,
         };
         readings.clefs.insert(0, clef);
+        readings.keys.insert(0, key);
         let mut position = meter.start();
         for event in part {
             readings.change(position, event);
@@ -338,6 +353,9 @@ impl ReadingGroup {
     }
 
     fn change(&mut self, tick: u32, event: &Event) {
+        if let Some(key) = event.key() {
+            self.keys.insert(tick, key);
+        }
         // Neither can be seen where only the rhythm counts
         if !matches!(self.place, PlaceOnLines::ByClef { .. }) {
             return;
@@ -348,6 +366,13 @@ impl ReadingGroup {
         if let Some(octaves) = event.ottava() {
             self.octaves.insert(tick, octaves);
         }
+    }
+
+    /// The same event of this staff, which starts at this tick, with the tonic of its key
+    fn in_key(&self, tick: u32, mut event: Event) -> Event {
+        let (_, key) = self.keys.range(..=tick).next_back().unwrap();
+        event.set_tonic(key.letter);
+        event
     }
 
     pub(super) fn at(&self, tick: u32) -> Reading {
@@ -465,11 +490,14 @@ fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<Op
                     sign,
                     side,
                     style: event.curve_style(sign),
-                    is_hidden: event.hides(if sign.is_phrase() {
-                        Omission::PhrasingSlur
-                    } else {
-                        Omission::Slur
-                    }),
+                    ink: Ink::of(
+                        event,
+                        if sign.is_phrase() {
+                            Omission::PhrasingSlur
+                        } else {
+                            Omission::Slur
+                        },
+                    ),
                 });
             }
         }

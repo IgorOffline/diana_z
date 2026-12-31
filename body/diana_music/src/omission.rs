@@ -1,5 +1,5 @@
-/// A sign that a note or rest would have, but that is left out, or that is only not drawn; all
-/// sounds the same
+/// A sign that a note or rest has, but that is left out, that is only not drawn, or that has a color
+/// of its own; all sounds the same
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Omission {
     /// Its stem, dots and accidentals stay, but not its ledger lines when it is left out

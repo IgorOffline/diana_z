@@ -1,9 +1,10 @@
 //! The heads of notes in all their shapes
 
-use diana_music::{Duration, Event, HeadShape, Omission};
+use diana_music::{Duration, Event, HeadShape, Omission, ScaleStep};
 
 use super::beam::STEM_FROM_HEAD;
-use super::canvas::Canvas;
+use super::canvas::{Canvas, ShapeNote};
+use super::fret::is_on_string;
 use super::layout::Head;
 use super::size::scale_of;
 use crate::{Engraver, smufl};
@@ -11,6 +12,8 @@ use crate::{Engraver, smufl};
 /// How far over the middle of its head a stem that goes up starts, in staff spaces
 const STEM_FROM_CROSS: f32 = 0.42;
 const STEM_FROM_HOLLOW_CROSS: f32 = 0.3;
+/// The same for the number of a fret, which the stem does not touch
+pub(super) const STEM_FROM_FRET: f32 = 0.75;
 /// How far most heads reach over and under their middle, and slashes
 const HALF_HEAD: f32 = 0.5;
 const HALF_SLASH: f32 = 1.0;
@@ -22,6 +25,14 @@ const SLASH_SIDE: f32 = 0.16;
 const THIN_DIAMOND: (f32, f32) = (0.6, 1.1);
 /// How thick its sides are when it is hollow
 const THIN_DIAMOND_SIDE: f32 = 0.1;
+/// How wide and high all shape notes are, and how thick their sides are
+const SHAPE_NOTE: (f32, f32) = (1.3, 0.9);
+const SHAPE_NOTE_SIDE: f32 = 0.14;
+/// How far from their middle the stems of some of these start: at the lowest edge of a triangle,
+/// and at the ends of the round side of a bowl or a cone
+const STEM_FROM_DO: f32 = -0.4;
+const STEM_FROM_RE: f32 = 0.18;
+const STEM_FROM_TI: f32 = 0.13;
 /// A triangle has its stem at one end of its lowest edge, this far under its middle
 const TRIANGLE_EDGE: f32 = 0.5;
 
@@ -53,9 +64,13 @@ impl Engraver {
     }
 
     fn shape_width(&self, duration: Duration, shape: HeadShape) -> Option<f32> {
+        if is_on_string(shape) {
+            return self.fret_width(shape);
+        }
         match smufl::shaped_notehead(duration, shape) {
             Some(glyph) => self.width(glyph),
             None if shape == HeadShape::ThinDiamond => Some(THIN_DIAMOND.0 * self.staff_space()),
+            None if matches!(shape, HeadShape::Scale(_)) => Some(SHAPE_NOTE.0 * self.staff_space()),
             None => Some((slash_edge(duration) + SLASH_SLANT) * self.staff_space()),
         }
     }
@@ -76,7 +91,7 @@ impl Engraver {
         // The stem is to the right of the heads in the column when it goes up, and of those that
         // are not in the column when it goes down
         let is_left_of_stem = column.stem_up == (head.x == 0.0);
-        let aside = if !duration.has_stem() {
+        let aside = if !duration.has_stem() || is_on_string(head.shape) {
             spare / 2.0
         } else if is_left_of_stem {
             spare
@@ -84,11 +99,24 @@ impl Engraver {
             0.0
         };
         let left = x + scale * aside;
+        if is_on_string(head.shape) {
+            return self.fret(canvas, head.shape, (left, y), scale);
+        }
         let Some(glyph) = smufl::shaped_notehead(duration, head.shape) else {
             let space = scale * self.staff_space();
             if head.shape == HeadShape::ThinDiamond {
                 let side = is_hollow(duration).then_some(THIN_DIAMOND_SIDE * space);
                 canvas.diamond((left, y), (scale * width, THIN_DIAMOND.1 * space), side);
+                return Some(());
+            }
+            if let HeadShape::Scale(step) = head.shape {
+                let head = ShapeNote {
+                    step,
+                    stem_up: column.stem_up,
+                    is_hollow: is_hollow(duration),
+                    side: SHAPE_NOTE_SIDE * space,
+                };
+                canvas.shape_note((left, y), (scale * width, SHAPE_NOTE.1 * space), &head);
                 return Some(());
             }
             canvas.slash(
@@ -119,16 +147,29 @@ pub(super) fn stem_from_head(duration: Duration, shape: HeadShape, stem_up: bool
         | HeadShape::FilledDiamond
         | HeadShape::ThinDiamond
         | HeadShape::CircledCross => 0.0,
+        HeadShape::Fret(_) | HeadShape::HarmonicFret(_) | HeadShape::MutedString => STEM_FROM_FRET,
         HeadShape::Triangle if stem_up => -TRIANGLE_EDGE,
         HeadShape::Triangle => TRIANGLE_EDGE,
         HeadShape::Slash => HALF_SLASH,
+        HeadShape::Scale(step) if stem_up => over_middle(step),
+        HeadShape::Scale(step) => -over_middle(step),
+    }
+}
+
+/// How far over the middle of the head of this step of the scale its stem starts, in staff spaces
+fn over_middle(step: ScaleStep) -> f32 {
+    match step {
+        ScaleStep::Do => STEM_FROM_DO,
+        ScaleStep::Re => STEM_FROM_RE,
+        ScaleStep::Ti => STEM_FROM_TI,
+        ScaleStep::Mi | ScaleStep::Fa | ScaleStep::La => 0.0,
     }
 }
 
 /// The same for how long the stem is, which does not go by how tall a slash or triangle is
 pub(super) fn stem_length_from_head(duration: Duration, shape: HeadShape, stem_up: bool) -> f32 {
     match shape {
-        HeadShape::Slash | HeadShape::Triangle => STEM_FROM_HEAD,
+        HeadShape::Slash | HeadShape::Triangle | HeadShape::Scale(_) => STEM_FROM_HEAD,
         _ => stem_from_head(duration, shape, stem_up),
     }
 }

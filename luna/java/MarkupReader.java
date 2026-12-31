@@ -118,6 +118,17 @@ final class MarkupReader {
       String steps = next + 1 < commands.size() ? commands.get(next + 1).text : "";
       return commanded(commands, next + 2, part, at, style.larger(steps, command.token));
     }
+    if (command.text.equals("\\with-color")) {
+      throw CompileError.at(
+          command.token,
+          "a \\with-color needs a color in quotes after it, as in \\with-color \"red\" \"dolce\"");
+    }
+    if (command.text.startsWith("\\with-color")) {
+      return commanded(commands, next + 1, part, at, style.withColor(command));
+    }
+    if (DiagramReader.isCommand(command.text)) {
+      throw DiagramReader.withoutString(command.text, command.token);
+    }
     if (!command.kind().isPresent()) {
       TextStyle changed = style.with(command.text, command.token);
       return commanded(commands, next + 1, part, at, changed);
@@ -135,7 +146,7 @@ final class MarkupReader {
         inside = joined(inside, "");
       }
       List<TextPart> only = new ArrayList<TextPart>();
-      only.add(group(kind, inside, style.distance, command.token));
+      only.add(group(kind, inside, style.distance, command.token).colored(style.color));
       return only;
     }
     boolean isSmaller = kind.equals("Raised") || kind.equals("Lowered");
@@ -144,7 +155,7 @@ final class MarkupReader {
     for (TextPart each : commanded(commands, next + 1, part, at, inner)) {
       List<TextPart> inside = new ArrayList<TextPart>();
       inside.add(each);
-      all.add(group(kind, inside, style.size, command.token));
+      all.add(group(kind, inside, style.size, command.token).colored(style.color));
     }
     return all;
   }
@@ -198,11 +209,13 @@ final class MarkupReader {
     }
     Token token = part.stop;
     if (Tree.has(part.MARKUP_SIGN())) {
-      parts.add(TextPart.sign(accidental(token.getText()), style.size));
+      parts.add(TextPart.sign(accidental(token.getText()), style.size).colored(style.color));
     } else if (Tree.has(part.MARKUP_GLYPH())) {
-      parts.add(TextPart.sign(glyph(token), style.size));
+      parts.add(TextPart.sign(glyph(token), style.size).colored(style.color));
+    } else if (Tree.has(part.MARKUP_DIAGRAM())) {
+      parts.add(TextPart.diagram(DiagramReader.read(token)).colored(style.color));
     } else if (Tree.has(part.MARKUP_NOTE())) {
-      parts.add(note(token, style));
+      parts.add(note(token, style).colored(style.color));
     } else {
       parts.addAll(wordsOf(token.getText(), at.orElse(token), style));
     }

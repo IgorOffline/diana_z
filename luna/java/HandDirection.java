@@ -71,10 +71,7 @@ final class HandDirection {
 
   private Optional<String> softerWord = Optional.empty();
 
-  /** Cross, Diamond or Slash, or empty for the usual heads; and the \xNotesOn or the like for it */
-  private Optional<String> headShape = Optional.empty();
-
-  private Optional<Token> heads = Optional.empty();
+  private final HeadDirection heads = new HeadDirection();
 
   /** Whether \hideNotes leaves out notes and rests, but not what is around them */
   private boolean isHidden = false;
@@ -94,6 +91,8 @@ final class HandDirection {
   private final Map<String, Token> onceOmitted = new TreeMap<String, Token>();
   private final Map<String, Token> onceHidden = new TreeMap<String, Token>();
 
+  private final SignColor colors = new SignColor();
+
   /** The last note or rest so far, whose breath mark goes by what is in force after it */
   private Optional<Event> last = Optional.empty();
 
@@ -108,8 +107,7 @@ final class HandDirection {
     HandDirection inside = new HandDirection(true);
     inside.isAutoBeamOff = isAutoBeamOff;
     inside.arpeggio = arpeggio;
-    inside.headShape = headShape;
-    inside.heads = heads;
+    inside.heads.take(heads);
     inside.isHidden = isHidden;
     inside.words = words;
     inside.dynamics = dynamics;
@@ -118,6 +116,7 @@ final class HandDirection {
     inside.onceSize = onceSize;
     inside.onceOmitted.putAll(onceOmitted);
     inside.onceHidden.putAll(onceHidden);
+    inside.colors.takeOnce(colors);
     return inside;
   }
 
@@ -126,8 +125,7 @@ final class HandDirection {
     HandDirection after = new HandDirection(false);
     after.isAutoBeamOff = isAutoBeamOff;
     after.arpeggio = arpeggio;
-    after.headShape = headShape;
-    after.heads = heads;
+    after.heads.take(heads);
     after.isHidden = isHidden;
     after.words = words;
     after.dynamics = dynamics;
@@ -145,6 +143,7 @@ final class HandDirection {
     size = other.size;
     omitted.putAll(other.omitted);
     hiddenSigns.putAll(other.hiddenSigns);
+    colors.takeAll(other.colors);
     hasRoomForWords = other.hasRoomForWords;
   }
 
@@ -153,6 +152,7 @@ final class HandDirection {
     onceSize = Optional.empty();
     onceOmitted.clear();
     onceHidden.clear();
+    colors.endOnce();
   }
 
   /**
@@ -179,7 +179,7 @@ final class HandDirection {
       return;
     }
     if (direction.getType() == LunaLexer.HEAD_SHAPE) {
-      changeHeads(direction, goesOn);
+      heads.change(direction, goesOn);
       return;
     }
     if (direction.getType() == LunaLexer.HIDE) {
@@ -197,6 +197,10 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.OMIT) {
       changeOmitted(direction);
+      return;
+    }
+    if (direction.getType() == LunaLexer.COLOR) {
+      colors.change(direction);
       return;
     }
     if (direction.getType() == LunaLexer.SHIFT) {
@@ -341,33 +345,6 @@ final class HandDirection {
     }
   }
 
-  private void changeHeads(Token direction, boolean goesOn) {
-    String name = direction.getText();
-    if (name.endsWith("Off")) {
-      headShape = Optional.empty();
-      heads = Optional.empty();
-      return;
-    }
-    if (heads.isPresent() && !goesOn) {
-      String before = heads.get().getText();
-      throw CompileError.at(
-          direction,
-          "the "
-              + before
-              + " before this still holds here: write "
-              + before.replaceAll("On$", "Off")
-              + " first");
-    }
-    if (name.equals("\\harmonicsOn")) {
-      headShape = Optional.of("Diamond");
-    } else if (name.equals("\\improvisationOn")) {
-      headShape = Optional.of("Slash");
-    } else {
-      headShape = Optional.of("Cross");
-    }
-    heads = Optional.of(direction);
-  }
-
   /**
    * Grace notes have directions of their own, except for what is right before them; their stems go
    * up anyway, and their slurs are below
@@ -402,6 +379,7 @@ final class HandDirection {
     }
     DirectionRule.checkOmissions(omitted, grace);
     DirectionRule.checkOmissions(hiddenSigns, grace);
+    colors.checkBefore(grace);
   }
 
   /**
@@ -414,16 +392,7 @@ final class HandDirection {
       event.isHeldByBeam = isInBeam;
       event.hasOwnFlag = !isInBeam && !startsBeam && SpanCheck.isShort(event);
     }
-    boolean hasCross = event.marks.hasCross || !event.marks.crosses.isEmpty();
-    if (hasCross && headShape.isPresent() && headShape.get().equals("Slash")) {
-      throw CompileError.at(
-          heads.get(),
-          "notes after this cannot have an \\xNote: write \\improvisationOff before them");
-    }
-    event.headShape = event instanceof Note ? headShape : Optional.<String>empty();
-    if (event.marks.hasCross) {
-      event.headShape = Optional.of("Cross");
-    }
+    heads.addTo(event);
     event.beamRule = beamRule;
     event.isHidden = isHidden && (event instanceof Note || event instanceof Rest);
     event.size = DirectionRule.steps(onceSize.isPresent() ? onceSize : size);
@@ -434,6 +403,8 @@ final class HandDirection {
         dynamics.isPresent()
             ? Optional.of(DirectionRule.isUp(dynamics.get()))
             : Optional.<Boolean>empty();
+    colors.addBreath(last, event);
+    colors.addTo(event);
     addBreathLook(event);
     event.laterOmitted.addAll(omitted.keySet());
     event.laterHidden.addAll(hiddenSigns.keySet());
@@ -487,14 +458,14 @@ final class HandDirection {
     HandDirection own = new HandDirection(isInVoices);
     own.arpeggio = arpeggio;
     own.isAutoBeamOff = isAutoBeamOff;
-    own.headShape = headShape;
-    own.heads = heads;
+    own.heads.take(heads);
     own.isHidden = isHidden;
     own.dynamics = dynamics;
     own.louderWord = louderWord;
     own.softerWord = softerWord;
     own.hasRoomForWords = hasRoomForWords;
     own.beamRule = beamRule;
+    own.colors.takeAll(colors);
     List<Event> notes = new ArrayList<Event>();
     for (Event note : grace.notes) {
       ChangeGroup changes = new ChangeGroup();

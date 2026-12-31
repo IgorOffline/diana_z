@@ -70,7 +70,10 @@ impl EmptyStaffMap {
                 WhenEmpty::LeftOut => system.index > 0,
                 WhenEmpty::LeftOutAtStartToo => true,
             };
-            can_go.push(may_go && !has_music(system, parts, staff));
+            let is_there = system
+                .looks
+                .is_there_between(staff, system.start, system.end);
+            can_go.push(!is_there || may_go && !has_music(system, parts, staff));
         }
         for piano in &self.pianos {
             let staves = piano.first..=piano.last;
@@ -80,7 +83,15 @@ impl EmptyStaffMap {
             }
             can_go[staves].fill(goes);
         }
-        let all = self.all_roles();
+        let mut all = self.all_roles();
+        for (staff, role) in all.iter_mut().enumerate() {
+            if !system
+                .looks
+                .is_there_between(staff, system.start, system.end)
+            {
+                *role = StaffRole::LeftOut;
+            }
+        }
         let mut roles = all.clone();
         for (role, can_go) in roles.iter_mut().zip(can_go) {
             if can_go && *role == StaffRole::Staff {
@@ -133,11 +144,13 @@ fn has_dynamic(event: &Event) -> bool {
     event.dynamic().is_some() || event.hairpin().is_some() || event.hairpin_word().is_some()
 }
 
-/// Whether the lyrics or chord names of this staff have something in this system
+/// Whether the lyrics, chord names or figured bass of this staff have something in this system
 fn has_words(system: &System, part: &Part) -> bool {
-    part.voices
-        .iter()
-        .any(|voice| voice_has_words(system, voice))
+    !part.figure_ticks(system.start, system.end).is_empty()
+        || part
+            .voices
+            .iter()
+            .any(|voice| voice_has_words(system, voice))
 }
 
 fn voice_has_words(system: &System, voice: &Voice) -> bool {
@@ -148,7 +161,7 @@ fn voice_has_words(system: &System, voice: &Voice) -> bool {
             .laters()
             .iter()
             .any(|later| !later.marks.syllables().is_empty());
-        if event.chord_name().is_some() || !event.syllables().is_empty() || has_later {
+        if event.chord_label().is_some() || !event.syllables().is_empty() || has_later {
             return true;
         }
     }

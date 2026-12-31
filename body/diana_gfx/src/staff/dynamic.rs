@@ -1,6 +1,7 @@
 //! Dynamics, such as p and mf, and hairpins or words such as cresc., under their notes
 //! or over them
 
+use super::ink::Ink;
 use diana_glyph_spi::Bounds;
 use diana_music::{Dynamic, Event, Hairpin, HairpinWord, Side};
 
@@ -55,7 +56,7 @@ impl HairpinStyle {
 pub(super) struct OpenHairpin {
     style: HairpinStyle,
     side: Side,
-    is_hidden: bool,
+    ink: Ink,
 }
 
 struct DynamicText {
@@ -65,7 +66,7 @@ struct DynamicText {
     right: f32,
     /// How far they reach under the line they stand on, so below 0
     low: f32,
-    is_hidden: bool,
+    ink: Ink,
 }
 
 /// Dynamics and hairpins that follow each other, all at one height
@@ -75,9 +76,7 @@ struct Row {
     /// when they are over it; None before the first one
     staff: Option<usize>,
     letters: Vec<DynamicText>,
-    wedges: Vec<Wedge>,
-    /// Those that have only their room
-    hidden_wedges: Vec<Wedge>,
+    wedges: Vec<(Wedge, Ink)>,
     dashed: Vec<Dashed>,
 }
 
@@ -88,7 +87,6 @@ impl Row {
             staff: None,
             letters: Vec::new(),
             wedges: Vec::new(),
-            hidden_wedges: Vec::new(),
             dashed: Vec::new(),
         }
     }
@@ -123,7 +121,7 @@ struct Open {
     scale: f32,
     from_x: f32,
     is_from_before: bool,
-    is_hidden: bool,
+    ink: Ink,
 }
 
 #[derive(Clone, Copy)]
@@ -141,11 +139,11 @@ struct Stop {
     /// How large its dynamic and a word in place of a hairpin are
     scale: f32,
     dynamic: Option<Dynamic>,
-    hides_dynamic: bool,
+    dynamic_ink: Ink,
     dynamic_side: Option<Side>,
     center: f32,
     hairpin: Option<HairpinStyle>,
-    hides_hairpin: bool,
+    hairpin_ink: Ink,
     hairpin_side: Option<Side>,
     /// Where a hairpin starts that has no dynamic before it
     start: f32,
@@ -168,11 +166,11 @@ impl Stop {
             staff: event.staff,
             scale: event.scale,
             dynamic: event.dynamic,
-            hides_dynamic: event.hides_dynamic,
+            dynamic_ink: event.dynamic_ink,
             dynamic_side: event.dynamic_side,
             center: event.dynamic_center(),
             hairpin: event.hairpin,
-            hides_hairpin: event.hides_hairpin,
+            hairpin_ink: event.hairpin_ink,
             hairpin_side: event.hairpin_side,
             start: event.start,
             ends_hairpin: event.ends_hairpin,
@@ -197,11 +195,11 @@ impl Stop {
             staff: event.staff,
             scale: sign.scale,
             dynamic: sign.dynamic,
-            hides_dynamic: sign.hides_dynamic,
+            dynamic_ink: sign.dynamic_ink,
             dynamic_side: sign.dynamic_side,
             center: sign.center,
             hairpin: sign.hairpin,
-            hides_hairpin: sign.hides_hairpin,
+            hairpin_ink: sign.hairpin_ink,
             hairpin_side: sign.hairpin_side,
             start: sign.left,
             ends_hairpin: sign.ends_hairpin,
@@ -237,7 +235,7 @@ impl Engraver {
             scale: 1.0,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
-            is_hidden: open.is_hidden,
+            ink: open.ink,
         });
         let mut over = Row::new(Side::Above);
         let mut under = Row::new(Side::Below);
@@ -286,7 +284,7 @@ impl Engraver {
             }
             let mut from_x = stop.start;
             if let Some(mut letters) = letters {
-                letters.is_hidden = stop.hides_dynamic;
+                letters.ink = stop.dynamic_ink;
                 from_x = letters.right + gap;
                 row_on(dynamic_side, &mut over, &mut under)
                     .letters
@@ -300,7 +298,10 @@ impl Engraver {
                     from_x,
                     is_from_before: false,
                     // A word such as cresc. is a different sign from a wedge
-                    is_hidden: stop.hides_hairpin && matches!(hairpin, HairpinStyle::Wedge(_)),
+                    ink: match hairpin {
+                        HairpinStyle::Wedge(_) => stop.hairpin_ink,
+                        HairpinStyle::Word(_) => Ink::PLAIN,
+                    },
                 });
             }
             if open.is_none() {
@@ -323,7 +324,7 @@ impl Engraver {
         Some(open.map(|open| OpenHairpin {
             style: open.hairpin,
             side: open.side,
-            is_hidden: open.is_hidden,
+            ink: open.ink,
         }))
     }
 
@@ -415,11 +416,7 @@ impl Engraver {
         match open.hairpin {
             HairpinStyle::Wedge(hairpin) => {
                 let wedge = wedge(open, hairpin, to_x, ends_here, lines.space);
-                if open.is_hidden {
-                    row.hidden_wedges.push(wedge);
-                } else {
-                    row.wedges.push(wedge);
-                }
+                row.wedges.push((wedge, open.ink));
             }
             HairpinStyle::Word(_) if open.is_from_before => row.dashed.push(Dashed {
                 word: None,
@@ -473,7 +470,7 @@ impl Engraver {
             left: center - half_width,
             right: center + half_width,
             low: scale * bounds.y_min,
-            is_hidden: false,
+            ink: Ink::PLAIN,
         })
     }
 
@@ -490,11 +487,7 @@ impl Engraver {
         let Some(staff) = row.staff else {
             return Some(());
         };
-        if row.letters.is_empty()
-            && row.wedges.is_empty()
-            && row.hidden_wedges.is_empty()
-            && row.dashed.is_empty()
-        {
+        if row.letters.is_empty() && row.wedges.is_empty() && row.dashed.is_empty() {
             return Some(());
         }
         // The f is the tallest letter: with room for it everywhere, all of them stand equally low
@@ -506,7 +499,7 @@ impl Engraver {
         for letters in &row.letters {
             things.push((letters.left, letters.right, letters.low));
         }
-        for wedge in row.wedges.iter().chain(&row.hidden_wedges) {
+        for (wedge, _) in &row.wedges {
             things.push((wedge.from_x, wedge.to_x, wedge_low));
         }
         for dashed in &row.dashed {
@@ -542,16 +535,18 @@ impl Engraver {
             let bounds = self.dynamic_bounds(letters.dynamic)?;
             let scale = letters.scale;
             let mut x = letters.left - scale * bounds.x_min;
-            canvas.hide(letters.is_hidden);
+            canvas.dip(letters.ink);
             for glyph in smufl::dynamic(letters.dynamic).chars() {
                 canvas.scaled_glyph(self, glyph, x, y, scale)?;
                 x += scale * self.advance(glyph)?;
             }
             canvas.hide(false);
         }
-        for wedge in &row.wedges {
+        for (wedge, ink) in &row.wedges {
             let middle = y + HAIRPIN_MIDDLE * space;
+            canvas.dip(*ink);
             canvas.hairpin(wedge, middle, HAIRPIN_THICKNESS * space);
+            canvas.hide(false);
         }
         for dashed in &row.dashed {
             let mut x = dashed.from_x;

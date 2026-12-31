@@ -71,6 +71,9 @@ public class Drawing
     /// <summary>Between two staff lines, in the 1000 units per em of the test's font</summary>
     public const double StaffSpace = 250;
 
+    /// <summary>All of it, with its colors</summary>
+    public readonly string Svg;
+
     public readonly List<Tie> Ties = new List<Tie>();
     public readonly List<Slur> Slurs = new List<Slur>();
     public readonly List<DashedCurve> DashedCurves = new List<DashedCurve>();
@@ -167,7 +170,9 @@ public class Drawing
 
     public Drawing(string svg)
     {
+        Svg = svg;
         if (svg == "") return;
+        svg = ColorReader.WithoutColors(svg);
         Top = -Number(viewBox.Match(svg), 1);
         Bottom = Top - Number(viewBoxHeight.Match(svg), 1);
         Match sides = viewBoxSides.Match(svg);
@@ -446,7 +451,7 @@ public class Drawing
     }
 
     /// <summary>The code points of the music font</summary>
-    static string Code(string name)
+    public static string Code(string name)
     {
         if (name.StartsWith("time ")) return "E08" + name[5];
         if (name.StartsWith("small ") && name.Length == 7) return "E88" + name[6];

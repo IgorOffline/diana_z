@@ -356,7 +356,7 @@ final class VoiceReader {
           item.key.isPresent() || item.time.isPresent() || item.timeStyle.isPresent();
       isSignature |= item.accidentalStyle.isPresent() || item.instrument.isPresent();
       isSignature |= item.staffLook.isPresent() || item.transposition.isPresent();
-      isSignature |= item.nameChange.isPresent();
+      isSignature |= item.nameChange.isPresent() || item.headMerge.isPresent();
       isSignature |= item.beamChange.isPresent() && !BeamReader.isForVoice(item.beamChange.get());
       boolean isForStaff = isSignature || item.clef.isPresent() || item.ottava.isPresent();
       boolean isMark =

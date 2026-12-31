@@ -163,9 +163,17 @@ public abstract partial class MusicTest
                 time: meter.time,
                 pickup: meter.pickup,
                 verses_over: 0,
+                starts_at: None,
                 events: events.to_vec(),
             }).collect();
-            Score { heading: Heading::default(), staves, pianos: Vec::new(), groups: Vec::new(), chord_lines: Vec::new() }
+            Score {
+                heading: Heading::default(),
+                staves,
+                pianos: Vec::new(),
+                groups: Vec::new(),
+                chord_lines: Vec::new(),
+                figure_lines: Vec::new(),
+            }
         }
 
         /// The meter that music starts with, together with the changes in these staves

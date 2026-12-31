@@ -9,12 +9,13 @@ use diana_music::{
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::line::Reading;
+use super::part::ClefChange;
 use super::sign_look::Look;
 use super::{Part, System};
 use crate::smufl::{
     C_CLEF, CLEF_8, CLEF_15, DOUBLE_FLAT, DOUBLE_G_CLEF, DOUBLE_SHARP, F_CLEF, FLAT, G_CLEF,
     LEFT_PARENTHESIS, NATURAL, PERCUSSION_BOX_CLEF, PERCUSSION_CLEF, RIGHT_PARENTHESIS, SHARP,
-    SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF,
+    SMALL_C_CLEF, SMALL_F_CLEF, SMALL_G_CLEF, TAB_CLEF,
 };
 use crate::{Engraver, smufl};
 
@@ -57,6 +58,7 @@ const fn look(clef: Clef, is_small: bool) -> ClefLook {
         ClefSign::C => (C_CLEF, SMALL_C_CLEF, 0.5),
         ClefSign::Percussion => (PERCUSSION_CLEF, PERCUSSION_CLEF, 0.5),
         ClefSign::PercussionBox => (PERCUSSION_BOX_CLEF, PERCUSSION_BOX_CLEF, 0.5),
+        ClefSign::Tab => (TAB_CLEF, TAB_CLEF, 0.5),
         ClefSign::F => (F_CLEF, SMALL_F_CLEF, if is_under { 0.35 } else { 0.4 }),
     };
     ClefLook {
@@ -225,7 +227,7 @@ impl Engraver {
         let clef = reading.clef;
         let look = look(clef, is_small);
         let y = system
-            .lines
+            .lines_of(staff)
             .y(system.staves[staff], reading.clef_position());
         let width = canvas.scaled_glyph(self, look.sign, x, y, look.scale)?;
         let mut right = x + width;
@@ -299,7 +301,7 @@ impl Engraver {
         let look = look(clef, is_small);
         let sign = self.outline(look.sign)?.bounds;
         let y = system
-            .lines
+            .lines_of(staff)
             .y(system.staves[staff], reading.clef_position());
         let mut low = y + look.scale * sign.y_min;
         let mut high = y + look.scale * sign.y_max;
@@ -332,7 +334,7 @@ impl Engraver {
             .enumerate()
         {
             let part = &parts[index];
-            if part.is_rhythmic() || look == Look::Omitted {
+            if !part.has_pitches() || look == Look::Omitted {
                 continue;
             }
             let signs = key_signs(part.clef, part.key);
@@ -354,7 +356,8 @@ impl Engraver {
         if system.look(index, StaffSign::Clef, system.start) != Look::Omitted {
             reach = self.clef_reach(system, top.reading(), false, index)?.1;
         }
-        if system.look(index, StaffSign::KeySignature, system.start) == Look::Omitted {
+        let look = system.look(index, StaffSign::KeySignature, system.start);
+        if look == Look::Omitted || !top.has_pitches() {
             return Some(reach);
         }
         for sign in key_signs(top.clef, top.key) {
@@ -398,7 +401,9 @@ impl Engraver {
         let mut end = x;
         for (staff, part) in parts.iter_mut().enumerate() {
             let clef = part.clef_at(tick);
-            if clef == part.clef {
+            // The clef of a staff that comes here, unless it is in front of the barline already
+            let is_first = system.looks.comes_at(staff, tick) && part.clef_left_at(tick).is_none();
+            if clef == part.clef && !is_first {
                 continue;
             }
             part.clef = clef;
@@ -410,6 +415,10 @@ impl Engraver {
             let change = self.clef(canvas, system, part.reading(), true, staff, x)?;
             canvas.hide(false);
             end = end.max(change.right + AFTER_CLEF_CHANGE * system.lines.space);
+            part.clef_change = Some(ClefChange {
+                tick,
+                left: change.left,
+            });
             part.changes.push(change);
         }
         Some(end)
@@ -428,7 +437,12 @@ impl Engraver {
         let space = system.lines.space;
         let mut end = x;
         for (staff, part) in parts.iter_mut().enumerate() {
-            let Some(key) = part.key_at(tick) else {
+            let mut key = part.key_at(tick);
+            if system.looks.comes_at(staff, tick) {
+                key = key.or(Some(part.key));
+                part.key = key.unwrap_or(part.key);
+            }
+            let Some(key) = key else {
                 continue;
             };
             let naturals_look = system.look(staff, StaffSign::KeyCancellation, tick);
@@ -482,7 +496,15 @@ impl Engraver {
     ) -> Option<f32> {
         let space = system.lines.space;
         let after = AFTER_TIME_SIGNATURE * system.lines.space;
-        let looks = system.looks(StaffSign::TimeSignature, tick);
+        let mut looks = system.looks(StaffSign::TimeSignature, tick);
+        if system.time_at(tick).is_none() {
+            // It is only new for the staves that come here
+            for (staff, look) in looks.iter_mut().enumerate() {
+                if !system.looks.comes_at(staff, tick) {
+                    *look = Look::Omitted;
+                }
+            }
+        }
         if looks.iter().all(|&look| look == Look::Omitted) {
             return Some(x);
         }

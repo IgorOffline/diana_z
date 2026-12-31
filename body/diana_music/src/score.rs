@@ -2,7 +2,10 @@ use crate::chord_name::played_chords;
 use crate::passage::passages;
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
-use crate::{Event, Heading, InstrumentName, Meter, Passage, Staff, StaffKind, TempoChange};
+use crate::{
+    ChordLabel, Event, FigureLine, Heading, InstrumentName, Meter, Passage, Staff, StaffKind,
+    TempoChange,
+};
 
 /// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
 /// their barlines
@@ -30,17 +33,27 @@ pub struct StaffGroup {
     pub joins_barlines: bool,
 }
 
-/// The names of chords over or under a staff; their chords are played too
+/// The names of chords over or under a staff, whose chords are played too, or grids that show where
+/// the fingers go, which are only drawn
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ChordLine {
     /// The place of the staff that they are at, from 0
     pub staff: usize,
     pub is_under: bool,
     /// A chord or a rest for each name, from [`Event::with_chord_name`], and skips where there is
-    /// none
+    /// none; a skip for each grid, from [`Event::with_fret_diagram`]
     ///
     /// [`Event::with_chord_name`]: crate::Event::with_chord_name
+    /// [`Event::with_fret_diagram`]: crate::Event::with_fret_diagram
     pub events: Vec<Event>,
+}
+
+impl ChordLine {
+    fn has_diagrams(&self) -> bool {
+        self.events
+            .iter()
+            .any(|event| matches!(event.chord_label(), Some(ChordLabel::Diagram(_))))
+    }
 }
 
 /// Staves played at the same time
@@ -54,6 +67,8 @@ pub struct Score {
     pub groups: Vec<StaffGroup>,
     /// From the top down, those of each staff too
     pub chord_lines: Vec<ChordLine>,
+    /// From the top down, those of each staff too
+    pub figure_lines: Vec<FigureLine>,
 }
 
 impl Score {
@@ -115,16 +130,25 @@ impl Score {
     /// The score as it is played, which is what musicians need: what is between repeat signs is
     /// written out as often as it is played, in every staff
     pub fn unfolded(&self) -> Score {
+        let passages = self.passages();
         let mut staves: Vec<Staff> = Vec::new();
         for staff in &self.staves {
+            // One for a part of the music does not have the repeats of the others
+            let events = match staff.starts_at {
+                Some(_) => played_chords(&staff.events, &passages),
+                None => unfolded(&staff.events),
+            };
             staves.push(Staff {
-                events: unfolded(&staff.events),
+                events,
+                starts_at: None,
                 ..staff.clone()
             });
         }
-        let passages = self.passages();
         let mut chord_lines: Vec<ChordLine> = Vec::new();
         for line in &self.chord_lines {
+            if line.has_diagrams() {
+                continue;
+            }
             chord_lines.push(ChordLine {
                 staff: line.staff,
                 is_under: line.is_under,
@@ -134,6 +158,8 @@ impl Score {
         Score {
             staves,
             chord_lines,
+            // Those are only to be seen
+            figure_lines: Vec::new(),
             ..self.clone()
         }
     }
@@ -142,8 +168,9 @@ impl Score {
     /// another as they are played; empty without staves
     pub fn passages(&self) -> Vec<Passage> {
         for staff in &self.staves {
-            // A row of dynamics does not need to have the repeats of the others
-            if staff.kind != StaffKind::Dynamics {
+            // A row of dynamics does not need to have the repeats of the others, and a staff for a
+            // part of the music has none
+            if staff.kind != StaffKind::Dynamics && staff.starts_at.is_none() {
                 return passages(&staff.events);
             }
         }

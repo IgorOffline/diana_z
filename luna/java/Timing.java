@@ -256,6 +256,32 @@ public final class Timing {
           .build();
     }
 
+    /** The same in the same tuplets, but it is the last note of them or not, as these say */
+    Length withTupletEnds(boolean isLast, boolean isInnerLast) {
+      return new Length.Builder()
+          .duration(duration)
+          .dots(dots)
+          .times(times)
+          .parts(parts)
+          .tuplet(withEnd(tuplet, isLast))
+          .innerTuplet(withEnd(innerTuplet, isInnerLast))
+          .exactTicks(exactTicks)
+          .build();
+    }
+
+    private static Optional<Tuplet> withEnd(Optional<Tuplet> tuplet, boolean isLast) {
+      if (!tuplet.isPresent()) {
+        return tuplet;
+      }
+      return Optional.of(
+          new Tuplet.Builder()
+              .notes(tuplet.get().notes)
+              .normal(tuplet.get().normal)
+              .isLast(isLast)
+              .isPart(tuplet.get().isPart)
+              .build());
+    }
+
     int ticks() {
       return exactTicks > 0 ? exactTicks : inTuplets(writtenTicks() * times / parts);
     }

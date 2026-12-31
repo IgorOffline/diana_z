@@ -1,4 +1,4 @@
-use crate::{Accidental, Duration, Technique};
+use crate::{Accidental, Color, Duration, FretDiagram, Technique};
 
 /// Words of one style over or under a note, with a space before the next ones; or a group of such
 /// parts, for example in a box
@@ -17,6 +17,10 @@ pub struct TextPart {
     /// For a line or column it is how far its words or lines are apart, and for other groups the
     /// size of the letters around them
     pub size: i8,
+    /// The grid of a [`TextKind::Diagram`]; None for all others
+    pub diagram: Option<FretDiagram>,
+    /// None for that of what is around it
+    pub color: Option<Color>,
 }
 
 /// What a [`TextPart`] is: words, or how the parts of a group are together
@@ -46,6 +50,8 @@ pub enum TextKind {
     /// Between parentheses that are as high as they are
     Parentheses,
     Sign(TextSign),
+    /// Where the fingers go: its nut is on the line that the words stand on
+    Diagram,
     /// A note such as the dotted quarter of a tempo
     Note {
         duration: Duration,
@@ -79,6 +85,8 @@ impl TextPart {
             is_italic: false,
             is_dynamic: false,
             size: 0,
+            diagram: None,
+            color: None,
         }
     }
 
@@ -92,6 +100,13 @@ impl TextPart {
 
     pub fn sign(sign: TextSign) -> TextPart {
         TextPart::group(TextKind::Sign(sign), Vec::new())
+    }
+
+    pub fn diagram(diagram: FretDiagram) -> TextPart {
+        TextPart {
+            diagram: Some(diagram),
+            ..TextPart::group(TextKind::Diagram, Vec::new())
+        }
     }
 
     pub fn note(duration: Duration, dots: u8, is_stem_up: bool) -> TextPart {
@@ -115,6 +130,11 @@ impl TextPart {
 
     pub fn dynamic(mut self) -> TextPart {
         self.is_dynamic = true;
+        self
+    }
+
+    pub fn with_color(mut self, color: Color) -> TextPart {
+        self.color = Some(color);
         self
     }
 

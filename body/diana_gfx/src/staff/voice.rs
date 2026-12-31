@@ -11,12 +11,14 @@ use super::beam::own_stem_length;
 use super::grace::{GraceGroup, GracePlace};
 use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign};
 use super::line::LineGroup;
+use super::merge::Merging;
 use super::placed::PlacedEvent;
 use super::rest::rest_glyph;
 use super::size::rest_scale;
 use super::trill_head::has_same_line;
 use super::{Part, System};
 use crate::Engraver;
+use crate::smufl;
 pub(super) use shift::lower_voice_dots;
 use shift::{place_dots, shift};
 
@@ -78,7 +80,8 @@ impl Engraver {
             }
             let sounding = sounding_on(part, tick, staff);
             let lines = system.lines_of(staff);
-            let on_staff = self.layouts(lines, &on_staff, &sounding, graces, written)?;
+            let merging = system.merges.at(staff, tick);
+            let on_staff = self.layouts(lines, &on_staff, &sounding, merging, graces, written)?;
             for (layout, on_staff) in layouts.iter_mut().zip(on_staff) {
                 if on_staff.is_some() {
                     *layout = on_staff;
@@ -94,10 +97,11 @@ impl Engraver {
         lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
         sounding: &[&PlacedEvent],
+        merging: Merging,
         mut graces: GraceGroup,
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
-        let mut layouts = self.layouts_without_graces(lines, placed, sounding, written)?;
+        let mut layouts = self.layouts_without_graces(lines, placed, sounding, merging, written)?;
         let mut reach = 0.0_f32;
         let mut places: Vec<f32> = Vec::new();
         for layout in &layouts {
@@ -120,6 +124,7 @@ impl Engraver {
         lines: LineGroup,
         placed: &[Option<&PlacedEvent>],
         sounding: &[&PlacedEvent],
+        merging: Merging,
         written: &mut AccidentalMemory,
     ) -> Option<Vec<Option<Layout>>> {
         let before = written.clone();
@@ -150,7 +155,7 @@ impl Engraver {
         for &placed in sounding {
             going_on.push(self.layout(lines, placed.clone(), &mut before.clone())?);
         }
-        self.make_room(lines, &mut layouts, &going_on)?;
+        self.make_room(lines, &mut layouts, &going_on, merging)?;
         Some(layouts)
     }
 
@@ -160,6 +165,7 @@ impl Engraver {
         lines: LineGroup,
         layouts: &mut [Option<Layout>],
         going_on: &[Layout],
+        merging: Merging,
     ) -> Option<()> {
         let mut notes: Vec<&mut Layout> = Vec::new();
         let mut rests: Vec<&mut Layout> = Vec::new();
@@ -190,7 +196,7 @@ impl Engraver {
         if notes.len() < 2 {
             return Some(());
         }
-        self.stand_aside(&mut notes)?;
+        self.stand_aside(&mut notes, merging)?;
         place_dots(&mut notes);
         self.place_shared_plucks(lines, &mut notes)?;
         self.place_shared_trill_heads(lines, &mut notes)?;
@@ -211,7 +217,7 @@ impl Engraver {
     /// Moves notes to the right, so that no heads or stems touch: the first and the second voice
     /// make room for each other, and then the third one stands to the right of these two, and the
     /// fourth one to the left; a \\shiftOn or the like changes who is next to whom
-    fn stand_aside(&self, notes: &mut [&mut Layout]) -> Option<()> {
+    fn stand_aside(&self, notes: &mut [&mut Layout], merging: Merging) -> Option<()> {
         let mut up: Vec<usize> = Vec::new();
         let mut down: Vec<usize> = Vec::new();
         for (index, note) in notes.iter().enumerate() {
@@ -225,8 +231,10 @@ impl Engraver {
         up.sort_by_key(|&index| place_aside(notes[index]));
         down.sort_by_key(|&index| place_aside(notes[index]));
         if let (Some(&up), Some(&down)) = (up.first(), down.first()) {
-            let shift = shift(notes[up], notes[down]);
-            if shift > 0.0 {
+            let shift = shift(notes[up], notes[down], merging);
+            if shift == 0.0 {
+                notes[up].x = self.merge(notes, up, down)?;
+            } else if shift > 0.0 {
                 notes[up].x = shift * self.head_width(&notes[down].placed.event)?;
             } else {
                 notes[down].x = -shift * self.head_width(&notes[up].placed.event)?;
@@ -258,6 +266,45 @@ impl Engraver {
         Some(())
     }
 
+    /// Leaves the heads out that both of these notes have, for one of the two, and all its dots at
+    /// them: those of the shorter one, or else of the one with fewer dots, when they differ. Returns
+    /// how far the one with its stem up moves to the right, so that this stem touches a wider head
+    fn merge(&self, notes: &mut [&mut Layout], up: usize, down: usize) -> Option<f32> {
+        let up_length = notes[up].placed.event.length();
+        let down_length = notes[down].placed.event.length();
+        let up_glyph = smufl::notehead(up_length.duration);
+        let down_glyph = smufl::notehead(down_length.duration);
+        if up_glyph == down_glyph && up_length.dots == down_length.dots {
+            return Some(0.0);
+        }
+        let is_up_left_out = if up_glyph == down_glyph {
+            up_length.dots < down_length.dots
+        } else {
+            up_length.duration.beams() > down_length.duration.beams()
+        };
+        let (left_out, kept) = if is_up_left_out {
+            (up, down)
+        } else {
+            (down, up)
+        };
+        let mut shared: Vec<i32> = Vec::new();
+        for head in &notes[kept].heads {
+            shared.push(head.position);
+        }
+        let mut has_shared = false;
+        for head in &mut notes[left_out].heads {
+            if shared.contains(&head.position) {
+                head.is_merged = true;
+                has_shared = true;
+            }
+        }
+        if !has_shared || !is_up_left_out || up_glyph == down_glyph {
+            return Some(0.0);
+        }
+        let wider = self.head_width(&notes[down].placed.event)?;
+        Some((wider - self.head_width(&notes[up].placed.event)?).max(0.0))
+    }
+
     /// Moves a rest away from these notes of the other voices, by whole spaces while it is on the
     /// staff
     fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&Layout]) -> Option<()> {
@@ -276,14 +323,17 @@ impl Engraver {
             let last = note.heads.len() - 1;
             let nearest = note.heads[if is_above { last } else { 0 }].position - middle;
             let mut end = toward * nearest as f32 + REST_FROM_HEAD;
-            if note.stem_up == is_above && event.length().duration.has_stem() {
+            // One that looks like the only voice may have its stem on this side, but well before
+            // the rest
+            let has_stem_here = note.stem_up == is_above && !event.is_alone();
+            if has_stem_here && event.length().duration.has_stem() {
                 let flags = event.length().duration.beams();
-                let stem = 2.0 * own_stem_length(flags, event.tremolo_lines());
+                let stem = 2.0 * own_stem_length(flags, event.tremolo_lines()) / lines.spread;
                 end = toward * nearest as f32 + stem + REST_FROM_STEM;
             }
             least = least.max(end);
         }
-        least += 2.0 * toward_notes / lines.space;
+        least += 2.0 * toward_notes / (lines.spread * lines.space);
         let mut position = rest.rest_position.abs().max(least.ceil() as i32);
         // On the staff it stays between the same lines
         if position <= middle + 1 && (position - rest.rest_position.abs()) % 2 != 0 {
@@ -309,7 +359,7 @@ impl Engraver {
                 } else {
                     own_scale * own.y_max - other_scale * other.y_min
                 };
-                let away = 2 * (height / lines.space).ceil() as i32;
+                let away = 2 * (height / (lines.spread * lines.space)).ceil() as i32;
                 let toward = rests[index].rest_position.signum();
                 rests[index].rest_position = rests[inner].rest_position + toward * away;
             }

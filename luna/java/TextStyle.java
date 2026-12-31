@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import java.util.Optional;
 import luna.Marking.TextPart;
 import org.antlr.v4.runtime.Token;
 
@@ -19,6 +20,9 @@ final class TextStyle {
   boolean isSmallCapitals;
 
   int size;
+
+  /** That of a \with-color, such as Color::new(..) */
+  Optional<String> color = Optional.empty();
 
   /** How many steps farther than usual lines and words are apart, which only \fontsize changes */
   int distance;
@@ -45,6 +49,7 @@ final class TextStyle {
     style.isSmallCapitals = isSmallCapitals;
     style.size = size;
     style.distance = distance;
+    style.color = color;
     return style;
   }
 
@@ -104,11 +109,18 @@ final class TextStyle {
                 + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic,"
                 + " \\normal-weight, \\upright, \\smallCaps, \\tiny, \\small, \\normalsize,"
                 + " \\large, \\huge, \\smaller, \\larger, \\fontsize #3, \\super, \\sub,"
-                + " \\underline, \\box, \\rounded-box, \\circle, \\parenthesize, \\center-align,"
-                + " \\line, \\concat, \\column, \\left-column, \\center-column or"
-                + " \\right-column, or signs such as \\sharp, \\flat, \\note { 4. } #1 and"
-                + " \\musicglyph \"scripts.segno\"");
+                + " \\underline, \\with-color \"red\", \\box, \\rounded-box, \\circle,"
+                + " \\parenthesize, \\center-align, \\line, \\concat, \\column, \\left-column,"
+                + " \\center-column or \\right-column, or signs such as \\sharp, \\flat, \\note {"
+                + " 4. } #1 and \\musicglyph \"scripts.segno\"");
     }
+  }
+
+  /** The same in the color of a \with-color "red" */
+  TextStyle withColor(MarkupCommand command) {
+    TextStyle style = copy();
+    style.color = Optional.of(ColorName.rust(command.text, command.token));
+    return style;
   }
 
   private TextStyle withSize(int other) {
@@ -165,6 +177,7 @@ final class TextStyle {
         .isItalic(isItalic)
         .isDynamic(isDynamic)
         .size(size)
-        .build();
+        .build()
+        .colored(color);
   }
 }

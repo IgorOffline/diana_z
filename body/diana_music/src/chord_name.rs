@@ -1,4 +1,11 @@
-use crate::{Accidental, Duration, Event, Length, Passage};
+use crate::{Accidental, Duration, Event, FretDiagram, Length, Passage};
+
+/// What a line of chords has at one of them: its name, or a grid that shows where the fingers go
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ChordLabel {
+    Name(ChordName),
+    Diagram(FretDiagram),
+}
 
 /// How a chord is named over or under a staff, such as Dm⁷ or C/E; one without a root is N.C., for
 /// no chord
@@ -91,8 +98,9 @@ impl ChordName {
     }
 }
 
-/// The chords as they are played, one passage after another: a chord that a passage ends in is
-/// cut there, and where a passage starts in a chord, it is not struck again
+/// The chords, or the notes of a staff for a part of the music, as they are played, one passage
+/// after another: a chord that a passage ends in is cut there, and where a passage starts in a
+/// chord, it is not struck again
 pub(crate) fn played_chords(events: &[Event], passages: &[Passage]) -> Vec<Event> {
     let mut played: Vec<Event> = Vec::new();
     for passage in passages {

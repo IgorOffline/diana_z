@@ -358,7 +358,11 @@ impl Engraver {
         let letters = NUMBER_SCALE * system.lines.space;
         let size = size_of(font, &digits, letters)?;
         let top_line = system.top_line(system.top());
-        let over = if system.groups.starts_with_bracket(system.top()) {
+        let over = if system
+            .groups
+            .at_start(system)
+            .starts_with_bracket(system.top())
+        {
             OVER_BRACKET
         } else {
             OVER_TOP_LINE

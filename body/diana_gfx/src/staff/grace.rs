@@ -4,6 +4,7 @@
 mod column;
 mod note;
 
+use super::ink::Ink;
 use diana_music::{BeamGroup, BeamPlace, Event, Length, Pitch, Side, Technique};
 
 use super::System;
@@ -133,9 +134,9 @@ impl GraceLayout {
                 right: left + SCALE * note.head_width,
                 dynamic: note.event.dynamic(),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
-                hides_dynamic: false,
+                dynamic_ink: Ink::PLAIN,
                 hairpin: HairpinStyle::of(&note.event),
-                hides_hairpin: false,
+                hairpin_ink: Ink::PLAIN,
                 hairpin_side: note.event.side(diana_music::Sign::Hairpin),
                 ends_hairpin: note.event.ends_hairpin(),
                 texts_over: note.event.texts_over().to_vec(),

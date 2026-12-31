@@ -22,7 +22,7 @@ public class LunaFileTest : LunaTranslatorTest
         "% a {\nmusic a %{ b %} { d }\nmusic a { d } %", "3:1: 'a' already defined on line 2")]
     [TestCase("%{ music a { d }", "1:1: this %{ comment never ends: close it with %}")]
     [TestCase("music a { d }\nmusic a { d }", "2:1: 'a' already defined on line 1")]
-    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score', LANGUAGE}")]
+    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score', LANGUAGE, STORE_SHAPE}")]
     [TestCase(
         @"score s << \new Staff { d4 r } >>",
         """
@@ -42,6 +42,7 @@ public class LunaFileTest : LunaTranslatorTest
                         time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                         pickup: None,
                         verses_over: 0,
+                        starts_at: None,
                         events: vec![
                             Event::note(Pitch::new(Letter::D, Accidental::Natural, 3), Length::new(Duration::Quarter, 0)),
                             Event::rest(Length::new(Duration::Quarter, 0)),
@@ -51,6 +52,7 @@ public class LunaFileTest : LunaTranslatorTest
                 pianos: Vec::new(),
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
+                figure_lines: Vec::new(),
             }
         }
 

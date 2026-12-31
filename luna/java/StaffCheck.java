@@ -2,6 +2,7 @@ package luna;
 
 import compiler.CompileError;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,9 @@ final class StaffCheck {
     if (item.staffLook.isPresent()) {
       return Optional.<ParserRuleContext>of(item.staffLook.get().ctx);
     }
+    if (item.headMerge.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.headMerge.get());
+    }
     if (item.instrument.isPresent()) {
       return Optional.<ParserRuleContext>of(item.instrument.get());
     }
@@ -41,6 +45,9 @@ final class StaffCheck {
     if (item.beamChange.isPresent() && BeamReader.isForStaff(item.beamChange.get())) {
       return Optional.<ParserRuleContext>of(item.beamChange.get());
     }
+    if (item.tabChange.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.tabChange.get());
+    }
     if (item.clef.isPresent()) {
       return Optional.<ParserRuleContext>of(item.clef.get());
     }
@@ -51,25 +58,28 @@ final class StaffCheck {
   }
 
   /** \change Staff = "left" -> the place of that staff in the score, from 0 */
-  static int place(LunaParser.StaffChangeContext change, StaffSetup settings) {
-    if (!settings.places.containsKey(change.name.getText())) {
+  static int place(StaffMove change, StaffSetup settings) {
+    if (!settings.places.containsKey(change.name())) {
       throw CompileError.at(
-          change.name,
-          "no staff is called "
-              + change.name.getText()
+          change.place(),
+          (change.isAuto() ? "this \\autoChange needs two staves, but " : "")
+              + "no staff is called "
+              + change.name()
               + ": name it in the same score, as in \\new Staff = "
-              + change.name.getText()
+              + change.name()
               + " { }");
     }
     if (settings.isForDrums
         || settings.isRhythmic
         || settings.isDynamics
-        || settings.stavesWithoutPitches.contains(change.name.getText())) {
+        || settings.tuning.isPresent()
+        || settings.stavesWithoutPitches.contains(change.name())) {
       throw CompileError.at(
-          change,
-          "a voice cannot go to or from a \\new DrumStaff, \\new RhythmicStaff or \\new Dynamics");
+          change.start,
+          "a voice cannot go to or from a \\new DrumStaff, \\new RhythmicStaff, \\new TabStaff or"
+              + " \\new Dynamics");
     }
-    return settings.places.get(change.name.getText());
+    return settings.places.get(change.name());
   }
 
   /** A \key and a \clef are allowed where only the rhythm counts, and cannot be seen */
@@ -166,9 +176,6 @@ final class StaffCheck {
     if (item.barline.isPresent()) {
       all.add(item.barline.get());
     }
-    if (item.staffChange.isPresent()) {
-      all.add(item.staffChange.get());
-    }
     if (item.jumpSign.isPresent()) {
       all.add(item.jumpSign.get());
     }
@@ -185,6 +192,9 @@ final class StaffCheck {
       return firstStart(item.smallNotes.get());
     }
     List<Optional<Token>> tokens = new ArrayList<Optional<Token>>();
+    if (item.staffChange.isPresent()) {
+      tokens.add(Optional.of(item.staffChange.get().start));
+    }
     tokens.add(item.cadenza);
     tokens.add(item.breath);
     tokens.add(item.fine);
@@ -255,6 +265,48 @@ final class StaffCheck {
   }
 
   /**
+   * Nothing is played after an \autoChange in its voice, as it would not be clear on which staff;
+   * and where one is the first thing in its staff, the staves that it goes to must be there already
+   */
+  static void checkAutoChanges(List<Item> items, StaffSetup settings) {
+    Optional<Token> ended = Optional.empty();
+    for (Item item : items) {
+      if (item.startsAutoChange.isPresent() && item.isFirstOfStaff) {
+        checkHasStaves(item.startsAutoChange.get(), settings);
+      }
+      if (item.isVoicesEdge && !item.isSameVoice) {
+        ended = Optional.empty();
+      }
+      for (List<Item> voice : item.wholeVoices) {
+        checkAutoChanges(voice, settings);
+      }
+      if (item.event.isPresent() && ended.isPresent()) {
+        throw CompileError.at(
+            ended.get(),
+            "this \\autoChange must be the last thing in its voice: write the notes after it in its"
+                + " { } too");
+      }
+      if (item.endsAutoChange.isPresent()) {
+        ended = item.endsAutoChange;
+      }
+    }
+  }
+
+  private static void checkHasStaves(Token start, StaffSetup settings) {
+    for (String name : Arrays.asList("\"up\"", "\"down\"")) {
+      Optional<Integer> place = Optional.ofNullable(settings.places.get(name));
+      if (place.isPresent() && place.get() > settings.index) {
+        throw CompileError.at(
+            start,
+            "something must come before this \\autoChange in its staff, as the staff called "
+                + name
+                + " is not there yet: write a \\clef or \\key first, as in { \\clef treble"
+                + " \\autoChange { d'4 b } }");
+      }
+    }
+  }
+
+  /**
    * A \change Staff needs a note or rest after it in the same voice; and what belongs to a staff,
    * and not to its notes, is in the music of that staff
    *
@@ -263,7 +315,7 @@ final class StaffCheck {
   static void checkStaffChanges(List<Item> items, int staff, StaffSetup settings) {
     int around = staff;
     int last = staff;
-    Optional<LunaParser.StaffChangeContext> change = Optional.empty();
+    Optional<StaffMove> change = Optional.empty();
     Optional<Token> tie = Optional.empty();
     for (Item item : items) {
       if (item.staffChange.isPresent()) {
@@ -276,7 +328,7 @@ final class StaffCheck {
         around = staff;
       } else if (item.isVoicesEdge && !item.isSameVoice) {
         if (change.isPresent()) {
-          throw nothingFollows(change.get());
+          throw nothingFollows(change.get().start);
         }
         staff = around;
       } else if (item.event.isPresent()) {
@@ -293,7 +345,7 @@ final class StaffCheck {
       }
     }
     if (change.isPresent()) {
-      throw nothingFollows(change.get());
+      throw nothingFollows(change.get().start);
     }
   }
 
@@ -546,8 +598,11 @@ final class StaffCheck {
 
   /** Such as a \key, \clef, \ottava or \time at the end of a staff */
   static CompileError nothingFollows(ParserRuleContext last) {
+    return nothingFollows(last.start);
+  }
+
+  private static CompileError nothingFollows(Token last) {
     return CompileError.at(
-        last,
-        "nothing is played after this " + last.start.getText() + ": a note or rest must follow");
+        last, "nothing is played after this " + last.getText() + ": a note or rest must follow");
   }
 }

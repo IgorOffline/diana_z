@@ -8,6 +8,12 @@ pub enum StaffKind {
     /// So many lines, without a clef, a key or accidentals, and with all notes in the middle: only
     /// their rhythm can be seen, but they sound as high as they are
     Rhythmic(u8),
+    /// A line for each of so many strings, with the frets of the notes on them instead of heads; it
+    /// shows neither how long they are nor most signs at them, but they sound the same
+    Tab(u8),
+    /// The same, but with stems, beams, dots, rests, ties and signs around the notes; it still has
+    /// no key, no accidentals and no fingers
+    FullTab(u8),
     /// No lines at all, only a row of signs such as dynamics and words next to the other staves:
     /// all of its events are skips, and nothing of it is played
     Dynamics,
@@ -30,7 +36,16 @@ impl StaffKind {
         match self {
             StaffKind::Usual => None,
             StaffKind::Lines(count) | StaffKind::Rhythmic(count) => Some(count),
+            StaffKind::Tab(_) | StaffKind::FullTab(_) => self.string_count(),
             StaffKind::Dynamics => Some(0),
+        }
+    }
+
+    /// How many strings its lines are; None for notes with heads
+    pub fn string_count(self) -> Option<u8> {
+        match self {
+            StaffKind::Tab(count) | StaffKind::FullTab(count) => Some(count),
+            _ => None,
         }
     }
 }

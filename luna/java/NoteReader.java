@@ -4,7 +4,9 @@ import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import luna.Marking.MarkGroup;
 import luna.Marking.NoteFinger;
 import luna.Marking.NotePluck;
@@ -39,6 +41,7 @@ final class NoteReader {
     item.event.get().marks.notesInParentheses.addAll(last.notesInParentheses);
     item.event.get().marks.crosses.addAll(last.crosses);
     item.event.get().marks.hiddenHeads.addAll(last.hiddenHeads);
+    item.event.get().marks.headColors.putAll(last.headColors);
   }
 
   /** fis'4. -> F#4, a dotted quarter */
@@ -127,6 +130,7 @@ final class NoteReader {
     List<Integer> inParentheses = new ArrayList<Integer>();
     List<Integer> crosses = new ArrayList<Integer>();
     List<Integer> hidden = new ArrayList<Integer>();
+    Map<Integer, String> colors = new TreeMap<Integer, String>();
     List<Integer> tied = new ArrayList<Integer>();
     List<Token> ties = new ArrayList<Token>();
     for (LunaParser.ChordNoteContext note : ctx.chordNote()) {
@@ -182,6 +186,10 @@ final class NoteReader {
       checkOnlyOne(note.PARENTHESIZE());
       checkOnlyOne(note.CROSS());
       checkOnlyOne(note.HIDE_HEAD());
+      checkOnlyOne(note.TWEAK_COLOR());
+      if (!note.TWEAK_COLOR().isEmpty()) {
+        colors.put(pitches.size(), ColorName.rust(note.TWEAK_COLOR(0).getSymbol()));
+      }
       if (!note.PARENTHESIZE().isEmpty()) {
         inParentheses.add(pitches.size());
       }
@@ -236,6 +244,7 @@ final class NoteReader {
     reader.lastNotesMarks = reader.lastChordMarks;
     item.event.get().marks.crosses.addAll(crosses);
     item.event.get().marks.hiddenHeads.addAll(hidden);
+    item.event.get().marks.headColors.putAll(colors);
     item.event.get().marks.notesInParentheses.addAll(inParentheses);
     item.event.get().marks.harmonics.addAll(harmonics);
     item.event.get().marks.tiedNotes.addAll(tied);
@@ -293,6 +302,10 @@ final class NoteReader {
     return Optional.of(tie);
   }
 
+  private String inRetrograde() {
+    return reader.retrogradesAround > 0 ? " in this \\retrograde" : "";
+  }
+
   /** c4-. 8 -> the same note as an eighth, without the dot; after a chord it is the same chord */
   Item sameNote(LunaParser.SameNoteContext ctx) {
     if (reader.lastTempoWords.isPresent()
@@ -305,7 +318,8 @@ final class NoteReader {
     if (!reader.lastNotes.isPresent()) {
       throw CompileError.at(
           ctx,
-          "a length alone repeats the last note or chord, as in c4 8, but there is none before it");
+          "a length alone repeats the last note or chord, as in c4 8, but there is none before it"
+              + inRetrograde());
     }
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.getText());
     if (reader.lastNotes.get().size() > 1) {
@@ -325,7 +339,9 @@ final class NoteReader {
   Item sameChord(LunaParser.SameChordContext ctx) {
     if (!reader.lastChord.isPresent()) {
       throw CompileError.at(
-          ctx, "a q repeats the last chord, as in <c e g>4 q, but there is none before it");
+          ctx,
+          "a q repeats the last chord, as in <c e g>4 q, but there is none before it"
+              + inRetrograde());
     }
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.SAME_CHORD().getText());
     refuseNoteMarks(ctx.mark());

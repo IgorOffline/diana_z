@@ -15,6 +15,9 @@ public class InstrumentTest : MusicTest
         @"\chords { c1 } \new Staff \with { midiInstrument = ""violin"" } { c'1 }"
             + @" \new Staff { d'1 }",
         "1: (instrument 40) 60, 2: 62, 3: 60 64 67")]
+    // Grids that show where the fingers go are only to be seen
+    [TestCase(
+        @"\new FretBoards { <c e g>1 } \chords { c1 } \new Staff { d'1 }", "1: 62, 2: 60 64 67")]
     // Dynamics on a line of their own have no channel, and are not heard
     [TestCase(
         @"\new Staff { c'1 } \new Dynamics { s1\p } \new Staff { d'1 }", "1: 60, 2: 62")]
@@ -23,6 +26,13 @@ public class InstrumentTest : MusicTest
     [TestCase(
         @"\new RhythmicStaff \with { midiInstrument = ""woodblock"" } { c'4 }",
         "1: (instrument 115) 60")]
+    // A staff for strings sounds as it is written; a held note is struck once there too
+    [TestCase(@"\new TabStaff { c4~ c <e g>2 }", "1: 48 52 55")]
+    [TestCase(
+        @"\new TabStaff \with { stringTunings = #bass-tuning midiInstrument = ""violin"" } { e,,1"
+            + " }",
+        "1: (instrument 40) 28")]
+    [TestCase(@"\new TabStaff { \tabFullNotation c4~ c r <e g> }", "1: 48 52 55")]
     // Notes that go to another staff sound like that one
     [TestCase(
         @"\new Staff = ""a"" \with { midiInstrument = ""violin"" } { c'2 }"

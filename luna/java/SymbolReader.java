@@ -93,6 +93,8 @@ final class SymbolReader {
     CLEFS.put("subbass", "SUBBASS");
     CLEFS.put("percussion", "PERCUSSION");
     CLEFS.put("varpercussion", "PERCUSSION_BOX");
+    // Only on a \new TabStaff, which has no other one
+    CLEFS.put("tab", "TAB");
 
     MODES.put("\\major", "Major");
     MODES.put("\\ionian", "Major");

@@ -49,6 +49,13 @@ final class ChordModeReader {
         items.add(Item.chordStyle(chord.start));
         continue;
       }
+      if (Tree.has(chord.tabChange())) {
+        if (!reader.isInFretBoards) {
+          throw ChordShape.onlyInFretBoards(chord.start);
+        }
+        items.add(Item.tabChange(chord.tabChange()));
+        continue;
+      }
       ParserRuleContext root = !Tree.has(chord.pitch()) ? chord : chord.pitch();
       Length length = reader.pitchReader.length(chord.length(), root, root.start.getText());
       MarkTokenGroup tokens = new MarkTokenGroup();
@@ -65,6 +72,13 @@ final class ChordModeReader {
   }
 
   private Item chordOf(LunaParser.ChordEventContext ctx, Length length, MarkTokenGroup tokens) {
+    if (reader.turn.isPresent()) {
+      throw CompileError.at(
+          ctx,
+          "a \\chordmode inside "
+              + reader.turn.get().command.getText()
+              + " is not supported: write out the notes of this chord, as in <c e g>4");
+    }
     List<Pitch> pitches = new ArrayList<Pitch>();
     for (Pitch pitch : ChordReader.pitches(ctx)) {
       pitches.add(reader.pitchReader.transposed(pitch, ctx.pitch().NOTE_NAME().getSymbol()));
@@ -88,11 +102,17 @@ final class ChordModeReader {
     return item;
   }
 
-  /** What has a place among the names of chords, in which a repeat is only written out */
-  static void checkInChordNames(LunaParser.EventContext event) {
+  /**
+   * What has a place among the names of chords, in which a repeat is only written out
+   *
+   * @param isInFretBoards whether they are grids, which can have fingers and strings
+   */
+  static void checkInChordNames(LunaParser.EventContext event, boolean isInFretBoards) {
     ParserRuleContext what = (ParserRuleContext) event.getChild(0);
     List<LunaParser.MarkContext> marks = what.getRuleContexts(LunaParser.MarkContext.class);
-    if (!marks.isEmpty()) {
+    if (isInFretBoards) {
+      FretBoardReader.checkMarks(marks);
+    } else if (!marks.isEmpty()) {
       throw CompileError.at(
           marks.get(0), "the names of chords have no signs: write this one at a note of a staff");
     }
@@ -101,6 +121,12 @@ final class ChordModeReader {
           event,
           "the names of chords follow the repeats of the staves: write them once here, or use"
               + " \\repeat unfold");
+    }
+    if (Tree.has(event.tabChange()) && Tree.has(event.tabChange().SHAPES())) {
+      if (!isInFretBoards) {
+        throw ChordShape.onlyInFretBoards(event.start);
+      }
+      return;
     }
     boolean isChord =
         Tree.has(event.note())
@@ -118,11 +144,18 @@ final class ChordModeReader {
             || Tree.has(event.transpose())
             || Tree.has(event.tuplet())
             || Tree.has(event.scaled())
+            || Tree.has(event.tagged())
+            || Tree.has(event.filtered())
+            || Tree.has(event.retrograde())
+            || Tree.has(event.inversion())
+            || Tree.has(event.modal())
             || Tree.has(event.named());
     if (!isChord && !isAround && !Tree.has(event.barCheck()) && !Tree.has(event.chordStyle())) {
       throw CompileError.at(
           event,
-          "a \\new ChordNames has only chords such as <c e g>1 or \\chordmode { c1 g:7 }, notes, r"
+          "a \\new "
+              + (isInFretBoards ? "FretBoards" : "ChordNames")
+              + " has only chords such as <c e g>1 or \\chordmode { c1 g:7 }, notes, r"
               + " for no chord, s for nothing, and bar checks |: write anything else in a staff");
     }
   }

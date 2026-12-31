@@ -419,7 +419,11 @@ public partial class LunaLineTest
             @"1:13: this \stopTextSpan ends nothing: an earlier note needs a \startTextSpan,"
                 + @" like d4\tweak bound-details.left.text ""rit."" \startTextSpan"
                 + @" e\stopTextSpan"),
-        new TestCaseData(@"c4\tweak color ""red"" \startTextSpan", @"1:13: '\tweak'" + NotInMusic),
+        new TestCaseData(
+            @"c4\tweak font-size \startTextSpan",
+            @"1:13: a \tweak is only for the color of a note, chord or rest, as in \tweak color"
+                + @" ""red"" c4, or for words with a line, as in"
+                + @" d4\tweak bound-details.left.text ""rit."" \startTextSpan"),
     };
 
     [TestCaseSource(nameof(WordsWithADashedLineCases))]

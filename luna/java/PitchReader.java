@@ -5,6 +5,7 @@ import compiler.Tree;
 import java.util.List;
 import java.util.Optional;
 import luna.Marking.TextPart;
+import luna.Music.Interval;
 import luna.Music.Pitch;
 import luna.Sheet.Key;
 import luna.Timing.Length;
@@ -49,6 +50,30 @@ final class PitchReader {
     return transposed(SymbolReader.pitch(ctx, octave), ctx.NOTE_NAME().getSymbol());
   }
 
+  /** \octaveCheck c' in a \relative: a c without marks must be this one here; it moves nothing */
+  void checkOctave(LunaParser.OctaveCheckContext ctx) {
+    if (!reader.previous.isPresent()) {
+      throw CompileError.at(
+          ctx,
+          "an \\octaveCheck is only for a \\relative, where the octave of a note depends on the one"
+              + " before it");
+    }
+    Pitch expected = SymbolReader.absolute(ctx.pitch());
+    int away = expected.steps() - reader.previous.get();
+    if (Math.abs(away) > 3) {
+      int marks = away > 0 ? (away + 3) / 7 : (3 - away) / 7;
+      throw CompileError.at(
+          ctx,
+          "the notes before this "
+              + TokenCheck.written(ctx)
+              + " have gone to another octave: they are "
+              + marks
+              + (marks == 1 ? " octave" : " octaves")
+              + (away > 0 ? " lower" : " higher")
+              + " than it says");
+    }
+  }
+
   /** The names of drums are only in a \drummode, on a drum staff, and there are no others */
   private void checkName(LunaParser.PitchContext ctx) {
     boolean isDrum = DrumReader.isDrum(ctx);
@@ -73,20 +98,34 @@ final class PitchReader {
     }
   }
 
-  /** The pitch written there, moved by every \transpose around it */
+  /** The pitch written there, moved by every \transpose, \inversion and so on around it */
   Pitch transposed(Pitch written, Token name) {
-    int accidental = written.accidentalAfter(reader.transposed);
+    Pitch moved = moved(written, reader.transposed, name, "\\transpose");
+    Optional<PitchTurn> turn = reader.turn;
+    while (turn.isPresent()) {
+      moved = turn.get().turned(moved, name);
+      turn = turn.get().around;
+    }
+    return moved;
+  }
+
+  /**
+   * @param command what moves it, for the error when no accidental is enough
+   */
+  static Pitch moved(Pitch written, Interval interval, Token name, String command) {
+    int accidental = written.accidentalAfter(interval);
     if (Math.abs(accidental) > Music.MOST_QUARTER_TONES) {
       throw CompileError.at(
           name,
-          "\\transpose gives this "
+          command
+              + " gives this "
               + name.getText()
               + " "
               + Pitch.signs(accidental)
               + ", but a note has at most 2: transpose to the same pitch by another name, such as"
               + " des for cis");
     }
-    return written.movedBy(reader.transposed);
+    return written.movedBy(interval);
   }
 
   /** The same for a note, which may be followed by others that are as long: c4*2/3 d e */
@@ -167,7 +206,14 @@ final class PitchReader {
     Key key = SymbolReader.key(ctx);
     Pitch tonic =
         new Pitch.Builder().letter(key.letter).accidental(key.accidental).octave(0).build();
-    Pitch moved = transposed(tonic, ctx.NOTE_NAME().getSymbol());
+    // Only a \transpose moves a key: an \inversion around it leaves it as it is
+    Token name = ctx.NOTE_NAME().getSymbol();
+    Pitch moved = moved(tonic, reader.transposed, name, "\\transpose");
+    Optional<PitchTurn> turn = reader.turn;
+    while (turn.isPresent()) {
+      moved = moved(moved, turn.get().transposed, name, "\\transpose");
+      turn = turn.get().around;
+    }
     if (moved.isBetweenKeys()) {
       throw CompileError.at(
           ctx,

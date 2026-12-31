@@ -1,5 +1,6 @@
 //! Dynamics, hairpins and syllables that come while a note goes on: each has a column of its own
 
+use super::ink::Ink;
 use diana_music::{Event, Later, Omission, Sign};
 
 use super::dynamic::HairpinStyle;
@@ -52,9 +53,9 @@ impl LaterLayout {
             right,
             dynamic: self.marks.dynamic(),
             dynamic_side: self.marks.side(Sign::Dynamic),
-            hides_dynamic: self.marks.hides(Omission::DynamicText),
+            dynamic_ink: Ink::of(&self.marks, Omission::DynamicText),
             hairpin: HairpinStyle::of(&self.marks),
-            hides_hairpin: self.marks.hides(Omission::Hairpin),
+            hairpin_ink: Ink::of(&self.marks, Omission::Hairpin),
             hairpin_side: self.marks.side(Sign::Hairpin),
             ends_hairpin: self.marks.ends_hairpin(),
             texts_over: Vec::new(),

@@ -34,6 +34,7 @@ pub fn beam_groups_from(
             || event.repeat_starts() > 0
             || meter.starts_bar(position)
             || event.starts_beam()
+            || event.starts_voice()
             || event.has_no_beam()
         {
             open.close(&mut groups);

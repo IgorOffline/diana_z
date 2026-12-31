@@ -25,6 +25,9 @@ pub struct Staff {
     pub pickup: Option<Length>,
     /// How many verses of its lyrics are over it, from the first one on; the others are under it
     pub verses_over: usize,
+    /// For a staff that is only there for a part of the music: how many ticks after the start of
+    /// the music it comes, with skips up to there; it goes again after its last event
+    pub starts_at: Option<u32>,
     pub events: Vec<Event>,
 }
 

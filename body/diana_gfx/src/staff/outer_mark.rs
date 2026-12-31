@@ -1,6 +1,7 @@
 //! Articulations at the end of a stem, and fingers, ornaments, fermatas and other signs, which are
 //! over or under everything else at their note
 
+use super::ink::Ink;
 use diana_music::{Articulation, Event, Fermata, Side, Sign, THUMB, Technique};
 
 use super::articulation::{articulations_on, is_small};
@@ -107,8 +108,8 @@ impl Engraver {
                 }
             }
             let scale = events[index].scale;
-            let hides_scripts = events[index].hides_scripts;
-            let hides_fingers = events[index].hides_fingers;
+            let script_ink = events[index].script_ink;
+            let finger_ink = events[index].finger_ink;
             for (mark, side) in marks {
                 let (width, height) = self.mark_size(lines.space, mark)?;
                 let (width, height) = (scale * width, scale * height);
@@ -138,10 +139,10 @@ impl Engraver {
                     Side::Above => place.near,
                     Side::Below => -place.far,
                 };
-                canvas.hide(match mark {
-                    OuterMark::Finger(_) | OuterMark::Thumb => hides_fingers,
-                    OuterMark::Pluck(_) | OuterMark::StringNumber(_) => false,
-                    _ => hides_scripts,
+                canvas.dip(match mark {
+                    OuterMark::Finger(_) | OuterMark::Thumb => finger_ink,
+                    OuterMark::Pluck(_) | OuterMark::StringNumber(_) => Ink::PLAIN,
+                    _ => script_ink,
                 });
                 self.outer_mark(canvas, lines.space, scale, mark, (left, bottom))?;
                 canvas.hide(false);

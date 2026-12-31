@@ -4,7 +4,8 @@
 use super::Event;
 use crate::{
     AccidentalStyle, Barline, BreathMark, Clef, Ending, Grace, Instrument, JumpSign, Key, Length,
-    LookSpan, Mark, Pitch, SignLook, StaffSign, StaffSignChange, Tempo, TextPart, Time,
+    LookSpan, Mark, MergeChange, MergeKind, Pitch, SignLook, StaffSign, StaffSignChange, Tempo,
+    TextPart, Time,
 };
 
 impl Event {
@@ -100,6 +101,27 @@ impl Event {
     /// be given for several signs
     pub fn with_staff_sign(mut self, sign: StaffSign, look: SignLook, span: LookSpan) -> Event {
         self.staff_signs.push(StaffSignChange { sign, look, span });
+        self
+    }
+
+    /// The same, where different notes of the voices of its staff start to share one place, or with
+    /// false stop to
+    pub fn with_merge(mut self, kind: MergeKind, is_on: bool) -> Event {
+        self.merges.push(MergeChange {
+            kind,
+            is_on,
+            is_once: false,
+        });
+        self
+    }
+
+    /// The same as `with_merge`, but only for the notes that start together with it
+    pub fn with_merge_once(mut self, kind: MergeKind, is_on: bool) -> Event {
+        self.merges.push(MergeChange {
+            kind,
+            is_on,
+            is_once: true,
+        });
         self
     }
 

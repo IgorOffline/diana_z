@@ -2,6 +2,7 @@
 
 mod end;
 
+use super::ink::Ink;
 use diana_music::{CurveStyle, Fermata, Grace, Side, Sign};
 
 use super::System;
@@ -122,7 +123,7 @@ fn small_note(
             sign,
             side: side.unwrap_or(Side::Below),
             style: small.event.curve_style(sign),
-            is_hidden: false,
+            ink: Ink::PLAIN,
         }),
         ends: small.event.slur_ends().contains(&sign),
         start_head: small.slur_heads.start(sign),
@@ -202,8 +203,7 @@ pub(super) struct OpenSlur {
     pub(super) sign: Sign,
     pub(super) side: Side,
     pub(super) style: CurveStyle,
-    /// It has its room, but is not drawn
-    pub(super) is_hidden: bool,
+    pub(super) ink: Ink,
 }
 
 pub(super) struct SlurGroup<'a> {
@@ -494,7 +494,7 @@ fn slur(
         height: toward * height,
     };
     curve.height *= curve.steepness();
-    canvas.hide(open_slur.is_hidden);
+    canvas.dip(open_slur.ink);
     canvas.slur(&curve, space, open_slur.style);
     canvas.hide(false);
     curve

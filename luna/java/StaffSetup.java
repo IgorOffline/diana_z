@@ -21,6 +21,17 @@ final class StaffSetup {
   /** Whether it is a \new RhythmicStaff, which shows no pitches */
   boolean isRhythmic = false;
 
+  /** Its strings, for a \new TabStaff; empty for all others */
+  Optional<Tuning> tuning = Optional.empty();
+
+  /** The minimumFret and the restrainOpenStrings that it starts with */
+  int lowestFret = 0;
+
+  boolean hasNoOpenStrings = false;
+
+  /** Whether it has a \tabFullNotation, and so shows how long its notes are */
+  boolean isFullTab = false;
+
   /** Whether it is a \new Dynamics, which has only skips with signs */
   boolean isDynamics = false;
 

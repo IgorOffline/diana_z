@@ -1,10 +1,11 @@
 //! Voices shifted aside so that their notes do not touch, and the dots of the notes of several
 //! voices
 
-use diana_music::Side;
+use diana_music::{Duration, Side};
 
 use crate::smufl;
 use crate::staff::layout::{Head, Layout, has_line_after};
+use crate::staff::merge::Merging;
 
 use super::{
     BESIDE, BEYOND_DOTS, CROSSED_STEMS, CROSSED_STEMS_WITH_DOTS, CROSSED_STEP, STEP_IN_CHORD,
@@ -14,7 +15,7 @@ use super::{
 /// the right, in widths of the second one's heads, or below 0 how far the second one does, in
 /// widths of the first one's; 0 when they do not touch, or when both have the same head at the
 /// same height, which they share
-pub(super) fn shift(first: &Layout, second: &Layout) -> f32 {
+pub(super) fn shift(first: &Layout, second: &Layout, merging: Merging) -> f32 {
     let up = positions_at_stem(first);
     let down = positions_at_stem(second);
     let (up_low, up_high) = (up[0], up[up.len() - 1]);
@@ -35,8 +36,8 @@ pub(super) fn shift(first: &Layout, second: &Layout) -> f32 {
     let mut can_share = up_low >= down_low
         && up_high >= down_high
         && !has_whole
-        && smufl::notehead(first_length.duration) == smufl::notehead(second_length.duration)
-        && first_length.dots == second_length.dots;
+        && can_have_same_head(first_length.duration, second_length.duration, merging)
+        && (merging.dots || first_length.dots == second_length.dots);
     let mut has_same = false;
     let mut has_step_over = false;
     let mut has_step_under = false;
@@ -84,6 +85,14 @@ pub(super) fn shift(first: &Layout, second: &Layout) -> f32 {
     }
 }
 
+/// Whether one head can be for both; a quarter and a half note would then look the same
+fn can_have_same_head(first: Duration, second: Duration, merging: Merging) -> bool {
+    if smufl::notehead(first) == smufl::notehead(second) {
+        return true;
+    }
+    merging.heads && first.beams().max(second.beams()) > 0
+}
+
 /// Those of the heads that are on the usual side of their stem, from the lowest to the highest
 pub(super) fn positions_at_stem(layout: &Layout) -> Vec<i32> {
     let mut positions: Vec<i32> = Vec::new();
@@ -105,6 +114,8 @@ pub(super) fn place_dots(notes: &mut [&mut Layout]) {
     let mut heads: Vec<Vec<i32>> = Vec::new();
     // Next to only one other voice, the lower one may have its dots as if it were alone
     let mut is_over = notes.len() == 2;
+    // Such as the head of an eighth note in that of a half note, which moves the eighth note a bit
+    let is_in_open_head = is_over && notehead(notes[0]) != notehead(notes[1]);
     for (index, note) in notes.iter_mut().enumerate() {
         let moved = right - note.x - note.dots_left;
         note.dots_left += moved;
@@ -114,7 +125,8 @@ pub(super) fn place_dots(notes: &mut [&mut Layout]) {
         }
         heads.push(dotted_heads(note));
         if is_upper(note) {
-            is_over &= heads[index].is_empty() && note.x > 0.0;
+            is_over &= heads[index].is_empty()
+                && (note.x > 0.0 || is_in_open_head && has_merged_head(note));
         }
     }
     for index in 1..notes.len() {
@@ -126,7 +138,8 @@ pub(super) fn place_dots(notes: &mut [&mut Layout]) {
         }
     }
     let mut taken: Vec<i32> = Vec::new();
-    for (note, heads) in notes.iter_mut().zip(&heads) {
+    // The lower voice has its dots next to its heads, and those of the upper one go around them
+    for (note, heads) in notes.iter_mut().zip(&heads).rev() {
         note.dots = dots_in_spaces(heads, &mut taken);
     }
     for (note, heads) in notes.iter_mut().zip(&heads) {
@@ -137,6 +150,15 @@ pub(super) fn place_dots(notes: &mut [&mut Layout]) {
         let mut dots = dots_at_lines(heads, is_over, &mut taken);
         note.dots.append(&mut dots);
     }
+}
+
+fn notehead(layout: &Layout) -> char {
+    smufl::notehead(layout.placed.event.length().duration)
+}
+
+/// Whether another voice draws a head for it
+fn has_merged_head(layout: &Layout) -> bool {
+    layout.heads.iter().any(|head| head.is_merged)
 }
 
 pub(super) fn is_upper(layout: &Layout) -> bool {
@@ -160,7 +182,9 @@ pub(super) fn dotted_heads(layout: &Layout) -> Vec<i32> {
     let mut positions: Vec<i32> = Vec::new();
     if layout.placed.event.shown_dots() > 0 {
         for head in &layout.heads {
-            positions.push(head.position);
+            if !head.is_merged {
+                positions.push(head.position);
+            }
         }
     }
     positions

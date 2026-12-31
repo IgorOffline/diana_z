@@ -17,6 +17,8 @@ pub enum ClefSign {
     Percussion,
     /// The same as a tall box
     PercussionBox,
+    /// The letters TAB, for a staff whose lines are strings
+    Tab,
 }
 
 /// What is around the small number at a clef
@@ -59,6 +61,9 @@ impl Clef {
     pub const PERCUSSION: Clef = Clef::new(ClefSign::Percussion, 4);
     pub const PERCUSSION_BOX: Clef = Clef::new(ClefSign::PercussionBox, 4);
 
+    /// In the middle of its staff, however many lines that has
+    pub const TAB: Clef = Clef::new(ClefSign::Tab, 4);
+
     const fn new(sign: ClefSign, line: i32) -> Clef {
         Clef {
             sign,
@@ -93,7 +98,7 @@ impl Clef {
         let named = match self.sign {
             ClefSign::G => Pitch::new(Letter::G, Accidental::Natural, 4),
             ClefSign::DoubleG | ClefSign::TenorG => Pitch::new(Letter::G, Accidental::Natural, 3),
-            ClefSign::C | ClefSign::Percussion | ClefSign::PercussionBox => {
+            ClefSign::C | ClefSign::Percussion | ClefSign::PercussionBox | ClefSign::Tab => {
                 Pitch::new(Letter::C, Accidental::Natural, 4)
             }
             ClefSign::F => Pitch::new(Letter::F, Accidental::Natural, 3),

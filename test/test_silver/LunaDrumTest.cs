@@ -269,7 +269,7 @@ public class LunaDrumTest : LunaTranslatorTest
     [TestCase(
         @"\new RhythmicStaff = ""one"" { c4 } \new Staff { \change Staff = ""one"" c4 }",
         @"1:59: a voice cannot go to or from a \new DrumStaff,"
-            + @" \new RhythmicStaff or \new Dynamics")]
+            + @" \new RhythmicStaff, \new TabStaff or \new Dynamics")]
     public void RhythmicStaves(string staves, string expected)
     {
         const string RhythmicSetup =

@@ -179,6 +179,7 @@ public abstract class DrawingTest : BatchedTest
                 time: meter.time,
                 pickup: meter.pickup,
                 verses_over: 0,
+                starts_at: None,
                 events: events.to_vec(),
             }).collect();
             let pianos = pianos.iter().map(|&(first, last)| PianoStaff {
@@ -193,6 +194,7 @@ public abstract class DrawingTest : BatchedTest
                 pianos,
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
+                figure_lines: Vec::new(),
             })
         }
 

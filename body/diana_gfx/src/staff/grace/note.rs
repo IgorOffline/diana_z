@@ -1,14 +1,18 @@
 //! Each grace note as it is drawn: its heads, stem, flag, dots and slur
 
-use diana_music::{BeamPlace, Side};
+use crate::staff::ink::Ink;
+use diana_music::{BeamPlace, Duration, Omission, Side};
 
 use crate::smufl::{AUGMENTATION_DOT, grace_slash};
 use crate::staff::System;
 use crate::staff::arpeggio::schleifer_room;
 use crate::staff::articulation::{ArticulationRow, HEAD_EDGE, articulations_on, is_small};
-use crate::staff::beam::{BeamedNote, STEM_THICKNESS, beam_group, extra_stem, own_stem_length};
+use crate::staff::beam::{
+    BeamedNote, STEM_THICKNESS, beam_group, draw_stem, extra_stem, own_stem_length,
+};
 use crate::staff::canvas::{Canvas, Curve};
 use crate::staff::event_box::{ChangeBox, SlurHeads, SmallNote};
+use crate::staff::fret::is_on_string;
 use crate::staff::head::{HeadColumn, half_head, stem_from_head, stem_length_from_head};
 use crate::staff::layout::Layout;
 use crate::staff::line::LineGroup;
@@ -76,6 +80,7 @@ impl Engraver {
             let slide_end = SlideEnd {
                 x: x - SCALE * front,
                 heads: heights(lines, &note.event, &note.heads),
+                rising: note.event.rising_slides().to_vec(),
                 staff: at.staff,
                 system: system.index,
             };
@@ -193,7 +198,7 @@ impl Engraver {
             let x = at.x + SCALE * each.x;
             ledger_lines(canvas, lines, x, at.staff, each.position, head, SCALE);
             let y = lines.y(at.staff, each.position);
-            canvas.hide(note.event.is_hidden() || each.is_hidden);
+            canvas.dip(each.ink.hidden_if(note.event.is_hidden()));
             self.head(canvas, &column, each, (x, y))?;
             canvas.hide(note.event.is_hidden());
         }
@@ -203,7 +208,9 @@ impl Engraver {
                 let y = lines.y(at.staff, position);
                 for dot in 0..note.length.dots {
                     let x = from + SCALE * f32::from(dot) * DOT_ADVANCE * lines.space;
+                    let before = canvas.dip_unless_hidden(Ink::of(&note.event, Omission::Dots));
                     canvas.scaled_glyph(self, AUGMENTATION_DOT, x, y, SCALE)?;
+                    canvas.dip(before);
                 }
             }
         }
@@ -233,19 +240,28 @@ impl Engraver {
             * stem_length_from_head(note.length.duration, first.shape, grace.stem_up)
             * lines.space;
         let mut stem_x = at.x + note.x;
-        if grace.stem_up {
-            stem_x += SCALE * (head - STEM_THICKNESS * lines.space);
-        } else {
+        let is_fret = is_on_string(first.shape);
+        let beside = SCALE * (head - STEM_THICKNESS * lines.space);
+        if is_fret {
+            stem_x += beside / 2.0;
+        } else if grace.stem_up {
+            stem_x += beside;
+        }
+        if !grace.stem_up {
             (from, to) = (to, from);
             from_head = -from_head;
             to_head = -to_head;
+        }
+        if is_fret {
+            // It does not go through the numbers of a chord
+            from = to;
         }
         Some(BeamedNote {
             stem_x,
             stem_up: grace.stem_up,
             is_rest: false,
             is_hidden: note.event.is_hidden(),
-            has_beam: true,
+            beam_ink: Ink::of(&note.event, Omission::Beam),
             is_placed: false,
             from_y: lines.y(at.staff, from) + from_head,
             stem_y: lines.y(at.staff, to) + to_head,
@@ -253,7 +269,8 @@ impl Engraver {
             joined_beams: note.length.duration.beams(),
             has_stem: true,
             omits_stem: false,
-            hides_stem: false,
+            stem_ink: Ink::of(&note.event, Omission::Stem),
+            is_double: is_fret && note.length.duration == Duration::Half,
             tremolo_lines: note.event.tremolo_lines(),
             place: grace.beam_place(index),
             event_box: 0,
@@ -273,8 +290,10 @@ impl Engraver {
         let toward = if grace.stem_up { 1.0 } else { -1.0 };
         let end = stem.stem_y + toward * own_stem_length(stem.beams, stem.tremolo_lines) * small;
         let thickness = STEM_THICKNESS * small;
-        let low = end.min(stem.from_y);
-        canvas.rect(stem.stem_x, low, thickness, (end - stem.from_y).abs());
+        let before = canvas.dip_unless_hidden(stem.stem_ink);
+        draw_stem(canvas, &stem, end, small);
+        canvas.dip(before);
+        canvas.dip_unless_hidden(Ink::of(&grace.notes[index].event, Omission::Flag));
         if let Some(flag) = smufl::flag(grace.notes[index].length.duration, grace.stem_up) {
             let flag_y = end - toward * extra_stem(stem.beams) * small;
             canvas.scaled_glyph(self, flag, stem.stem_x, flag_y, SCALE)?;
@@ -287,6 +306,7 @@ impl Engraver {
                 canvas.scaled_glyph(self, glyph, x, y, SCALE)?;
             }
         }
+        canvas.dip(before);
         self.tremolo_on_stem(canvas, lines, &stem, (end, false), SCALE)?;
         Some(end)
     }
