@@ -310,6 +310,7 @@ public partial class FontTest
                 time: Time { beats: 4, beat: Duration::Quarter, groups: &[] },
                 pickup: None,
                 verses_over: 0,
+                starts_at: None,
                 events: events.to_vec(),
             };
             Score {
@@ -318,6 +319,7 @@ public partial class FontTest
                 pianos,
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
+                figure_lines: Vec::new(),
             }
         }
 

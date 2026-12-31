@@ -84,8 +84,8 @@ public partial class LunaSignTest
     private const string OtherCommands =
         @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight, \upright,"
         + @" \smallCaps, \tiny, \small, \normalsize, \large, \huge, \smaller, \larger,"
-        + @" \fontsize #3, \super, \sub, \underline, \box, \rounded-box, \circle, \parenthesize,"
-        + @" \center-align, \line, \concat, \column, \left-column, \center-column or"
+        + @" \fontsize #3, \super, \sub, \underline, \with-color ""red"", \box, \rounded-box,"
+        + @" \circle, \parenthesize, \center-align, \line, \concat, \column, \left-column, \center-column or"
         + @" \right-column, or signs such as \sharp, \flat, \note { 4. } #1 and"
         + @" \musicglyph ""scripts.segno""";
 

@@ -324,7 +324,8 @@ public partial class LunaSignTest : LunaTranslatorTest
     [TestCase(@"<\xNote \xNote c e>4", @"1:19: a note in a chord has at most one \xNote")]
     [TestCase(
         @"\once \hide c4",
-        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
+            + @" \once \tiny c4 or \once"
             + @" \omit Stem c4")]
     [TestCase(
         @"\undo \hide c4",

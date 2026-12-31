@@ -42,7 +42,7 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" \tempo ""Allegro"" 4 = 90, \mark \default, \segnoMark \default, \codaMark \default,"
         + @" \textMark ""Trio"", \textEndMark ""Fine"", \jump ""D.S."", \key d \major, \clef bass,"
         + @" \ottava 1, directions like \stemUp, \slurDown or \tieNeutral, \slurDashed, \tieDotted, \crescTextCresc, \autoBeamOff, \arpeggioArrowDown, \xNotesOn, \harmonicsOff, \improvisationOn, \hideNotes,"
-        + @" \tiny, \normalsize, \omit Stem, \time 3/4, \time 2,2,3 7/8,"
+        + @" \tiny, \normalsize, \omit Stem, \override NoteHead.color = ""red"", \tweak color ""red"" c4, \time 3/4, \time 2,2,3 7/8,"
         + @" \partial 4,"
         + @" \numericTimeSignature, \accidentalStyle modern, \set Staff.midiInstrument = ""violin"","
         + @" \set Staff.shortInstrumentName = ""Vln."", \set Timing.beatStructure = 3,2,2,"
@@ -54,7 +54,10 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" \tuplet 3/2 { }, \scaleDurations 2/3 { }, \grace d8 c4, \afterGrace c2 { d16 e },"
         + @" \after 4 \f c2,"
         + @" << { c'4 } \\ { e4 } >>,"
-        + @" \relative { }, \fixed c' { }, \transpose c d { }, \change Staff = ""left"","
+        + @" \relative { }, \fixed c' { }, \transpose c d { },"
+        + @" \inversion c' c' { }, \modalTranspose c d { c d e f g a b } { }, \retrograde { },"
+        + @" \tag ""part"" c4, \keepWithTag ""part"" { }, \octaveCheck c',"
+        + @" \change Staff = ""left"","
         + @" \drummode { bd4 sn hh } for drums on a \new DrumStaff, or \melody for what is in music melody { }, and close with }";
 
     // What words cannot have

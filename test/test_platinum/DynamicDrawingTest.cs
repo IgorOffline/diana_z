@@ -213,6 +213,7 @@ public class DynamicDrawingTest : DrawingTest
     [TestCase(@"d4\< d d\! r", "opens", Description = "louder")]
     [TestCase(@"d4\> d d\! r", "closes", Description = "softer")]
     [TestCase(@"d4\p\< d d\> d\pp", "opens, closes", Description = "both")]
+    [TestCase(@"\retrograde { d4\< d d\! } r", "closes", Description = "louder, but backwards")]
     public void HairpinOpensOneWayAndClosesTheOther(string notes, string expected)
     {
         Assert.That(Draw(new HairpinReader(), CMajor, "4/4", notes), Is.EqualTo(expected));

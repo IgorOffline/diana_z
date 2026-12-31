@@ -142,6 +142,12 @@ public abstract partial class MusicTest : BatchedTest
         return Answer("voices_of_score(" + music.Score(staves) + ")").Split(" / ");
     }
 
+    /// <summary>The same with its repeats written out</summary>
+    protected string[] PlayedVoicesOfScore(string staves)
+    {
+        return Answer("voices_of_score(&(" + music.Score(staves) + ").unfolded())").Split(" / ");
+    }
+
     /// <summary>How hard each of the notes is struck, up to 127</summary>
     protected string Loudness(string notes)
     {

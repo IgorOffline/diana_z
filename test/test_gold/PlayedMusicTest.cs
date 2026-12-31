@@ -30,6 +30,26 @@ public partial class PlayedMusicTest : MusicTest
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
 
+    // The same note of both parts is struck once
+    [Test]
+    public void TwoPartsOnOneStaff()
+    {
+        Assert.That(
+            Play(@"\partCombine { c'4 c' r c' } { a4 c' b r }"),
+            Is.EqualTo(
+                "4 seconds: on 57, on 60, off 57, off 60, on 60, off 60, on 59, off 59, on 60,"
+                    + " off 60; waits for 1, 2, 3, 4"));
+    }
+
+    // It plays only while the parts are apart; after that the first voice has the notes of both
+    [Test]
+    public void SecondVoiceOfTwoParts()
+    {
+        Assert.That(
+            PlaySecondVoice(@"\partCombine { c'2 d'4 r } { r4 e b f }"),
+            Is.EqualTo("4 seconds: on 52, off 52; waits for 1, 2, 3, 4"));
+    }
+
     [Test]
     public void DoubleWholeLastsAsLongAsTwoWholeOnes()
     {
@@ -124,6 +144,22 @@ public partial class PlayedMusicTest : MusicTest
         @"\afterGrace <c-. e>4 { d16 }",
         "1 seconds: on 48, on 52, off 48, off 52, on 50, off 50; waits for 0.5, 0.94375, 1")]
     public void ArticulationInsideAChordIsForItsNote(string notes, string expected)
+    {
+        Assert.That(Play(notes), Is.EqualTo(expected));
+    }
+
+    // Backwards, a tie holds the note that comes first then, and a tuplet stays as fast as it is
+    [TestCase(
+        @"\retrograde { c4 d8~ 4 }",
+        "2.5 seconds: on 50, off 50, on 48, off 48; waits for 1, 1.5, 2.5")]
+    [TestCase(
+        @"\retrograde { \tuplet 3/2 { c4 d8 } e4 }",
+        "2 seconds: on 52, off 52, on 50, off 50, on 48, off 48; waits for 1, 1.33333, 2")]
+    // What is left out has no time either
+    [TestCase(
+        @"\keepWithTag ""a"" { \tag ""a"" c4 \tag ""b"" d1 e4 }",
+        "2 seconds: on 48, off 48, on 52, off 52; waits for 1, 2")]
+    public void MusicTurnedAroundAndLeftOut(string notes, string expected)
     {
         Assert.That(Play(notes), Is.EqualTo(expected));
     }
@@ -396,6 +432,8 @@ public partial class PlayedMusicTest : MusicTest
     // What is left out, or not drawn, still sounds
     [TestCase("")]
     [TestCase(@"\omit NoteHead \omit Staff.BarLine")]
+    [TestCase(@"\override NoteHead.color = ""red"" \override Tie.color = ""blue"" \aikenHeads")]
+    [TestCase(@"\mergeDifferentlyHeadedOn \once \mergeDifferentlyDottedOn")]
     [TestCase(@"\hide Tie \omit Script \omit Slur \omit Staff.KeySignature")]
     [TestCase(@"\omit Tie \hide Script \omit DynamicText \omit Staff.Clef")]
     public void SignsThatAreLeftOutSoundTheSame(string without)

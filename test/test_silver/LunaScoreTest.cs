@@ -231,18 +231,21 @@ public class LunaScoreTest : LunaTranslatorTest
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
             "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff',"
-                + " 'RhythmicStaff', 'Dynamics'}"),
+                + " 'RhythmicStaff', 'Dynamics', 'TabStaff'}"),
         new TestCaseData(
             @"\new GrandStaff << \new Staff { c1 } \new Staff { d1 } >>",
             InC + "C3 Whole\n" + InC + "D3 Whole\ngrand staff from 0 to 1"),
         new TestCaseData(
-            @"\new TabStaff << \new Staff { c1 } >>",
-            @"1:17: \new TabStaff is not supported: use \new Staff { },"
+            @"\new Voices << \new Staff { c1 } >>",
+            @"1:17: \new Voices is not supported: use \new Staff { },"
                 + @" \new DrumStaff \drummode { } for drums, \new RhythmicStaff { } where only"
-                + @" the rhythm counts, \new PianoStaff << >> with"
+                + @" the rhythm counts, \new TabStaff { } for the frets of a guitar,"
+                + @" \new PianoStaff << >> with"
                 + @" the staves of a piano, \new ChoirStaff << >> or \new StaffGroup << >>"
                 + @" with those of singers or other players, \new ChordNames \chordmode { }"
-                + @" over a staff, or \new Dynamics { } between two staves"),
+                + @" over a staff, \new FretBoards { } for where the fingers of its chords go,"
+                + @" \new FiguredBass \figuremode { } under one, or \new Dynamics { }"
+                + " between two staves"),
     };
 
     [TestCaseSource(nameof(StavesOfAPianoAreAmongTheOthersCases))]
@@ -359,6 +362,7 @@ public class LunaScoreTest : LunaTranslatorTest
         @"<< \new Staff \with { instrumentname = ""A"" } { c1 } >>",
         @"1:31: 'instrumentname' is not supported in a \with: only instrumentName,"
             + @" shortInstrumentName, midiInstrument, drumStyleTable,"
+            + " stringTunings, minimumFret, restrainOpenStrings,"
             + @" \override StaffSymbol.line-count, \RemoveEmptyStaves, \RemoveAllEmptyStaves and"
             + @" \omit or \hide are")]
     [TestCase(@"<< \new Staff \with { instrumentName = Violin } { c1 } >>", "1:48: " + InQuotes)]

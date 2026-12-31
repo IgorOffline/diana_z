@@ -56,11 +56,13 @@ public partial class LunaSignTest
             + " before them")]
     [TestCase(
         @"\once c4",
-        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
+            + @" \once \tiny c4 or \once"
             + @" \omit Stem c4")]
     [TestCase(
         @"\once \stemUp c4",
-        @"1:11: a \once is only for a size, an \omit or a \hide, as in \once \tiny c4 or \once"
+        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
+            + @" \once \tiny c4 or \once"
             + @" \omit Stem c4")]
     public void SizesOfNotes(string music, string expected)
     {
@@ -188,6 +190,16 @@ public partial class LunaSignTest
     [TestCase(
         @"<< { c'4 \omit Staff.BarLine } \\ { e4 } >> d",
         "C4 Quarter with {E3 Quarter}, Omitted BarLine FromHere D3 Quarter")]
+    [TestCase(
+        @"c4 \stopStaff d \startStaff e",
+        "C3 Quarter, Omitted Lines FromHere D3 Quarter, Omitted Lines UntilHere E3 Quarter")]
+    [TestCase(
+        @"c4 \stopStaff",
+        @"1:14: nothing is played after this \stopStaff: a note or rest must follow")]
+    [TestCase(
+        @"\grace d8 \startStaff c4",
+        @"1:11: a note or chord must be right after this \grace: write a \clef, for example, before"
+            + " it, and all its notes in one { }")]
     [TestCase(@"\omit Clef c4", @"1:11: Clef is not for one voice: write \omit Staff.Clef")]
     [TestCase(
         @"\hide BarNumber c4",
