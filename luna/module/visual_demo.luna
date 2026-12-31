@@ -1,5 +1,15 @@
 % The pages of demo/luna_visual_demo
 
+% With the thumb on the lowest string, for fret_diagrams
+\storePredefinedDiagram #default-fret-table \chordmode { d:7/fis }
+  #guitar-tuning "2-T;o;o;2-2;1-1;2-3;"
+
+% The chords of a bouzouki, for own_strings
+\storePredefinedDiagram #default-fret-table \chordmode { d:m }
+  \stringTuning <g, d a d'> "2-1;o;o;3-2;"
+\storePredefinedDiagram #default-fret-table \chordmode { c }
+  \stringTuning <g, d a d'> "o;2-1;3-3;2-2;"
+
 music frere_jacques_start { c4 d e c }
 music frere_jacques_middle { e4 f g2 }
 music frere_jacques_run { g8 a g f e4 c }
@@ -1267,6 +1277,267 @@ score chord_names \header { title = "Chord Names" composer = "Each played as it 
     c:9 | b:m7.5- | c/e | c/+g | fis:m | bes | ees:7/g | r | c:maj9 | c:7sus4 | c:5 | c |
   }
   \new Staff { \clef treble \time 4/4 \repeat unfold 24 { c'1 | } }
+>>
+
+music theme {
+  \relative { c'8\p( d e f) g4\< e8-. c-. | d8[ e f d] b4\!\> c\! | }
+}
+
+score turned \header { title = "One Theme in Six Ways" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4 \tempo 4 = 100
+    \textMark "As written" \theme
+    \textMark "Backwards" \retrograde \theme \break
+    \textMark "Upside down" \inversion g' g' \theme
+    \textMark "Both" \retrograde \inversion g' g' \theme \break
+    \textMark "A step up in the scale" \modalTranspose c d { c d e f g a b } \theme
+    \textMark "Upside down in the scale" \modalInversion g' g' { c d e f g a b } \theme \bar "|."
+  }
+>>
+
+music two_players {
+  \relative {
+    c''4\mf \tag "flute" { e8 g c4 b8 a } \tag "clarinet" { c,8 b a4 c } |
+    \octaveCheck c'' b4 d g,2 |
+    \tag "flute" { c16 d e f g4 c,2 } \tag "clarinet" { e,8 g c4 c,2 } |
+  }
+}
+
+score tags \header { title = "One Piece for Two Players" composer = "An exercise" } <<
+  \new Staff \with { instrumentName = "Flute" midiInstrument = "flute" } {
+    \clef treble \time 4/4 \keepWithTag "flute" \two_players \bar "|."
+  }
+  \new Staff \with { instrumentName = "Clarinet" midiInstrument = "clarinet" } {
+    \clef treble \time 4/4 \removeWithTag "flute" \two_players \bar "|."
+  }
+>>
+
+score colors \header { title = "Colors" composer = "An exercise" } <<
+  \new Staff {
+    \clef treble \time 4/4 \tempo 4 = 90
+    \override NoteHead.color = "red" c'4^\markup \with-color "red" "heads" e' g' c'' \revert NoteHead.color |
+    \override Stem.color = "blue" \override Flag.color = "darkorange"
+    c''4^\markup { \with-color "blue" "stems" and \with-color "darkorange" "flags" } a'8 r g' r e'4
+    \revert Stem.color \revert Flag.color |
+    \tweak color "green" c'4^"one note" <c' \tweak color "magenta" e' g'>4 \tweak color "red" <d' f'>4 \tweak color "blue" r | \break
+    \override Beam.color = "crimson" \override Accidental.color = "royalblue"
+    cis'8^\markup \with-color "crimson" "beams" ees' fis' aes' \revert Beam.color \revert Accidental.color
+    \override Slur.color = "seagreen" c''4( b') \revert Slur.color |
+    \override TupletBracket.color = "purple" \override TupletNumber.color = "red"
+    \tuplet 3/2 { c'4 d' e' } \revert TupletBracket.color \revert TupletNumber.color
+    \override Script.color = "teal" f'4-> g'\fermata \revert Script.color |
+    \override DynamicText.color = "red" \override Hairpin.color = "#ff8800"
+    c'4\p\< d' e'\f\> f'\! \revert DynamicText.color \revert Hairpin.color |
+    \override Dots.color = "red" \override Tie.color = "blue" g'2.~ g'4 \bar "|."
+  }
+>>
+
+score shape_notes \header { title = "Shape Notes" composer = "Two scales, each in two ways" } <<
+  \new Staff {
+    \clef treble \key f \major \time 4/4 \tempo 4 = 90
+    \aikenHeads \textMark "Seven shapes" f'4 g' a' bes' | c'' d'' e'' f'' | f'2 g' | a' bes' | c''2 d'' | e'' f'' | \break
+    \sacredHarpHeads \textMark "Four shapes" f'4 g' a' bes' | c'' d'' e'' f'' | <f' a'>2 <g' bes'> | <a' c''>1 | \break
+    \key d \minor \aikenHeadsMinor \textMark "In minor" d'8 e' f' g' a' bes' c'' d'' | \sacredHarpHeadsMinor d'8 e' f' g' a' bes' c'' d'' |
+    \unset shapeNoteStyles <d' f' a'>1 \bar "|."
+  }
+>>
+
+score shared_heads \header { title = "Shared Heads" composer = "Two voices, and hands that choose their staff" } <<
+  \new PianoStaff <<
+    \new Staff = "up" {
+      \clef treble \key c \major \time 4/4 \tempo 4 = 84 \textMark "Each voice on its own"
+      << { c''8 e'' g'' e'' c''4. e''8 } \\ { c''2 c'' } >> |
+      \mergeDifferentlyHeadedOn \mergeDifferentlyDottedOn \textMark "One head for both"
+      << { c''8 e'' g'' e'' c''8. e''16 g''8 e'' } \\ { c''2 c'' } >> |
+      \once \mergeDifferentlyDottedOff << { c''4. e''8 a'8 c'' e'' c'' } \\ { c''4 g' a'2 } >> \break
+      \textMark "Up and down by itself"
+      \autoChange \relative { c8 e g c e g c e | g e c g e c g e | r4 <e g>8 r <e' g>4 r | c1 \bar "|." }
+    }
+    \new Staff = "down" { \clef bass \key c \major R1*3 | s1*4 }
+  >>
+>>
+
+music first_flute {
+  \relative {
+    r2 g''4\p^"dolce" a | b4. a8 g4 fis | g8( a b c) d4 d | d r r2 |
+    r4 d8( c b4) a | g4. fis8 e4 fis | g8\f a b c d( b) g4 | g2 r |
+  }
+}
+
+music second_flute {
+  \relative {
+    r2 e''4\p fis | g4. fis8 e4 d | g8( a b c) d4 d | r4 g,8( a b4) a |
+    g4 r r2 | b,2 c4 d | g8\f a b c d( b) g4 | g2 r |
+  }
+}
+
+score two_flutes \header { title = "Two Flutes" composer = "Two players on one staff" } <<
+  \new Staff \with { instrumentName = "Flute 1, 2" shortInstrumentName = "Fl." } {
+    \clef treble \key g \major \time 4/4 \tempo 4 = 92
+    \partCombine \first_flute \second_flute \bar "|."
+  }
+  \new Staff \with { instrumentName = "Cello" shortInstrumentName = "Vc." } {
+    \clef bass \key g \major \time 4/4
+    \relative { g2 c, | g' c4 d | g,2 b | d4 b g2 | g4 b d d, | e2 c4 d | g2 b4 g | d2 g, | }
+  }
+>>
+
+score figured_repeats \header { title = "Repeats in Figured Bass" composer = "La Folia, 17th century" } <<
+  \new Staff \with { instrumentName = "Violin" shortInstrumentName = "Vl." } {
+    \clef treble \key d \minor \time 3/4 \tempo "Adagio" 4 = 72
+    \relative {
+      \repeat volta 2 { d''4 d4. e8 | cis4 cis2 | d4 d4. e8 | e2. | f4 f4. g8 | e4 e2 | }
+      \alternative { { d4 d4. e8 | cis2. | } { d4 cis4. d8 | d2. | } }
+    }
+  }
+  \new Staff \with { instrumentName = "Cello" shortInstrumentName = "Vc." } {
+    \clef bass \key d \minor \time 3/4
+    \repeat volta 2 { d2. | a, | d | c | f | c | } \alternative { { d | a, | } { d4 a,2 | d2. | } }
+  }
+  \new FiguredBass \figuremode {
+    \repeat volta 2 { <5>2. | <_+> | \repeat unfold 4 { <5 3> | } }
+    \alternative { { <6 5> | <_+> | } { <5>4 <4> <_+> | <5>2. | } }
+  }
+>>
+
+score figured_bass \header { title = "Figured Bass" composer = "Numbers that a harpsichord player reads" } <<
+  \new Staff \with { instrumentName = "Violin" shortInstrumentName = "Vl." } {
+    \clef treble \key g \minor \time 4/4 \tempo "Adagio" 4 = 60
+    \relative {
+      d''4. c8 bes4 a | g2 fis | g4 bes a8 g a4 | bes2. r4 | \break
+      d4. c8 bes4 c | d2 cis | d4 c8 bes a4. g8 | g1 \bar "|."
+    }
+  }
+  \new Staff \with { instrumentName = "Cello" shortInstrumentName = "Vc." } {
+    \clef bass \key g \minor \time 4/4
+    \relative { g2 d | ees d | ees4 c f f, | bes1 | bes2 g | a a | d4 ees c d | g,1 }
+  }
+  \new FiguredBass \figuremode {
+    <"tasto">2 <6>4 <_+> | <6>2 <_+> | <6 5>4 <6> <4> <3> | \bassFigureExtendersOn <8 5>4 <8 6> <8 5>2 |
+    \bassFigureExtendersOff <5>2 <6> | <6 4> <5 _+> | <_+>4 <6\\> <6 5-> <7 _+> | <4>2 <_!> |
+  }
+>>
+
+score passing_staves \header { title = "Staves That Come and Go" composer = "Two endings to choose from, and a bar to fill in" } <<
+  \new Staff = "melody" \with { instrumentName = "Flute" shortInstrumentName = "Fl." } {
+    \clef treble \key g \major \time 3/4
+    \relative {
+      d''4 g,8 a b c | d4 g, g |
+      << { e'4 c8 d e fis | g4 g, g | }
+         \new Staff \with { alignAboveContext = "melody" \omit TimeSignature } {
+           \key g \major e'8 d c d e fis | g8 fis e d c b |
+         }
+      >>
+      c4 d8 c b a | \break b4 c8 b a g | fis4 g8 a b g |
+      << { a2. | g2. | }
+         \new Staff \with { alignAboveContext = "melody" } { \key g \major a4 b8 a g fis | g2. | }
+      >> \bar "|."
+    }
+  }
+  \new Staff \with { instrumentName = "Cello" shortInstrumentName = "Vc." } {
+    \clef bass \key g \major \time 3/4
+    \relative {
+      g2 b4 | b2. | c2. | \stopStaff s2. | \startStaff a2. | \break
+      g2. | d'4 b g | d' d, d' | g,2. |
+    }
+  }
+>>
+
+music greensleeves {
+  \partial 8 a8 |
+  <a, c'>4 d'8 e'8.( f'16 e'8) | <g, d'>4 b8 g8. a16 b8 | <f, c'>4 a8 a8.( gis16 a8) |
+  <e, b>4 gis8 e4 a8 | <a, c'>4 d'8 e'8.( f'16 e'8) |
+  <g, d'>4 b8 g8. a16 b8 | <f, c'>8. b16 a8 <e, gis>8. fis16 gis8 | <a, a>4.~ a4 r8 |
+  <c g'\2>4. g'8.\2 fis'16\2 e'8 | <g, d'>4 b8 g8.\glissando a16 b8 |
+  <a, c'>4 a8 a8.( gis16 a8) | <e, b>4 gis8 e4. | <c g'>4. g'8. fis'16 e'8 |
+  <g, d'>4 b8 g8. a16 b8 | <f, c'>8. b16 a8 <e, gis>8. fis16 gis8 |
+  <a, e a c'>4. <e''\harmonic b'\harmonic>4 \bar "|."
+}
+
+score tablature \header { title = "Tablature" composer = "Traditional: Greensleeves" } <<
+  \new StaffGroup \with { instrumentName = "Guitar" shortInstrumentName = "G." } <<
+    \new Staff { \clef "treble_8" \time 6/8 \key a \minor \greensleeves }
+    \new TabStaff { \greensleeves }
+  >>
+>>
+
+score full_tablature \header { title = "Tablature on Its Own" composer = "A bass line, with all of its rhythm" } <<
+  \new TabStaff \with {
+    instrumentName = "Bass" shortInstrumentName = "B." stringTunings = #bass-tuning
+  } {
+    \tabFullNotation \tempo "Steady" 4 = 96
+    e,,4. e,,8 g,,4 a,, | r8 e,, g,, a,, b,,4 a,,8 g,, | e,,2~ e,,8 d, e, g, | a,,4-. a,,-. r2 |
+    c,8\f c, e, g, a,4 g,8 e, | \tuplet 3/2 { d,8( e, d,) } a,,4 r8. a,,16 b,,8 d, |
+    e,4\glissando g, a,8 \xNote a, g, e, | <e,, b,, e,>2.\fermata r4 \bar "|."
+  }
+>>
+
+% Amazing Grace, with where the fingers of its chords go
+music grace_melody {
+  \partial 4 d'4 | g'2 b'8( g') | b'2 a'4 | g'2 e'4 | d'2 d'4 | g'2 b'8( g') | b'2 a'4 |
+  d''2.~ | d''2 b'4 | d''4.( b'8) d''8( b') | g'2 d'4 | e'4.( g'8) g'8( e') | d'2 d'4 |
+  g'2 b'8( g') | b'2 a'4 | g'2.~ |
+  g'2^\markup \small { or \fret-diagram "f:2;c:6-1-3;6-3-1;5-5-3;4-5-4;3-4-2;2-3-1;1-3-1;" } \bar "|."
+}
+
+music grace_chords {
+  \chordmode { s4 g2. s c g | s s d:7 s | g s c g | e:m d:7/fis g }
+}
+
+score fret_diagrams \header { title = "Chord Diagrams" composer = "Traditional: Amazing Grace" } <<
+  \new ChordNames { \grace_chords }
+  \new FretBoards { \grace_chords }
+  \new Staff { \clef treble \key g \major \time 3/4 \tempo "Gently" 4 = 84 \grace_melody }
+>>
+
+music susanna_chords {
+  \chordmode { s8 | c2 | s | s | g:7 | c | s | c4 g:7 | c4. }
+}
+
+score ukulele_diagrams \header { title = "Ukulele" composer = "Stephen Foster: Oh! Susanna, 1848" } <<
+  \new ChordNames { \susanna_chords }
+  \new FretBoards \with { stringTunings = #ukulele-tuning } { \susanna_chords }
+  \new Staff {
+    \clef treble \key c \major \time 2/4 \tempo "Lively" 4 = 100 \partial 8
+    \relative {
+      c'16 d | e8 g g8. a16 | g8 e c8. d16 | e8 e d c | d4. c16 d |
+      e8 g g8. a16 | g8 e c8. d16 | e8 e d d | c4. \bar "|."
+    }
+  }
+>>
+
+music saint_chords {
+  \chordmode { s2. g1 s s s s s d:7 s | g s c s g d:7 g }
+}
+
+score mandolin_diagrams \header { title = "Mandolin" composer = "Traditional: When the Saints Go Marching In" } <<
+  \new ChordNames { \saint_chords }
+  \new FretBoards \with { stringTunings = #mandolin-tuning } { \saint_chords }
+  \new Staff {
+    \clef treble \key g \major \time 4/4 \tempo "Brightly" 4 = 168 \partial 2.
+    \relative {
+      g'4 b c | d1~ | d4 g, b c | d1~ | d4 g, b c | d2 b | g b | a1~ | a4 b b a |
+      g2. g4 | b2 d4 d | c1~ | c4 b c2 | d b | g a | g1 \bar "|."
+    }
+  }
+>>
+
+music sailor_melody {
+  a4 a8 a a4 a8 a | a4 d f a | g4 g8 g g4 g8 g | g4 c e g |
+  a4 a8 a a4 a8 a | a4 b c' d' | c' a g e | d2 d \bar "|."
+}
+
+music sailor_chords {
+  \chordmode { d1:m s c s d:m s c d:m }
+}
+
+score own_strings \header { title = "Strings of its own" composer = "Traditional: Drunken Sailor" } <<
+  \new ChordNames { \sailor_chords }
+  \new FretBoards \with { stringTunings = \stringTuning <g, d a d'> } { \sailor_chords }
+  \new Staff { \clef "treble_8" \key d \dorian \time 4/4 \tempo "Lively" 4 = 144 \sailor_melody }
+  \new TabStaff \with { stringTunings = \stringTuning <g, d a d'> instrumentName = "Bouzouki" } {
+    \sailor_melody
+  }
 >>
 
 music canon_melody {
