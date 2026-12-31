@@ -4,7 +4,7 @@ using System.Collections.Generic;
 // What is around the notes: staves, barlines, words and pages
 
 /// <summary>The barline that the middle of a glyph is at, which is as wide as this</summary>
-class MarkReader : IDrawingReader
+public class MarkReader : IDrawingReader
 {
     readonly string name;
     readonly double width;
@@ -30,7 +30,7 @@ class MarkReader : IDrawingReader
 }
 
 /// <summary>How many barlines are to the right of the first glyph with this name</summary>
-class BarlineReader : IDrawingReader
+public class BarlineReader : IDrawingReader
 {
     readonly string name;
 
@@ -52,7 +52,7 @@ class BarlineReader : IDrawingReader
 
 /// <summary>How many staves a page has, which it calls lines, and how far in front of its right
 /// margin or behind it, in staff spaces, they end</summary>
-class PageReader : IDrawingReader
+public class PageReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -71,7 +71,7 @@ class PageReader : IDrawingReader
 
 /// <summary>The number of a page, which is the highest letter on it, and which side of the page
 /// it is on</summary>
-class PageNumberReader : IDrawingReader
+public class PageNumberReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -90,7 +90,7 @@ class PageNumberReader : IDrawingReader
 /// <summary>All words made of letters and digits, from the top down: in front of the staves, with
 /// the height of their middle over the bottom line of the first staff in staff spaces, or over the
 /// music, and whether they are over its middle or up to its right end</summary>
-class WordsReader : IDrawingReader
+public class WordsReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -135,7 +135,7 @@ class WordsReader : IDrawingReader
 
 /// <summary>How far the line that the lowest words stand on is over the bottom of the page, in
 /// staff spaces</summary>
-class FootReader : IDrawingReader
+public class FootReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -146,7 +146,7 @@ class FootReader : IDrawingReader
 }
 
 /// <summary>The barlines and repeat signs of one line of music, from left to right</summary>
-class SignReader : IDrawingReader
+public class SignReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -170,7 +170,7 @@ class SignReader : IDrawingReader
 }
 
 /// <summary>The hooks and numbers over the endings of a repeat, from left to right</summary>
-class EndingReader : IDrawingReader
+public class EndingReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -188,7 +188,7 @@ class EndingReader : IDrawingReader
 
 /// <summary>How high the first line, every brace and every thin line at the end is, in staff
 /// spaces, and how far the staves are apart</summary>
-class JoinReader : IDrawingReader
+public class JoinReader : IDrawingReader
 {
     // 0.45 staff spaces wide, and 0.8 in front of the staves
     const double BracketLeft = -1.25 * Drawing.StaffSpace;
@@ -244,7 +244,7 @@ class JoinReader : IDrawingReader
 }
 
 /// <summary>How far two staves are apart, by their clefs</summary>
-class StaffDistanceReader : IDrawingReader
+public class StaffDistanceReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {

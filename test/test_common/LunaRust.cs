@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 /// <summary>Sums up the Rust that Luna becomes in a few words</summary>
-static partial class LunaRust
+public static partial class LunaRust
 {
     static readonly Regex pianoStaff = new Regex(
         @"PianoStaff \{ first: (\d+), last: (\d+), name.*?, stays_together: (true|false) \}");

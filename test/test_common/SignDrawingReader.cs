@@ -4,7 +4,7 @@ using System.Collections.Generic;
 // The signs at a note, such as fingers, arpeggios and pedals
 
 /// <summary>Whether marks are over both staves of a piano, between them, or under both</summary>
-class CrossingMarkReader : IDrawingReader
+public class CrossingMarkReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -24,7 +24,7 @@ class CrossingMarkReader : IDrawingReader
 }
 
 /// <summary>Where the first of two sharps is from the second one</summary>
-class CrossingSignReader : IDrawingReader
+public class CrossingSignReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -36,7 +36,7 @@ class CrossingSignReader : IDrawingReader
 /// <summary>How high the first arpeggio is, in staff spaces, how many waves it has, and whether it
 /// is to the left of the heads and accidentals nearest to it, and to the right of the slide
 /// </summary>
-class ArpeggioReader : IDrawingReader
+public class ArpeggioReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -61,7 +61,7 @@ class ArpeggioReader : IDrawingReader
 
 /// <summary>How high the arrow, bracket or parenthesis in front of the first chord is with its wavy
 /// line, and which way an arrow points</summary>
-class ArpeggioShapeReader : IDrawingReader
+public class ArpeggioShapeReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -86,7 +86,7 @@ class ArpeggioShapeReader : IDrawingReader
 }
 
 /// <summary>Where the second arpeggio is from the first one</summary>
-class ArpeggiosReader : IDrawingReader
+public class ArpeggiosReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -98,7 +98,7 @@ class ArpeggiosReader : IDrawingReader
 
 /// <summary>The signs of the right pedal from left to right, and whether each one ends before the
 /// next one</summary>
-class PedalSignsReader : IDrawingReader
+public class PedalSignsReader : IDrawingReader
 {
     // Of every glyph in the test's font
     const double Width = 300;
@@ -122,7 +122,7 @@ class PedalSignsReader : IDrawingReader
 }
 
 /// <summary>Whether the 1 and the 0 of a 10 are next to each other, in this order</summary>
-class TwoDigitReader : IDrawingReader
+public class TwoDigitReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -137,7 +137,7 @@ class TwoDigitReader : IDrawingReader
 /// Whether each of these signs is over the heads of all quarters or under them, from the lowest
 /// sign up
 /// </summary>
-class AroundReader : IDrawingReader
+public class AroundReader : IDrawingReader
 {
     readonly string name;
 
@@ -167,7 +167,7 @@ class AroundReader : IDrawingReader
 
 /// <summary>How many different heights the whole notes of the tempo marks and the sixteenths have
 /// </summary>
-class StackReader : IDrawingReader
+public class StackReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -180,7 +180,7 @@ class StackReader : IDrawingReader
 }
 
 /// <summary>What is drawn for the middle pedal, and the quarters, from left to right</summary>
-class PedalReader : IDrawingReader
+public class PedalReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -199,7 +199,7 @@ class PedalReader : IDrawingReader
 }
 
 /// <summary>Whether all mordents are equally high</summary>
-class MordentReader : IDrawingReader
+public class MordentReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -214,7 +214,7 @@ class MordentReader : IDrawingReader
 
 /// <summary>The fingers, ornaments, fermatas and bow strokes, first those over the staff
 /// and then those under it, each time from the nearest to the farthest</summary>
-class FingerReader : IDrawingReader
+public class FingerReader : IDrawingReader
 {
     static readonly string[] names =
     {
@@ -245,7 +245,7 @@ class FingerReader : IDrawingReader
 }
 
 /// <summary>What is after the note of a tempo, from left to right: =72-80</summary>
-class TempoReader : IDrawingReader
+public class TempoReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -265,7 +265,7 @@ class TempoReader : IDrawingReader
 
 /// <summary>The strings and fingers of one note or chord, from the nearest to the farthest, with
 /// the strings in parentheses: 1 (5) over</summary>
-class StringReader : IDrawingReader
+public class StringReader : IDrawingReader
 {
     static readonly string[] names =
     {
@@ -322,7 +322,7 @@ class StringReader : IDrawingReader
 
 /// <summary>The signs that are not from the font, and a few that are, from left to right, and from
 /// the bottom to the top at one note: U under, thumb over</summary>
-class DrawnSignReader : IDrawingReader
+public class DrawnSignReader : IDrawingReader
 {
     static readonly string[] glyphs =
     {
@@ -376,7 +376,7 @@ class DrawnSignReader : IDrawingReader
 /// <summary>The letters of the fingers that pluck, from left to right and from the bottom to the
 /// top: whether each is over the staff, under it or after a head, and whether it is in the way of
 /// something</summary>
-class PluckReader : IDrawingReader
+public class PluckReader : IDrawingReader
 {
     static readonly string[] heads = { "quarter stem up", "quarter stem down", "eighth stem up", "head" };
 
@@ -436,7 +436,7 @@ class PluckReader : IDrawingReader
 
 /// <summary>The fingers, thumbs, letters and strings of small notes, from left to right, and
 /// whether each is over the stems or under the heads</summary>
-class SmallMarkReader : IDrawingReader
+public class SmallMarkReader : IDrawingReader
 {
     static readonly string[] names =
     {
@@ -484,7 +484,7 @@ class SmallMarkReader : IDrawingReader
 }
 
 /// <summary>Whether each finger is under the only slur, wherever that is</summary>
-class FingerUnderSlurReader : IDrawingReader
+public class FingerUnderSlurReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -502,7 +502,7 @@ class FingerUnderSlurReader : IDrawingReader
 
 /// <summary>The articulations and ornaments of small notes, from left to right: whether each is
 /// over the staff, under it or in it, and whether it is in the way of the slur</summary>
-class SmallSignReader : IDrawingReader
+public class SmallSignReader : IDrawingReader
 {
     static readonly string[] names =
     {
@@ -537,7 +537,7 @@ class SmallSignReader : IDrawingReader
 }
 
 /// <summary>Whether the hairpins, two for each swell, touch</summary>
-class FarApartReader : IDrawingReader
+public class FarApartReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -551,7 +551,7 @@ class FarApartReader : IDrawingReader
 }
 
 /// <summary>How many hairpins there are, and whether the last one ends before some glyph</summary>
-class HairpinBeforeReader : IDrawingReader
+public class HairpinBeforeReader : IDrawingReader
 {
     readonly string name;
 
@@ -575,7 +575,7 @@ class HairpinBeforeReader : IDrawingReader
 
 /// <summary>How high the arpeggios are, in staff spaces, from left to right, and whether each is
 /// clear of the one before it</summary>
-class SmallArpeggioReader : IDrawingReader
+public class SmallArpeggioReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {

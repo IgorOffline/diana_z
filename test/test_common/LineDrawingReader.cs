@@ -5,7 +5,7 @@ using System.Globalization;
 // What goes from one note to another: ties, slides, slurs, hairpins and other lines
 
 /// <summary>Which way each tie curves</summary>
-class TieReader : IDrawingReader
+public class TieReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -25,7 +25,7 @@ class TieReader : IDrawingReader
 
 /// <summary>How long each dash of each dashed or dotted tie or slur is in staff spaces, from left
 /// to right, and which way the curve goes</summary>
-class CurveDashReader : IDrawingReader
+public class CurveDashReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -58,7 +58,7 @@ class CurveDashReader : IDrawingReader
 
 /// <summary>The notes that each slur goes from and to, counted from 1, whether it is over or under
 /// them, and whether some slurs touch each other where they are both</summary>
-class OverlappingSlurReader : IDrawingReader
+public class OverlappingSlurReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -111,7 +111,7 @@ class OverlappingSlurReader : IDrawingReader
 
 /// <summary>Whether all ties are between the middle of the first head and that of the last one, and
 /// go to the right</summary>
-class SmallTieReader : IDrawingReader
+public class SmallTieReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -131,7 +131,7 @@ class SmallTieReader : IDrawingReader
 
 /// <summary>How many heads each open tie is to the right of, which way it curves, and whether all
 /// glyphs start clear of it</summary>
-class OpenTieReader : IDrawingReader
+public class OpenTieReader : IDrawingReader
 {
     static readonly string[] things = { "head", "sharp", "eighth rest" };
 
@@ -158,7 +158,7 @@ class OpenTieReader : IDrawingReader
 
 /// <summary>Where the first octave bracket is: over or under every note under it, or not, and which
 /// notes it starts at and ends after, counted from 1</summary>
-class OttavaReader : IDrawingReader
+public class OttavaReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -187,7 +187,7 @@ class OttavaReader : IDrawingReader
 
 /// <summary>How far the first slide goes up or down, and whether it is long enough to see and stays
 /// clear of the accidentals after it</summary>
-class SlideReader : IDrawingReader
+public class SlideReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -212,7 +212,7 @@ class SlideReader : IDrawingReader
 
 /// <summary>On which side of the notes the slurs are, and how many notes they stay clear of
 /// </summary>
-class SlurReader : IDrawingReader
+public class SlurReader : IDrawingReader
 {
     static readonly string[] all = { "head", "quarter stem up", "quarter stem down" };
 
@@ -266,7 +266,7 @@ class SlurReader : IDrawingReader
 
 /// <summary>How far the ends of the first slur are over the bottom line, in staff spaces, and how
 /// far its middle is over the line between them</summary>
-class SlurEndReader : IDrawingReader
+public class SlurEndReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -281,7 +281,7 @@ class SlurEndReader : IDrawingReader
 
 /// <summary>How many slurs there are, how many heads of each size the first one goes over, and on
 /// which side of them it is if asked</summary>
-class SlurredHeadsReader : IDrawingReader
+public class SlurredHeadsReader : IDrawingReader
 {
     readonly bool hasSide;
 
@@ -318,7 +318,7 @@ class SlurredHeadsReader : IDrawingReader
 }
 
 /// <summary>Whether the first slur, which is below, touches no head</summary>
-class SlurAroundHeadsReader : IDrawingReader
+public class SlurAroundHeadsReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -340,7 +340,7 @@ class SlurAroundHeadsReader : IDrawingReader
 }
 
 /// <summary>Whether all of the first slur is inside the picture</summary>
-class SlurInPictureReader : IDrawingReader
+public class SlurInPictureReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {

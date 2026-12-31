@@ -4,7 +4,7 @@ using System.Collections.Generic;
 // The syllables of lyrics, their hyphens and the lines under the notes they are held for
 
 /// <summary>How far the middle of the first letter a is from that of one of the quarters</summary>
-class SyllableReader : IDrawingReader
+public class SyllableReader : IDrawingReader
 {
     // Each letter is 400 of the 1000 units of its font, which are 2.2 staff spaces, and each
     // glyph of the music font is 300 wide
@@ -31,7 +31,7 @@ class SyllableReader : IDrawingReader
 
 /// <summary>The hyphens and the lines under held notes, and where they are: each hyphen between
 /// the letters around it, and each line from the letter before it to the end of a quarter</summary>
-class LyricsLineReader : IDrawingReader
+public class LyricsLineReader : IDrawingReader
 {
     const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
 
@@ -72,7 +72,7 @@ class LyricsLineReader : IDrawingReader
 
 /// <summary>Whether all the letters with one name end before any with another one starts
 /// </summary>
-class ApartReader : IDrawingReader
+public class ApartReader : IDrawingReader
 {
     const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
 
@@ -127,7 +127,7 @@ class ApartReader : IDrawingReader
 /// <summary>Where the letters b of the number of a verse are: how far the first one is
 /// from the start of the staff, how far the last one is in front of the first a or quarter, and
 /// where that quarter is</summary>
-class VerseNumberReader : IDrawingReader
+public class VerseNumberReader : IDrawingReader
 {
     const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
 

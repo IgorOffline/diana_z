@@ -131,7 +131,9 @@ public abstract class DrawingTest : BatchedTest
     protected override string[] AnswerAll(string[] questions)
     {
         string[] crates = { "body/diana_gfx", "body/diana_glyph_spi", "body/diana_rastral_spi" };
-        return music.Ask("drawing", crates, Rust, questions);
+        // The projects with drawing tests run at the same time, so each builds a program of its own
+        string program = GetType().Assembly.GetName().Name + "_drawing";
+        return music.Ask(program, crates, Rust, questions);
     }
 
     /// <summary>The functions in Rust that the questions call</summary>

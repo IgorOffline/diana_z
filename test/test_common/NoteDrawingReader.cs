@@ -6,7 +6,7 @@ using System.Globalization;
 
 /// <summary>From left to right, which way the stem of each beamed note goes, and how many beams are
 /// between the staves</summary>
-class CrossingBeamReader : IDrawingReader
+public class CrossingBeamReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -35,7 +35,7 @@ class CrossingBeamReader : IDrawingReader
 
 /// <summary>How many of each glyph there are and how large, and how many stems, ledger lines,
 /// beams, ties and hooks of brackets</summary>
-class LookReader : IDrawingReader
+public class LookReader : IDrawingReader
 {
     static readonly string[] names =
     {
@@ -84,7 +84,7 @@ class LookReader : IDrawingReader
 }
 
 /// <summary>From left to right, which way the stems of the beamed notes go</summary>
-class HandStemReader : IDrawingReader
+public class HandStemReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -95,7 +95,7 @@ class HandStemReader : IDrawingReader
 
 /// <summary>From the highest quarter to the lowest, its stem, and how far it is to the right of the
 /// leftmost one, in hundredths of a head</summary>
-class BothStemsReader : IDrawingReader
+public class BothStemsReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -115,7 +115,7 @@ class BothStemsReader : IDrawingReader
 }
 
 /// <summary>Whether a half note is right above the first or the second quarter</summary>
-class ColumnReader : IDrawingReader
+public class ColumnReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -129,7 +129,7 @@ class ColumnReader : IDrawingReader
 }
 
 /// <summary>Where a quarter with its stem down is from one with its stem up</summary>
-class BesideReader : IDrawingReader
+public class BesideReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -142,7 +142,7 @@ class BesideReader : IDrawingReader
 
 /// <summary>Where the heads are from the leftmost one, in heads: 0.5 for half a head to the right
 /// of it; with the steps of those that are there</summary>
-class HeadColumnReader : IDrawingReader
+public class HeadColumnReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -176,7 +176,7 @@ class HeadColumnReader : IDrawingReader
 }
 
 /// <summary>How many beams there are, and how many of them are over all heads</summary>
-class BeamsReader : IDrawingReader
+public class BeamsReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -195,7 +195,7 @@ class BeamsReader : IDrawingReader
 }
 
 /// <summary>Where each head of a chord is from the one below it</summary>
-class HeadReader : IDrawingReader
+public class HeadReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -216,7 +216,7 @@ class HeadReader : IDrawingReader
 
 /// <summary>Whether there is a bracket: its hooks are the only boxes as high as 0.7 staff spaces
 /// </summary>
-class BracketReader : IDrawingReader
+public class BracketReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -225,7 +225,7 @@ class BracketReader : IDrawingReader
 }
 
 /// <summary>Where the 3 of a triplet is from its notes</summary>
-class TripletReader : IDrawingReader
+public class TripletReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -239,7 +239,7 @@ class TripletReader : IDrawingReader
 }
 
 /// <summary>How far the first quarter note is above the bottom line</summary>
-class HighReader : IDrawingReader
+public class HighReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -251,7 +251,7 @@ class HighReader : IDrawingReader
 }
 
 /// <summary>Where each beam starts, when the stems go down from the left of their heads</summary>
-class TremoloBeamReader : IDrawingReader
+public class TremoloBeamReader : IDrawingReader
 {
     // Every glyph of the test's font is that wide
     const double Width = 300;
@@ -277,7 +277,7 @@ class TremoloBeamReader : IDrawingReader
 }
 
 /// <summary>Whether the lines of a tremolo are above or below the head of their note</summary>
-class TremoloReader : IDrawingReader
+public class TremoloReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
@@ -292,7 +292,7 @@ class TremoloReader : IDrawingReader
 }
 
 /// <summary>Where the first whole rest, or another glyph, is in the second bar</summary>
-class BarRestReader : IDrawingReader
+public class BarRestReader : IDrawingReader
 {
     readonly string name;
 
@@ -319,7 +319,7 @@ class BarRestReader : IDrawingReader
 /// <summary>The rests in each bar of the first line of music on its top staff, with the number over
 /// them: W is a whole rest, D a double whole one, L and M those of four and eight whole ones, and
 /// = a thick line; - is a bar without any</summary>
-class ManyRestReader : IDrawingReader
+public class ManyRestReader : IDrawingReader
 {
     const string Signs = "MLDW";
 
