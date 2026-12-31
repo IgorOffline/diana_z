@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.RustName;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +22,9 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   private final boolean module;
 
   private final StringBuilder out = new StringBuilder();
+
+  /** The scores by their names, as they are in the table at the top of the Rust */
+  private final StringBuilder scores = new StringBuilder();
 
   /** diana_music names the music uses, imported at the top of the file */
   private final Set<String> imports = new TreeSet<String>();
@@ -79,12 +83,13 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     }
   }
 
-  /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... } */
+  /** score name << \new Staff { ... } >> -> pub fn name() -> Score { ... }, also in SCORES */
   @Override
   public Void visitScore(LunaParser.ScoreContext ctx) {
     try {
       Sheet.Score score = new MusicReader(music).score(ctx);
       emit(new RustMusic(imports).function(score));
+      scores.append("    (\"" + score.name + "\", " + RustName.of(score.name) + "),\n");
     } catch (CompileError error) {
       throw withUse(error, ctx, ctx.name.getText());
     }
@@ -138,6 +143,17 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     if (imports.isEmpty()) {
       return out.toString();
     }
-    return "use diana_music::{" + String.join(", ", imports) + "};\n\n" + out;
+    return "use diana_music::{" + String.join(", ", imports) + "};\n\n" + table() + out;
+  }
+
+  /** For whoever looks for a score by its name; a file with only music has no table */
+  private String table() {
+    if (scores.length() == 0) {
+      return "";
+    }
+    return "pub type NamedScore = (&'static str, fn() -> Score);\n\n"
+        + "pub const SCORES: &[NamedScore] = &[\n"
+        + scores
+        + "];\n\n";
   }
 }

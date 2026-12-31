@@ -28,6 +28,12 @@ public class LunaFileTest : LunaTranslatorTest
         """
         use diana_music::{Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, StaffKind, Time, WhenEmpty};
 
+        pub type NamedScore = (&'static str, fn() -> Score);
+
+        pub const SCORES: &[NamedScore] = &[
+            ("s", s),
+        ];
+
         pub fn s() -> Score {
             Score {
                 heading: Heading::default(),
@@ -69,6 +75,20 @@ public class LunaFileTest : LunaTranslatorTest
     public void LengthIsNotCarriedOverIntoTheNextStaffOrMusicBlock(string file, string expected)
     {
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
+    }
+
+    // Every score can be found by its name, in the order of the file, and music is not in the list
+    [Test]
+    public void TableOfScores()
+    {
+        string rust = TranslateFile(
+            "score b << \\new Staff { c1 } >>\nmusic a { d1 }\n"
+                + "score loop << \\new Staff { e1 } >>");
+        Assert.That(
+            rust,
+            Does.Contain(
+                "pub const SCORES: &[NamedScore] = &[\n"
+                    + "    (\"b\", b),\n    (\"loop\", _loop),\n];\n"));
     }
 
     // \mel is read as if its music were written there, but with lengths of its own

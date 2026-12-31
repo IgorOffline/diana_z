@@ -8,7 +8,8 @@
 // Builds Diana from scratch and shows it, run by demo.cs once the tools are checked:
 // 1. Formats the Java, the Rust, the TOML and the C#
 // 2. Cleans up what is generated
-// 3. Builds the translators and translates regina.dini and the modules
+// 3. Builds the translators, translates regina.dini and the modules, and checks that the scores
+//    listed in regina.dini exist
 // 4. Runs the C# tests; unless all of them pass, it stops here
 // 5. Compiles the programs
 // 6. Shows the demo: the gfx slideshow, four presses on the note's rectangles, the rhythm music;
@@ -23,6 +24,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 static class Core
@@ -30,6 +32,9 @@ static class Core
     const int MusicAfterMs = 1800;
     // regina.dini, the settings that the demos share
     const string Setting = "regina";
+    // The Luna visual demo: its module, its section in regina.dini, and the setting with its pages
+    const string VisualDemo = "visual_demo";
+    const string ScoreSetting = "score_ara";
 
     static readonly string[] languages = { "diana", "luna" };
 
@@ -91,6 +96,7 @@ static class Core
 
         Say("translating the modules");
         foreach (string language in languages) TranslateModules(language);
+        CheckScoreList();
 
         // They test the translators and the crates, so those come first, and everything else after
         Say("running the C# tests");
@@ -369,6 +375,52 @@ static class Core
         }
         Fail("no " + name + " in the [" + section + "] of " + SettingFile());
         return 0;
+    }
+
+    // The visual demo finds its scores by their names in regina.dini, which no compiler checks.
+    // A score that is not in the list may be left out on purpose, so that is only a message
+    static void CheckScoreList()
+    {
+        List<string> scores = ScoresOfModule(VisualDemo);
+        List<string> left = new List<string>(scores);
+        string section = "";
+        string setting = "";
+        string[] lines = File.ReadAllLines(SettingFile());
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string text = lines[i].Trim();
+            if (text.StartsWith("//")) continue;
+            if (text.StartsWith("[")) section = text;
+            Match title = Regex.Match(text, @"^(\w+):");
+            if (title.Success) setting = title.Groups[1].Value;
+            if (section != "[" + VisualDemo + "]" || setting != ScoreSetting) continue;
+            foreach (Match match in Regex.Matches(text, @"""([^""]*)""_str"))
+            {
+                string score = match.Groups[1].Value;
+                string place = SettingFile() + ":" + (i + 1) + ": ";
+                if (!scores.Contains(score))
+                {
+                    Fail(place + "there is no score '" + score + "' in " + VisualDemo + ".luna");
+                }
+                if (!left.Remove(score)) Fail(place + "'" + score + "' is already in the list");
+            }
+        }
+        if (left.Count > 0) Say("not in the visual demo: " + string.Join(", ", left));
+    }
+
+    // The names in the table SCORES that Luna's translator writes, such as ("clefs", clefs)
+    static List<string> ScoresOfModule(string module)
+    {
+        string rust = File.ReadAllText(Path.Combine(Crate("luna"), module + ".rs"));
+        int start = rust.IndexOf("pub const SCORES:");
+        if (start < 0) Fail("no scores in " + module + ".luna");
+        string table = rust.Substring(start, rust.IndexOf("];", start) - start);
+        List<string> names = new List<string>();
+        foreach (Match score in Regex.Matches(table, @"\(""(\w+)"", \w+\)"))
+        {
+            names.Add(score.Groups[1].Value);
+        }
+        return names;
     }
 
     // A mistake in a module is reported by the translator, and stops the demo
