@@ -410,15 +410,13 @@ public class LunaLyricsTest : LunaTranslatorTest
             + " E3 Eighth no beam, E3 Eighth no beam")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceTwo c1 } \new Voice { \voiceTwo c1 } >>",
-        @"1:26: this is voice 1 of its staff: start it with \voiceOne, as in \new Voice {"
-            + @" \voiceOne c'4 }")]
+        InC + "C3 Whole voice (below) shift 0 with {C3 Whole}")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { c1 } >>",
         InC + "C3 Whole with {C3 Whole}")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c2 \voiceTwo c2 } \new Voice { \voiceTwo c1 } >>",
-        @"1:52: the voices of a staff keep their order, so each has only one number: write a \new"
-            + @" Voice for this \voiceTwo")]
+        InC + "C3 Half with {C3 Whole}, C3 Half voice (below) shift 0")]
     [TestCase(@"\new Staff { \voiceOne c1 }", InC + "C3 Whole voice (above)")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { \voiceTwo c2 } >>",

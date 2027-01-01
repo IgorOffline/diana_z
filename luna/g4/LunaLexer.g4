@@ -138,10 +138,16 @@ SET_INSTRUMENT : '\\set' [ \t\r\n]+
               ( 'Staff' | 'PianoStaff' | 'GrandStaff' | 'StaffGroup' | 'ChoirStaff' )
               [ \t\r\n]* '.' [ \t\r\n]* 'midiInstrument' ;
 // \set autoBeaming = ##f and \set Staff.printPartCombineTexts = ##f; CommandAlias.java makes the
-// first an AUTO_BEAM and the second a PART_TEXTS
+// first an AUTO_BEAM and the second a PART_TEXTS, and an EMPTY_BARS of \set Score.skipBars = ##t
 SET_SWITCH  : '\\set' [ \t\r\n]+ ( [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* )?
-              ( 'autoBeaming' | 'printPartCombineTexts' ) [ \t\r\n]* '=' [ \t\r\n]*
+              ( 'autoBeaming' | 'printPartCombineTexts' | 'skipBars' ) [ \t\r\n]* '=' [ \t\r\n]*
               '##' [tf] ;
+// \set Score.rehearsalMarkFormatter = #format-mark-box-letters: the marks from here on are boxed
+// \set Staff.pedalSustainStyle = #'mixed: a Ped. and a line from here on
+MARK_FORMAT : ( ( '\\once' [ \t\r\n]* )? '\\set' | '\\unset' ) [ \t\r\n]+
+              ( [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* )?
+              ( 'rehearsalMarkFormatter' | 'pedalSustainStyle' )
+              ( [ \t\r\n]* '=' [ \t\r\n]* '#'? '\''? [a-zA-Z\-]* )? -> type(MARK_LOOK) ;
 // \set fingeringOrientations = #'(left): from here on the fingers in a chord are beside its heads;
 // the same for its strings and for the fingers that pluck them, up to an \unset
 FINGER_PLACE : ( '\\once' [ \t\r\n]* )? '\\set' [ \t\r\n]+ FINGER_SIGN [ \t\r\n]* '=' [ \t\r\n]*
@@ -170,6 +176,11 @@ SET_NAME    : '\\set' [ \t\r\n]+
 // \set Timing.beatStructure = 3,2,2: beams go over so many beats from here, up to the next \time;
 // for one staff with Staff, and for one voice without a name
 SET_BEATS   : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beatStructure' ;
+// \set Timing.beatBase = #1/8: those beats are eighths, whatever the time signature counts
+SET_BEAT_BASE : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beatBase' ;
+BEAT_BASE   : '#' [0-9]+ '/' [0-9]+ ;
+// Older names of it, which LunaError.java refuses
+SET_OLD_BEAT_BASE : '\\set' [ \t\r\n]+ BEAM_OWNER? ( 'baseMoment' | 'beatLength' ) ;
 // \set Timing.beamExceptions = #'(): also eighths in 4/4 go by the beat, not by half a bar
 SET_ONLY_BY_BEAT : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beamExceptions' ;
 NO_EXCEPTIONS : '#\'()' ;
@@ -303,6 +314,10 @@ OVERRIDE    : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' )
                 ( [ \t\r\n]* '=' [ \t\r\n]*
                   ( '#' ( ~[ \t\r\n"{}]* | [#']? '(' ~[(){}"]* ')' )
                   | '#'? '"' ~["\\\r\n]* '"' ) )? )? ;
+// \shape #'((0 . 0) (0 . 1) (0 . 1) (0 . 0)) Slur moves the four points of the next slur;
+// CommandAlias.java makes it a SIGN_LOOK, and refuses one without all of that
+SHAPE       : '\\shape' ( [ \t\r\n]+ '#'? ['`] '(' ( [ \t\r\n]* '(' ~[(){}"]* ')' )* [ \t\r\n]* ')'
+              [ \t\r\n]+ [a-zA-Z.]+ )? ;
 // \tweak color "red" c4 has only the head of one note in a color, or all heads of a chord, and
 // <\tweak color "red" c e>4 that of one of its notes
 TWEAK_COLOR : '\\tweak' [ \t\r\n]+ 'color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
@@ -443,10 +458,13 @@ TRILL_START : '\\startTrillSpan' ;  // c4\startTrillSpan d e\stopTrillSpan: a tr
 TRILL_END   : '\\stopTrillSpan' ;
 // c4\tweak bound-details.left.text "rit." \startTextSpan d e\stopTextSpan: rit. - - - over them
 LINE_WORDS  : '\\tweak' [ \t\r\n]+ 'bound-details.left.text' ;
+// c4-\tweak X-offset #-2 \mf: the dynamic starts two spaces to the left of its note
+DYNAMIC_START : '\\tweak' [ \t\r\n]+ ( 'DynamicText.' )? 'X-offset' [ \t\r\n]*
+              '#'? [+\-]? ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) ;
 TWEAK       : '\\tweak' ( [ \t\r\n]+ [a-zA-Z.\-]+ )? ;  // any other one gets a clear error
 LINE_START  : '\\startTextSpan' ;
 LINE_END    : '\\stopTextSpan' ;
-BEAM_START  : '[' ;  // c8[ d e] has one beam, whatever the time signature is
+BEAM_START  : '[' ;  // c8[ d r] has one beam, whatever the time signature is
 BEAM_END    : ']' ;
 TREMOLO     : ':' ;  // c4:16 is struck again and again, as four sixteenths
 // The three pedals of a piano: in c4\sustainOn d e\sustainOff c and d ring on until e;
@@ -573,6 +591,7 @@ HYPHEN          : '--' ;
 EXTENDER        : '__' ;
 LYRICS_SKIP     : '_' ;
 LYRICS_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+LYRICS_HASH_STRING : HASH_STRING -> type(HASH_STRING) ;
 LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // \set stanza = "1.": the number of a verse, in front of the syllable after it
 VERSE_NUMBER    : '\\set' [ \t\r\n]+ 'stanza' [ \t\r\n]* '=' ;

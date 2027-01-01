@@ -107,6 +107,9 @@ pub(super) struct Reading {
     pub(super) clef: Clef,
     /// How many octaves lower than they sound they are written; below 0 they are written higher
     pub(super) octaves: i32,
+    /// How far their bracket is from the notes, in hundredths of a staff space; None when it is as
+    /// far as usual
+    pub(super) octaves_padding: Option<u32>,
     pub(super) place: PlaceOnLines,
 }
 

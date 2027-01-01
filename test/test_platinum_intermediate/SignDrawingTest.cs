@@ -18,11 +18,11 @@ public partial class SignDrawingTest : DrawingTest
     }
 
     [TestCase(
-        @"\ottava 1 d''4 e'' \ottava 0 f g",
+        @"\ottava 1 c''4 d'' \ottava 0 f g",
         "over all, from note 1 to 2",
         Description = "8 over notes")]
     [TestCase(
-        @"d4 \ottava 1 e''4\fermata f''\trill g''",
+        @"d4 \ottava 1 b'4\fermata c''\trill d''",
         "over all, from note 2 to 4",
         Description = "8 over other notes")]
     [TestCase(

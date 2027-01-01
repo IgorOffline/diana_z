@@ -31,8 +31,8 @@ final class HandDirection {
   private final DirectionTable table = new DirectionTable();
 
   /**
-   * The \voiceOne or the like that holds outside of several voices, which has all of these on one
-   * side where nothing after it says otherwise
+   * The \voiceOne or the like that holds outside of several voices, and on in the first one of
+   * them, which has all of these on one side where nothing after it says otherwise
    */
   private Optional<Token> voice = Optional.empty();
 
@@ -554,12 +554,6 @@ final class HandDirection {
   }
 
   void addTo(Event event, ChangeGroup changes) {
-    if (isInVoices && voice.isPresent()) {
-      throw CompileError.at(
-          voice.get(),
-          "the first voice of the << >> after this needs a number of its own: start it with"
-              + " \\voiceOne, or write \\oneVoice before the <<");
-    }
     List<SignSide> sides = changes.sides;
     Optional<Token> stem = table.side("\\stem");
     Optional<Token> dots = table.side("\\dots");
@@ -584,6 +578,10 @@ final class HandDirection {
     }
     if (event instanceof Note) {
       changes.shift = table.shift();
+      // A voice turned by a number stands aside from the others as that number says
+      if (isInVoices && voice.isPresent() && !changes.shift.isPresent()) {
+        changes.shift = Optional.of(DirectionRule.isHighVoice(voice.get()) ? 1 : 0);
+      }
       if (dots.isPresent() && event.length.dots > 0) {
         sides.add(new SignSide("Dots", DirectionRule.isUp(dots.get())));
       }

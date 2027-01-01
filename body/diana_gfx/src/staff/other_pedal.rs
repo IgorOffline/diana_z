@@ -1,5 +1,6 @@
-//! The other two pedals of a piano: a Sost. Ped. with a bracket up to where the middle one goes up
-//! again, and the words una corda and tre corde for the left one
+//! The pedals of a piano that are written with a line or words: a Sost. Ped. with a bracket up to
+//! where the middle one goes up again, a Ped. or only a bracket for the right one, and the words
+//! una corda and tre corde for the left one
 
 use diana_music::{Event, Pedal, Side};
 
@@ -8,7 +9,7 @@ use super::event_box::{ChangeBox, EventBox, lowest};
 use super::line::LineGroup;
 use super::outer_mark::{Place, free_place};
 use super::text::{TextBox, text};
-use crate::Engraver;
+use crate::{Engraver, smufl};
 
 /// All in staff spaces: between these signs and the staff or what is above them
 const CLEARANCE: f32 = 0.8;
@@ -51,7 +52,7 @@ pub(super) struct PedalReach {
     pub(super) right: f32,
 }
 
-/// The middle pedal at both ends of a system
+/// A pedal with a line at both ends of a system
 pub(super) struct PedalEndPair {
     pub(super) is_down: bool,
     pub(super) end: f32,
@@ -60,12 +61,13 @@ pub(super) struct PedalEndPair {
     pub(super) next: Option<PedalMove>,
 }
 
-#[derive(Default)]
 struct Row {
+    pedal: Pedal,
     words: Vec<(f32, f32)>,
     lines: Vec<(f32, f32)>,
     hooks: Vec<f32>,
-    peaks: Vec<f32>,
+    /// Where each is, and whether there is room for its left half
+    peaks: Vec<(f32, bool)>,
 }
 
 /// Each of these gives None when the font does not have one of the letters
@@ -152,20 +154,40 @@ impl Engraver {
         Some(())
     }
 
-    /// Draws the signs of the middle pedal the same way, but all at one height; returns
-    /// whether it is down when the system ends
-    pub(super) fn sostenuto_pedal(
+    /// What the sign of this pedal is like that is in front of its line, when it is drawn at 0
+    fn pedal_sign(&self, lines: LineGroup, pedal: Pedal) -> Option<TextBox> {
+        if pedal != Pedal::Sustain {
+            return self.pedal_words(lines, SOSTENUTO);
+        }
+        Some(TextBox {
+            left: 0.0,
+            right: self.width(smufl::PEDAL_DOWN)?,
+            low: 0.0,
+            high: self.outline(smufl::PEDAL_DOWN)?.bounds.y_max,
+        })
+    }
+
+    /// Draws the signs and lines of the middle pedal, or of the right one where it is written in
+    /// this way, as those of the left one, but all at one height; returns whether it is down when
+    /// the system ends
+    pub(super) fn pedal_line(
         &self,
         canvas: &mut Canvas,
-        lines: LineGroup,
-        staff: f32,
+        (lines, staff): (LineGroup, f32),
         events: &[EventBox],
         changes: &mut Vec<ChangeBox>,
+        pedal: Pedal,
         ends: PedalEndPair,
     ) -> Option<bool> {
         let space = lines.space;
-        let size = self.pedal_words(lines, SOSTENUTO)?;
-        let mut row = Row::default();
+        let size = self.pedal_sign(lines, pedal)?;
+        let mut row = Row {
+            pedal,
+            words: Vec::new(),
+            lines: Vec::new(),
+            hooks: Vec::new(),
+            peaks: Vec::new(),
+        };
         let mut open: Option<f32> = None;
         if ends.is_down
             && let Some(first) = events.first()
@@ -173,11 +195,19 @@ impl Engraver {
             open = Some(first.start - MIN_BRACKET * space);
         }
         for event in events {
-            let Some(moves) = event.sostenuto_pedal else {
+            let line = match pedal {
+                Pedal::Sustain => event.sustain_line,
+                _ => event.sostenuto_pedal.map(|moves| (moves, true)),
+            };
+            let Some((moves, has_sign)) = line else {
                 continue;
             };
             let x = event.start;
             match moves {
+                PedalMove::Down if !has_sign => {
+                    row.hooks.push(x + THICKNESS * space);
+                    open = Some(x);
+                }
                 PedalMove::Down => {
                     let left = event.dynamic_center() - size.right / 2.0;
                     let right = left + size.right;
@@ -185,15 +215,21 @@ impl Engraver {
                     open = Some(right + GAP * space);
                 }
                 PedalMove::Up => {
-                    if let Some(from) = open.take() {
+                    // Right after its sign there is no room for a line
+                    if let Some(from) = open.take()
+                        && from < x
+                    {
                         row.lines.push((from, x));
                         row.hooks.push(x);
                     }
                 }
                 PedalMove::Again => {
                     if let Some(from) = open {
-                        row.lines.push((from, x - HALF_PEAK * space));
-                        row.peaks.push(x);
+                        let to = x - HALF_PEAK * space;
+                        if from < to {
+                            row.lines.push((from, to));
+                        }
+                        row.peaks.push((x, from < to));
                     }
                     open = Some(x + HALF_PEAK * space);
                 }
@@ -207,11 +243,11 @@ impl Engraver {
                 row.hooks.push(ends.end);
             }
         }
-        self.sostenuto_row(canvas, lines, staff, events, changes, &row)?;
+        self.pedal_row(canvas, lines, staff, events, changes, &row)?;
         Some(open.is_some())
     }
 
-    fn sostenuto_row(
+    fn pedal_row(
         &self,
         canvas: &mut Canvas,
         lines: LineGroup,
@@ -225,13 +261,17 @@ impl Engraver {
         for &(left, right) in row.words.iter().chain(&row.lines) {
             above = above.min(lowest(events, changes, left, right));
         }
-        let size = self.pedal_words(lines, SOSTENUTO)?;
+        let size = self.pedal_sign(lines, row.pedal)?;
         let y = above - CLEARANCE * space - size.high;
         let hook = HOOK * space;
         let thickness = THICKNESS * space;
         for &(left, right) in &row.words {
-            let font = self.fonts.italic_text.as_ref();
-            text(canvas, font, SOSTENUTO, left, y, space)?;
+            if row.pedal == Pedal::Sustain {
+                canvas.glyph(self, smufl::PEDAL_DOWN, left, y)?;
+            } else {
+                let font = self.fonts.italic_text.as_ref();
+                text(canvas, font, SOSTENUTO, left, y, space)?;
+            }
             changes.push(ChangeBox {
                 left,
                 right,
@@ -251,9 +291,11 @@ impl Engraver {
         for &x in &row.hooks {
             canvas.rect(x - thickness, y, thickness, hook);
         }
-        for &x in &row.peaks {
+        for &(x, has_left) in &row.peaks {
             let half = HALF_PEAK * space;
-            canvas.slide((x - half, y), (x, y + hook), thickness);
+            if has_left {
+                canvas.slide((x - half, y), (x, y + hook), thickness);
+            }
             canvas.slide((x, y + hook), (x + half, y), thickness);
         }
         Some(())

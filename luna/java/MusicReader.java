@@ -66,6 +66,12 @@ public class MusicReader {
 
   final MarkLook markLook = new MarkLook();
 
+  final OttavaPadding ottavaPadding = new OttavaPadding();
+
+  final PedalStyle pedalStyle = new PedalStyle();
+
+  private final NoteSpacing spacing = new NoteSpacing();
+
   final TreeMap<Integer, SharedSign> jumpSigns = new TreeMap<Integer, SharedSign>();
 
   /** Every \textMark so far by the tick it is at */
@@ -106,7 +112,7 @@ public class MusicReader {
     RepeatReader.checkBarlines(music);
     List<StaffSetup> all = new ArrayList<StaffSetup>();
     all.add(settings);
-    Optional<Length> pickup = BarReader.sharedPickup(all, BarReader.firstTime(times));
+    Optional<Length> pickup = BarReader.sharedPickup(all);
     BarCounter bars =
         BarReader.bars(
             times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
@@ -117,8 +123,11 @@ public class MusicReader {
     notes.add(events);
     BeamReader.addRules(music, starts, notes);
     sharedReader.checkTemposBeforeRepeats(items);
-    sharedReader.numberMarks();
+    sharedReader.numberMarks(bars);
+    ottavaPadding.addToBrackets();
+    pedalStyle.addToEvents();
     sharedReader.numberSigns();
+    spacing.checkNone();
     return new Block(ctx.name.getText(), events);
   }
 
@@ -216,7 +225,7 @@ public class MusicReader {
     RepeatReader.checkSameRepeats(music, written);
     RepeatReader.checkTimesOfEndings(lasting(music, written), times);
     RepeatReader.checkBarlines(music);
-    Optional<Length> pickup = BarReader.sharedPickup(settings, BarReader.firstTime(times));
+    Optional<Length> pickup = BarReader.sharedPickup(settings);
     BarCounter bars =
         BarReader.bars(
             times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
@@ -274,7 +283,9 @@ public class MusicReader {
       sharedReader.checkTemposBeforeRepeats(items);
     }
     sharedReader.checkSameFines();
-    sharedReader.numberMarks();
+    sharedReader.numberMarks(bars);
+    ottavaPadding.addToBrackets();
+    pedalStyle.addToEvents();
     sharedReader.numberSigns();
     List<ChordLine> chordLines = new ArrayList<ChordLine>();
     int staffTicks = 0;
@@ -309,7 +320,24 @@ public class MusicReader {
         parts.pianos,
         parts.groups,
         chordLines,
-        figureLines);
+        figureLines,
+        spacing);
+  }
+
+  /**
+   * One for the marks of the score, its spacing or the brackets of its octaves and pedals, in this
+   * staff
+   */
+  void addLook(Token change, int position, StaffSetup staff) {
+    if (NoteSpacing.has(change)) {
+      spacing.add(change, position);
+    } else if (OttavaPadding.is(change)) {
+      ottavaPadding.add(change, position, staff);
+    } else if (PedalStyle.is(change)) {
+      pedalStyle.add(change, position, staff);
+    } else {
+      markLook.add(change, position);
+    }
   }
 
   private void addLyrics(

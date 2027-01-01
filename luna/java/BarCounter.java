@@ -9,7 +9,7 @@ import luna.Timing.Length;
  * Where the bars of a staff or music block are, through all changes of its \time
  *
  * <p>The time in a cadenza is not counted: a bar that it interrupts goes on after it. A \partial
- * says how much later its bar ends
+ * says how much later its bar ends, which may be longer than others then
  */
 final class BarCounter {
 
@@ -27,7 +27,10 @@ final class BarCounter {
   /** Where the bar of each \partial starts, by where that one is, not counting cadenzas */
   private final TreeMap<Integer, Integer> partials = new TreeMap<Integer, Integer>();
 
-  /** Where the music starts: 0, or later in the first bar when it has a pickup */
+  /**
+   * Where the music starts: 0, or later when it has a pickup, which ends where a whole number of
+   * bars would
+   */
   final int start;
 
   /** A pickup is not counted as a bar */
@@ -36,7 +39,15 @@ final class BarCounter {
   BarCounter(Time first, Optional<Length> pickup) {
     times.put(0, first);
     firstNumber = pickup.isPresent() ? 0 : 1;
-    start = pickup.isPresent() ? first.barTicks() - pickup.get().ticks() : 0;
+    if (pickup.isPresent()) {
+      int ticks = pickup.get().ticks();
+      int bars = (ticks + first.barTicks() - 1) / first.barTicks();
+      start = bars * first.barTicks() - ticks;
+      partials.put(start, 0);
+      times.put(start + ticks, first);
+    } else {
+      start = 0;
+    }
   }
 
   /** All of these are added before anything else is added or asked */
@@ -54,6 +65,8 @@ final class BarCounter {
     Time time = time(position);
     int counted = counted(position);
     partials.put(counted, counted - intoBar(position));
+    // Where the bar of an earlier \partial would have ended
+    times.tailMap(counted, false).clear();
     startBar(counted + ticks, time);
   }
 
@@ -79,6 +92,24 @@ final class BarCounter {
       return counted - partials.get(partial.get());
     }
     return (counted - start) % time(position).barTicks();
+  }
+
+  /** The same, but a pickup starts where the music does */
+  int intoMusicOfBar(int position) {
+    int barStart = counted(position) - intoBar(position);
+    return counted(position) - Math.max(barStart, start);
+  }
+
+  /** How long this bar is when a \partial up to here makes it longer than its time says */
+  Optional<Integer> longBarTicks(int position) {
+    int counted = counted(position);
+    int barStart = counted - intoBar(position);
+    Optional<Integer> end = Optional.ofNullable(times.higherKey(counted));
+    boolean isLong =
+        end.isPresent()
+            && !partials.subMap(barStart, true, counted, true).isEmpty()
+            && end.get() - barStart > time(position).barTicks();
+    return isLong ? Optional.of(end.get() - Math.max(barStart, start)) : Optional.<Integer>empty();
   }
 
   /** The number of the bar that this position is in, where the first whole one is 1 */

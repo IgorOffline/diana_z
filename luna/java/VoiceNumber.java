@@ -14,25 +14,15 @@ import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
 /**
- * The \voiceOne, \voiceTwo and so on of several voices. A voice has at most one, and not always
- * from its start: what comes before it, or after a \oneVoice, looks as in the only voice of a staff
+ * The \voiceOne, \voiceTwo and so on of several voices. What comes before the first one of a voice,
+ * or after a \oneVoice, looks as in the only voice of a staff; one for the other side than that of
+ * the voice turns its stems, slurs, ties and rests to that side
  */
 final class VoiceNumber {
   private static final List<String> NUMBERS =
       Arrays.asList("\\voiceOne", "\\voiceTwo", "\\voiceThree", "\\voiceFour");
 
-  private final ParserRuleContext ctx;
-
-  /** 0 for the first voice */
-  private final int place;
-
-  /** The one that the voice has, which is another one than its place says for a high one */
-  private Optional<String> name = Optional.empty();
-
-  private VoiceNumber(ParserRuleContext ctx, int place) {
-    this.ctx = ctx;
-    this.place = place;
-  }
+  private VoiceNumber() {}
 
   /**
    * Takes the numbers out of voices that are written in any order, and puts the one with \voiceOne
@@ -46,7 +36,7 @@ final class VoiceNumber {
     for (int place = 0; place < voices.size(); place++) {
       int from = places.indexOf(place);
       List<Item> voice = voices.get(from);
-      take(voice, written.get(from), place);
+      take(voice, place, false);
       for (int other = place + 1; other < voices.size(); other++) {
         if (places.indexOf(other) < from) {
           checkSameSharps(voice, voices.get(places.indexOf(other)), written.get(from));
@@ -129,7 +119,7 @@ final class VoiceNumber {
     return -1;
   }
 
-  /** Whether a voice still has a \\voiceOne, \\voiceTwo or the like where it ends */
+  /** Whether a voice still has a \voiceOne, \voiceTwo or the like where it ends */
   static boolean isAtEnd(List<Item> voice) {
     boolean isNumbered = false;
     for (Item item : voice) {
@@ -140,15 +130,18 @@ final class VoiceNumber {
     return isNumbered;
   }
 
-  /** Takes the numbers out of a voice, and marks each note that has none */
-  static void take(List<Item> items, ParserRuleContext ctx, int place) {
-    VoiceNumber number = new VoiceNumber(ctx, place);
-    boolean isNumbered = false;
-    boolean isAtStart = true;
+  /**
+   * Takes the numbers out of a voice, and marks each note that has none: one for the other side
+   * turns the voice there, the others stay as a \oneVoice that ends each \stemUp and the like
+   *
+   * @param place 0 for the first voice
+   * @param hasOwn whether it has the number of its place from its start, as between \\
+   */
+  static void take(List<Item> items, int place, boolean hasOwn) {
+    boolean isNumbered = hasOwn;
     List<Item> all = new ArrayList<Item>();
     for (Item item : items) {
       if (item.event.isPresent()) {
-        isAtStart = false;
         item.hasNoNumber = !isNumbered;
       }
       if (!item.voiceNumber.isPresent()) {
@@ -156,17 +149,11 @@ final class VoiceNumber {
         continue;
       }
       Token written = item.voiceNumber.get();
-      boolean isOneVoice = written.getType() == LunaLexer.ONE_VOICE;
-      if (!isOneVoice && !number.canBe(written.getText())) {
-        throw isAtStart ? number.missing() : otherNumber(written);
-      }
-      if (!isOneVoice) {
-        number.name = Optional.of(written.getText());
-      }
-      isNumbered = !isOneVoice;
-      // Both end each \stemUp and the like before them
-      Item direction = Item.direction(oneVoice(written));
-      direction.isHighNumber = !isOneVoice && !written.getText().equals(NUMBERS.get(place));
+      isNumbered = written.getType() != LunaLexer.ONE_VOICE;
+      boolean isTurned = isNumbered && !isOwn(written.getText(), place);
+      Item direction = Item.direction(isTurned ? written : oneVoice(written));
+      direction.isHighNumber =
+          isNumbered && !isTurned && !written.getText().equals(NUMBERS.get(place));
       all.add(direction);
     }
     items.clear();
@@ -174,18 +161,15 @@ final class VoiceNumber {
   }
 
   /**
-   * Its own number, or the other one on the same side: alone, a \\voiceThree looks like a
-   * \\voiceOne
+   * Whether it is the number of this place, or the other one on the same side: alone, a \voiceThree
+   * looks like a \voiceOne
    */
-  private boolean canBe(String written) {
-    if (name.isPresent()) {
-      return written.equals(name.get());
-    }
+  private static boolean isOwn(String written, int place) {
     boolean isHigh = place < 2 && written.equals(NUMBERS.get(place + 2));
     return isHigh || written.equals(NUMBERS.get(place));
   }
 
-  /** Whether it has a \\voiceThree or \\voiceFour in the place of a \\voiceOne or \\voiceTwo */
+  /** Whether it has a \voiceThree or \voiceFour in the place of a \voiceOne or \voiceTwo */
   static boolean isHigh(List<Item> voice) {
     return highNumber(voice).isPresent();
   }
@@ -206,7 +190,7 @@ final class VoiceNumber {
     return token;
   }
 
-  /** Stops at a \\voiceThree or \\voiceFour in the place of a \\voiceOne or \\voiceTwo */
+  /** Stops at a \voiceThree or \voiceFour in the place of a \voiceOne or \voiceTwo */
   static void checkHigh(List<List<Item>> voices) {
     for (List<Item> voice : voices) {
       if (voices.size() > 2 && highNumber(voice).isPresent()) {
@@ -215,36 +199,5 @@ final class VoiceNumber {
             "of three or four voices the first one has \\voiceOne and the second one \\voiceTwo");
       }
     }
-  }
-
-  private CompileError missing() {
-    String number = NUMBERS.get(place);
-    return CompileError.at(
-        ctx,
-        "this is voice "
-            + (place + 1)
-            + " of its staff: start it with "
-            + number
-            + (ctx instanceof LunaParser.VoiceContext ? ", as in \\new Voice { " : ", as in { ")
-            + number
-            + " c'4 }");
-  }
-
-  private static CompileError otherNumber(Token number) {
-    return CompileError.at(
-        number,
-        "the voices of a staff keep their order, so each has only one number: write a \\new"
-            + " Voice for this "
-            + number.getText());
-  }
-
-  /** For a number in a voice that has none, such as one between \\ */
-  static CompileError notAtStart(Token number) {
-    return CompileError.at(
-        number,
-        "a "
-            + number.getText()
-            + " in several voices is only for a \\new Voice, as in \\new Staff << \\new Voice {"
-            + " \\voiceOne c''4 } \\new Voice { \\voiceTwo e'4 } >>");
   }
 }

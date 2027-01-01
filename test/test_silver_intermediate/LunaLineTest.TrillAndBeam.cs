@@ -454,7 +454,16 @@ public partial class LunaLineTest
     [TestCase(
         "c8[ r4 e8]",
         "1:13: a beam joins only eighths and shorter notes: something under this one is longer")]
-    [TestCase("r8[ d]", "1:13: a rest cannot have a [, only a note can")]
+    [TestCase("r8[ d] d4", "- Eighth [, D3 Eighth ], D3 Quarter")]
+    [TestCase("d8[ r] d4", "D3 Eighth [, - Eighth ], D3 Quarter")]
+    [TestCase("s8[ d e s]", "s Eighth [, D3 Eighth, E3 Eighth, s Eighth ]")]
+    [TestCase("r8[ r]", "1:13: a beam joins notes, and there are only rests under this one")]
+    [TestCase(
+        "s8[ d]",
+        "1:13: a beam joins a note and at least one more note or r: an s cannot be seen")]
+    [TestCase(
+        "d8[ r4]",
+        "1:13: a beam joins only eighths and shorter notes: something under this one is longer")]
     [TestCase(
         "d2. c8 d[ e f]", "D3 Half., C3 Eighth, D3 Eighth [, E3 Eighth, F3 Eighth ]")]
     [TestCase(@"c8[ d\noBeam e]", @"1:16: a note under a beam cannot have a \noBeam")]

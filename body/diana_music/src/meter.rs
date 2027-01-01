@@ -3,13 +3,13 @@ use crate::{Length, Time};
 /// How music is divided into bars: its time signatures, and the pickup it may start with
 ///
 /// Its positions are in ticks from the start of the first bar, even when only the end of that bar
-/// is there, as a pickup
+/// is there, as a pickup; one longer than a bar is the end of two or more
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Meter {
     /// Until the first of the changes
     pub time: Time,
 
-    /// How long the music before the first barline lasts, which is less than a bar;
+    /// How long the music before the first barline lasts, which may be more than a bar;
     /// None when the music starts with a whole bar
     pub pickup: Option<Length>,
 
@@ -22,7 +22,7 @@ pub struct Meter {
     pub cadenzas: Vec<Cadenza>,
 }
 
-/// The bar that this position is in ends so many ticks after it, which is less than a whole bar;
+/// The bar that this position is in ends so many ticks after it, which may be later than it would;
 /// so the notes there are on the beats at the end of a bar, as in a pickup
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Partial {
@@ -63,11 +63,12 @@ impl Meter {
     pub const fn start(&self) -> u32 {
         match self.pickup {
             None => 0,
-            Some(pickup) => {
-                let bar = self.time.bar_ticks();
-                bar.saturating_sub(pickup.ticks())
-            }
+            Some(pickup) => self.pickup_end(pickup) - pickup.ticks(),
         }
+    }
+
+    const fn pickup_end(&self, pickup: Length) -> u32 {
+        pickup.ticks().next_multiple_of(self.time.bar_ticks())
     }
 
     /// The bar that this position is in, with the cadenzas inside it
@@ -99,13 +100,20 @@ impl Meter {
                 .map_or(u32::MAX, |next| self.counted(next.position));
             let ticks = time.bar_ticks().max(1);
             let until = next_change.min(next_partial).min(position);
-            let whole_bars = until.saturating_sub(start) / ticks;
+            let pickup = self.pickup.filter(|_| start == 0);
+            let whole_bars = match pickup {
+                Some(_) => 0,
+                None => until.saturating_sub(start) / ticks,
+            };
             index += whole_bars;
             start += whole_bars * ticks;
             if start == next_change {
                 continue;
             }
-            let mut end = start.saturating_add(ticks);
+            let mut end = match pickup {
+                Some(pickup) => self.pickup_end(pickup),
+                None => start.saturating_add(ticks),
+            };
             while let Some(partial) =
                 partials.next_if(|next| self.counted(next.position) < end.min(next_change))
             {
@@ -149,13 +157,17 @@ impl Meter {
         }
         let counted = self.counted(position);
         let bar = self.counted_bar_at(counted);
+        let whole = bar.time.bar_ticks();
         let mut place = counted - bar.start;
+        if bar.index == 0 && self.pickup.is_some() {
+            place %= whole;
+        }
         for partial in &self.partials {
             let start = self.counted(partial.position);
             let is_reached = start < counted || start == counted && is_partial_here;
             if start >= bar.start && is_reached {
-                let before = bar.time.bar_ticks().saturating_sub(partial.ticks);
-                place = before + counted - start;
+                let before = partial.ticks.next_multiple_of(whole) - partial.ticks;
+                place = (before + counted - start) % whole;
             }
         }
         place
@@ -177,7 +189,7 @@ impl Meter {
     /// Whether this bar has a number: the pickup that the music starts with has none, and neither
     /// has a bar that the next ending of a repeat cuts off
     pub fn is_numbered(&self, bar: &Bar) -> bool {
-        if self.start() > 0 && bar.index == 0 {
+        if self.pickup.is_some() && bar.index == 0 {
             return false;
         }
         let start = self.counted(bar.start);

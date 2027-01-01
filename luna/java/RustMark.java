@@ -107,6 +107,24 @@ final class RustMark {
       imports("Omission", "SignOffset");
       rust += ".with_offset(Omission::" + one.getKey() + ", " + one.getValue() + ")";
     }
+    for (Map.Entry<String, String> one : event.curveShapes.entrySet()) {
+      imports("Omission", "CurveShape");
+      rust += ".with_curve_shape(Omission::" + one.getKey() + ", " + one.getValue() + ")";
+    }
+    for (Map.Entry<String, Long> one : event.curveLimits.entrySet()) {
+      imports("Omission");
+      rust += ".with_curve_limit(Omission::" + one.getKey() + ", " + one.getValue() + ")";
+    }
+    for (Map.Entry<String, String> one : event.curvePlaces.entrySet()) {
+      imports("Omission");
+      rust += ".with_curve_ends(Omission::" + one.getKey() + ", " + one.getValue() + ")";
+    }
+    if (event.beamPlace.isPresent()) {
+      rust += ".with_beam_ends(" + event.beamPlace.get() + ")";
+    }
+    if (event.trillPadding != 0) {
+      rust += ".with_trill_padding(" + event.trillPadding + ")";
+    }
     if (event.wordsPadding > 0) {
       rust += ".with_words_padding(" + event.wordsPadding + ")";
     }
@@ -118,6 +136,13 @@ final class RustMark {
     }
     if (event.restPlace.isPresent()) {
       rust += ".with_rest_place(" + event.restPlace.get() + ")";
+    }
+    if (event.scriptPadding.isPresent()) {
+      rust += ".with_script_padding(" + event.scriptPadding.get() + ")";
+    }
+    if (event.pedalStyle.isPresent()) {
+      imports("PedalStyle");
+      rust += ".with_pedal_style(PedalStyle::" + event.pedalStyle.get() + ")";
     }
     if (event.fingerPadding.isPresent()) {
       rust += ".with_finger_padding(" + event.fingerPadding.get() + ")";
@@ -140,7 +165,7 @@ final class RustMark {
     rust += changes.startsPart ? ".with_voice_start()" : "";
     rust += changes.goesOnInVoices ? ".going_on_in_voices()" : "";
     rust += changes.endsVoice ? ".with_voice_end()" : "";
-    rust += changes.isAlone ? ".alone()" : "";
+    rust += changes.isAlone && !changes.isUpperVoice.isPresent() ? ".alone()" : "";
     rust += changes.hasFreeStem ? ".with_free_stem()" : "";
     rust += changes.hasFreeTies ? ".with_free_ties()" : "";
     rust += !changes.shift.isPresent() ? "" : ".with_shift(" + changes.shift.get() + ")";
@@ -192,6 +217,9 @@ final class RustMark {
     if (marks.dynamic.isPresent()) {
       writer.imports.add("Dynamic");
       rust += ".with_dynamic(Dynamic::" + marks.dynamic.get() + ")";
+      if (marks.dynamicStart.isPresent()) {
+        rust += ".with_dynamic_start(" + marks.dynamicStart.get() + ")";
+      }
     }
     Optional<String> hairpinWord = hairpinWord(event);
     if (hairpinWord.isPresent()) {
@@ -333,12 +361,26 @@ final class RustMark {
     return rust;
   }
 
+  /** .with_mark(2), or .with_formatted_mark(MarkFormat::new(..), 2) */
+  String numberMark(RehearsalMark mark) {
+    return mark.format.isPresent()
+        ? ".with_formatted_mark(" + format(mark) + ")"
+        : ".with_mark(" + mark.number + ")";
+  }
+
+  private String format(RehearsalMark mark) {
+    imports("MarkFormat", "MarkFigure", "MarkFrame");
+    return MarkFormat.rust(mark.format.get()) + ", " + mark.shownNumber();
+  }
+
   /** .with_end_mark(EndMark::new(Mark::Number(2)).at_side(MarkSide::Left)) */
   String endMark(RehearsalMark mark) {
     imports("EndMark", "Mark");
     String rust = ".with_end_mark(EndMark::new(Mark::";
     if (mark.words.isPresent()) {
       rust += "Words(" + textParts(mark.words.get()) + "))";
+    } else if (mark.format.isPresent()) {
+      rust += "Formatted(" + format(mark) + "))";
     } else {
       rust += "Number(" + mark.number + "))";
     }

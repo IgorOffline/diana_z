@@ -119,6 +119,7 @@ impl Engraver {
             let script_ink = events[index].script_ink;
             let finger_ink = events[index].finger_ink;
             let finger_padding = events[index].finger_padding;
+            let script_padding = events[index].script_padding;
             for (mark, side) in marks {
                 let (width, height) = self.mark_size(lines.space, mark)?;
                 let (width, height) = (scale * width, scale * height);
@@ -138,6 +139,11 @@ impl Engraver {
                 {
                     let least = staff + lines.height() + near - edge;
                     near = padded(edge, padding, side, least, lines.space);
+                }
+                if let Some(padding) = script_padding
+                    && is_script(mark)
+                {
+                    near = edge + padding as f32 / 100.0 * lines.space;
                 }
                 let place = free_place(
                     &drawn,
@@ -206,6 +212,11 @@ impl Engraver {
                 {
                     let least = staff + lines.height() + clearance;
                     near = padded(edge, padding, side, least, lines.space);
+                }
+                if let Some(padding) = event.script_padding()
+                    && is_script(mark)
+                {
+                    near = edge + padding as f32 / 100.0 * lines.space;
                 }
                 let bottom = match side {
                     Side::Above => near,
@@ -483,6 +494,14 @@ pub(super) fn stem_marks(event: &Event, stem_up: bool) -> Vec<Articulation> {
 
 const fn is_finger(mark: OuterMark) -> bool {
     matches!(mark, OuterMark::Finger(_) | OuterMark::Thumb)
+}
+
+/// Whether it is an articulation, a fermata or the like
+const fn is_script(mark: OuterMark) -> bool {
+    matches!(
+        mark,
+        OuterMark::Glyph(_) | OuterMark::Technique(_) | OuterMark::Drawn(_)
+    )
 }
 
 /// How far out a finger is that has this padding, in hundredths of a staff space, from what is

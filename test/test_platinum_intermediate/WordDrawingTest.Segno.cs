@@ -76,7 +76,7 @@ public partial class WordDrawingTest
                 new HeightReader.Builder().Name("segno").Other("tempo quarter").Build(),
                 CMajor,
                 "4/4",
-                @"d1 \segnoMark 3 \tempo 4 = 90 d"),
+                @"d1 \segnoMark 3 \tempo 4 = 90 d4 d d d"),
             Is.EqualTo("over"));
     }
 
@@ -313,10 +313,10 @@ public partial class WordDrawingTest
     }
 
     // With a \textLengthOn the next note waits for the end of the words
-    [TestCase(@"d4^""aaaaaa"" d r2", "2.7 spaces")]
+    [TestCase(@"d4^""aaaaaa"" d r2", "2.9 spaces")]
     [TestCase(@"\textLengthOn d4^""aaaaaa"" d r2", "6.28 spaces")]
-    [TestCase(@"\textLengthOn d4 d^""aaaaaa"" r2", "2.7 spaces")]
-    [TestCase(@"\textLengthOn \textLengthOff d4^""aaaaaa"" d r2", "2.7 spaces")]
+    [TestCase(@"\textLengthOn d4 d^""aaaaaa"" r2", "2.9 spaces")]
+    [TestCase(@"\textLengthOn \textLengthOff d4^""aaaaaa"" d r2", "2.9 spaces")]
     public void NotesWaitForLongWords(string notes, string expected)
     {
         Assert.That(Draw(new DistanceReader(), CMajor, "4/4", notes), Is.EqualTo(expected));

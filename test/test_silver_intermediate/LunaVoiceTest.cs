@@ -265,7 +265,7 @@ public class LunaVoiceTest : LunaTranslatorTest
         "1:42: a ~ cannot go into or out of the voices of a << >>")]
     [TestCase(
         @"<< { \repeat volta 2 { c'1( } } \\ { e1 } >> << { d') } \\ { f1 } >>",
-        "1:37: a ( cannot go into or out of the voices of a << >>")]
+        "|: C4 Whole( :| 2 with {E3 Whole}, D4 Whole) with {F3 Whole}")]
     [TestCase(
         @"c1( << { \repeat volta 2 { c'1 } d') } \\ { e1 f } >>",
         "1:46: a ) cannot go into or out of the voices of a << >>")]

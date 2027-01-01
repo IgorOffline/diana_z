@@ -69,16 +69,13 @@ final class VoiceReader {
   }
 
   /**
-   * Each \oneVoice is right after voices of which the first one goes on, and some of them need one;
-   * a | may be between. Outside of several voices it may also end a \voiceTwo
+   * Voices of which the first one goes on after them have a \oneVoice right after them where they
+   * need one; a | may be between
    *
-   * @param isInVoices whether these events are in one of several voices
    * @param needOneVoice those that cannot be without one, as ItemReader.java says
    */
   static void checkOneVoice(
-      List<LunaParser.EventContext> events,
-      boolean isInVoices,
-      Set<LunaParser.VoicesContext> needOneVoice) {
+      List<LunaParser.EventContext> events, Set<LunaParser.VoicesContext> needOneVoice) {
     Optional<LunaParser.EventContext> open = Optional.empty();
     for (LunaParser.EventContext event : events) {
       if (Tree.has(event.barCheck())) {
@@ -86,11 +83,6 @@ final class VoiceReader {
       }
       if (!Tree.has(event.oneVoice())) {
         checkIsOver(open, needOneVoice);
-      } else if (!open.isPresent() && isInVoices) {
-        throw CompileError.at(
-            event,
-            "a \\oneVoice comes right after several voices, as in << { \\voiceOne c''4 } \\new"
-                + " Voice { \\voiceTwo e'4 } >> \\oneVoice");
       }
       open = isSameVoice(event) ? Optional.of(event) : Optional.<LunaParser.EventContext>empty();
     }
@@ -154,8 +146,8 @@ final class VoiceReader {
   }
 
   /**
-   * << { \repeat volta 2 { c'1 } d' } \\\\ { e1 f } >> -> \repeat volta 2 { << { c'1 } \\\\ { e1 }
-   * >> } << { d'1 } \\\\ { f1 } >>, so that a repeat sign is never inside of several voices
+   * << { \repeat volta 2 { c'1 } d' } \\ { e1 f } >> -> \repeat volta 2 { << { c'1 } \\ { e1 } >> }
+   * << { d'1 } \\ { f1 } >>, so that a repeat sign is never inside of several voices
    *
    * @param repeated the place of the voice whose repeats these are
    */

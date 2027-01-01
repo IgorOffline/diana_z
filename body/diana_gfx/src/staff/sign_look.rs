@@ -30,6 +30,20 @@ const OMITTED_TIME: StaffSignChange = StaffSignChange {
     span: LookSpan::FromHere,
 };
 
+/// The numbers that are only there from where the music asks for them
+const OMITTED_NUMBERS: [StaffSignChange; 2] = [
+    StaffSignChange {
+        sign: StaffSign::InnerNumber,
+        look: SignLook::Omitted,
+        span: LookSpan::FromHere,
+    },
+    StaffSignChange {
+        sign: StaffSign::LineEndNumber,
+        look: SignLook::Omitted,
+        span: LookSpan::FromHere,
+    },
+];
+
 /// The looks of all signs of a score
 #[derive(Clone)]
 pub(super) struct LookMap {
@@ -95,7 +109,19 @@ impl LookMap {
             looks.extend(looks_of(StaffSign::Lines, &changes));
             staves.push(looks);
         }
+        for change in OMITTED_NUMBERS {
+            all.insert(0, (0, change));
+        }
         all.sort_by_key(|&(tick, _)| tick);
+        let mut numbers: Vec<LookFrom> = Vec::new();
+        for sign in [
+            StaffSign::BarNumber,
+            StaffSign::LineStartNumber,
+            StaffSign::InnerNumber,
+            StaffSign::LineEndNumber,
+        ] {
+            numbers.extend(looks_of(sign, &all));
+        }
         let mut passing: Vec<Option<(u32, u32)>> = Vec::new();
         for staff in &score.staves {
             passing.push(staff.starts_at.map(|from| {
@@ -106,7 +132,7 @@ impl LookMap {
         LookMap {
             staves,
             passing,
-            numbers: looks_of(StaffSign::BarNumber, &all),
+            numbers,
         }
     }
 
@@ -138,8 +164,12 @@ impl LookMap {
         ticks
     }
 
-    pub(super) fn of_number_at(&self, tick: u32) -> Look {
-        look_at(&self.numbers, StaffSign::BarNumber, tick)
+    /// That of a bar number at this place in a line
+    pub(super) fn of_number_at(&self, place: StaffSign, tick: u32) -> Look {
+        match look_at(&self.numbers, StaffSign::BarNumber, tick) {
+            Look::Shown => look_at(&self.numbers, place, tick),
+            look => look,
+        }
     }
 }
 

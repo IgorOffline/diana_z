@@ -29,7 +29,7 @@ const FRET_GAP: f32 = 0.7;
 const FINGER_GAP: f32 = 0.3;
 /// How much of its width is left of the note that it is over
 const LEFT_PART: f32 = 0.3;
-const WHITE: Color = Color::new(255, 255, 255);
+pub(super) const WHITE: Color = Color::new(255, 255, 255);
 
 /// Where a grid is: its nut at the height `y`, and its lowest string at `x`
 #[derive(Clone, Copy)]

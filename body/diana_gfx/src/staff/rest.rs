@@ -8,7 +8,7 @@ use super::bar_rest::MOST_BARS_IN_SIGNS;
 use super::canvas::Canvas;
 use super::layout::Layout;
 use super::line::{LineGroup, from_middle, staff_position};
-use super::note::{DOT_GAP, LEDGER_BEYOND_HEAD, Spot};
+use super::note::{DOT_GAP, LEDGER_BEYOND_HEAD, Spot, ledger_thickness};
 use super::placed::PlacedEvent;
 use super::size::rest_scale;
 use crate::{Engraver, smufl};
@@ -49,7 +49,7 @@ impl Engraver {
                 at.x - beyond,
                 at.x + width + beyond,
                 line_y,
-                lines.thickness,
+                ledger_thickness(lines),
             );
         }
         canvas.hide(event.is_hidden());
@@ -101,10 +101,12 @@ pub(super) fn rest_position(lines: LineGroup, placed: &PlacedEvent) -> i32 {
     if let Some(place) = placed.event.rest_place() {
         // The signs for several bars stand there, and the whole one among them hangs from the line
         // over that, as the one for a single bar does
-        return if placed.event.bar_count() > 1 {
-            place
-        } else {
+        let is_whole = rest_glyph(&placed.event) == smufl::staff_rest(Duration::Whole);
+        let hangs = placed.event.fills_bar() || is_whole;
+        return if hangs && placed.event.bar_count() <= 1 {
             place + 2
+        } else {
+            place
         };
     }
     let mut shape = RestShape::of(rest_glyph(&placed.event));

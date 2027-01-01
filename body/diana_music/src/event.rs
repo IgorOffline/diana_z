@@ -108,7 +108,8 @@ pub struct Event {
     omissions: Vec<Omission>,
     hidden_signs: Vec<Omission>,
     colors: Vec<(Omission, Color)>,
-    look: Look,
+    /// In a box of its own, as most events have none of it and it would make all of them large
+    look: Box<Look>,
     /// Those of single heads, by their places in `pitches`
     head_colors: Vec<(usize, Color)>,
     voice_side: Option<Side>,
@@ -255,7 +256,7 @@ impl Event {
             omissions: Vec::new(),
             hidden_signs: Vec::new(),
             colors: Vec::new(),
-            look: Look::default(),
+            look: Box::default(),
             head_colors: Vec::new(),
             voice_side: None,
             starts_voice: false,

@@ -1,7 +1,10 @@
 //! The SVG being drawn: glyphs, lines, ties and beams, and the box they fill
 
+mod curve;
 mod shape;
 
+pub(super) use curve::Curve;
+use curve::pull;
 pub(super) use shape::ShapeNote;
 
 use diana_glyph_spi::Outline;
@@ -15,102 +18,11 @@ const TIE_MAX_HEIGHT: f32 = 0.78;
 const TIE_HALF_LENGTH: f32 = 2.0;
 const TIE_THICKNESS: f32 = 0.2;
 const SLUR_THICKNESS: f32 = 0.2;
-/// The most that a steep slur grows
-const MOST_STEEPNESS: f32 = 3.0;
 /// How many parts a slur is measured in, for the box around it
 const SLUR_STEPS: u32 = 16;
-/// For curves of dashes or dots, in staff spaces: about how long one of them is with the gap
-/// after it; only about, as each curve starts and ends with one
-const DASH_PERIOD: f32 = 0.75;
-/// How much of that is the dash or the dot itself
-const DASH: f32 = 0.4;
-const DOT: f32 = 0.1;
-/// The width of the line around each of them, so that they can be seen at the thin ends too
+/// The width of the line around each dash and dot of a curve, so that they can be seen at its thin
+/// ends too
 const DASH_PEN: f32 = 0.08;
-
-/// A curve from (from_x, from_y) to (to_x, to_y); in the middle it is `height` away from the
-/// straight line between them: over it, or under it when negative
-pub(super) struct Curve {
-    pub(super) from_x: f32,
-    pub(super) from_y: f32,
-    pub(super) to_x: f32,
-    pub(super) to_y: f32,
-    pub(super) height: f32,
-}
-
-impl Curve {
-    /// How high it is at `x`, or at the nearer end when it does not reach that far
-    pub(super) fn y(&self, x: f32) -> f32 {
-        let run = (self.to_x - self.from_x).max(f32::EPSILON);
-        let t = ((x - self.from_x) / run).clamp(0.0, 1.0);
-        self.from_y + t * (self.to_y - self.from_y) + 4.0 * t * (1.0 - t) * self.height
-    }
-
-    /// The same curve between the same ends, but this much higher in the middle
-    fn raised(&self, more: f32) -> Curve {
-        Curve {
-            height: self.height + more,
-            ..*self
-        }
-    }
-
-    /// How far it is, in a straight line, between these two parts of the way, each from 0 to 1
-    fn distance(&self, start: f32, end: f32) -> f32 {
-        let from_x = self.from_x + start * (self.to_x - self.from_x);
-        let to_x = self.from_x + end * (self.to_x - self.from_x);
-        (to_x - from_x).hypot(self.y(to_x) - self.y(from_x))
-    }
-
-    /// Where the dashes of this style start and end, as parts of the way from 0 to 1
-    fn dashes(&self, style: CurveStyle, space: f32) -> Vec<(f32, f32)> {
-        let mut dashes: Vec<(f32, f32)> = Vec::new();
-        match style {
-            CurveStyle::Solid => dashes.push((0.0, 1.0)),
-            CurveStyle::Dashed => self.add_dashes(&mut dashes, 0.0, 1.0, DASH, space),
-            CurveStyle::Dotted => self.add_dashes(&mut dashes, 0.0, 1.0, DOT, space),
-            CurveStyle::HalfDashed => {
-                self.add_dashes(&mut dashes, 0.0, 0.5, DASH, space);
-                dashes.push((0.5, 1.0));
-            }
-            CurveStyle::HalfSolid => {
-                dashes.push((0.0, 0.5));
-                self.add_dashes(&mut dashes, 0.5, 1.0, DASH, space);
-            }
-        }
-        dashes
-    }
-
-    /// Adds as many as there is room for from `start` to `end`, with one at both; `dash` is how
-    /// much of the period each one takes
-    fn add_dashes(
-        &self,
-        dashes: &mut Vec<(f32, f32)>,
-        start: f32,
-        end: f32,
-        dash: f32,
-        space: f32,
-    ) {
-        let gaps = (self.distance(start, end) / (DASH_PERIOD * space)).floor();
-        let period = (end - start) / (gaps + dash);
-        for index in 0..=gaps as u32 {
-            let from = start + period * index as f32;
-            dashes.push((from, from + period * dash));
-        }
-    }
-
-    /// How many times higher and thicker than others it has to be to look like them: 1 unless it
-    /// rises or falls more than it goes to the right, as from one staff to another
-    pub(super) fn steepness(&self) -> f32 {
-        let run = (self.to_x - self.from_x).max(f32::EPSILON);
-        ((self.to_y - self.from_y).abs() / run).clamp(1.0, MOST_STEEPNESS)
-    }
-}
-
-/// The height of the control point for the part of this curve between these two places: such a part
-/// gets halfway from the straight line between its ends to that point
-fn pull(curve: &Curve, from_x: f32, to_x: f32) -> f32 {
-    2.0 * curve.y((from_x + to_x) / 2.0) - (curve.y(from_x) + curve.y(to_x)) / 2.0
-}
 
 /// Where a hairpin is, and how far its lines are apart at both ends
 pub(super) struct Wedge {
@@ -343,14 +255,12 @@ impl Canvas {
         let up = if above { 1.0 } else { -1.0 };
         let length = to_x - from_x;
         let height = up * TIE_MAX_HEIGHT * space * length / (length + TIE_HALF_LENGTH * space);
+        let curve = Curve::between((from_x, y), (to_x, y), height);
+        if let Some(shape) = self.ink.shape {
+            self.slur(&curve.shaped(shape, space), space, style);
+            return;
+        }
         if style != CurveStyle::Solid {
-            let curve = Curve {
-                from_x,
-                from_y: y,
-                to_x,
-                to_y: y,
-                height,
-            };
             self.dashes(&curve, TIE_THICKNESS, space, style);
             return;
         }
@@ -375,22 +285,16 @@ impl Canvas {
             from_y,
             to_x,
             to_y,
-            height,
+            ..
         } = *curve;
-        let first_x = from_x + (to_x - from_x) / 3.0;
-        let second_x = to_x - (to_x - from_x) / 3.0;
-        let first_y = from_y + (to_y - from_y) / 3.0;
-        let second_y = to_y - (to_y - from_y) / 3.0;
-        // Such a curve gets three quarters of the way to its two control points
-        let outer = height * 4.0 / 3.0;
-        let inner =
-            outer - height.signum() * SLUR_THICKNESS * space * curve.steepness() * 4.0 / 3.0;
+        let outer = curve.pulls();
+        let inner = curve
+            .raised(-curve.height.signum() * SLUR_THICKNESS * space * curve.steepness())
+            .pulls();
+        let [(first_x, first_outer), (second_x, second_outer)] = outer;
+        let [(_, first_inner), (_, second_inner)] = inner;
         self.draw(format!(
-            r#"<path d="M {from_x} {from_y} C {first_x} {} {second_x} {} {to_x} {to_y} C {second_x} {} {first_x} {} {from_x} {from_y} Z"/>"#,
-            first_y + outer,
-            second_y + outer,
-            second_y + inner,
-            first_y + inner,
+            r#"<path d="M {from_x} {from_y} C {first_x} {first_outer} {second_x} {second_outer} {to_x} {to_y} C {second_x} {second_inner} {first_x} {first_inner} {from_x} {from_y} Z"/>"#
         ));
         self.include_curve(curve);
     }

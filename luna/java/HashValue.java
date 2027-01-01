@@ -67,12 +67,6 @@ final class HashValue {
         return;
       }
     }
-    if (before.getText().equals("\\shape")) {
-      throw CompileError.at(
-          before,
-          "a \\shape is not supported: leave it out, as Luna finds the shape of each slur and tie"
-              + " by itself");
-    }
   }
 
   private static boolean takesNumber(Token before) {

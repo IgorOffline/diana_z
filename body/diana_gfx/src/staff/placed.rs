@@ -196,7 +196,11 @@ impl Placed {
                     staff = event.staff().unwrap_or(staff);
                     run.staves.push(staff);
                     run.places.push(place_of(staff, readings));
-                    let own_side = if event.is_alone() { None } else { Some(side) };
+                    let own_side = if event.is_alone() {
+                        None
+                    } else {
+                        event.voice_side().or(Some(side))
+                    };
                     let sided = match own_side {
                         Some(side) => with_signs_on(event, side),
                         None => event.clone(),
@@ -313,7 +317,7 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
         sides.push(if event.is_alone() {
             None
         } else if position < voices_end {
-            Some(Side::Above)
+            event.voice_side().or(Some(Side::Above))
         } else {
             event.voice_side()
         });
@@ -328,6 +332,8 @@ fn first_sides(part: &[Event]) -> Vec<Option<Side>> {
 pub(super) struct ReadingGroup {
     clefs: BTreeMap<u32, Clef>,
     octaves: BTreeMap<u32, i32>,
+    /// How far their brackets are from the notes, where the music says so
+    octaves_padding: BTreeMap<u32, Option<u32>>,
     keys: BTreeMap<u32, Key>,
     place: PlaceOnLines,
 }
@@ -344,6 +350,7 @@ impl ReadingGroup {
         let mut readings = ReadingGroup {
             clefs: BTreeMap::new(),
             octaves: BTreeMap::new(),
+            octaves_padding: BTreeMap::new(),
             keys: BTreeMap::new(),
             place,
         };
@@ -377,6 +384,7 @@ impl ReadingGroup {
         }
         if let Some(octaves) = event.ottava() {
             self.octaves.insert(tick, octaves);
+            self.octaves_padding.insert(tick, event.ottava_padding());
         }
     }
 
@@ -392,9 +400,14 @@ impl ReadingGroup {
             Some((_, &octaves)) => octaves,
             None => 0,
         };
+        let octaves_padding = match self.octaves_padding.range(..=tick).next_back() {
+            Some((_, &padding)) => padding,
+            None => None,
+        };
         Reading {
             clef: *self.clefs.range(..=tick).next_back().unwrap().1,
             octaves,
+            octaves_padding,
             place: self.place,
         }
     }

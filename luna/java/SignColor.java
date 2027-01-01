@@ -5,12 +5,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import luna.Music.Event;
 import luna.Music.Grace;
 import org.antlr.v4.runtime.Token;
 
 /** Which signs of a voice have a color, by each \override NoteHead.color = "red" before them */
 final class SignColor {
+  /** \tweak Slur.positions */
+  private static final Pattern CURVE_PLACE =
+      Pattern.compile("\\\\tweak\\s+((?:Phrasing)?Slur\\.positions)");
+
   private static final String EXAMPLE =
       "write one for the signs from there on, as in \\override NoteHead.color = \"red\", up to a"
           + " \\revert NoteHead.color";
@@ -118,6 +124,15 @@ final class SignColor {
       throw notColor(token);
     }
     if (token.getType() == LunaLexer.TWEAK) {
+      Matcher place = CURVE_PLACE.matcher(token.getText());
+      if (place.matches()) {
+        throw CompileError.at(
+            token,
+            "the positions of a slur are only supported in front of its first note, as in \\once"
+                + " \\override "
+                + place.group(1)
+                + " = #'(3 . 2.5)");
+      }
       throw CompileError.at(
           token,
           "a \\tweak is only for the color of a note, chord or rest, as in \\tweak color \"red\""
@@ -183,7 +198,10 @@ final class SignColor {
             + " \\override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
             + " DynamicLineSpanner.padding, Hairpin.minimum-length, Stem.length-fraction,"
             + " Fingering.padding, Script.script-priority,"
-            + " Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility, or"
-            + " Score.RehearsalMark.break-align-symbols");
+            + " Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
+            + " TrillSpanner.bound-details.right.padding,"
+            + " Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"
+            + " Score.RehearsalMark.break-align-symbols, Score.SpacingSpanner.spacing-increment, or"
+            + " Score.SpacingSpanner.shortest-duration-space");
   }
 }

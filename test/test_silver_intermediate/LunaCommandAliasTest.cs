@@ -17,8 +17,11 @@ public class LunaCommandAliasTest : LunaTranslatorTest
         + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
         + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
         + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
-        + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility, or"
-        + @" Score.RehearsalMark.break-align-symbols";
+        + @" Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
+        + @" TrillSpanner.bound-details.right.padding,"
+        + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"
+        + @" Score.RehearsalMark.break-align-symbols, Score.SpacingSpanner.spacing-increment, or"
+        + @" Score.SpacingSpanner.shortest-duration-space";
 
     [TestCase(@"\override TupletBracket.stencil = ##f", @"\omit TupletBracket")]
     [TestCase(@"\override TupletBracket #'stencil = ##f", @"\omit TupletBracket")]
@@ -48,13 +51,13 @@ public class LunaCommandAliasTest : LunaTranslatorTest
     [TestCase(@"\set Voice.autoBeaming = ##f", @"\autoBeamOff")]
     [TestCase(@"\set Staff.autoBeaming = ##f", @"\autoBeamOff")]
     [TestCase(@"\autoBeamOff c'8 c' \set autoBeaming = ##t", @"\autoBeamOff c'8 c' \autoBeamOn")]
+    [TestCase(@"\set Score.skipBars = ##t R1*2", @"\compressEmptyMeasures R1*2")]
+    [TestCase(
+        @"\set Score.skipBars = ##t R1*2 \set Score.skipBars = ##f R1*2",
+        @"\compressEmptyMeasures R1*2 \expandEmptyMeasures R1*2")]
     [TestCase(@"\mark #""A""", @"\mark ""A""")]
     [TestCase(@"\override Flag.style = #'no-flag", @"\omit Flag")]
     [TestCase(@"\omit Flag c'8 \revert Flag.style", @"\omit Flag c'8 \undo \omit Flag")]
-    [TestCase(
-        @"\override Score.BarNumber.break-visibility = #all-invisible", @"\omit Score.BarNumber")]
-    [TestCase(
-        @"\override Score.BarNumber.break-visibility = ##(#f #f #f)", @"\omit Score.BarNumber")]
     [TestCase(@"\set Staff.midiInstrument = #""flute""", @"\set Staff.midiInstrument = ""flute""")]
     public void LongerWayToWriteACommand(string longer, string command)
     {

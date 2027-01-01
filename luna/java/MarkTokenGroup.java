@@ -63,6 +63,9 @@ final class MarkTokenGroup {
 
   Optional<Token> dynamic = Optional.empty();
 
+  /** The \tweak X-offset #-1 in front of the dynamic */
+  Optional<Token> dynamicStart = Optional.empty();
+
   /** A \<, \>, \cresc, \decresc or \dim */
   Optional<Token> hairpin = Optional.empty();
 

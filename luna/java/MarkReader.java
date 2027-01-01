@@ -155,6 +155,9 @@ final class MarkReader {
     addSide(marks.sides, "Hairpin", tokens.side(tokens.hairpin));
     if (tokens.dynamic.isPresent()) {
       marks.dynamic = Optional.of(dynamic(tokens.dynamic.get()));
+      if (tokens.dynamicStart.isPresent()) {
+        marks.dynamicStart = Optional.of(DynamicStart.hundredths(tokens.dynamicStart.get()));
+      }
     }
     if (tokens.hairpin.isPresent() && tokens.hairpin.get().getType() == LunaLexer.HAIRPIN_WORD) {
       marks.hairpinWord = Optional.of(hairpinWord(tokens.hairpin.get()));
@@ -344,7 +347,10 @@ final class MarkReader {
   /** The sign itself, without the ^ or _ in front of it; words are the ^ or _ before them */
   static Token sign(LunaParser.MarkContext mark) {
     boolean isFirst =
-        !Tree.has(mark.sided()) && !Tree.has(mark.wordsWithLine()) && !Tree.has(mark.slurSign());
+        !Tree.has(mark.sided())
+            && !Tree.has(mark.wordsWithLine())
+            && !Tree.has(mark.slurSign())
+            && !Tree.has(mark.DYNAMIC_START());
     LunaParser.WordsWithLineContext words = wordsWithLine(mark);
     if (Tree.has(words) && !Tree.has(words.LINE_START())) {
       throw CompileError.at(

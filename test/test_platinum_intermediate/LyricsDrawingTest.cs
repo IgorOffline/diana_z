@@ -100,9 +100,10 @@ public class LyricsDrawingTest : DrawingTest
 
     // The number of a verse is a space in front of its syllable, or of the note without one: under
     // the clef when it is short, so that no note moves, and otherwise from the start of the staff
-    [TestCase("a", "letter a", "note at 5.4")]
-    [TestCase(@"\set stanza = ""b"" a", "letter a", "from 3.63, 1 in front, note at 5.4")]
-    [TestCase(@"\set stanza = ""b"" _ a", "quarter stem down", "from 3.52, 1 in front, note at 5.4")]
+    [TestCase("a", "letter a", "note at 6.7")]
+    [TestCase(@"\set stanza = ""b"" a", "letter a", "from 4.93, 1 in front, note at 6.7")]
+    [TestCase(
+        @"\set stanza = ""b"" _ a", "quarter stem down", "from 4.82, 1 in front, note at 6.7")]
     [TestCase(
         @"\set stanza = ""bbbbbbbbbbbbbbb"" a", "letter a", "from 0, 1 in front, note at 14.09")]
     public void NumberOfAVerseIsInFrontOfIt(string lyrics, string after, string expected)
@@ -135,6 +136,31 @@ public class LyricsDrawingTest : DrawingTest
                 new ApartReader.Builder().First("letter m").Second("letter x").Build(),
                 @"\new Staff { c'8 d' e' f' g'2 } \addlyrics { mmmmmm x y z w }"),
             Is.EqualTo("apart"));
+    }
+
+    // There is no hyphen where the syllables of a word are right next to each other
+    [TestCase("a -- b c d", "hyphen")]
+    [TestCase("mmmm -- mmmm c d", "none")]
+    public void HyphenIsOnlyWhereItFits(string lyrics, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new LyricsLineReader(),
+                @"\new Staff { c'4 d' e' f' } \addlyrics { " + lyrics + " }"),
+            Is.EqualTo(expected));
+    }
+
+    // Long syllables are under the notes of other staves, and over those of other verses
+    [TestCase(@"\addlyrics { a b }", Description = "short")]
+    [TestCase(@"\addlyrics { mmmmm b }", Description = "a long one")]
+    [TestCase(@"\addlyrics { mmmmm b } \addlyrics { a mmmmm }", Description = "two verses")]
+    public void LongSyllableMovesOnlyItsOwnVerse(string lyrics)
+    {
+        Assert.That(
+            DrawScore(
+                new NoteRoomReader("quarter stem down"),
+                @"\new Staff { c'2 c' } " + lyrics + @" \new Staff { d''4 d'' d'' d'' }"),
+            Is.EqualTo("2174"));
     }
 
     // One verse fits between two staves, and the staff under more of them moves down

@@ -25,7 +25,7 @@ public class LunaFileTest : LunaTranslatorTest
     [TestCase(
         @"score s << \new Staff { d4 r } >>",
         """
-        use diana_music::{Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Length, Letter, Mode, Pitch, Score, Staff, StaffKind, Time, WhenEmpty};
+        use diana_music::{Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Length, Letter, Mode, NoteSpacing, Pitch, Score, Staff, StaffKind, Time, WhenEmpty};
 
         pub type NamedScore = (&'static str, fn() -> Score);
 
@@ -58,6 +58,7 @@ public class LunaFileTest : LunaTranslatorTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                spacing: NoteSpacing::USUAL,
             }
         }
 
@@ -260,9 +261,7 @@ public class LunaFileTest : LunaTranslatorTest
     [TestCase(
         @"music common { \partial 4 } score s << \new Staff { \partial 4 \common c4 } >>",
         @"1:16: \partial given twice in one staff, first on line 1 (where 's' uses \common)")]
-    [TestCase(
-        @"music x { \partial 1 c1 }",
-        @"1:11: a \partial must be shorter than a bar, which is 4/4 here")]
+    [TestCase(@"music x { \partial 1 c1 | d1 | }", "C3 Whole, D3 Whole")]
     [TestCase(
         @"music x { \tuplet 3/2 { \partial 4 c8 d e } }",
         @"1:25: a \partial goes before the \tuplet")]

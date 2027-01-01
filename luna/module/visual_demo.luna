@@ -740,7 +740,7 @@ score beams \header { title = "Beams, stems and tuplets" composer = "French song
       \tuplet 3/2 { f8 g f } \tuplet 5/4 { f16 e f g f } \tuplet 3/2 { e4 f e } |
       \tuplet 6/4 { d16 e d cis d e } \tuplet 7/4 { d16 e f e d cis d } \stemUp c4 \stemDown c | \break
       \stemNeutral \tuplet 3/2 { g'4 \tuplet 3/2 { g8 a g } g4 } f8.[ e32 f] f16[ r g f] |
-      e64 f e f e f e f e8 f16 e d d d8[ c d e] | \break
+      e64 f e f e f e f e8 f16 e d d r8[ c d e] | \break
       \stemDown c4 \stemUp c'' \stemNeutral c8 c, c' c, | c,1:32 |
     }
     \bar "|."

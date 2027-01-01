@@ -9,8 +9,14 @@ pub enum StaffSign {
     TimeSignature,
     /// Repeat signs too, but not what joins the barlines of two staves between them
     BarLine,
-    /// That of the first bar of a system, for the whole score
+    /// All numbers of bars, for the whole score
     BarNumber,
+    /// Only that of the first bar of each system, over its start
+    LineStartNumber,
+    /// Those over the barlines inside a system, which are left out until the music asks for them
+    InnerNumber,
+    /// That of the next bar over the end of each system, which is left out too
+    LineEndNumber,
     /// The lines of the staff: where these are omitted it has no barlines either, but all else
     Lines,
 }

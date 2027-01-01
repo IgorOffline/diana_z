@@ -6,7 +6,7 @@ use diana_music::{Event, Later, Omission, Sign};
 use super::event_box::SmallSign;
 use super::hairpin_style::HairpinStyle;
 use super::line::LineGroup;
-use super::lyrics::SungBox;
+use super::lyrics::{SungBox, SyllableReach};
 use super::part::{Part, Voice};
 use super::size::scale_of;
 use crate::{Engraver, smufl};
@@ -20,14 +20,16 @@ pub(super) struct LaterLayout {
     head: f32,
     /// How far they reach to the left of the column
     pub(super) room: f32,
-    /// The same to the right, with the shortest hairpin that starts here
+    /// The same to the right
     pub(super) marks_end: f32,
-    /// How far a word in place of a hairpin reaches that way; None without one
-    pub(super) word_end: Option<f32>,
+    /// How far the shortest hairpin that starts here reaches that way, or the word in place of
+    /// one; None without any
+    pub(super) hairpin_end: Option<f32>,
     /// How far the numbers of verses reach to the left; None without any
     pub(super) verse_numbers: Option<f32>,
     /// How far its syllables reach to the right; 0 without any
     pub(super) lyrics_right: f32,
+    pub(super) syllables: Vec<SyllableReach>,
 }
 
 impl LaterLayout {
@@ -52,6 +54,7 @@ impl LaterLayout {
             center: x + self.head / 2.0,
             right,
             dynamic: self.marks.dynamic(),
+            dynamic_start: self.marks.dynamic_start(),
             dynamic_side: self.marks.side(Sign::Dynamic),
             dynamic_padding: self.marks.dynamic_padding(),
             dynamic_ink: Ink::of(&self.marks, Omission::DynamicText),
@@ -98,14 +101,14 @@ impl Engraver {
                 head,
                 room: 0.0,
                 marks_end: 0.0,
-                word_end: None,
+                hairpin_end: None,
                 verse_numbers: self.verse_numbers_reach(lines, &later.marks, head)?,
                 lyrics_right: 0.0,
+                syllables: Vec::new(),
             };
             if let Some(syllables) = self.syllable_room(lines, &later.marks, head)? {
-                layout.room = syllables.room.max(0.0);
-                layout.marks_end = syllables.marks_end;
                 layout.lyrics_right = syllables.right;
+                layout.syllables = syllables.reaches;
             }
             let mut dynamic_end = 0.0;
             if let Some(dynamic) = later.marks.dynamic() {
@@ -116,11 +119,9 @@ impl Engraver {
                 layout.marks_end = layout.marks_end.max(dynamic_end);
             }
             if let Some(hairpin) = HairpinStyle::of(&later.marks) {
-                let end = dynamic_end + self.hairpin_room(lines, hairpin, scale)?;
-                match hairpin {
-                    HairpinStyle::Wedge { .. } => layout.marks_end = layout.marks_end.max(end),
-                    HairpinStyle::Word { .. } => layout.word_end = Some(end),
-                }
+                let is_after_letters = later.marks.dynamic().is_some();
+                let length = self.hairpin_room(lines, hairpin, scale, is_after_letters)?;
+                layout.hairpin_end = Some(dynamic_end + length);
             }
             layouts.push(layout);
         }

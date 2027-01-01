@@ -2,13 +2,12 @@
 //! it, and in front of its lines the names of the instruments and the numbers of the bars
 
 use diana_glyph_spi::GlyphSource;
-use diana_music::{Bar, Heading, InstrumentName, Meter, Score, TextPart};
+use diana_music::{Heading, InstrumentName, Score, TextPart};
 
 use super::System;
 use super::canvas::Canvas;
 use super::group::StaffRange;
 use super::line::LineGroup;
-use super::sign_look::Look;
 use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
@@ -17,7 +16,6 @@ use crate::Engraver;
 const TITLE_SCALE: f32 = 1.59;
 const LARGE_SCALE: f32 = 1.12;
 const SMALL_SCALE: f32 = 0.89;
-const NUMBER_SCALE: f32 = 0.8;
 /// All in staff spaces: between the music and the lowest of the words over it
 const OVER_MUSIC: f32 = 0.5;
 const ROW_GAP: f32 = 0.8;
@@ -29,9 +27,6 @@ const ASCENT: f32 = 1.6;
 const DESCENT: f32 = 0.5;
 const NAME_GAP: f32 = 0.35;
 const BETWEEN_NAMES: f32 = 0.8;
-const OVER_TOP_LINE: f32 = 1.0;
-/// The same with the end of a bracket there
-const OVER_BRACKET: f32 = 1.6;
 
 /// Words on a line of their own, or on one with others
 struct Line<'a> {
@@ -221,17 +216,6 @@ impl NameColumn {
     }
 }
 
-/// How many of these bars of this meter have a number
-pub(super) fn count_bars(bars: &[Bar], meter: &Meter) -> usize {
-    let mut count = 0;
-    for bar in bars {
-        if meter.is_numbered(bar) {
-            count += 1;
-        }
-    }
-    count
-}
-
 impl Engraver {
     /// Draws the title and all other words over the music, over all that is drawn already; None
     /// when a font does not have one of their letters
@@ -344,33 +328,6 @@ impl Engraver {
         Some(())
     }
 
-    /// Draws the number of the first bar of this system over the start of its top staff; the 1 is
-    /// left out, and so is one that started in the system before
-    pub(super) fn bar_number(&self, canvas: &mut Canvas, system: &System) -> Option<()> {
-        let is_shown = system.looks.of_number_at(system.start) == Look::Shown;
-        let is_first = system.bar_number <= 1;
-        if is_first || !is_shown || system.bars_go_on.contains(&system.start) {
-            return Some(());
-        }
-        let font = self.fonts.text.as_ref();
-        let digits = system.bar_number.to_string();
-        let letters = NUMBER_SCALE * system.lines.space;
-        let size = size_of(font, &digits, letters)?;
-        let top_line = system.top_line(system.top());
-        let over = if system
-            .groups
-            .at_start(system)
-            .starts_with_bracket(system.top())
-        {
-            OVER_BRACKET
-        } else {
-            OVER_TOP_LINE
-        };
-        let base = top_line + over * system.lines.space - size.low;
-        text(canvas, font, &digits, -size.right, base, letters)?;
-        Some(())
-    }
-
     /// Draws the names of this system, which end in front of `right`: each is as high as the
     /// middle of its staff, or of all staves of its piano or group; the full names are centered
     /// under each other, and one as high as another is in front of that one
@@ -446,6 +403,6 @@ impl Engraver {
     }
 }
 
-fn size_of(font: &dyn GlyphSource, words: &str, space: f32) -> Option<TextBox> {
+pub(super) fn size_of(font: &dyn GlyphSource, words: &str, space: f32) -> Option<TextBox> {
     text(&mut Canvas::new(), font, words, 0.0, 0.0, space)
 }

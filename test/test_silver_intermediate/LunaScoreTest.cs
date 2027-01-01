@@ -46,7 +46,18 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(@"\partial 4 d | d1", "1:36: 'd' needs a length, like d4" + NoLength)]
     [TestCase(
         @"\time 3/4 \partial 2. d2.",
-        @"1:35: a \partial must be shorter than a bar, which is 3/4 here")]
+        "clef: Clef::TREBLE, " + CMajor + " " + ThreeFour
+            + " pickup: Some(Length::new(Duration::Half, 1)),")]
+    // One longer than a bar is counted from its own start
+    [TestCase(
+        @"\time 3/4 \partial 4*5 d4 d | d d d",
+        "1:53: bar check failed: this | comes 2/4 into a bar of 5/4")]
+    [TestCase(
+        @"\time 3/4 \partial 4*5 d4 d d | d d",
+        "1:55: bar check failed: this | comes 3/4 into a bar of 5/4")]
+    [TestCase(
+        @"\partial 1. d2 \partial 4 d4 d |",
+        "1:56: bar check failed: this | comes 1/4 into a 4/4 bar")]
     [TestCase(
         @"\partial 3 d4",
         @"1:34: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"

@@ -2,6 +2,7 @@
 
 mod glyph;
 
+use super::fret_diagram::WHITE;
 use super::ink::Ink;
 use diana_glyph_spi::GlyphSource;
 use diana_music::{Side, TextKind, TextPart};
@@ -350,6 +351,16 @@ impl Engraver {
             TextKind::Box => self.framed(canvas, part, x, base, measure, FRAME_GAP * larger),
             TextKind::RoundedBox => {
                 self.framed(canvas, part, x, base, measure, ROUNDED_GAP * larger)
+            }
+            TextKind::Whiteout => {
+                let size = self.parts_from(&mut Canvas::new(), parts, x, base, measure)?;
+                if size.has_ink() {
+                    let before = canvas.dip_color(WHITE);
+                    let (width, height) = (size.right - size.left, size.high - size.low);
+                    canvas.rect(size.left, size.low, width, height);
+                    canvas.dip(before);
+                }
+                self.parts_from(canvas, parts, x, base, measure)
             }
             TextKind::Circle => self.circled(canvas, part, x, base, measure, FRAME_GAP * larger),
             TextKind::Centered => self.aligned(canvas, part, x, base, measure, 0),

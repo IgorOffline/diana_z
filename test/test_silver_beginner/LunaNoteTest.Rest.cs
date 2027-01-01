@@ -407,10 +407,34 @@ public partial class LunaNoteTest
     [TestCase("d4~", "1:13: this ~ ties to nothing: a note of the same pitch must follow")]
     [TestCase("d4~ r", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
     [TestCase("d4~ d'", "1:13: this ~ ties D3 to D4: a tie needs the same pitch on both sides")]
+    [TestCase(
+        @"d4 \repeat unfold 2",
+        @"1:29: nothing comes after this \repeat unfold 2: write what it repeats, as in"
+            + @" \repeat unfold 2 { c4 d }")]
     [TestCase(@"\repeat unfold 0 { d }", "1:26: a repeat needs 1 to 9999 passes, not 0")]
     [TestCase(@"\repeat unfold 10000 { d }", "1:26: a repeat needs 1 to 9999 passes, not 10000")]
     [TestCase("d4 X", "1:14: 'X'" + NotInMusic)]
     public void MistakesInMusic(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // Without braces only what comes right after it is repeated
+    [TestCase(@"\repeat unfold 2 d8-. e", "D3 Eighth Staccato, D3 Eighth Staccato, E3 Eighth")]
+    [TestCase(@"\repeat unfold 2 <d f>8 e", "<D3 F3> Eighth, <D3 F3> Eighth, E3 Eighth")]
+    [TestCase(@"d8 \repeat unfold 2 4 e", "D3 Eighth, D3 Quarter, D3 Quarter, E3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 \repeat unfold 2 r4 e",
+        "- Quarter, - Quarter, - Quarter, - Quarter, E3 Quarter")]
+    [TestCase(
+        @"\repeat unfold 2 \tuplet 3/2 { d8 e f } g4",
+        "D3 Eighth/3, E3 Eighth/3, F3 Eighth/3!, D3 Eighth/3, E3 Eighth/3, F3 Eighth/3!,"
+            + " G3 Quarter")]
+    [TestCase(
+        @"\repeat volta 2 d1 \alternative { { e1 } { f1 } }",
+        "|: D3 Whole, [1/2 E3 Whole ], [2/2 F3 Whole ]")]
+    [TestCase(@"\repeat percent 2 d1 e", "D3 Whole, - Bar_4of4, E3 Whole")]
+    public void RepeatWithoutBraces(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }

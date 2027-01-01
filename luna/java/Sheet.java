@@ -49,6 +49,9 @@ public final class Sheet {
     /** How many octaves lower than they sound the notes are written; below 0 it is higher */
     public Optional<Integer> ottava = Optional.empty();
 
+    /** How far its bracket is from the notes, in hundredths; empty when it is as usual */
+    Optional<Long> ottavaPadding = Optional.empty();
+
     /** The sides that its stem, slur and tie are on, by a \stemUp, \slurDown and so on before it */
     public final List<SignSide> sides = new ArrayList<SignSide>();
 
@@ -736,6 +739,7 @@ public final class Sheet {
     public final List<StaffGroup> groups;
     public final List<ChordLine> chordLines;
     public final List<FigureLine> figureLines;
+    public final NoteSpacing spacing;
 
     public Score(
         String name,
@@ -744,7 +748,8 @@ public final class Sheet {
         List<PianoStaff> pianos,
         List<StaffGroup> groups,
         List<ChordLine> chordLines,
-        List<FigureLine> figureLines) {
+        List<FigureLine> figureLines,
+        NoteSpacing spacing) {
       this.name = name;
       this.header = header;
       this.staves = staves;
@@ -752,6 +757,7 @@ public final class Sheet {
       this.groups = groups;
       this.chordLines = chordLines;
       this.figureLines = figureLines;
+      this.spacing = spacing;
     }
   }
 

@@ -70,7 +70,8 @@ chordNote : ( PARENTHESIZE | CROSS | HIDE_HEAD | TWEAK_COLOR )* pitch octaveEqua
 // but a slur as in <c( e>4 <d) f> goes from that note to that note
 noteSign  : ( OVER | UNDER )? ( articulation | FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE ) ;
 // These can only be after the chord, and get a clear error here
-chordSign : ( OVER | UNDER )? ( DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_WORD | TRILL_START )
+chordSign : ( OVER | UNDER )? ( DYNAMIC_START? DYNAMIC | CRESCENDO | DECRESCENDO
+            | HAIRPIN_WORD | TRILL_START )
           | HAIRPIN_END | TRILL_END | GLISSANDO | BEND | ARPEGGIO | BEAM_START | BEAM_END | NO_BEAM
           | PEDAL_DOWN | PEDAL_UP | tremolo | text | SLUR_LABEL ;
 finger    : FINGER | THUMB ;
@@ -96,6 +97,7 @@ mark      : slurSign | TIE | BEND | OPEN_TIE_AFTER | OPEN_TIE_BEFORE | GLISSANDO
           | HARMONIC | DYNAMIC | CRESCENDO | DECRESCENDO | HAIRPIN_END | BEAM_START | BEAM_END
           | NO_BEAM | FERMATA | DOWN_BOW | UP_BOW | FINGER | THUMB | STRING_NUMBER | PLUCK
           | TECHNIQUE | articulation | text | sided | tremolo | HAIRPIN_WORD | PEDAL_DOWN | PEDAL_UP
+          | DYNAMIC_START DYNAMIC
           | TRILL_START | TRILL_END | wordsWithLine | LINE_END | MELISMA_START | MELISMA_END
           | SLUR_LABEL  // Only in front of a slur, and else it gets a clear error
           | PLACED_REST ;  // Only right after a note and its length, and else it gets a clear error
@@ -119,7 +121,7 @@ markupPart : markupCommand* ( STRING | MARKUP_WORD | MARKUP_SIGN | MARKUP_GLYPH 
            | MARKUP_SPACE | MARKUP_DIAGRAM | MARKUP_LBRACE markupPart* RBRACE ) ;
 // c4^\p has its dynamic over the notes, and c4_\fermata the sign under it
 sided     : side=( OVER | UNDER ) ( FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
-          | articulation | TRILL_START | wordsWithLine | DYNAMIC | CRESCENDO
+          | articulation | TRILL_START | wordsWithLine | DYNAMIC_START? DYNAMIC | CRESCENDO
           | DECRESCENDO | HAIRPIN_WORD ) ;
 barCheck  : BAR_CHECK | BAR_NUMBER_CHECK NUMBER ;
 // \ottava 1, \ottava -2, or \ottava 0 to write the notes as they sound again
@@ -135,6 +137,7 @@ breath    : kind=( BREATHE | CAESURA ) mark* ;
 barline   : BAR kind=STRING | SECTION ;  // \bar "||", also inside a bar
 // \tempo 4. = 60, \tempo "Allegro" 4 = 120, or \tempo "Allegro", which is as fast as before
 // Its words can be a markup, as in \tempo \markup \italic "Lento" 4 = 60
+// A single word needs no quotes: CommandAlias.java makes it a STRING
 tempo     : TEMPO ( ( words=STRING | markup ) speed? | speed ) ;
 // 4 = 72, or 4 = 72 - 80 for anything from 72 to 80; without a space before it, -80 is a FINGER
 speed     : beat=length EQUALS perMinute=NUMBER ( UNDER fastest=NUMBER | fastest=FINGER )? ;
@@ -278,9 +281,10 @@ instrument : SET_INSTRUMENT EQUALS name=STRING ;
 transposition : TRANSPOSITION pitch ;  // \transposition bes, for all voices of the staff too
 // \set Staff.shortInstrumentName = "Picc.", or \set PianoStaff.instrumentName = \markup { ... }
 nameChange : SET_NAME EQUALS ( STRING | markup ) ;
-// \set Timing.beatStructure = 3,2,2, \set subdivideBeams = ##t or \set beamExceptions = #'(); the
-// first one gets a clear error with only one number
+// \set Timing.beatStructure = 3,2,2, \set beatBase = #1/8, \set subdivideBeams = ##t or
+// \set beamExceptions = #'(); the first one gets a clear error with only one number
 beamChange : SET_BEATS EQUALS beats+=NUMBER ( OCTAVE_DOWN beats+=NUMBER )*
+           | SET_BEAT_BASE EQUALS BEAT_BASE
            | SET_DIVIDED EQUALS ON_OR_OFF
            | SET_ONLY_BY_BEAT EQUALS NO_EXCEPTIONS ;
 // \set Staff.connectArpeggios = ##t, for all voices of the staff
@@ -346,9 +350,9 @@ oneVoice  : ONE_VOICE ;
 // Played `times` times in a row; unfold writes it out as often, volta has repeat signs, and segno
 // has a segno sign, D.S. and codas instead; one may be inside another, but not in or around a
 // segno; after the first pass, percent has only a sign for each other one: a percent sign or
-// slashes
+// slashes; \repeat unfold 4 c8 needs no braces, as only what comes right after it is repeated
 repeat    : REPEAT kind=( UNFOLD | VOLTA | SEGNO_REPEAT | PERCENT ) times=NUMBER
-            ( MUSIC_LBRACE event* RBRACE | named )
+            ( MUSIC_LBRACE event* RBRACE | named | event )
           | REPEAT kind=TREMOLO_REPEAT times=NUMBER  // \repeat tremolo 4 { c16 e } goes to and fro
             ( MUSIC_LBRACE event* RBRACE | named | note | chord ) ;
 // \alternative { { d4 } { e4 } }: a first and a second ending, right after a repeat or last in it

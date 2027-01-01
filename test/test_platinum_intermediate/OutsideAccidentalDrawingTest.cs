@@ -28,10 +28,25 @@ public class OutsideAccidentalDrawingTest : DrawingTest
     [TestCase(@"<< { e''4 \stemNeutral e'' e' \stemUp e'' } \\ { s1 } >>", "up down up up")]
     [TestCase(@"<< { s1 } \\ { e'4 \stemNeutral e' e'' \stemDown e' } >>", "down up down down")]
     [TestCase(@"\voiceOne e''4 \stemNeutral e'' e' \oneVoice e''", "up down up down")]
+    // A number turns its voice, from its place up to the next one
+    [TestCase(@"<< { e''4 \voiceTwo e'' \voiceOne e'' e'' } \\ { s1 } >>", "up down up up")]
+    [TestCase(@"<< { s1 } \\ { e'4 \voiceOne e' \oneVoice e' e'' } >>", "down up up down")]
+    [TestCase(
+        @"<< \new Voice { \voiceTwo e''4 e'' \voiceThree e'' e'' } \new Voice { \voiceOne s1 } >>",
+        "down down up up")]
     public void StemsInSeveralVoices(string music, string expected)
     {
         string staff = @"\new Staff { " + music + " }";
         Assert.That(DrawScore(new StemWayReader(), staff), Is.EqualTo(expected));
+    }
+
+    // Ties go to the side of the stems, also from one << >> into the next
+    [TestCase(@"<< { e''4~ e'' \voiceTwo e''~ e'' } \\ { s1 } >>", "up, down")]
+    [TestCase(@"<< { c''2~ } \\ { e'2~ } >> << { c''2 } \\ { e'2 } >>", "up, down")]
+    public void TiesInSeveralVoices(string music, string expected)
+    {
+        string staff = @"\new Staff { " + music + " }";
+        Assert.That(DrawScore(new TieReader(), staff), Is.EqualTo(expected));
     }
 }
 

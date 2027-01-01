@@ -45,6 +45,8 @@ final class MarkupCommand {
         return Optional.of("Box");
       case "\\rounded-box":
         return Optional.of("RoundedBox");
+      case "\\whiteout":
+        return Optional.of("Whiteout");
       case "\\circle":
         return Optional.of("Circle");
       case "\\parenthesize":

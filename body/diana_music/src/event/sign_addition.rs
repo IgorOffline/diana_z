@@ -6,8 +6,8 @@ use crate::{
     Arpeggio, Articulation, Bow, ChordLabel, ChordName, Color, CurveStyle, Duration, Dynamic,
     Fermata, FretDiagram, Hairpin, HairpinWord, HeadShape, HeadSide, Later, Length, Letter,
     NoteArticulation, NoteFinger, NoteFret, NotePluck, NoteString, NoteTechnique, Omission, Pedal,
-    Pitch, ShapeNotes, ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, TextPart,
-    TremoloPlace, TrillNote, TupletBracket, VerseNumber,
+    PedalStyle, Pitch, ShapeNotes, ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique,
+    TextPart, TremoloPlace, TrillNote, TupletBracket, VerseNumber,
 };
 
 impl Event {
@@ -179,6 +179,12 @@ impl Event {
     /// The same, where beams go over so many beats each: see [`crate::BeamRule::beats`]
     pub fn beamed_by(mut self, beats: &'static [u32]) -> Event {
         self.beam_rule.beats = beats;
+        self
+    }
+
+    /// The same, where those beats are this long: see [`crate::BeamRule::beat`]
+    pub fn with_beat(mut self, beat: Duration) -> Event {
+        self.beam_rule.beat = Some(beat);
         self
     }
 
@@ -355,6 +361,9 @@ impl Event {
 
     /// Moves what the pedals do at the other event, which starts at the same time, to this one
     pub fn take_pedals(&mut self, other: &mut Event) {
+        if other.look.pedal_style != PedalStyle::Text {
+            self.look.pedal_style = other.look.pedal_style;
+        }
         for pedal in other.lifted_pedals.drain(..) {
             if !self.lifted_pedals.contains(&pedal) {
                 self.lifted_pedals.push(pedal);

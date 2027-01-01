@@ -19,12 +19,16 @@ const VERSE_HEIGHT: f32 = 2.6;
 const ASCENT: f32 = 1.8;
 const DESCENT: f32 = 0.5;
 const LETTER_SCALE: f32 = 1.12;
-/// The room that a hyphen needs after a syllable, or a word, its length and how high it is
-const HYPHEN_ROOM: f32 = 1.4;
-const WORD_GAP: f32 = 0.4;
+/// Between two words, and between two syllables of one word, at least
+const WORD_GAP: f32 = 0.45;
+const SYLLABLE_GAP: f32 = 0.1;
+/// How long a hyphen is, and the shortest one: where there is no room for that, there is none
 const HYPHEN_LENGTH: f32 = 0.6;
+const SHORTEST_HYPHEN: f32 = 0.3;
 const HYPHEN_HEIGHT: f32 = 0.5;
-/// Between a syllable and a hyphen after it
+/// Between a syllable and a hyphen after it, at least
+const HYPHEN_GAP: f32 = 0.06;
+/// Between a line from the system before and the first note
 const GAP: f32 = 0.25;
 /// Between a line after a syllable and what is beside it
 const LINE_GAP: f32 = 0.08;
@@ -36,11 +40,19 @@ const HYPHEN_THICKNESS: f32 = 0.12;
 const LINE_THICKNESS: f32 = 0.08;
 
 pub(super) struct SyllableRoom {
-    /// How far they reach to the left of it; below 0 when they start after it
-    pub(super) room: f32,
+    /// How far the longest one reaches to the right, with the gap after a word
     pub(super) right: f32,
-    /// The same with the room for a hyphen after them
-    pub(super) marks_end: f32,
+    /// One for each verse
+    pub(super) reaches: Vec<SyllableReach>,
+}
+
+/// How much room one syllable needs at its note; those of other verses are in lines of their own
+pub(super) struct SyllableReach {
+    pub(super) verse: usize,
+    /// How far it reaches to the left; below 0 when it starts after the left end of the head
+    pub(super) left: f32,
+    /// The same to the right, with the least gap after it
+    pub(super) right: f32,
 }
 
 /// Syllables that come while a note goes on, or at a rest for a whole bar
@@ -164,22 +176,21 @@ impl Engraver {
         for syllable in event.syllables() {
             let width = self.syllable_size(lines, &syllable.parts)?.right;
             let after = match syllable.end {
-                SyllableEnd::Hyphen => HYPHEN_ROOM,
+                SyllableEnd::Hyphen => SYLLABLE_GAP,
                 _ => WORD_GAP,
             };
             let front = before_head(syllable, width, head);
             let end = width - front;
-            let mut own = SyllableRoom {
-                room: front,
-                right: end + WORD_GAP * lines.space,
-                marks_end: end + after * lines.space,
-            };
-            if let Some(before) = all {
-                own.room = own.room.max(before.room);
-                own.right = own.right.max(before.right);
-                own.marks_end = own.marks_end.max(before.marks_end);
-            }
-            all = Some(own);
+            let room = all.get_or_insert(SyllableRoom {
+                right: 0.0,
+                reaches: Vec::new(),
+            });
+            room.right = room.right.max(end + WORD_GAP * lines.space);
+            room.reaches.push(SyllableReach {
+                verse: syllable.verse,
+                left: front,
+                right: end + after * lines.space,
+            });
         }
         Some(all)
     }
@@ -414,13 +425,13 @@ impl Engraver {
         for (index, syllable) in drawn.iter().enumerate() {
             match syllable.end {
                 SyllableEnd::Hyphen => {
-                    let from = syllable.right + GAP * space;
+                    let from = syllable.right + HYPHEN_GAP * space;
                     let to = match drawn.get(index + 1) {
-                        Some(next) => next.left - GAP * space,
+                        Some(next) => next.left - HYPHEN_GAP * space,
                         None => end,
                     };
                     let length = (HYPHEN_LENGTH * space).min(to - from);
-                    if length > 0.0 {
+                    if length >= SHORTEST_HYPHEN * space {
                         let middle = match drawn.get(index + 1) {
                             Some(_) => (from + to) / 2.0,
                             None => from + length / 2.0,

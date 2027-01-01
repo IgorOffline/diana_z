@@ -52,6 +52,7 @@ public class BeamDrawingTest : DrawingTest
     [TestCase(@"\repeat unfold 8 { d32 } r4 r2", "3 beam")]
     [TestCase(@"\set subdivideBeams = ##t \repeat unfold 8 { d32 } r4 r2", "7 beam")]
     [TestCase(@"\set subdivideBeams = ##t \grace { d16 d d d } d4 r r2", "3 beam")]
+    [TestCase(@"\set subdivideBeams = ##t r16[ d d d] r4 r2", "3 beam")]
     public void LongBeamsAreDivided(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -67,6 +68,37 @@ public class BeamDrawingTest : DrawingTest
         string meter, string notes, string expected)
     {
         Assert.That(Draw(new ShortBeamReader(), CMajor, meter, notes), Is.EqualTo(expected));
+    }
+
+    // It may also start or end at a rest, which has no stem: the inner beams do so too when they go
+    // on from there, but a rest has no short ones of its own
+    [TestCase("r8[ d d] r8 r2", "rest to head")]
+    [TestCase("d8[ d r] r8 r2", "head to rest")]
+    [TestCase("r8[ d] r4 r2", "rest to head")]
+    [TestCase("r16[ d d d] r4 r2", "rest to head, rest to head")]
+    [TestCase("d16[ d r8] r4 r2", "head to rest, head to head")]
+    [TestCase("r16[ r d8] r4 r2", "rest to head")]
+    [TestCase("s8[ d d s] r2", "head to head", Description = "nothing is seen of an s")]
+    public void BeamsGoAsFarAsTheirRests(string notes, string expected)
+    {
+        Assert.That(Draw(new BeamEndReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Only the notes say how steep it is: here as flat as one over notes alone
+    [TestCase("r8[ f f] r f8[ f f] r", "2 beams, equally high")]
+    [TestCase("f8[ f r] r f8[ f f] r", "2 beams, equally high")]
+    public void RestsDoNotSayHowSteepABeamIs(string notes, string expected)
+    {
+        Assert.That(Draw(new BeamHeightReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Without a bracket, as the beam already joins them
+    [TestCase(@"\tuplet 3/2 { r8[ d d] } r4 r2", "no bracket")]
+    [TestCase(@"\tuplet 3/2 { d8[ d r] } r4 r2", "no bracket")]
+    [TestCase(@"\tuplet 3/2 { s8[ d d] } r4 r2", "no bracket")]
+    public void TupletUnderABeamWithARestHasNoBracket(string notes, string expected)
+    {
+        Assert.That(Draw(new BracketReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // A beam set by hand goes over the rests under it, and so do the inner ones where a rest is as
@@ -145,6 +177,16 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(
             Draw(new ShortBeamReader(), CMajor, "4/4", "d64 d16 d32 d16 d64 r16 r2."),
             Is.EqualTo("before its stem"));
+    }
+
+    // That of a note far from the staff goes to the middle line, and so does its flag
+    [TestCase("a'4 r r2", "5.33 spaces")]
+    [TestCase("g,,4 r r2", "5.33 spaces")]
+    [TestCase("a'8 r r4 r2", "5.33 spaces")]
+    [TestCase("c'4 r r2", "4.09 spaces", Description = "only the barline")]
+    public void StemsReachTheMiddleLine(string notes, string expected)
+    {
+        Assert.That(Draw(new LongestStemReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // Stems are longer for more than two beams or flags, here also by the space inside the chord
@@ -485,9 +527,9 @@ public class BeamDrawingTest : DrawingTest
 
     // Where stems of near notes go both ways the beam is so steep that those at its ends are longer
     // than when all are on one side
-    [TestCase(@"\stemDown e8[ f \stemUp e f] r2", "4.66 spaces")]
-    [TestCase(@"e8 f \stemUp e f r2", "4.66 spaces", Description = "automatic")]
-    [TestCase(@"\stemUp e8[ f \stemDown e f] r2", "5.5 spaces", Description = "falling")]
+    [TestCase(@"\stemDown e8[ f \stemUp e f] r2", "4.71 spaces")]
+    [TestCase(@"e8 f \stemUp e f r2", "4.71 spaces", Description = "automatic")]
+    [TestCase(@"\stemUp e8[ f \stemDown e f] r2", "5.51 spaces", Description = "falling")]
     [TestCase(@"\stemDown e8[ f e f] r2", "4.17 spaces", Description = "all on one side")]
     public void SteepBeamThroughNearNotes(string notes, string expected)
     {

@@ -177,6 +177,8 @@ public partial class WrittenMusicTest
 
     [TestCase(@"4/4 \partial 4.", "d8 d8 d8 d8 d8 d8 d8", "d8[ d8 d8] d8[ d8 d8 d8]")]
     [TestCase(@"6/8 \partial 8", "d8 d8 d8 d8", "d8 d8[ d8 d8]")]
+    // Also in one longer than a bar
+    [TestCase(@"3/4 \partial 1", "d8 d8 d8 d8 d8 d8 d8 d8 d2.", "d8[ d8] d8[ d8 d8 d8 d8 d8] d2.")]
     public void PickupIsTheEndOfABar(string meter, string notes, string expected)
     {
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
@@ -291,6 +293,8 @@ public partial class WrittenMusicTest
                 "0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600, 3: 201600 to 262080"));
     }
 
+    [TestCase(@"d1 \partial 1. d1. d1", "0: 0 to 80640, 1: 80640 to 201600, 2: 201600 to 282240")]
+    [TestCase(@"d2 \partial 1 d1 d1", "0: 0 to 120960, 1: 120960 to 201600")]
     [TestCase(@"d1 \partial 4 d4 d1", "0: 0 to 80640, 1: 80640 to 100800, 2: 100800 to 181440")]
     [TestCase(
         @"d2. \partial 2 d2 d1 d", "0: 0 to 100800, 1: 100800 to 181440, 2: 181440 to 262080")]

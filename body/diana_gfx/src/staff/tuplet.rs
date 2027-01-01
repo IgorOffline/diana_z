@@ -89,6 +89,7 @@ impl Engraver {
         notes: &mut [EventBox],
         cuts: TupletCut,
     ) -> Option<()> {
+        let notes = under_own_beam(notes, cuts);
         let lines = system.lines;
         let space = lines.space;
         let own_side = look.side;
@@ -380,6 +381,23 @@ fn is_above(notes: &[EventBox], is_inner: bool) -> bool {
         }
     }
     up >= down
+}
+
+/// All of them, or only what can be seen of them when that has a beam of its own
+fn under_own_beam(notes: &mut [EventBox], cuts: TupletCut) -> &mut [EventBox] {
+    let Some(start) = notes.iter().position(|note| !note.is_skip) else {
+        return notes;
+    };
+    let end = notes
+        .iter()
+        .rposition(|note| !note.is_skip)
+        .unwrap_or(start)
+        + 1;
+    if has_own_beam(&notes[start..end], cuts) {
+        &mut notes[start..end]
+    } else {
+        notes
+    }
 }
 
 /// Whether they have a beam of their own that their stems reach from two staves

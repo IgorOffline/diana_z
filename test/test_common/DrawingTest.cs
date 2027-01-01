@@ -196,6 +196,7 @@ public abstract class DrawingTest : BatchedTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                spacing: NoteSpacing::USUAL,
             })
         }
 

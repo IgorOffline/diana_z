@@ -179,15 +179,17 @@ public class StackReader : IDrawingReader
     }
 }
 
-/// <summary>What is drawn for the middle pedal, and the quarters, from left to right</summary>
+/// <summary>What is drawn for a pedal with a line, and the quarters, from left to right</summary>
 public class PedalReader : IDrawingReader
 {
     public string Read(Drawing drawing)
     {
         SortedDictionary<double, string> parts = new SortedDictionary<double, string>();
         foreach (Glyph glyph in drawing.Glyphs("letter S")) parts[glyph.X] = "S";
-        foreach (Glyph glyph in drawing.Glyphs("quarter stem down")) parts[glyph.X] = "note";
-        foreach (double line in drawing.PedalLines) parts[line] = "line";
+        // What starts at the same place is a little apart here, so that nothing is lost
+        foreach (Glyph glyph in drawing.Glyphs("pedal")) parts[glyph.X - 0.01] = "Ped";
+        foreach (Glyph glyph in drawing.Glyphs("quarter stem down")) parts[glyph.X + 0.02] = "note";
+        foreach (double line in drawing.PedalLines) parts[line + 0.01] = "line";
         foreach (double hook in drawing.OctaveHooks) parts[hook] = "hook";
         // Each peak is two lines, of which the first one goes up
         foreach (Slide slide in drawing.Slides)

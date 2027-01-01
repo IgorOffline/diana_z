@@ -331,6 +331,16 @@ public final class Music {
     /** Whether it is under all staves, and not over them */
     boolean isUnder;
 
+    /** The \set that says how its number is written; empty when it is a letter as usual */
+    Optional<Token> format = Optional.empty();
+
+    /** What its number is when it is that of its bar */
+    Optional<Integer> bar = Optional.empty();
+
+    int shownNumber() {
+      return bar.isPresent() ? bar.get() : number;
+    }
+
     public RehearsalMark(Optional<List<TextPart>> words, int number) {
       this.words = words;
       this.number = number;
@@ -430,6 +440,21 @@ public final class Music {
     /** How far some signs are from their places, by the name of each, as a SignOffset */
     final Map<String, String> offsets = new TreeMap<String, String>();
 
+    /** The shape of its slur, phrasing slur and ties by the name of each, as a CurveShape */
+    final Map<String, String> curveShapes = new TreeMap<String, String>();
+
+    /** How high its slur and phrasing slur can be, in hundredths of a space, by the same names */
+    final Map<String, Long> curveLimits = new TreeMap<String, Long>();
+
+    /** How far their two ends are over the middle line, such as 200, 150, by the same names */
+    final Map<String, String> curvePlaces = new TreeMap<String, String>();
+
+    /** How far the two ends of its beam are over the middle line, such as 200, 150 */
+    Optional<String> beamPlace = Optional.empty();
+
+    /** How much earlier the line of its trill ends, in hundredths of a space */
+    long trillPadding = 0;
+
     /** How far its words are from the staff at least, in hundredths of a space, or 0 */
     long wordsPadding = 0;
 
@@ -441,6 +466,12 @@ public final class Music {
 
     /** How far fingers over or under it are from the staff and its notes; empty when as usual */
     Optional<Long> fingerPadding = Optional.empty();
+
+    /** The same for its articulations, fermata and so on */
+    Optional<Long> scriptPadding = Optional.empty();
+
+    /** How its \sustainOn or \sustainOff is written; empty for a Ped. and a star */
+    Optional<String> pedalStyle = Optional.empty();
 
     /** Whether its trill, fermata and bow stroke are nearer to it than its other signs */
     boolean hasScriptsFirst = false;

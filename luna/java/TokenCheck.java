@@ -39,6 +39,31 @@ final class TokenCheck {
     }
   }
 
+  /** Stops at a \repeat unfold 2 at the end of its music */
+  static void checkRepeat(Optional<Token> beforeThat, Optional<Token> last, Token token) {
+    boolean isEnd = token.getType() == LunaLexer.RBRACE || token.getType() == LunaLexer.SIM_END;
+    if (!isEnd || !beforeThat.isPresent() || last.get().getType() != LunaLexer.NUMBER) {
+      return;
+    }
+    int kind = beforeThat.get().getType();
+    boolean isRepeat =
+        kind == LunaLexer.UNFOLD
+            || kind == LunaLexer.VOLTA
+            || kind == LunaLexer.SEGNO_REPEAT
+            || kind == LunaLexer.PERCENT
+            || kind == LunaLexer.TREMOLO_REPEAT;
+    if (isRepeat) {
+      String repeat = "\\repeat " + beforeThat.get().getText() + " " + last.get().getText();
+      throw CompileError.at(
+          last.get(),
+          "nothing comes after this "
+              + repeat
+              + ": write what it repeats, as in "
+              + repeat
+              + " { c4 d }");
+    }
+  }
+
   /** Stops where the = or the value after a \set for beams is not what it can be */
   static void checkBeamChange(Optional<Token> beforeThat, Optional<Token> last, Token token) {
     if (!last.isPresent()) {
@@ -55,7 +80,10 @@ final class TokenCheck {
     int set = isAfterEquals ? beforeThat.get().getType() : before.getType();
     int value = LunaLexer.NUMBER;
     String example = BeamReader.EXAMPLE;
-    if (set == LunaLexer.SET_DIVIDED) {
+    if (set == LunaLexer.SET_BEAT_BASE) {
+      value = LunaLexer.BEAT_BASE;
+      example = BeamReader.BASE_EXAMPLE;
+    } else if (set == LunaLexer.SET_DIVIDED) {
       value = LunaLexer.ON_OR_OFF;
       example = "write ##t or ##f after it, as in \\set subdivideBeams = ##t";
     } else if (set == LunaLexer.SET_ONLY_BY_BEAT) {
@@ -71,6 +99,7 @@ final class TokenCheck {
 
   private static boolean isBeamChange(int type) {
     return type == LunaLexer.SET_BEATS
+        || type == LunaLexer.SET_BEAT_BASE
         || type == LunaLexer.SET_DIVIDED
         || type == LunaLexer.SET_ONLY_BY_BEAT;
   }
@@ -309,6 +338,7 @@ final class TokenCheck {
       case LunaLexer.PHRASE_START:
       case LunaLexer.TRILL_START:
       case LunaLexer.LINE_WORDS:
+      case LunaLexer.DYNAMIC_START:
       case LunaLexer.LINE_START:
       case LunaLexer.WORD:
       case LunaLexer.FERMATA:

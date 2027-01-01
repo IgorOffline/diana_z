@@ -1,10 +1,11 @@
 //! Where the right pedal of a piano goes down, a Ped., and where it goes up again, a star
 
-use diana_music::{Event, Pedal};
+use diana_music::{Event, Pedal, PedalStyle};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, lowest};
 use super::line::LineGroup;
+use super::other_pedal::PedalMove;
 use crate::{Engraver, smufl};
 
 /// Between the signs and the staff or what is above them, in staff spaces
@@ -17,9 +18,12 @@ struct PedalMark {
     right: f32,
 }
 
-/// The glyphs at this event, from left to right; none where the pedal does not move
+/// The glyphs at this event, from left to right; none where the pedal does not move or is a line
 pub(super) fn pedal_glyphs(event: &Event) -> Vec<char> {
     let mut glyphs: Vec<char> = Vec::new();
+    if event.pedal_style() != PedalStyle::Text {
+        return glyphs;
+    }
     if event.lifts_pedal(Pedal::Sustain) {
         glyphs.push(smufl::PEDAL_UP);
     }
@@ -27,6 +31,16 @@ pub(super) fn pedal_glyphs(event: &Event) -> Vec<char> {
         glyphs.push(smufl::PEDAL_DOWN);
     }
     glyphs
+}
+
+/// What the pedal does there when it is written as a line, and whether that starts with a Ped.
+pub(super) fn sustain_line(event: &Event) -> Option<(PedalMove, bool)> {
+    let has_word = match event.pedal_style() {
+        PedalStyle::Text => return None,
+        PedalStyle::Bracket => false,
+        PedalStyle::Mixed => true,
+    };
+    PedalMove::of(event, Pedal::Sustain).map(|moves| (moves, has_word))
 }
 
 impl Engraver {

@@ -13,7 +13,7 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * Finds how the beams of each note go after a \set Timing.beatStructure = 3,2,2, a \set
- * subdivideBeams = ##t and a \set Timing.beamExceptions = #'()
+ * Timing.beatBase = #1/8, a \set subdivideBeams = ##t and a \set Timing.beamExceptions = #'()
  *
  * <p>Each of them may be for a voice, for a staff or for all staves, and the one for the least
  * music counts. A \time ends the beats that are for all staves, but no others
@@ -22,6 +22,9 @@ final class BeamReader {
   static final String EXAMPLE =
       "write how many beats each beam goes over, two numbers or more, as in"
           + " \\set Timing.beatStructure = 3,2,2";
+
+  static final String BASE_EXAMPLE =
+      "write how long the beats of the beatStructure are, as in \\set Timing.beatBase = #1/8";
 
   private static final int MAX_BEATS = 64;
 
@@ -140,8 +143,10 @@ final class BeamReader {
         addTo(voice, staff, position);
       }
       BeamRule around = ruleAt(staff, position);
-      if (event instanceof Note && SpanCheck.isShort(event)) {
+      // How a beam that is set by hand is divided is up to what it starts at, which may be a rest
+      if ((event instanceof Note || event.marks.startsBeam) && SpanCheck.isShort(event)) {
         event.beamRule = event.beamRule.within(around);
+        checkHasBeats(event.beamRule);
       } else {
         event.beamRule = new BeamRule();
       }
@@ -175,6 +180,7 @@ final class BeamReader {
       }
       if (!change.ctx.isPresent()) {
         ofAll.beats = Optional.empty();
+        ofAll.beatBase = Optional.empty();
         ofAll.isOnlyByBeat = Optional.empty();
       } else if (change.staff == staff) {
         change(ofStaff, change.ctx.get());
@@ -188,11 +194,37 @@ final class BeamReader {
   static void change(BeamRule rule, LunaParser.BeamChangeContext ctx) {
     if (Tree.has(ctx.SET_BEATS())) {
       rule.beats = Optional.of(beats(ctx));
+    } else if (Tree.has(ctx.BEAT_BASE())) {
+      base(ctx.BEAT_BASE().getSymbol());
+      rule.beatBase = Optional.of(ctx.BEAT_BASE().getSymbol());
     } else if (isDivision(ctx)) {
       rule.isDivided = Optional.of(ctx.ON_OR_OFF().getText().equals("##t"));
     } else {
       rule.isOnlyByBeat = Optional.of(true);
     }
+  }
+
+  /** Without a beatStructure of its own a beatBase would make groups that nobody expects */
+  private static void checkHasBeats(BeamRule rule) {
+    if (rule.beatBase.isPresent() && !rule.beats.isPresent()) {
+      throw CompileError.at(
+          rule.beatBase.get(),
+          "a beatBase needs a beatStructure, which says how many of these beats each beam goes"
+              + " over, as in \\set Timing.beatStructure = 3,3,2; a \\time ends the one for all"
+              + " staves");
+    }
+  }
+
+  /** The Eighth of a #1/8 */
+  static String base(Token written) {
+    String[] parts = written.getText().substring(1).split("/");
+    if (!parts[0].equals("1") || !Music.DURATIONS.containsKey(parts[1])) {
+      throw CompileError.at(
+          written,
+          "a beat is as long as a note without dots, such as #1/4, #1/8 or #1/16, not "
+              + written.getText());
+    }
+    return Music.DURATIONS.get(parts[1]);
   }
 
   private static List<Integer> beats(LunaParser.BeamChangeContext ctx) {

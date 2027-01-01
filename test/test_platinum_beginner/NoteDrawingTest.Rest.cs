@@ -7,9 +7,9 @@ using NUnit.Framework;
 public partial class NoteDrawingTest
 {
     // An empty bar is wider in music with sixteenths
-    [TestCase("c4 c c c R1", "4.88")]
-    [TestCase("c8 c c4 c c R1", "4.88")]
-    [TestCase("c16 c c c c4 c c R1", "14.9")]
+    [TestCase("c4 c c c R1", "7.88")]
+    [TestCase("c8 c c4 c c R1", "7.94")]
+    [TestCase("c16 c c c c4 c c R1", "15.7")]
     public void EmptyBarIsWiderNearSixteenths(string notes, string expected)
     {
         Assert.That(Draw(new LastBarReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -30,7 +30,7 @@ public partial class NoteDrawingTest
     }
 
     // Each bar counts as much as the sign for one of them
-    [TestCase(@"\time 3/4 \compressMMRests { R2.*5 c2. }", "5LW | -")]
+    [TestCase(@"\time 3/4 \compressMMRests { R2.*5 c''2. }", "5LW | -")]
     [TestCase(@"\time 4/2 \compressMMRests { R1*2 R1*4 R1*10 }", "D | 2L | 5MD")]
     public void ManyBarsOfRestInOtherMeters(string notes, string expected)
     {
@@ -163,8 +163,8 @@ public partial class NoteDrawingTest
     }
 
     // The last note is as far from the first one when those between them are hidden
-    [TestCase(@"g4 cis8 <d a> r4 g", "2675")]
-    [TestCase(@"g4 \hideNotes cis8 <d a> r4 \unHideNotes g", "2675")]
+    [TestCase(@"g4 cis8 <d a> r4 g", "3000")]
+    [TestCase(@"g4 \hideNotes cis8 <d a> r4 \unHideNotes g", "3000")]
     public void HiddenNotesTakeTheirRoom(string notes, string expected)
     {
         Assert.That(
@@ -190,7 +190,7 @@ public partial class NoteDrawingTest
         Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    [TestCase(@"g4 \hide cis8 \hide <d a> \hide r4 g", "2675")]
+    [TestCase(@"g4 \hide cis8 \hide <d a> \hide r4 g", "3000")]
     public void HiddenHeadsTakeTheirRoom(string notes, string expected)
     {
         Assert.That(

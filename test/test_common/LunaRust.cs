@@ -60,6 +60,7 @@ public static partial class LunaRust
     static readonly Regex noteArticulation = new Regex(
         @"\.with_note_articulation\((\d), Articulation::(\w+)\)");
     static readonly Regex beamBeats = new Regex(@"\.beamed_by\(&\[([\d, ]*)\]\)");
+    static readonly Regex beamBeat = new Regex(@"\.with_beat\(Duration::(\w+)\)");
     static readonly Regex tremolo = new Regex(
         @"\.(with_tremolo|tremolo_start|tremolo_end)\(Duration::(\w+)\)");
     static readonly Regex heads = new Regex(@"\.with_heads\(HeadShape::(\w+)\)");

@@ -127,9 +127,19 @@ public class RustMusic {
       lines.add("        ],");
     }
     lines.addAll(new RustFigure(imports, this).lines(score.figureLines));
+    lines.add("        spacing: " + spacing(score.spacing) + ",");
     lines.add("    }");
     lines.add("}");
     return lines;
+  }
+
+  private String spacing(NoteSpacing spacing) {
+    imports.add("NoteSpacing");
+    NoteSpacing usual = new NoteSpacing();
+    if (spacing.shortest == usual.shortest && spacing.step == usual.step) {
+      return "NoteSpacing::USUAL";
+    }
+    return "NoteSpacing { shortest: " + spacing.shortest + ", step: " + spacing.step + " }";
   }
 
   /** ChordName::of("D", Accidental::Natural).with_quality("m").with_raised_words("7") */
@@ -387,7 +397,7 @@ public class RustMusic {
     if (changes.mark.isPresent()) {
       RehearsalMark mark = changes.mark.get();
       if (!mark.words.isPresent()) {
-        rust += ".with_mark(" + mark.number + ")";
+        rust += rustMark.numberMark(mark);
       } else if (mark.words.get().size() == 1 && mark.words.get().get(0).isPlain()) {
         rust += ".with_mark_words(\"" + mark.words.get().get(0).words + "\")";
       } else {
@@ -433,6 +443,9 @@ public class RustMusic {
     rust += changes.endsCadenza ? ".cadenza_end()" : "";
     rust += !changes.staff.isPresent() ? "" : ".with_staff(" + changes.staff.get() + ")";
     rust += !changes.ottava.isPresent() ? "" : ".with_ottava(" + changes.ottava.get() + ")";
+    if (changes.ottavaPadding.isPresent() && changes.ottava.get() != 0) {
+      rust += ".with_ottava_padding(" + changes.ottavaPadding.get() + ")";
+    }
     rust += !changes.grace.isPresent() ? "" : ".with_grace(" + grace(changes.grace.get()) + ")";
     for (List<Event> voice : changes.otherVoices) {
       List<String> events = new ArrayList<String>();
@@ -559,11 +572,17 @@ public class RustMusic {
         + (length.exactTicks == 0 ? "" : ".lasting(" + length.exactTicks + ")");
   }
 
-  /** .beamed_by(&[3, 2, 2]), .beamed_by_beat() and .with_divided_beam() */
+  /**
+   * .beamed_by(&[3, 2, 2]), .with_beat(Duration::Eighth), .beamed_by_beat() and
+   * .with_divided_beam()
+   */
   static String beamRule(BeamRule rule) {
     String rust = "";
     if (rule.beats.isPresent()) {
       rust += ".beamed_by(&" + rule.beats.get() + ")";
+    }
+    if (rule.beatBase.isPresent()) {
+      rust += ".with_beat(Duration::" + BeamReader.base(rule.beatBase.get()) + ")";
     }
     if (rule.isOnlyByBeat.isPresent()) {
       rust += ".beamed_by_beat()";

@@ -182,7 +182,7 @@ impl Musician {
         let middle_c = middle_c_at(&self.changes.transpositions, 0);
         self.player.transpose(middle_c);
         let start = self.meter.start();
-        let pickup_bars = if start == 0 { 0 } else { 1 };
+        let pickup_bars = u32::from(self.meter.pickup.is_some());
         let bar_count = self.meter.bars(start + self.ticks()).len() - pickup_bars as usize;
         info!("{}: playing {} notes", self.name, self.note_count());
 

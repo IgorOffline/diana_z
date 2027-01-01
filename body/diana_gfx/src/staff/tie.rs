@@ -15,6 +15,14 @@ const TIE_FROM_HEAD: f32 = 0.6;
 const CHORD_TIE_FROM_HEAD: f32 = 0.2;
 pub(super) const CHORD_TIE_GAP: f32 = 0.15;
 
+/// How far the outermost ties of a chord start over or under their heads, at least
+const OUTER_TIE_FROM_HEAD: f32 = 0.7;
+/// Between such a tie and the staff line that it starts past
+const TIE_FROM_LINE: f32 = 0.23;
+/// Where on its head such a tie starts, as a part of its width, and how far past a stem there
+const OUTER_TIE_ON_HEAD: f32 = 0.65;
+const TIE_PAST_STEM: f32 = 0.3;
+
 /// A tie broken by the end of a system is drawn as two halves this long, in staff spaces
 const HALF_TIE: f32 = 2.5;
 /// The second half in front of a chord, short enough to stay clear of the key signature
@@ -22,6 +30,93 @@ const CHORD_HALF_TIE: f32 = 1.2;
 
 pub(super) const OPEN_TIE: f32 = 1.2;
 pub(super) const OPEN_TIE_ROOM: f32 = OPEN_TIE + 2.0 * CHORD_TIE_GAP;
+
+/// A head of a chord as the ties over and under the chord see it
+#[derive(Clone, Copy)]
+pub(super) struct TieHead {
+    left: f32,
+    right: f32,
+    /// The height of the staff's lowest line and of its highest one
+    staff: (f32, f32),
+    /// None without a stem
+    stem_up: Option<bool>,
+    is_stem_right: bool,
+    is_lowest: bool,
+    is_highest: bool,
+}
+
+impl TieHead {
+    /// That of the head at this index in a chord that starts at `x`, whose heads are as wide as
+    /// `width`
+    pub(super) fn of(
+        layout: &Layout,
+        index: usize,
+        at: Spot,
+        width: f32,
+        lines: LineGroup,
+    ) -> TieHead {
+        let head = &layout.heads[index];
+        let has_stem = layout.placed.event.length().duration.has_stem();
+        // One that is on the other side of the stem has it at its other end
+        let is_stem_right = layout.stem_up == (head.x == 0.0);
+        TieHead {
+            left: at.x + head.x,
+            right: at.x + head.x + width,
+            staff: (at.staff, at.staff + lines.height()),
+            stem_up: has_stem.then_some(layout.stem_up),
+            is_stem_right,
+            is_lowest: index == 0,
+            is_highest: index + 1 == layout.heads.len(),
+        }
+    }
+
+    /// Whether nothing of its chord is over it, or under it
+    fn is_outer(&self, above: bool) -> bool {
+        if above {
+            self.is_highest
+        } else {
+            self.is_lowest
+        }
+    }
+
+    /// Where a tie over or under it starts: past its stem when that is there
+    fn start(&self, above: bool, space: f32) -> f32 {
+        if self.stem_up == Some(above) && self.is_stem_right {
+            return self.right + TIE_PAST_STEM * space;
+        }
+        self.left + OUTER_TIE_ON_HEAD * (self.right - self.left)
+    }
+
+    /// The same where one ends
+    fn end(&self, above: bool, space: f32) -> f32 {
+        if self.stem_up == Some(above) && !self.is_stem_right {
+            return self.left - TIE_PAST_STEM * space;
+        }
+        self.left + (1.0 - OUTER_TIE_ON_HEAD) * (self.right - self.left)
+    }
+}
+
+/// How high the tie over or under a head at `y` starts: not on a line of the staff, but past it;
+/// None in the outermost spaces of the staff, where there is no room between the head and the line
+fn outer_tie_y(head: &TieHead, y: f32, above: bool, space: f32) -> Option<f32> {
+    let (low, high) = head.staff;
+    // Counted from the side where the tie goes, in staff spaces
+    let to_edge = if above { high - y } else { y - low } / space;
+    if (0.25..0.75).contains(&to_edge) {
+        return None;
+    }
+    let mut from_head = OUTER_TIE_FROM_HEAD;
+    // From the first line that is far enough from the head to the edge
+    let line = (to_edge - from_head + TIE_FROM_LINE).floor();
+    if line >= 0.0 && line * space <= high - low {
+        from_head = to_edge - line + TIE_FROM_LINE;
+    }
+    Some(if above {
+        y + from_head * space
+    } else {
+        y - from_head * space
+    })
+}
 
 /// Where a tie begins, waiting for the note that it holds on to
 #[derive(Clone, Copy)]
@@ -41,6 +136,8 @@ pub(super) struct TieStart {
     pub(super) ink: Ink,
     /// Whether its note is in a chord, where ties go beside the heads and not over them
     pub(super) in_chord: bool,
+    /// None when its tie always goes beside the head
+    pub(super) head: Option<TieHead>,
     /// That of one of several voices, which decides before all else
     pub(super) side: Option<Side>,
     pub(super) style: CurveStyle,
@@ -84,6 +181,7 @@ pub(super) fn small_ties(
             taller: 0.0,
             stem_up: note.stem_up,
             in_chord,
+            head: None,
         });
         if note.event.ties(each.pitch) {
             next.push(TieStart {
@@ -98,6 +196,7 @@ pub(super) fn small_ties(
                 is_high: is_high(note.lines, note.staff, each.position),
                 ink: Ink::PLAIN,
                 in_chord,
+                head: None,
                 side: note.event.side(diana_music::Sign::Tie),
                 style: note.event.curve_style(diana_music::Sign::Tie),
                 system: system.index,
@@ -121,6 +220,7 @@ pub(super) struct TieEnd {
     pub(super) taller: f32,
     pub(super) stem_up: bool,
     pub(super) in_chord: bool,
+    pub(super) head: Option<TieHead>,
 }
 
 /// A tie that is drawn, from its start to its end
@@ -247,6 +347,18 @@ fn draw_tie(
         None if start.position != end.position => !start.stem_up,
         None => away_from_stems(&start, &end),
     };
+    if let (Some(from), Some(to)) = (start.head, end.head)
+        && start.system == system.index
+        && is_beside
+        && start.position == end.position
+        && from.is_outer(above)
+        && to.is_outer(above)
+        && let Some(y) = outer_tie_y(&from, start.y, above, space)
+    {
+        let (from_x, to_x) = (from.start(above, space), to.end(above, space));
+        canvas.tie(from_x, to_x, y, space, above, start.style);
+        return;
+    }
     let distance = if is_beside {
         CHORD_TIE_FROM_HEAD
     } else {
@@ -278,6 +390,7 @@ fn draw_tie(
             above,
             start.style,
         );
+        canvas.dip(start.ink.without_shape());
         if let Some(to_x) = end.before_signs_x {
             let from_head = if above {
                 CHORD_TIE_FROM_HEAD

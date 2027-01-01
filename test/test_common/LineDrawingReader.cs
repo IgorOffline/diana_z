@@ -23,6 +23,35 @@ public class TieReader : IDrawingReader
     }
 }
 
+/// <summary>How high each tie starts over the lowest line of the staff, in staff spaces, and
+/// whether it starts and ends over or under a head, and not beside one</summary>
+public class ChordTieReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<string> ties = new List<string>();
+        foreach (Tie tie in drawing.Ties)
+        {
+            string start = IsAtHead(drawing, tie.FromX) ? "at" : "beside";
+            string end = IsAtHead(drawing, tie.ToX) ? "at" : "beside";
+            ties.Add(Drawing.Spaces(tie.Start) + " " + start + " to " + end);
+        }
+        return string.Join(", ", ties);
+    }
+
+    // A head is 300 wide in the test's font
+    static bool IsAtHead(Drawing drawing, double x)
+    {
+        List<Glyph> heads = new List<Glyph>(drawing.Glyphs("head"));
+        heads.AddRange(drawing.Glyphs("whole head"));
+        foreach (Glyph head in heads)
+        {
+            if (x > head.X && x < head.X + 300) return true;
+        }
+        return false;
+    }
+}
+
 /// <summary>How long each dash of each dashed or dotted tie or slur is in staff spaces, from left
 /// to right, and which way the curve goes</summary>
 public class CurveDashReader : IDrawingReader

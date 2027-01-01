@@ -9,7 +9,6 @@ use diana_music::{
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::line::Reading;
-use super::part::ClefChange;
 use super::sign_look::Look;
 use super::{Part, System};
 use crate::smufl::{
@@ -115,14 +114,8 @@ const fn highest_signs(clef: Clef) -> (i32, i32) {
 /// Between a staff and the small number of a clef that does not reach past it, at least
 const CLEF_NUMBER_FROM_STAFF: f32 = 0.3;
 const KEY_ACCIDENTAL_GAP: f32 = 0.15;
-/// Extra room between a key signature that has accidentals and the first note
-const AFTER_KEY_SIGNATURE: f32 = 0.85;
 /// Between the last accidental of a key and what comes next
-pub(super) const AFTER_KEYS: f32 = KEY_ACCIDENTAL_GAP + AFTER_KEY_SIGNATURE;
-const AFTER_TIME_SIGNATURE: f32 = 1.0;
 const AFTER_NATURALS: f32 = 0.5;
-/// Between a small clef and the barline, key signature or note after it
-const AFTER_CLEF_CHANGE: f32 = 0.8;
 
 /// A sharp, flat or natural of a key signature, or a double one
 struct KeySign {
@@ -192,7 +185,7 @@ fn time_sign(time: Time) -> Option<char> {
 }
 
 impl Engraver {
-    /// The clef of every staff that has one, from `x`; returns where what is after them goes
+    /// The clef of every staff that has one, from `x`; returns where the widest one ends
     pub(super) fn clefs(
         &self,
         canvas: &mut Canvas,
@@ -210,14 +203,14 @@ impl Engraver {
                 canvas.hide(look == Look::Hidden);
                 let clef = self.clef(canvas, system, parts[staff].reading(), false, staff, x)?;
                 canvas.hide(false);
-                end = end.max(clef.right + system.lines.space);
+                end = end.max(clef.right);
             }
         }
         Some(end)
     }
 
     /// The clef of this staff, with its small number; returns how much room it takes
-    fn clef(
+    pub(super) fn clef(
         &self,
         canvas: &mut Canvas,
         system: &System,
@@ -342,7 +335,7 @@ impl Engraver {
             let signs = key_signs(part.clef, part.key);
             let sign_x = self.signs(canvas, system, &signs, (index, look), x)?;
             if !signs.is_empty() {
-                end = end.max(sign_x + AFTER_KEY_SIGNATURE * space);
+                end = end.max(sign_x - KEY_ACCIDENTAL_GAP * space);
             }
         }
         Some(end)
@@ -391,44 +384,8 @@ impl Engraver {
         Some(end)
     }
 
-    /// The small clefs of the staves whose clef changes at this tick, from `x`; from here on the
-    /// parts are in them
-    pub(super) fn clef_changes(
-        &self,
-        canvas: &mut Canvas,
-        system: &System,
-        parts: &mut [Part],
-        tick: u32,
-        x: f32,
-    ) -> Option<f32> {
-        let mut end = x;
-        for (staff, part) in parts.iter_mut().enumerate() {
-            let clef = part.clef_at(tick);
-            // The clef of a staff that comes here, unless it is in front of the barline already
-            let is_first = system.looks.comes_at(staff, tick) && part.clef_left_at(tick).is_none();
-            if clef == part.clef && !is_first {
-                continue;
-            }
-            part.clef = clef;
-            let look = system.look(staff, StaffSign::Clef, tick);
-            if look == Look::Omitted {
-                continue;
-            }
-            canvas.hide(look == Look::Hidden);
-            let change = self.clef(canvas, system, part.reading(), true, staff, x)?;
-            canvas.hide(false);
-            end = end.max(change.right + AFTER_CLEF_CHANGE * system.lines.space);
-            part.clef_change = Some(ClefChange {
-                tick,
-                left: change.left,
-            });
-            part.changes.push(change);
-        }
-        Some(end)
-    }
-
     /// The changes of key at this tick, from `x`: naturals for what the old key had, and then the
-    /// new key; from here on the parts are in it
+    /// new key; from here on the parts are in it; returns where they end, or `x` without any
     pub(super) fn key_changes(
         &self,
         canvas: &mut Canvas,
@@ -479,7 +436,7 @@ impl Engraver {
                 change.low = change.low.min(y + bounds.y_min);
                 change.high = change.high.max(y + bounds.y_max);
             }
-            end = end.max(change.right + AFTER_KEY_SIGNATURE * space);
+            end = end.max(change.right);
             part.changes.push(change);
         }
         Some(end)
@@ -487,8 +444,8 @@ impl Engraver {
 
     /// The time signature that starts at `tick` on every staff, from `x`: the number of beats
     /// right over the middle line and the beat right under it, centered on each other, or a C in
-    /// the middle for 4/4 and 2/2 unless the music asks for something else; returns where what is
-    /// after it goes
+    /// the middle for 4/4 and 2/2 unless the music asks for something else; returns where it ends,
+    /// or `x` without any
     pub(super) fn time_signature(
         &self,
         canvas: &mut Canvas,
@@ -498,7 +455,6 @@ impl Engraver {
         x: f32,
     ) -> Option<f32> {
         let space = system.lines.space;
-        let after = AFTER_TIME_SIGNATURE * system.lines.space;
         let mut looks = system.looks(StaffSign::TimeSignature, tick);
         if system.time_at(tick).is_none() {
             // It is only new for the staves that come here
@@ -519,7 +475,7 @@ impl Engraver {
             widest = widest.max(self.staff_time(canvas, time, style, (x, middle), space)?);
         }
         canvas.hide(false);
-        Some(x + widest + after)
+        Some(x + widest)
     }
 
     /// The one of a single staff from `x`, around the `middle` of it; returns how wide it is

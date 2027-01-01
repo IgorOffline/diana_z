@@ -8,8 +8,7 @@ use diana_music::{Dynamic, Hairpin, HairpinWord, LineStyle, Side};
 use super::System;
 use super::canvas::{Canvas, Wedge};
 use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
-use super::hairpin_room::HAIRPIN_GAP;
-use super::hairpin_room::WORD_SCALE;
+use super::hairpin_room::{HAIRPIN_GAP, WORD_SCALE, gap_to_letters};
 use super::hairpin_style::HairpinStyle;
 use super::line::LineGroup;
 use super::text::text;
@@ -53,6 +52,13 @@ pub(super) struct DynamicText {
     /// How far they reach under the line they stand on, so below 0
     low: f32,
     ink: Ink,
+}
+
+impl DynamicText {
+    fn start_at(&mut self, left: f32) {
+        self.right += left - self.left;
+        self.left = left;
+    }
 }
 
 /// Dynamics and hairpins that follow each other, all at one height
@@ -115,6 +121,8 @@ struct Open {
     scale: f32,
     from_x: f32,
     is_from_before: bool,
+    /// Whether the letters of a dynamic are right in front of it
+    is_after_letters: bool,
     ink: Ink,
 }
 
@@ -135,6 +143,9 @@ struct Stop {
     dynamic: Option<Dynamic>,
     dynamic_ink: Ink,
     dynamic_side: Option<Side>,
+    /// Where its letters are from `start`, in hundredths of a staff space, when the music says so;
+    /// otherwise their middle is at `center`
+    dynamic_start: Option<i32>,
     padding: Option<u32>,
     center: f32,
     hairpin: Option<HairpinStyle>,
@@ -163,6 +174,7 @@ impl Stop {
             dynamic: event.dynamic,
             dynamic_ink: event.dynamic_ink,
             dynamic_side: event.dynamic_side,
+            dynamic_start: event.dynamic_start,
             padding: event.dynamic_padding,
             center: event.dynamic_center(),
             hairpin: event.hairpin,
@@ -193,6 +205,7 @@ impl Stop {
             dynamic: sign.dynamic,
             dynamic_ink: sign.dynamic_ink,
             dynamic_side: sign.dynamic_side,
+            dynamic_start: sign.dynamic_start,
             padding: sign.dynamic_padding,
             center: sign.center,
             hairpin: sign.hairpin,
@@ -233,6 +246,7 @@ impl Engraver {
             scale: 1.0,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
+            is_after_letters: false,
             ink: open.ink,
         });
         let mut over = Row::new(Side::Above);
@@ -259,11 +273,17 @@ impl Engraver {
                 row_on(hairpin_side, &mut over, &mut under).include(stop.staff, stop.padding);
             }
             let letters = match stop.dynamic {
-                Some(dynamic) => Some(self.letters(dynamic, stop.center, stop.scale)?),
+                Some(dynamic) => {
+                    let mut letters = self.letters(dynamic, stop.center, stop.scale)?;
+                    if let Some(from) = stop.dynamic_start {
+                        letters.start_at(stop.start + from as f32 / 100.0 * space);
+                    }
+                    Some(letters)
+                }
                 None => None,
             };
             if stop.ends_hairpin
-                && let Some(ended) = open.take()
+                && let Some(mut ended) = open.take()
             {
                 let is_wedge = matches!(ended.hairpin, HairpinStyle::Wedge { .. });
                 let stops_at_barline = matches!(
@@ -273,21 +293,36 @@ impl Engraver {
                         ..
                     }
                 );
-                let to_x = match &letters {
+                let mut is_before_letters = false;
+                let mut to_x = match &letters {
                     _ if stops_at_barline && let Some(barline) = stop.barline_before => {
                         barline - BEFORE_BARLINE * space
                     }
-                    Some(letters) => letters.left - gap,
+                    Some(letters) => {
+                        is_before_letters = is_wedge;
+                        letters.left - gap
+                    }
                     None if stop.hairpin.is_some() => stop.start - gap,
                     None if !is_wedge => stop.start - gap,
                     None => stop.wedge_end,
                 };
+                if is_wedge {
+                    let ends = u32::from(ended.is_after_letters) + u32::from(is_before_letters);
+                    let more = gap_to_letters(to_x - ended.from_x, ends, space);
+                    if ended.is_after_letters {
+                        ended.from_x += more;
+                    }
+                    if is_before_letters {
+                        to_x -= more;
+                    }
+                }
                 if !(ended.is_from_before && index == 0) {
                     let row = row_on(ended.side, &mut over, &mut under);
                     self.add_hairpin(row, lines, &ended, to_x, true)?;
                 }
             }
             let mut from_x = stop.start;
+            let is_after_letters = letters.is_some();
             if let Some(mut letters) = letters {
                 letters.ink = stop.dynamic_ink;
                 from_x = letters.right + gap;
@@ -303,6 +338,7 @@ impl Engraver {
                     scale: stop.scale,
                     from_x,
                     is_from_before: false,
+                    is_after_letters,
                     // A word such as cresc. is a different sign from a wedge
                     ink: match hairpin {
                         HairpinStyle::Wedge { .. } => stop.hairpin_ink,

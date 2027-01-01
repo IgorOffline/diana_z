@@ -94,9 +94,6 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
         "1:102: the other voice has voices inside it here already")]
     [TestCase("One", @"<< { d''4 } \new Voice { \voiceTwo b' } >>", "Four", "e'4",
         @"1:49: inside one of several voices only << { } \\ { } >> can have more voices")]
-    [TestCase("One", @"d''4 \voiceThree d''", "Two", "e'2",
-        "1:54: the voices of a staff keep their order, so each has only one number: write a \\new"
-            + @" Voice for this \voiceThree")]
     public void VoicesInsideThatCannotBe(
         string first, string one, string second, string two, string expected)
     {

@@ -41,6 +41,7 @@ final class EventReader {
       StaffCheck.checkRhythmicStaff(items);
     }
     if (settings.isDynamics) {
+      StaffCheck.hideRests(items);
       StaffCheck.checkDynamics(items);
     }
     if (settings.tuning.isPresent()) {
@@ -51,6 +52,7 @@ final class EventReader {
     StaffCheck.checkStaffChanges(items, settings.index, settings);
     StaffCheck.checkKeysAndClefs(items, settings);
     StaffCheck.checkOttavas(items);
+    VoiceJoin.joinNext(items);
     StaffCheck.checkStyles(items);
     StaffCheck.checkSounds(items, false);
     StaffCheck.checkSounds(items, true);
@@ -63,7 +65,6 @@ final class EventReader {
     LineCheck.checkSlurs(items);
     SpanCheck.checkLines(items);
     SpanCheck.checkBeams(items);
-    VoiceItemReader.joinNext(items);
     SpanCheck.checkHairpins(items);
     SpanCheck.checkMelismas(items);
     SpanCheck.checkPedals(items, "\\sustainOn", "\\sustainOff");
@@ -104,7 +105,7 @@ final class EventReader {
         changes.mark =
             Optional.of(musicReader.sharedReader.sharedMark(item.rehearsalMark.get(), position));
       } else if (item.markLook.isPresent()) {
-        musicReader.markLook.add(item.markLook.get(), position);
+        musicReader.addLook(item.markLook.get(), position, settings);
       } else if (item.tempo.isPresent()) {
         changes.tempo = Optional.of(item.tempo.get().tempo);
       } else if (item.key.isPresent()) {
@@ -228,6 +229,7 @@ final class EventReader {
         }
       } else if (item.ottava.isPresent()) {
         changes.ottava = Optional.of(SymbolReader.octaves(item.ottava.get()));
+        musicReader.ottavaPadding.addBracket(changes, position, settings);
       } else if (item.startsCadenza()) {
         changes.startsCadenza = true;
       } else if (item.endsCadenza()) {
@@ -240,7 +242,7 @@ final class EventReader {
                 SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
-        changes.staffSigns.add(item.staffLook.get().change);
+        changes.staffSigns.addAll(item.staffLook.get().changes);
       } else if (item.headMerge.isPresent()) {
         changes.addMerge(item.headMerge.get().start);
       } else if (item.instrument.isPresent()) {
@@ -300,6 +302,7 @@ final class EventReader {
         lastPart = item.partVoice;
         directions.addLook(event);
         ScriptOrder.check(event, item.marks);
+        musicReader.pedalStyle.addEvent(event, position, settings);
         checked.add(event);
         changes = new ChangeGroup();
         lastSign = Optional.empty();
@@ -362,7 +365,7 @@ final class EventReader {
         changes.mark =
             Optional.of(musicReader.sharedReader.sharedMark(item.rehearsalMark.get(), position));
       } else if (item.markLook.isPresent()) {
-        musicReader.markLook.add(item.markLook.get(), position);
+        musicReader.addLook(item.markLook.get(), position, settings);
       } else if (item.tempo.isPresent()) {
         changes.tempo = Optional.of(item.tempo.get().tempo);
       } else if (item.startWords.isPresent()) {
@@ -387,7 +390,7 @@ final class EventReader {
                 SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
-        changes.staffSigns.add(item.staffLook.get().change);
+        changes.staffSigns.addAll(item.staffLook.get().changes);
       } else if (item.headMerge.isPresent()) {
         changes.addMerge(item.headMerge.get().start);
       } else if (item.instrument.isPresent()) {
@@ -409,6 +412,7 @@ final class EventReader {
         changes.time = Optional.of(SymbolReader.time(item.time.get()));
       } else if (item.ottava.isPresent()) {
         changes.ottava = Optional.of(SymbolReader.octaves(item.ottava.get()));
+        musicReader.ottavaPadding.addBracket(changes, position, settings);
       } else if (item.lineBreak.isPresent()) {
         SharedReader.addLineBreak(item.lineBreak.get(), events);
       } else if (item.barline.isPresent()) {
@@ -434,6 +438,7 @@ final class EventReader {
         lastPart = item.partVoice;
         directions.addLook(event);
         ScriptOrder.check(event, item.marks);
+        musicReader.pedalStyle.addEvent(event, position, settings);
         events.add(event);
         changes = new ChangeGroup();
         lastMark = Optional.empty();

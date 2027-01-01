@@ -41,6 +41,8 @@ pub enum TextKind {
     /// A box with round corners
     RoundedBox,
     Circle,
+    /// On white, over whatever is there already
+    Whiteout,
     Underline,
     /// Higher than the words around them, such as a 2 for a square; their own size is smaller
     Raised,

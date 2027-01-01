@@ -48,12 +48,16 @@ public class LunaPartTogetherTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff << { a'1 } { b'1 } { c''1 } { d''1 } { e''1 } >>",
         "1:60: a staff can have only four voices at the same time")]
-    [TestCase(
-        @"\new Staff { \voiceTwo c'1 << { c''1 } \new Voice { e'1 } >> \oneVoice }",
-        "1:25: the first voice of the << >> after this needs a number of its own: start it with"
-            + @" \voiceOne, or write \oneVoice before the <<")]
     public void PartThatIsNoVoice(string staff, string expected)
     {
         Assert.That(TranslateScore(staff), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void NumberFromBeforeTheVoices()
+    {
+        string staff = @"\new Staff { \voiceTwo c'2 << { c''2 } \new Voice { \voiceOne e'2 } >> }";
+        Assert.That(TranslateScore(staff), Does.EndWith("C4 Half voice (below),"
+            + " C5 Half voice (below) shift 0 with {E4 Half voice (above) shift 0}"));
     }
 }

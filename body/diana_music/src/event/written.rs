@@ -118,7 +118,7 @@ impl Event {
     }
 
     /// Whether it looks like an event of the first of several voices, with its stem and signs
-    /// above, or of the second one, although it is in the only one; None when it does not
+    /// above, or of the second one, whichever voice it is in; None when it goes by its own voice
     pub fn voice_side(&self) -> Option<Side> {
         self.voice_side
     }

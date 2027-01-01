@@ -326,10 +326,10 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("farther left"));
     }
 
-    [TestCase(@"\grace e'8^( e'4) r r2", "above all 1")]
+    [TestCase(@"\grace e'8^( c'4) r r2", "above all 1")]
     [TestCase(@"\grace e'8_( e'4) r r2", "below all 1")]
     [TestCase(@"\grace { c16^( d } e4) r r2", "above all 2")]
-    [TestCase(@"\grace c8^( e'4) r r2", "above all 1")]
+    [TestCase(@"\grace c8^( c'4) r r2", "above all 1")]
     [TestCase(@"\afterGrace e'4 { d'16^( e') } r r2", "above all 1")]
     [TestCase(@"<< { \grace f8_( e4) } \\ { s4 } >> s2.", "below all 1")]
     [TestCase(@"<< { s4 } \\ { \grace f8^( e4) } >> s2.", "above all 1")]

@@ -102,6 +102,7 @@ final class PartChord {
     }
     tokens.tie = tokens.tie.isPresent() ? tokens.tie : marks.tie;
     tokens.dynamic = one(tokens.dynamic, marks.dynamic);
+    tokens.dynamicStart = one(tokens.dynamicStart, marks.dynamicStart);
     tokens.hairpin = one(tokens.hairpin, marks.hairpin);
     tokens.hairpinEnd = one(tokens.hairpinEnd, marks.hairpinEnd);
     tokens.fermata = one(tokens.fermata, marks.fermata);

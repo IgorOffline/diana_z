@@ -10,7 +10,8 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * Where the rehearsal marks of a score are drawn, by each \override Score.RehearsalMark... in any
- * of its staves: it holds for the marks at its own time and after it, whichever staff has them
+ * of its staves, and how they are written, by each \set Score.rehearsalMarkFormatter: it holds for
+ * the marks at its own time and after it, whichever staff has them
  */
 final class MarkLook {
 
@@ -46,6 +47,7 @@ final class MarkLook {
     if (offset.isPresent()) {
       mark.offset = SignLook.offset(offset.get());
     }
+    mark.format = look.now(MarkFormat.NAME);
     Optional<Token> alignment = look.now(SignLook.MARK + "." + SignLook.ALIGNMENT);
     if (alignment.isPresent()) {
       mark.side = Optional.of(SignLook.side(alignment.get()));

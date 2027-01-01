@@ -177,6 +177,7 @@ impl Engraver {
                 && !layout.placed.event.fills_bar()
                 && layout.placed.event.again_sign().is_none()
                 && layout.placed.event.rest_pitch().is_none()
+                && layout.placed.event.rest_place().is_none()
             {
                 rests.push(layout);
             }

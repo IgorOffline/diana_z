@@ -29,6 +29,9 @@ public class LunaContextAgainTest : LunaTranslatorTest
         @"\new Staff { g'1 \set Staff.midiInstrument = ""flute"" }",
         InC + "G4 Whole")]
     [TestCase(
+        @"\new Staff << { \time 4/4 } \context Staff \relative c'' { g1 } >>",
+        InC + "G4 Whole in 4/4")]
+    [TestCase(
         @"\new Staff = ""up"" << \context Staff = ""up"" { c'1 } >>", InC + "C4 Whole")]
     public void StaffInItself(string staff, string expected)
     {
@@ -112,6 +115,48 @@ public class LunaContextAgainTest : LunaTranslatorTest
     {
         Assert.That(
             TranslateScore(@"\new Staff { " + music + " }"), Is.EqualTo(InC + expected));
+    }
+
+    // The voice around them goes on in the one with its name, and the others are as between \\
+    [TestCase(
+        @"c''4( << \context Voice = ""x"" { \voiceOne d''4) } \\ { e'4 } >> \oneVoice c''2",
+        "C5 Quarter(, D5 Quarter) with {E4 Quarter}, C5 Half")]
+    [TestCase(
+        @"c''4 << \context Voice = ""x"" { d''4 } \new Voice { \voiceTwo e'4 } >> c''2",
+        "C5 Quarter, D5 Quarter with {E4 Quarter}, C5 Half")]
+    [TestCase(
+        @"c''4 << \context Voice = ""x"" { \voiceOne d''4 } \\ { e' } \\ { b' } >> \oneVoice c''2",
+        "C5 Quarter, D5 Quarter with {E4 Quarter} with {B4 Quarter}, C5 Half")]
+    [TestCase(
+        @"c''4 << \context Voice = ""x"" { \voiceOne d''4 \oneVoice } \\ { e'4~ } >>"
+            + @" << \context Voice = ""x"" { \voiceOne d''4 } \\ { e'4 } >> \oneVoice c''",
+        "C5 Quarter, D5 Quarter with {E4 Quarter~}, D5 Quarter with {E4 Quarter}, C5 Quarter")]
+    public void VoiceThatGoesOnBesideOthers(string music, string expected)
+    {
+        Assert.That(
+            TranslateScore(@"\new Staff \new Voice = ""x"" { " + music + " }"),
+            Is.EqualTo(InC + expected));
+    }
+
+    // Those between \\ go on in the next << >> right after them, with their slurs and ties
+    [TestCase(@"<< { c''4( } \\ { e'4~ } >> << { d''4) } \\ { e'4 } >>",
+        "C5 Quarter( with {E4 Quarter~}, D5 Quarter) with {E4 Quarter}")]
+    [TestCase(@"<< { c''4 } \\ { e'4( } >> << { d''4 } \\ { f'4 } >> << { c''4 } \\ { e'4) } >>",
+        "C5 Quarter with {E4 Quarter(}, D5 Quarter with {F4 Quarter}, C5 Quarter with"
+            + " {E4 Quarter)}")]
+    public void VoicesRightAfterOthers(string music, string expected)
+    {
+        Assert.That(
+            TranslateScore(@"\new Staff { " + music + " }"), Is.EqualTo(InC + expected));
+    }
+
+    [TestCase(@"<< { c''4 } \\ { e'4( } >> g'4 << { d''4 } \\ { f'4) } >>",
+        "1:45: this slur never ends: a later note needs a ), like d4( e)")]
+    [TestCase(@"<< { c''4 } \\ { e'4 } \\ { g'4~ } >> << { d''4 } \\ { g'4 } >>",
+        "1:56: this ~ ties to nothing: a note of the same pitch must follow")]
+    public void VoicesNotRightAfterOthers(string music, string expected)
+    {
+        Assert.That(TranslateScore(@"\new Staff { " + music + " }"), Is.EqualTo(expected));
     }
 
     // At the start of a staff the notes after the >> are in another voice

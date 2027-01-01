@@ -1,6 +1,8 @@
 //! What is drawn around the notes of a system: the articulations at the stems, the numbers of
 //! tuplets, the slurs, and the octave signs, words and pedals of each staff
 
+use diana_music::Pedal;
+
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox};
 use super::other_pedal::PedalEndPair;
@@ -135,13 +137,18 @@ impl Engraver {
         }
         self.pedals(canvas, lines, y, &all, room)?;
         self.soft_pedal(canvas, lines, y, &all, room, end)?;
-        let ends = PedalEndPair {
-            is_down: part.is_sostenuto_down,
-            end,
-            ends_music: system.is_last,
-            next: part.sostenuto_from(system.end),
-        };
-        part.is_sostenuto_down = self.sostenuto_pedal(canvas, lines, y, &all, room, ends)?;
+        for pedal in [Pedal::Sustain, Pedal::Sostenuto] {
+            let ends = PedalEndPair {
+                is_down: part.pedals_down.contains(&pedal),
+                end,
+                ends_music: system.is_last,
+                next: part.pedal_from(pedal, system.end),
+            };
+            part.pedals_down.retain(|&each| each != pedal);
+            if self.pedal_line(canvas, (lines, y), &all, room, pedal, ends)? {
+                part.pedals_down.push(pedal);
+            }
+        }
         Some(())
     }
 }

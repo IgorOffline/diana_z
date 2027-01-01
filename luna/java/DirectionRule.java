@@ -159,6 +159,12 @@ final class DirectionRule {
     return name.equals("\\voiceOne") || name.equals("\\voiceThree");
   }
 
+  /** Whether it is a \voiceThree or a \voiceFour, which stand aside from the other two */
+  static boolean isHighVoice(Token voice) {
+    String name = voice.getText();
+    return name.equals("\\voiceThree") || name.equals("\\voiceFour");
+  }
+
   /** \stem for a \stemUp: a later one of the same kind ends it */
   static String kind(Token direction) {
     if (direction.getType() == LunaLexer.ARPEGGIO_SHAPE) {
@@ -232,10 +238,13 @@ final class DirectionRule {
   }
 
   static CompileError onceBeforeGrace(Token direction) {
+    String text = direction.getText();
+    boolean isShape =
+        direction.getType() == LunaLexer.SIGN_LOOK && CurveShape.is(SignLook.name(direction));
     return CompileError.at(
         direction,
         "write this "
-            + String.join(" ", direction.getText().split("\\s+"))
+            + (isShape ? "\\shape" : String.join(" ", text.split("\\s+")))
             + " after the grace notes: before them it is only for the first of these, which is not"
             + " supported yet");
   }
