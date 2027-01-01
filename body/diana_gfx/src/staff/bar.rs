@@ -3,7 +3,7 @@
 use diana_music::{Bar, Barline, StaffSign};
 
 use super::accidental::AccidentalMemory;
-use super::barline::final_barline;
+use super::bar_rest::{empty_bar_gap, is_only_rests};
 use super::canvas::Canvas;
 use super::ending::Edge;
 use super::event_box::ChangeBox;
@@ -20,9 +20,13 @@ use crate::{Engraver, smufl};
 
 use super::{AfterBarline, MIN_GAP, PlaceMap, THIN_BARLINE, gap};
 
+/// The least room after the last stem of a line under a beam that goes on in the next one, in
+/// staff spaces
+const BEAM_TO_LINE_END: f32 = 2.0;
+
 impl Engraver {
-    /// Draws what ends this bar at `x`, on every staff: a barline, a repeat sign, what the
-    /// music asks for, or the two lines at its end; returns where it ends
+    /// Draws what ends this bar at `x`, on every staff: a barline, a repeat sign or what the music
+    /// asks for; returns where it ends
     pub(super) fn barline(
         &self,
         canvas: &mut Canvas,
@@ -54,10 +58,9 @@ impl Engraver {
         if let Some(&barline) = system.barlines.get(&tick) {
             return self.own_barline(canvas, system, barline, &looks, x);
         }
-        if ends_music {
-            return Some(final_barline(canvas, system, &looks, x));
-        }
-        if system.bars_go_on.contains(&tick) {
+        // No barline where the bar goes on, as after a line break in a cadenza, or where the music
+        // ends inside it; a complete last bar ends with a plain one unless the music asks otherwise
+        if system.bars_go_on.contains(&tick) || tick < bar.end {
             return Some(x);
         }
         Some(system.barline(canvas, &looks, x, THIN_BARLINE))
@@ -97,6 +100,14 @@ impl Engraver {
         let mut bar_left = x;
         let mut first_column = x;
         let mut x = x;
+        // A note of an earlier bar may go on in this one, until something starts here or up to its
+        // end
+        let end = bar.end.min(system.music_end);
+        let only_rests = is_only_rests(parts, bar);
+        let first_start = columns.first().map_or(end, |&start| start);
+        if bar.start >= system.start && first_start > bar.start {
+            x += system.stretch * gap(first_start - bar.start) * space;
+        }
         for (index, &start) in columns.iter().enumerate() {
             let mut barline: Option<f32> = None;
             let mut own_barline: Option<Edge> = None;
@@ -294,7 +305,8 @@ impl Engraver {
                             event.grace_notes = grace.notes;
                         }
                     }
-                    advance = advance.max(layout.x + width);
+                    let turn = layout.placed.beam.map_or(0.0, |role| role.room_after());
+                    advance = advance.max(layout.x + width + turn * space);
                     marks_end = marks_end.max(layout.x + layout.marks_end);
                 }
             }
@@ -323,7 +335,11 @@ impl Engraver {
             for span in &system.hairpin_spans {
                 least = least.max(span.share(start, next) * space);
             }
-            x += (advance + system.stretch * gap(next - start) * space).max(least);
+            let mut column_gap = gap(next - start);
+            if only_rests {
+                column_gap = column_gap.max(empty_bar_gap(bar, system.usual_shortest));
+            }
+            x += (advance + system.stretch * column_gap * space).max(least);
             // Other notes may stand over a word such as cresc., but not what ends it
             for part in parts.iter() {
                 if next == system.end || part.ends_hairpin_at(next) {
@@ -331,13 +347,17 @@ impl Engraver {
                 }
                 if next == system.end {
                     x = x.max(part.pedal_end);
+                    for voice in &part.voices {
+                        if let Some(note) = voice.beam.last() {
+                            x = x.max(note.stem_x + BEAM_TO_LINE_END * space);
+                        }
+                    }
                     for end in part.label_ends.values() {
                         x = x.max(*end);
                     }
                 }
             }
         }
-        let end = bar.end.min(system.music_end);
         let x = x - 0.5 * space;
         let bar_right = self.after_graces(canvas, system, parts, &mut written, end, x)?;
         for rest in &bar_rests {

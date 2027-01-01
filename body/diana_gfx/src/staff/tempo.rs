@@ -8,7 +8,7 @@ use super::Part;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
 use super::line::LineGroup;
-use super::text::{LINE_SKIP, TextBox, TextSpace, text};
+use super::text::{TextBox, TextSpace, text};
 use crate::{Engraver, smufl};
 
 /// The note of a mark is this much smaller than the font has it
@@ -21,7 +21,6 @@ const DIGITS_UNDER_HEAD: f32 = 0.5;
 const WORDS_UNDER_HEAD: f32 = 1.2;
 const GAP: f32 = 0.5;
 const DOT_GAP: f32 = 0.25;
-const DIGIT_GAP: f32 = 0.08;
 const EQUALS_WIDTH: f32 = 1.0;
 const EQUALS_OPEN: f32 = 0.45;
 const EQUALS_THICKNESS: f32 = 0.13;
@@ -121,10 +120,7 @@ impl Engraver {
         let plain = self.fonts.text.as_ref();
         let mut x = mark.x;
         if let Some(words) = &mark.words {
-            let measure = TextSpace {
-                space,
-                line_skip: LINE_SKIP,
-            };
+            let measure = TextSpace::new(space);
             let size = self.parts(canvas, words, x, base, measure)?;
             x = size.right;
             pieces.push(Piece::new(size));
@@ -168,8 +164,8 @@ impl Engraver {
         }
 
         let base = y - DIGITS_UNDER_HEAD * space;
-        let digits = smufl::small_digits(tempo.per_minute);
-        let digit_height = self.outline(digits[0])?.bounds.y_max;
+        let font = self.fonts.text.as_ref();
+        let digit_height = text(&mut Canvas::new(), font, "1", 0.0, 0.0, space)?.high;
         let middle = base + digit_height / 2.0;
         let equals = end + GAP * space;
         end = equals + EQUALS_WIDTH * space;
@@ -181,14 +177,15 @@ impl Engraver {
         }
 
         end += GAP * space;
-        end = self.digits(canvas, digits, end, base, space)?;
+        let slowest = tempo.per_minute.to_string();
+        end = text(canvas, font, &slowest, end, base, space)?.right;
         if tempo.is_range() {
             let dash = end + DASH_GAP * space;
             end = dash + DASH_WIDTH * space;
             canvas.line(dash, end, middle, EQUALS_THICKNESS * space);
             end += DASH_GAP * space;
-            let fastest = smufl::small_digits(tempo.fastest);
-            end = self.digits(canvas, fastest, end, base, space)?;
+            let fastest = tempo.fastest.to_string();
+            end = text(canvas, font, &fastest, end, base, space)?.right;
         }
         let number = Piece {
             right: end,
@@ -196,22 +193,6 @@ impl Engraver {
             high: base + digit_height,
         };
         Some([note, number])
-    }
-
-    /// Draws a number from `x`, and returns where it ends
-    fn digits(
-        &self,
-        canvas: &mut Canvas,
-        digits: Vec<char>,
-        x: f32,
-        base: f32,
-        space: f32,
-    ) -> Option<f32> {
-        let mut end = x;
-        for digit in digits {
-            end += canvas.glyph(self, digit, end, base)? + DIGIT_GAP * space;
-        }
-        Some(end - DIGIT_GAP * space)
     }
 }
 

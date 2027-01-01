@@ -1,4 +1,4 @@
-//! An event as several: its parts across barlines, and the strokes of its tremolo
+//! An event as several: its parts one after another, and the strokes of its tremolo
 
 use super::{Event, SlurPoint, find};
 use crate::{Later, Length, Omission, Pitch, Sign, SyllableEnd};
@@ -111,6 +111,7 @@ impl Event {
                 is_skip: self.is_skip,
                 tempo: if is_first { self.tempo } else { None },
                 mark: if is_first { self.mark.clone() } else { None },
+                end_mark: if is_last { self.end_mark.clone() } else { None },
                 words_before: if is_first {
                     self.words_before.clone()
                 } else {
@@ -208,6 +209,8 @@ impl Event {
                 head_colors: self.head_colors.clone(),
                 voice_side: self.voice_side,
                 starts_voice: self.starts_voice && is_first,
+                goes_on_in_voices: self.goes_on_in_voices && is_first,
+                ends_voice: self.ends_voice && is_last,
                 is_alone: self.is_alone,
                 shift: self.shift,
                 has_room_for_words: self.has_room_for_words,
@@ -417,6 +420,7 @@ impl Event {
             has_no_page_break: last.has_no_page_break,
             sign_after: last.sign_after,
             words_after: last.words_after.clone(),
+            end_mark: last.end_mark.clone(),
             jump_after: last.jump_after.clone(),
             barline: last.barline,
             ..self.clone()

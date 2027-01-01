@@ -56,6 +56,7 @@ mod size;
 mod slide;
 mod slur;
 mod staff_lines;
+mod stem_side;
 mod system;
 mod tempo;
 mod text;
@@ -68,11 +69,11 @@ mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{Duration, Event, Score, StaffKind, TimeChange, drawn_events, split_by_bar};
+use diana_music::{Duration, Event, Score, StaffKind, TimeChange, drawn_events};
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
-use bar_rest::join_rests;
+use bar_rest::{join_rests, usual_shortest};
 use barline::own_barlines;
 use cadenza::bar_parts;
 use canvas::Canvas;
@@ -88,8 +89,8 @@ use merge::MergeMap;
 pub use page::Paper;
 use page::{Page, SystemStart, earlier_page_end};
 use part::{
-    Part, Voice, accidental_styles, are_keys_drawable, are_on_staves, line_breaks,
-    most_other_voices, no_breaks, numeric_times, page_breaks, time_styles,
+    Part, Voice, accidental_styles, are_keys_drawable, are_on_staves, ends_under_music,
+    line_breaks, most_other_voices, no_breaks, numeric_times, page_breaks, time_styles,
 };
 use place::LastStaff;
 use placed::{Placed, ReadingGroup};
@@ -130,6 +131,12 @@ fn gap(ticks: u32) -> f32 {
 struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
     start_reach: f32,
+    /// The same for only the key
+    key_reach: f32,
+    /// Where the key at the start ends or, without one, the clef; 0 without both
+    start: f32,
+    /// The repeat sign at the start, if any
+    start_barline: Option<Edge>,
     /// By its tick, where each time signature starts
     times: BTreeMap<u32, f32>,
     /// By its tick, every barline, and every column that has none in front of it
@@ -152,9 +159,8 @@ impl Engraver {
     /// notes and chords that start at the same time stand in one column,
     /// with dots, ties and rests as written, four bars to a system, or fewer where the music asks
     /// for a new one, and the pickup in front;
-    /// a note or rest that crosses a barline, or the middle of an even bar it does not start,
-    /// is cut there; a rest for a whole bar is in the middle of it, and one that is a skip is not
-    /// drawn
+    /// a note or rest that goes on over a barline is drawn once, before it; a rest for a whole bar
+    /// is in the middle of it, and one that is a skip is not drawn
     ///
     /// Each of its rules has a test of its own in one of the platinum projects
     ///
@@ -214,8 +220,7 @@ impl Engraver {
         let mut staff_lines: Vec<LineGroup> = Vec::new();
         let mut chord_rows: Vec<Vec<ChordRow>> = Vec::new();
         for (index, staff) in score.staves.iter().enumerate() {
-            // A note that runs over a barline, or over the middle of a bar, becomes tied notes
-            let mut split = drawn_events(&split_by_bar(&staff.events, &meter));
+            let mut split = drawn_events(&staff.events);
             if let Some(strings) = staff.kind.string_count() {
                 let is_full = matches!(staff.kind, StaffKind::FullTab(_));
                 split = Event::for_tab(&split, strings, is_full);
@@ -287,10 +292,11 @@ impl Engraver {
         }
         let line_breaks = line_breaks(&parts);
         let page_breaks = page_breaks(&parts);
-        let (no_breaks, no_page_breaks) = no_breaks(&parts);
+        let (mut no_breaks, no_page_breaks) = no_breaks(&parts);
         let whole_bars = meter.bars(total);
         let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
         let bars = join_rests(&mut parts, bars);
+        no_breaks.extend(ends_under_music(&parts, &bars));
         let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
         let hairpin_spans = HairpinSpan::all_of(&parts);
         for bar in &bars {
@@ -331,6 +337,7 @@ impl Engraver {
         let mut sheets: Vec<Staff> = Vec::new();
         let mut canvas = Canvas::with_space(space);
         let mut last_staff: Option<LastStaff> = None;
+        let usual_shortest = usual_shortest(&parts, &bars);
         let mut page_start = 0;
         let mut first_bar = 0;
         let mut last_count = BARS_PER_SYSTEM;
@@ -399,6 +406,7 @@ impl Engraver {
                 is_last: end_bar == bars.len(),
                 is_trial: true,
                 hairpin_spans: hairpin_spans.clone(),
+                usual_shortest,
                 stretch: 1.0,
             };
             system.set_roles(all_roles.clone());

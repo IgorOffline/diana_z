@@ -5,7 +5,7 @@ use super::head::STEM_FROM_FRET;
 use super::ink::Ink;
 use diana_music::{
     Articulation, ChordLabel, Dynamic, Event, Fermata, Omission, Pedal, Pitch, Side, Sign,
-    Syllable, Tempo, TextPart, Tuplet, TupletBracket, VerseNumber,
+    Syllable, Tempo, TextPart, Tuplet, VerseNumber,
 };
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length, stem_scale};
@@ -19,6 +19,7 @@ use super::outer_mark::{OuterMark, outer_marks, stem_marks};
 use super::pedal::pedal_glyphs;
 use super::size::scale_of;
 use super::slur::OpenSlur;
+use super::tuplet::TupletLook;
 use super::words_line::WordsLine;
 
 /// From the middle of a rest or notehead to its top, or more, in staff spaces
@@ -201,15 +202,8 @@ pub(super) struct EventBox {
     pub(super) side: Option<Side>,
     pub(super) tuplet: Option<Tuplet>,
     pub(super) inner_tuplet: Option<Tuplet>,
-    /// Where the music says that the number of a tuplet that starts here is, if it does
-    pub(super) tuplet_side: Option<Side>,
-    /// Whether a tuplet that starts here has no number, or no bracket
-    pub(super) omits_tuplet_number: bool,
-    pub(super) omits_tuplet_bracket: bool,
-    /// When it has one otherwise
-    pub(super) tuplet_bracket: TupletBracket,
-    pub(super) tuplet_number_ink: Ink,
-    pub(super) tuplet_bracket_ink: Ink,
+    /// That of a tuplet that starts here
+    pub(super) tuplet_look: TupletLook,
     pub(super) slur_starts: Vec<OpenSlur>,
     pub(super) slur_ends: Vec<Sign>,
     pub(super) slur_heads: SlurHeads,
@@ -267,8 +261,8 @@ pub(super) struct EventBox {
     pub(super) verse_numbers: Vec<VerseNumber>,
     pub(super) held_verses: Vec<usize>,
     pub(super) held_after: Vec<usize>,
-    /// Drawn over the staff from `head_left`
-    /// Each with the place of its line
+    /// The names and grids of chords, drawn over the staff from `head_left`, each with the place of
+    /// its line
     pub(super) chord_labels: Vec<(usize, ChordLabel)>,
 }
 
@@ -329,12 +323,7 @@ impl EventBox {
             side: layout.placed.side,
             tuplet: event.length().tuplet,
             inner_tuplet: event.length().inner_tuplet,
-            tuplet_side: event.side(Sign::Tuplet),
-            omits_tuplet_number: event.omits(Omission::TupletNumber),
-            omits_tuplet_bracket: event.omits(Omission::TupletBracket),
-            tuplet_bracket: event.tuplet_bracket(),
-            tuplet_number_ink: Ink::of(event, Omission::TupletNumber),
-            tuplet_bracket_ink: Ink::of(event, Omission::TupletBracket),
+            tuplet_look: TupletLook::of(event, scale),
             slur_starts: layout.placed.slur_starts.clone(),
             slur_ends: event.slur_ends(),
             slur_heads: SlurHeads::of(lines, event, &layout.heads, at, width, 1.0),

@@ -4,8 +4,8 @@ use crate::staff::ink::Ink;
 use diana_music::{BeamPlace, Duration, HeadShape, Omission, TremoloPlace};
 
 use crate::staff::beam::{
-    BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, draw_stem, extra_stem,
-    own_stem_length, stem_scale, tremolo_from_end,
+    BeamCut, BeamCutPair, BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, draw_stem,
+    extra_stem, own_stem_length, stem_scale, tremolo_from_end,
 };
 use crate::staff::canvas::Canvas;
 use crate::staff::event_box::is_across;
@@ -14,6 +14,7 @@ use crate::staff::head::{HeadColumn, stem_from_head, stem_length_from_head};
 use crate::staff::layout::Layout;
 use crate::staff::line::LineGroup;
 use crate::staff::size::scale_of;
+use crate::staff::slur::FROM_BEFORE;
 use crate::staff::{System, Voice};
 use crate::{Engraver, smufl};
 
@@ -75,25 +76,55 @@ impl Engraver {
         };
         voice.beam.push(stem);
         if role.last {
-            let is_across = is_across(&voice.boxes[voice.beam[0].event_box..]);
-            let middle = if !is_across {
-                at.staff + lines.height() / 2.0
-            } else if role.stem_up {
-                f32::NEG_INFINITY
-            } else {
-                f32::INFINITY
-            };
-            let ends = beam_group(canvas, lines.space, middle, &voice.beam);
-            for (note, end) in voice.beam.iter().zip(ends) {
-                if !(is_across && system.is_trial) {
-                    voice.boxes[note.event_box].include(end);
-                }
-                canvas.hide(note.is_hidden);
-                self.tremolo_on_stem(canvas, lines, note, (end, true), 1.0)?;
-            }
-            voice.beam.clear();
+            self.beams(canvas, system, voice, None)?;
         }
         Some(0.0)
+    }
+
+    /// Draws the beams of the notes that wait for them, and their stems; `line_end` is where the
+    /// line ends when they go on in the next one
+    pub(in crate::staff) fn beams(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        voice: &mut Voice,
+        line_end: Option<f32>,
+    ) -> Option<()> {
+        if voice.beam.is_empty() {
+            return Some(());
+        }
+        let first = &voice.boxes[voice.beam[0].event_box];
+        let last = &voice.boxes[voice.beam[voice.beam.len() - 1].event_box];
+        let cuts = BeamCutPair {
+            before: first.beam.filter(|role| !role.first).map(|role| BeamCut {
+                x: first.left - FROM_BEFORE * system.lines.space,
+                beams: role.beams_before,
+            }),
+            after: line_end.map(|x| BeamCut {
+                x,
+                beams: last.beam.map_or(0, |role| role.beams_after),
+            }),
+        };
+        let lines = system.lines_of(last.staff);
+        let is_across = is_across(&voice.boxes[voice.beam[0].event_box..]);
+        let middle = if !is_across {
+            system.staves[last.staff] + lines.height() / 2.0
+        } else if voice.beam[voice.beam.len() - 1].stem_up {
+            f32::NEG_INFINITY
+        } else {
+            f32::INFINITY
+        };
+        let ends = beam_group(canvas, lines.space, middle, &voice.beam, cuts);
+        for (note, end) in voice.beam.iter().zip(ends) {
+            if !(is_across && system.is_trial) {
+                voice.boxes[note.event_box].include(end);
+            }
+            canvas.hide(note.is_hidden);
+            self.tremolo_on_stem(canvas, lines, note, (end, true), 1.0)?;
+        }
+        canvas.hide(false);
+        voice.beam.clear();
+        Some(())
     }
 
     /// The stem of a chord or a note with a tremolo, without a beam, and its flag; returns how far

@@ -81,12 +81,6 @@ const TIME_SIGNATURE_DIGITS: [char; 10] = [
 pub const COMMON_TIME: char = '\u{E08A}';
 pub const CUT_TIME: char = '\u{E08B}';
 
-/// tuplet0 to tuplet9, which are also the numbers of tempo marks
-const SMALL_DIGITS: [char; 10] = [
-    '\u{E880}', '\u{E881}', '\u{E882}', '\u{E883}', '\u{E884}', '\u{E885}', '\u{E886}', '\u{E887}',
-    '\u{E888}', '\u{E889}',
-];
-
 /// Notes on the staff with their stems down, and the bare noteheads that beamed notes are drawn
 /// with; notes with their stems up are the same glyphs as in the picker, below
 const HALF_DOWN: char = '\u{E1D4}';
@@ -546,11 +540,6 @@ pub fn time_signature_digits(number: u32) -> Vec<char> {
 /// So many lines through a stem, for a tremolo: 1 to 5, or fewer when there are none
 pub fn tremolo(lines: u32) -> Option<char> {
     TREMOLO_LINES.get(lines.checked_sub(1)? as usize).copied()
-}
-
-/// The number of a tempo mark: 90 -> tuplet9, tuplet0
-pub fn small_digits(number: u32) -> Vec<char> {
-    digits(number, &SMALL_DIGITS)
 }
 
 fn digits(number: u32, from_zero: &[char; 10]) -> Vec<char> {

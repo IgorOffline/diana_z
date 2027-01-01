@@ -104,6 +104,18 @@ impl Event {
         self
     }
 
+    /// The same, for one whose voice goes on beside others: see [`Event::goes_on_in_voices`]
+    pub fn going_on_in_voices(mut self) -> Event {
+        self.goes_on_in_voices = true;
+        self
+    }
+
+    /// The same, as the end of its voice: see [`Event::ends_voice`]
+    pub fn with_voice_end(mut self) -> Event {
+        self.ends_voice = true;
+        self
+    }
+
     /// The same, with a stem and signs like those of the only voice: see [`Event::is_alone`]
     pub fn alone(mut self) -> Event {
         self.is_alone = true;
@@ -454,7 +466,20 @@ impl Event {
         parts: Vec<TextPart>,
         end: SyllableEnd,
     ) -> Event {
-        self.syllables.push(Syllable { verse, parts, end });
+        self.syllables.push(Syllable {
+            verse,
+            parts,
+            end,
+            place: 0,
+        });
+        self
+    }
+
+    /// The same, with this part of its last syllable at the note: see [`Syllable::place`]
+    pub fn with_syllable_at(mut self, place: i32) -> Event {
+        if let Some(last) = self.syllables.last_mut() {
+            last.place = place;
+        }
         self
     }
 

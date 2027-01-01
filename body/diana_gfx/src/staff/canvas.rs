@@ -10,8 +10,10 @@ use diana_music::{Color, CurveStyle};
 use super::ink::Ink;
 use crate::Engraver;
 
-const TIE_MAX_HEIGHT: f32 = 0.8;
-const TIE_THICKNESS: f32 = 0.12;
+/// How high a very long tie is, and how long one is that is half as high
+const TIE_MAX_HEIGHT: f32 = 0.78;
+const TIE_HALF_LENGTH: f32 = 2.0;
+const TIE_THICKNESS: f32 = 0.2;
 const SLUR_THICKNESS: f32 = 0.2;
 /// The most that a steep slur grows
 const MOST_STEEPNESS: f32 = 3.0;
@@ -274,8 +276,30 @@ impl Canvas {
         self.rect(from_x, y - thickness / 2.0, to_x - from_x, thickness);
     }
 
-    /// A tie: an arch from (from_x, y) to (to_x, y), thickest in the middle,
-    /// bulging up when `above`, down otherwise
+    /// A line from (from_x, from_y) to (to_x, to_y) whose two ends are upright
+    pub(super) fn tilted_line(
+        &mut self,
+        (from_x, from_y): (f32, f32),
+        (to_x, to_y): (f32, f32),
+        thickness: f32,
+    ) {
+        if from_y == to_y {
+            self.line(from_x, to_x, from_y, thickness);
+            return;
+        }
+        let width = to_x - from_x;
+        let rise = to_y - from_y;
+        let low = from_y - thickness / 2.0;
+        self.draw(format!(
+            r#"<path d="M {from_x} {low} l {width} {rise} v {thickness} l {} {} Z"/>"#,
+            -width, -rise
+        ));
+        for y in [-thickness / 2.0, thickness / 2.0] {
+            self.include(from_x, from_y + y);
+            self.include(to_x, to_y + y);
+        }
+    }
+
     /// Leaves this part of a staff line at the height `y` out when it is drawn later, unless what
     /// is drawn now cannot be seen
     pub(super) fn leave_gap(&mut self, (from, to): (f32, f32), y: f32) {
@@ -305,6 +329,8 @@ impl Canvas {
         }
     }
 
+    /// A tie: an arch from (from_x, y) to (to_x, y), thickest in the middle,
+    /// bulging up when `above`, down otherwise
     pub(super) fn tie(
         &mut self,
         from_x: f32,
@@ -315,7 +341,8 @@ impl Canvas {
         style: CurveStyle,
     ) {
         let up = if above { 1.0 } else { -1.0 };
-        let height = up * (0.3 * space + 0.05 * (to_x - from_x)).min(TIE_MAX_HEIGHT * space);
+        let length = to_x - from_x;
+        let height = up * TIE_MAX_HEIGHT * space * length / (length + TIE_HALF_LENGTH * space);
         if style != CurveStyle::Solid {
             let curve = Curve {
                 from_x,
@@ -495,6 +522,10 @@ impl Canvas {
         self.include(to_x, to_y);
         self.include(from_x, inner_from);
         self.include(to_x, inner_to);
+    }
+
+    pub(super) fn left(&self) -> f32 {
+        self.min_x
     }
 
     pub(super) fn right(&self) -> f32 {

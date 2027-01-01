@@ -25,7 +25,7 @@ const BESIDE_STEM: f32 = 0.2;
 /// How long each part of it is whose room is measured
 const ROOM_STEP: f32 = 0.5;
 /// How far it reaches out in front of the first note, when it comes from the system before
-const FROM_BEFORE: f32 = 1.2;
+pub(super) const FROM_BEFORE: f32 = 1.2;
 
 /// Whether this slur ends at one of these small notes
 pub(super) fn ends_at_one_of(sign: Sign, grace: Option<&Grace>) -> bool {

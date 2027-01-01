@@ -6,8 +6,9 @@ use diana_music::Ending;
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
+use super::text::sized_text;
 use super::{Part, System, THICK_BARLINE};
-use crate::{Engraver, smufl};
+use crate::Engraver;
 
 /// All in staff spaces: how far the hooks go down, and between them and what is under them
 const HOOK: f32 = 2.0;
@@ -18,8 +19,8 @@ const THICKNESS: f32 = 0.16;
 const NUMBER_LEFT: f32 = 0.7;
 const NUMBER_UNDER: f32 = 0.4;
 const DIGIT_GAP: f32 = 0.08;
-/// The dot after a number is this much smaller than the font has it
-const DOT_SCALE: f32 = 0.5;
+/// The height of a line of its letters
+const NUMBER_SIZE: f32 = 1.55;
 const NUMBER_GAP: f32 = 0.6;
 
 /// Where an ending is, in ticks
@@ -176,8 +177,9 @@ impl Engraver {
                 continue;
             }
             if last > first + 1 {
-                let bounds = self.outline(smufl::small_digits(1)[0])?.bounds;
-                let height = scale * (bounds.y_max - bounds.y_min);
+                let font = self.fonts.bold_text.as_ref();
+                let size = scale * NUMBER_SIZE;
+                let height = sized_text(&mut Canvas::new(), font, "1", 0.0, 0.0, space, size)?.high;
                 let middle = y - NUMBER_UNDER * space - height / 2.0;
                 let digit_gap = scale * DIGIT_GAP * space;
                 let thickness = scale * THICKNESS * space;
@@ -199,23 +201,12 @@ impl Engraver {
         space: f32,
         scale: f32,
     ) -> Option<f32> {
-        let mut end = x;
-        let mut base = y;
-        for digit in smufl::small_digits(pass) {
-            base = y - NUMBER_UNDER * space - scale * self.outline(digit)?.bounds.y_max;
-            let width = canvas.scaled_glyph(self, digit, end, base, scale)?;
-            end += width + scale * DIGIT_GAP * space;
-        }
-        let dot = self.outline(smufl::TEMPO_DOT)?.bounds;
-        let dot_scale = scale * DOT_SCALE;
-        let width = canvas.scaled_glyph(
-            self,
-            smufl::TEMPO_DOT,
-            end,
-            base - dot_scale * dot.y_min,
-            dot_scale,
-        )?;
-        Some(end + width)
+        let font = self.fonts.bold_text.as_ref();
+        let size = scale * NUMBER_SIZE;
+        let words = format!("{pass}.");
+        let height = sized_text(&mut Canvas::new(), font, &words, x, 0.0, space, size)?.high;
+        let base = y - NUMBER_UNDER * space - height;
+        Some(sized_text(canvas, font, &words, x, base, space, size)?.right)
     }
 }
 

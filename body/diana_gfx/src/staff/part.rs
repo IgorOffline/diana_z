@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::ink::Ink;
 use diana_music::{
-    AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Omission, Pedal, TimeStyle,
+    AccidentalStyle, Bar, BreathMark, Clef, Event, Grace, Key, Omission, Pedal, TimeStyle,
 };
 
 use super::AfterBarline;
@@ -25,6 +25,7 @@ use super::slur::OpenSlur;
 use super::system::System;
 use super::tie::TieStart;
 use super::trill_line::OpenTrill;
+use super::tuplet::TupletLook;
 use super::words_line::OpenText;
 
 /// Every letter with a double sharp or double flat; no sign is triple
@@ -41,6 +42,8 @@ pub(super) struct Voice {
     pub(super) beam: Vec<BeamedNote>,
     /// The room each event of the system takes, for its tuplets and slurs
     pub(super) boxes: Vec<EventBox>,
+    /// The inner tuplet that goes on in the next system, and the outer one
+    pub(super) tuplets: [Option<TupletLook>; 2],
     /// The slurs that go on in the next system
     pub(super) slurs: Vec<OpenSlur>,
     /// The same for a trill with a wavy line, and for words with a dashed one
@@ -57,6 +60,7 @@ impl Voice {
             slide: None,
             beam: Vec::new(),
             boxes: Vec::new(),
+            tuplets: [None; 2],
             slurs: Vec::new(),
             trill_line: None,
             words_line: None,
@@ -393,6 +397,30 @@ pub(super) fn no_breaks(parts: &[Part]) -> (BTreeSet<u32>, BTreeSet<u32>) {
         }
     }
     (lines, pages)
+}
+
+/// The ends of bars that a note, a rest or a beam goes on over, so that a line only ends there when
+/// the music asks for that
+pub(super) fn ends_under_music(parts: &[Part], bars: &[Bar]) -> BTreeSet<u32> {
+    let mut ends: BTreeSet<u32> = BTreeSet::new();
+    for (start, placed) in all_events(parts) {
+        let event = &placed.event;
+        let end = start + event.ticks();
+        if placed.beam.is_some_and(|role| !role.last) {
+            ends.insert(end);
+        }
+        if event.is_skip() || event.fills_bar() || event.again_sign().is_some() {
+            continue;
+        }
+        let first = bars.partition_point(|bar| bar.end <= start);
+        for bar in &bars[first..] {
+            if bar.end >= end {
+                break;
+            }
+            ends.insert(bar.end);
+        }
+    }
+    ends
 }
 
 /// The events of every voice of these parts with the ticks they start at, one voice after another

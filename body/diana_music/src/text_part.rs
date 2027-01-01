@@ -47,6 +47,15 @@ pub enum TextKind {
     Lowered,
     /// Their middle is where other words start; after others in a line they are as usual
     Centered,
+    /// The same for another place in them: -100 is their start, 0 their middle and 100 their end
+    Aligned(i32),
+    /// To the right and up from where they would be, in hundredths of a staff space
+    Moved {
+        right: i32,
+        up: i32,
+    },
+    /// Nothing but some room, in hundredths of a staff space; below 0 it goes back to the left
+    Space(i32),
     /// Between parentheses that are as high as they are
     Parentheses,
     Sign(TextSign),

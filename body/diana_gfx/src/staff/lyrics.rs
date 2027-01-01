@@ -16,15 +16,20 @@ use crate::Engraver;
 const CLEARANCE: f32 = 0.8;
 const VERSE_HEIGHT: f32 = 2.6;
 /// How far a tall letter reaches over the line it stands on, and a p under it
-const ASCENT: f32 = 1.6;
+const ASCENT: f32 = 1.8;
 const DESCENT: f32 = 0.5;
+const LETTER_SCALE: f32 = 1.12;
 /// The room that a hyphen needs after a syllable, or a word, its length and how high it is
 const HYPHEN_ROOM: f32 = 1.4;
 const WORD_GAP: f32 = 0.4;
 const HYPHEN_LENGTH: f32 = 0.6;
 const HYPHEN_HEIGHT: f32 = 0.5;
-/// Between a syllable and a hyphen or a line after it
+/// Between a syllable and a hyphen after it
 const GAP: f32 = 0.25;
+/// Between a line after a syllable and what is beside it
+const LINE_GAP: f32 = 0.08;
+/// How long such a line is at least, if there is room for it
+const LEAST_LINE: f32 = 1.42;
 /// Between the number of a verse and its syllable
 const NUMBER_GAP: f32 = 1.0;
 const HYPHEN_THICKNESS: f32 = 0.12;
@@ -128,9 +133,22 @@ struct Verse<'a> {
     descent: f32,
 }
 
+/// The letters of lyrics are larger than those of other words
+fn letter_space(space: f32) -> TextSpace {
+    TextSpace {
+        staff_space: space,
+        ..TextSpace::new(LETTER_SCALE * space)
+    }
+}
+
+/// How much of a syllable with this width is in front of its note, whose head is as wide as `head`
+fn before_head(syllable: &Syllable, width: f32, head: f32) -> f32 {
+    (width - head) * (1.0 + syllable.place as f32 / 100.0) / 2.0
+}
+
 impl Engraver {
     fn syllable_size(&self, lines: LineGroup, parts: &[TextPart]) -> Option<TextBox> {
-        let measure = TextSpace::new(lines.space);
+        let measure = letter_space(lines.space);
         self.parts(&mut Canvas::new(), parts, 0.0, 0.0, measure)
     }
 
@@ -149,9 +167,10 @@ impl Engraver {
                 SyllableEnd::Hyphen => HYPHEN_ROOM,
                 _ => WORD_GAP,
             };
-            let end = (width + head) / 2.0;
+            let front = before_head(syllable, width, head);
+            let end = width - front;
             let mut own = SyllableRoom {
-                room: (width - head) / 2.0,
+                room: front,
                 right: end + WORD_GAP * lines.space,
                 marks_end: end + after * lines.space,
             };
@@ -178,7 +197,8 @@ impl Engraver {
             let mut own = self.verse_number_width(lines, &number.text)?;
             for syllable in event.syllables() {
                 if syllable.verse == number.verse {
-                    own += (self.syllable_size(lines, &syllable.parts)?.right - head) / 2.0;
+                    let width = self.syllable_size(lines, &syllable.parts)?.right;
+                    own += before_head(syllable, width, head);
                 }
             }
             reach = Some(reach.map_or(own, |other| other.max(own)));
@@ -350,7 +370,7 @@ impl Engraver {
             let mut left = spot.left;
             if let Some(syllable) = spot.syllable {
                 let width = self.syllable_size(lines, &syllable.parts)?.right;
-                left = (spot.left + spot.right - width) / 2.0;
+                left = spot.left - before_head(syllable, width, spot.right - spot.left);
             }
             let mut front = left;
             if let Some(number) = spot.number {
@@ -361,7 +381,7 @@ impl Engraver {
             let Some(syllable) = spot.syllable else {
                 continue;
             };
-            let size = self.parts(canvas, &syllable.parts, left, base, TextSpace::new(space))?;
+            let size = self.parts(canvas, &syllable.parts, left, base, letter_space(space))?;
             drawn.push(Drawn {
                 left: front,
                 right: size.right,
@@ -392,9 +412,9 @@ impl Engraver {
         let space = lines.space;
         let thickness = LINE_THICKNESS * space;
         for (index, syllable) in drawn.iter().enumerate() {
-            let from = syllable.right + GAP * space;
             match syllable.end {
                 SyllableEnd::Hyphen => {
+                    let from = syllable.right + GAP * space;
                     let to = match drawn.get(index + 1) {
                         Some(next) => next.left - GAP * space,
                         None => end,
@@ -411,9 +431,17 @@ impl Engraver {
                     }
                 }
                 SyllableEnd::Extender => {
-                    if let Some(to) = syllable.held_to
-                        && to > from
-                    {
+                    let from = syllable.right + LINE_GAP * space;
+                    let mut to = from + LEAST_LINE * space;
+                    if let Some(held_to) = syllable.held_to {
+                        to = to.max(held_to);
+                    }
+                    let most = match drawn.get(index + 1) {
+                        Some(next) => next.left - LINE_GAP * space,
+                        None => end,
+                    };
+                    to = to.min(most);
+                    if to > from {
                         canvas.line(from, to, base, thickness);
                     }
                 }

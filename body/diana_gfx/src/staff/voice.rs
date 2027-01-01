@@ -25,7 +25,7 @@ use shift::{place_dots, shift};
 
 /// From the middle of the nearest head of another voice to a rest, at least, in staff positions
 const REST_FROM_HEAD: f32 = 2.6;
-const REST_FROM_STEM: f32 = 0.5;
+const REST_FROM_STEM: f32 = 1.5;
 
 /// How far one voice stands aside, in widths of the head it makes room for: when heads are at the
 /// same height, or a step apart so that the stems meet between them
@@ -184,14 +184,9 @@ impl Engraver {
         if notes.is_empty() {
             self.stack_rests(lines, &mut rests)?;
         }
-        let mut in_the_way: Vec<&Layout> = Vec::new();
-        for note in &notes {
-            in_the_way.push(note);
-        }
-        in_the_way.extend(going_on);
-        if !in_the_way.is_empty() {
+        if !notes.is_empty() || !going_on.is_empty() {
             for rest in rests {
-                self.move_rest(lines, rest, &in_the_way)?;
+                self.move_rest(lines, rest, &notes, going_on)?;
             }
         }
         if notes.len() < 2 {
@@ -274,7 +269,8 @@ impl Engraver {
             let head = self.head_width(&notes[other.unwrap_or(first)].placed.event)?;
             let mut before = first;
             for &index in rest {
-                notes[index].x = if place_aside(notes[index]) > place_aside(notes[before]) {
+                let is_farther = place_aside(notes[index]) > place_aside(notes[before]);
+                notes[index].x = if is_farther || has_no_place(notes[index]) {
                     beyond(notes, before, other, index, toward, head)
                 } else {
                     notes[before].x
@@ -332,9 +328,17 @@ impl Engraver {
         Some((wider - self.head_width(&notes[up].placed.event)?).max(0.0))
     }
 
-    /// Moves a rest away from these notes of the other voices, by whole spaces while it is on the
-    /// staff
-    fn move_rest(&self, lines: LineGroup, rest: &mut Layout, notes: &[&Layout]) -> Option<()> {
+    /// Moves a rest away from the notes of the other voices, by whole spaces while it is on the
+    /// staff; one without a side of its own goes down
+    ///
+    /// `going_on` are those that started before it
+    fn move_rest(
+        &self,
+        lines: LineGroup,
+        rest: &mut Layout,
+        notes: &[&mut Layout],
+        going_on: &[Layout],
+    ) -> Option<()> {
         let bounds = self.outline(rest_glyph(&rest.placed.event))?.bounds;
         let middle = lines.middle_position();
         let is_above = rest.placed.side == Some(Side::Above);
@@ -345,29 +349,39 @@ impl Engraver {
             bounds.y_max
         } * rest_scale(&rest.placed.event);
         let mut least = f32::NEG_INFINITY;
+        let mut all: Vec<(&Layout, bool)> = Vec::new();
         for note in notes {
+            all.push((note, true));
+        }
+        for note in going_on {
+            // One that looks like the only voice may have its stem on this side, but well before
+            // the rest
+            all.push((note, !note.placed.event.is_alone()));
+        }
+        for (note, is_stem_near) in all {
             let event = &note.placed.event;
             let last = note.heads.len() - 1;
             let nearest = note.heads[if is_above { last } else { 0 }].position - middle;
             let mut end = toward * nearest as f32 + REST_FROM_HEAD;
-            // One that looks like the only voice may have its stem on this side, but well before
-            // the rest
-            let has_stem_here = note.stem_up == is_above && !event.is_alone();
+            let has_stem_here = note.stem_up == is_above && is_stem_near;
             if has_stem_here && event.length().duration.has_stem() {
                 let flags = event.length().duration.beams();
                 let usual = own_stem_length(flags, event.tremolo_lines());
                 let stem = 2.0 * stem_scale(event) * usual / lines.spread;
-                end = toward * nearest as f32 + stem + REST_FROM_STEM;
+                // That of a note far from the staff goes on to the middle line
+                end = (toward * nearest as f32 + stem).max(0.0) + REST_FROM_STEM;
             }
             least = least.max(end);
         }
         least += 2.0 * toward_notes / (lines.spread * lines.space);
-        let mut position = rest.rest_position.abs().max(least.ceil() as i32);
+        let sign = if is_above { 1 } else { -1 };
+        let own = sign * rest.rest_position;
+        let mut position = own.max(least.ceil() as i32);
         // On the staff it stays between the same lines
-        if position <= middle + 1 && (position - rest.rest_position.abs()) % 2 != 0 {
+        if position <= middle + 1 && (position - own) % 2 != 0 {
             position += 1;
         }
-        rest.rest_position = position * rest.rest_position.signum();
+        rest.rest_position = sign * position;
         Some(())
     }
 
@@ -375,14 +389,15 @@ impl Engraver {
     fn stack_rests(&self, lines: LineGroup, rests: &mut [&mut Layout]) -> Option<()> {
         for index in 0..rests.len() {
             for inner in index + 1..rests.len() {
-                if rests[index].placed.side != rests[inner].placed.side {
+                let side = rests[index].placed.side;
+                if side.is_none() || side != rests[inner].placed.side {
                     continue;
                 }
                 let own = self.outline(rest_glyph(&rests[index].placed.event))?.bounds;
                 let other = self.outline(rest_glyph(&rests[inner].placed.event))?.bounds;
                 let own_scale = rest_scale(&rests[index].placed.event);
                 let other_scale = rest_scale(&rests[inner].placed.event);
-                let height = if rests[index].placed.side == Some(Side::Above) {
+                let height = if side == Some(Side::Above) {
                     other_scale * other.y_max - own_scale * own.y_min
                 } else {
                     own_scale * own.y_max - other_scale * other.y_min
@@ -488,17 +503,25 @@ fn sounding_on(part: &Part, tick: u32, staff: usize) -> Vec<&PlacedEvent> {
 /// How far aside it stands among those with their stems on the same side: 1 for the third and the
 /// fourth voice, which stand beside the first two, unless the music says otherwise
 fn place_aside(layout: &Layout) -> u8 {
-    match layout.placed.event.shift() {
+    let event = &layout.placed.event;
+    match event.shift() {
         Some(shift) => shift,
-        None if layout.placed.voice >= 2 => 1,
+        None if layout.placed.voice >= 2 && !event.is_alone() => 1,
         None => 0,
     }
+}
+
+/// Whether neither its voice nor the music says how far aside it stands: then it makes room for
+/// those before it
+fn has_no_place(layout: &Layout) -> bool {
+    layout.placed.event.is_alone() && layout.placed.event.shift().is_none()
 }
 
 /// Where the note at `index` goes: to the right when `toward` is above 0, as in the third voice,
 /// and to the left when it is below 0, as in the fourth; half a head from the `first` one on its
 /// side, which is the one before it, or a whole one when they would touch, and no nearer than the
-/// first `other` one with its stem on the other side
+/// first `other` one with its stem on the other side. Without a stem between them, as at whole
+/// notes, half a head less is enough
 fn beyond(
     notes: &[&mut Layout],
     first: usize,
@@ -509,13 +532,20 @@ fn beyond(
 ) -> f32 {
     let (low, high) = reach_of(&notes[index].heads);
     let (first_low, first_high) = reach_of(&notes[first].heads);
-    let is_near = if toward > 0.0 {
+    let is_beyond_first = if toward > 0.0 {
         high >= first_low - 1
     } else {
         low <= first_high + 1
     };
+    let between = if is_beyond_first { first } else { index };
+    let has_stem = notes[between].placed.event.length().duration.has_stem();
+    let is_touching = low <= first_high + 1 && first_low <= high + 1;
+    let mut aside = if is_beyond_first { head } else { head / 2.0 };
+    if !has_stem && !is_touching {
+        aside -= head / 2.0;
+    }
     let first_x = toward * notes[first].x;
-    let mut x = first_x + if is_near { head } else { head / 2.0 };
+    let mut x = first_x + aside;
     if let Some(other) = other {
         let other_x = toward * notes[other].x;
         x = x.max(other_x);

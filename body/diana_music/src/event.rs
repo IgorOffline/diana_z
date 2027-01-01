@@ -12,9 +12,9 @@ use look::Look;
 
 use crate::{
     AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, BeamRule, Bow, BreathMark,
-    ChordLabel, Clef, Color, CurveStyle, Drum, DrumStyle, Duration, Dynamic, Ending, Fermata,
-    Grace, Hairpin, HairpinWord, HeadShape, HeadSide, Instrument, JumpSign, Key, Later, Length,
-    Letter, Mark, MergeChange, MidiNote, NoteArticulation, NoteFinger, NoteFret, NotePluck,
+    ChordLabel, Clef, Color, CurveStyle, Drum, DrumStyle, Duration, Dynamic, EndMark, Ending,
+    Fermata, Grace, Hairpin, HairpinWord, HeadShape, HeadSide, Instrument, JumpSign, Key, Later,
+    Length, Letter, Mark, MergeChange, MidiNote, NoteArticulation, NoteFinger, NoteFret, NotePluck,
     NoteString, NoteTechnique, Omission, Pedal, Pitch, ShapeNotes, ShownAccidental, Side, Sign,
     StaffSignChange, Syllable, Technique, Tempo, TextPart, Time, TimeStyle, TremoloPlace,
     TrillNote, TupletBracket, VerseNumber,
@@ -53,6 +53,7 @@ pub struct Event {
     tempo: Option<Tempo>,
     tempo_words: Option<Vec<TextPart>>,
     mark: Option<Mark>,
+    end_mark: Option<EndMark>,
     words_before: Option<Vec<TextPart>>,
     key: Option<Key>,
     clef: Option<Clef>,
@@ -112,6 +113,8 @@ pub struct Event {
     head_colors: Vec<(usize, Color)>,
     voice_side: Option<Side>,
     starts_voice: bool,
+    goes_on_in_voices: bool,
+    ends_voice: bool,
     is_alone: bool,
     shift: Option<u8>,
     has_room_for_words: bool,
@@ -203,6 +206,7 @@ impl Event {
             tempo: None,
             tempo_words: None,
             mark: None,
+            end_mark: None,
             words_before: None,
             key: None,
             clef: None,
@@ -255,6 +259,8 @@ impl Event {
             head_colors: Vec::new(),
             voice_side: None,
             starts_voice: false,
+            goes_on_in_voices: false,
+            ends_voice: false,
             is_alone: false,
             shift: None,
             has_room_for_words: false,
@@ -483,6 +489,11 @@ impl Event {
 
     pub fn mark(&self) -> Option<&Mark> {
         self.mark.as_ref()
+    }
+
+    /// The one after it, where the music ends
+    pub fn end_mark(&self) -> Option<&EndMark> {
+        self.end_mark.as_ref()
     }
 
     /// None when it is in the same key as what comes before it

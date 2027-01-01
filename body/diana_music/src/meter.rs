@@ -174,18 +174,6 @@ impl Meter {
         position == self.start() || counted == self.counted_bar_at(counted).start
     }
 
-    /// Where the middle of the bar at this position is; None when that is not after it, or when the
-    /// time signature has none, such as 3/4 or 7/4
-    pub(crate) fn middle_of_bar_after(&self, position: u32) -> Option<u32> {
-        let time = self.bar_at(position).time;
-        let middle = time.bar_ticks() / 2;
-        let place = self.place_in_bar(position);
-        if !time.beats.is_multiple_of(2) || self.is_free(position) || place >= middle {
-            return None;
-        }
-        Some(self.position_of(self.counted(position) + middle - place))
-    }
-
     /// Whether this bar has a number: the pickup that the music starts with has none, and neither
     /// has a bar that the next ending of a repeat cuts off
     pub fn is_numbered(&self, bar: &Bar) -> bool {
