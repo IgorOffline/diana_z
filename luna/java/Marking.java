@@ -57,7 +57,6 @@ public final class Marking {
       this.finger = finger;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> note = Optional.empty();
       private Optional<Integer> finger = Optional.empty();
@@ -82,7 +81,6 @@ public final class Marking {
   }
 
   public static class NoteArticulation {
-    /** Which one of the chord's notes, counted from 0 */
     public final int note;
 
     /** A diana_music Articulation such as Staccato */
@@ -95,7 +93,6 @@ public final class Marking {
   }
 
   public static class NoteTechnique {
-    /** Which one of the chord's notes, counted from 0 */
     public final int note;
 
     /** A diana_music Technique such as Trill */
@@ -109,7 +106,6 @@ public final class Marking {
 
   /** The string that one note is played on, as on a guitar */
   public static class NoteString {
-    /** Which one of the chord's notes, counted from 0 */
     public final int note;
 
     /** 1 is the highest one */
@@ -120,7 +116,6 @@ public final class Marking {
       this.string = string;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> note = Optional.empty();
       private Optional<Integer> string = Optional.empty();
@@ -146,10 +141,8 @@ public final class Marking {
 
   /** Where one note is played on a \new TabStaff */
   public static class NoteFret {
-    /** Which one of the chord's notes, counted from 0 */
     public final int note;
 
-    /** 1 is the highest one */
     public final int string;
 
     /** 0 is the open string */
@@ -161,7 +154,6 @@ public final class Marking {
       this.fret = fret;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> note = Optional.empty();
       private Optional<Integer> string = Optional.empty();
@@ -193,7 +185,6 @@ public final class Marking {
 
   /** The finger of the right hand that plucks one note, as on a guitar */
   public static class NotePluck {
-    /** Which one of the chord's notes, counted from 0 */
     public final int note;
 
     /** 1 is the thumb */
@@ -204,7 +195,6 @@ public final class Marking {
       this.finger = finger;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> note = Optional.empty();
       private Optional<Integer> finger = Optional.empty();
@@ -241,11 +231,9 @@ public final class Marking {
     }
   }
 
-  /** The second note of a trill */
   public static class TrillNote {
     public final Pitch pitch;
 
-    /** Whether its accidental is drawn even where it would not be needed */
     public final boolean showsAccidental;
 
     TrillNote(Pitch pitch, boolean showsAccidental) {
@@ -279,7 +267,6 @@ public final class Marking {
       this.isAbove = isAbove;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Boolean> isStart = Optional.empty();
       private Optional<Boolean> isPhrase = Optional.empty();
@@ -360,7 +347,6 @@ public final class Marking {
       this.span = span;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> sign = Optional.empty();
       private Optional<String> look = Optional.empty();
@@ -402,7 +388,6 @@ public final class Marking {
       this.style = style;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> sign = Optional.empty();
       private Optional<String> style = Optional.empty();
@@ -471,7 +456,6 @@ public final class Marking {
       this.size = size;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> words = Optional.empty();
       private Optional<Boolean> isBold = Optional.empty();
@@ -686,7 +670,6 @@ public final class Marking {
     /** Which of its notes have heads that are not drawn, by their places in the chord */
     public final List<Integer> hiddenHeads = new ArrayList<Integer>();
 
-    /** The same for a rest */
     public boolean hidesRest;
 
     /**
@@ -694,7 +677,6 @@ public final class Marking {
      */
     public final Map<Integer, String> headColors = new TreeMap<Integer, String>();
 
-    /** The same for a rest; empty without one */
     public Optional<String> restColor = Optional.empty();
 
     /** Where slurs start and end at it, phrasing slurs too */
@@ -720,6 +702,9 @@ public final class Marking {
 
     /** One beam goes from here to the next note with endsBeam */
     public boolean startsBeam;
+
+    /** Whether that beam is over its notes, as in c8^[ d]; empty when nothing says so */
+    public Optional<Boolean> isBeamAbove = Optional.empty();
 
     public boolean endsBeam;
 

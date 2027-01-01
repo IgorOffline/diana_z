@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import luna.Sheet.Ending;
+import org.antlr.v4.runtime.Token;
 
 /**
  * Reads each \repeat and \alternative for ItemReader, which writes out what is played again;
@@ -38,18 +39,28 @@ final class RepeatItemReader {
     List<Ending> endingPasses = RepeatReader.endingPasses(ctx);
     checkAlternative(ctx, alternative);
     reader.fineParts.addAll(RepeatReader.fineParts(ctx));
+    boolean isAfterEmpty = reader.emptyChord.first().isPresent();
+    ReaderState before = new ReaderState(reader);
     reader.repeatsAround++;
     List<Item> once = repeated(ctx);
+    List<Item> later = once;
+    if (isAfterEmpty || reader.emptyChord.first().isPresent()) {
+      // <>\p \repeat unfold 2 { d e }, where only the first d has the \p, or { d e <>\p }, where
+      // it is at the second d and at what follows
+      reader.emptyChord.checkPassEnd(alternative.isPresent());
+      before.restore(reader);
+      later = repeated(ctx);
+    }
     List<List<Item>> endings = new ArrayList<List<Item>>();
     if (alternative.isPresent()) {
-      endings = endingItems(alternative.get());
+      endings = endingItems(alternative.get(), true);
     }
     reader.repeatsAround--;
     // Before they are written out, as repeats in repeats could soon be too much for the memory
     MusicReader.checkTotal(once, times, ctx.start);
     List<Item> all = new ArrayList<Item>();
     for (int pass = 1; pass <= times; pass++) {
-      addPass(all, once, pass == times);
+      addPass(all, pass == 1 ? once : later, pass == times);
       for (int i = 0; i < endings.size(); i++) {
         if (endingPasses.get(i).plays(pass)) {
           all.addAll(endings.get(i));
@@ -97,16 +108,38 @@ final class RepeatItemReader {
 
   /** unfoldRepeats { ... } -> what is in it, with all repeats as if they were a \repeat unfold */
   List<Item> unfolded(LunaParser.UnfoldedContext ctx) {
-    if (Tree.has(ctx.kind)) {
-      throw CompileError.at(
-          ctx.kind,
-          "an \\unfoldRepeats is for repeats of every kind: leave out this " + ctx.kind.getText());
-    }
+    checkKind(Optional.ofNullable(ctx.kind));
     boolean wasUnfolding = reader.isUnfolding;
     reader.isUnfolding = true;
     List<Item> items = reader.items(ctx.event());
     reader.isUnfolding = wasUnfolding;
-    return items;
+    return marked(items);
+  }
+
+  /** The same for all music of a staff or a voice */
+  List<Item> unfolded(LunaParser.UnfoldedBodyContext ctx) {
+    checkKind(Optional.ofNullable(ctx.kind));
+    boolean wasUnfolding = reader.isUnfolding;
+    reader.isUnfolding = true;
+    List<Item> items = reader.items(ctx.body());
+    reader.isUnfolding = wasUnfolding;
+    return marked(items);
+  }
+
+  private static List<Item> marked(List<Item> unfolded) {
+    for (Item item : unfolded) {
+      item.marks.isUnfolded = true;
+    }
+    return unfolded;
+  }
+
+  private static void checkKind(Optional<Token> kind) {
+    if (kind.isPresent()) {
+      throw CompileError.at(
+          kind.get(),
+          "an \\unfoldRepeats is for repeats of every kind: leave out this "
+              + kind.get().getText());
+    }
   }
 
   /** \repeat tremolo 4 { c16 e } -> the two notes, each written as a half note */
@@ -122,7 +155,9 @@ final class RepeatItemReader {
       throw CompileError.at(ctx, "\\repeat tremolo inside \\tuplet is not supported");
     }
     checkAlternative(ctx, RepeatReader.endings(ctx));
-    return TremoloReader.tremolo(ctx, repeated(ctx));
+    List<Item> items = repeated(ctx);
+    reader.emptyChord.checkPassEnd(true);
+    return TremoloReader.tremolo(ctx, items);
   }
 
   /** \repeat percent 3 { d e } -> d e, and then a sign for each pass after the first one */
@@ -139,6 +174,7 @@ final class RepeatItemReader {
     reader.repeatsAround++;
     List<Item> items = reader.items(ctx.event(), ctx.named());
     reader.repeatsAround--;
+    reader.emptyChord.checkPassEnd(true);
     PercentReader.check(ctx, items);
     Item sign = PercentReader.sign(ctx, items);
     for (int pass = 2; pass <= passes; pass++) {
@@ -147,10 +183,14 @@ final class RepeatItemReader {
     return items;
   }
 
-  private List<List<Item>> endingItems(LunaParser.EndingsContext ctx) {
+  /**
+   * @param isUnfold whether they are written out, each after a pass of its own
+   */
+  private List<List<Item>> endingItems(LunaParser.EndingsContext ctx, boolean isUnfold) {
     List<List<Item>> endings = new ArrayList<List<Item>>();
     for (LunaParser.EndingContext ending : ctx.ending()) {
       List<Item> items = reader.items(ending.event(), ending.named());
+      reader.emptyChord.checkPassEnd(isUnfold);
       if (!Item.hasEvent(items)) {
         throw CompileError.at(ending, "this ending has nothing to play: it needs a note or rest");
       }
@@ -179,7 +219,7 @@ final class RepeatItemReader {
     List<Item> body = reader.items(ctx.event(), ctx.named());
     List<List<Item>> endings = new ArrayList<List<Item>>();
     if (alternative.isPresent()) {
-      endings = endingItems(alternative.get());
+      endings = endingItems(alternative.get(), false);
     }
     reader.repeatsAround--;
 

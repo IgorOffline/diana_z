@@ -16,7 +16,6 @@ final class RustFigure {
     this.writer = writer;
   }
 
-  /** The figure_lines of a Score */
   List<String> lines(List<FigureLine> figureLines) {
     List<String> lines = new ArrayList<String>();
     if (figureLines.isEmpty()) {

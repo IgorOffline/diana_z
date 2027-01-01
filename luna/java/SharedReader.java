@@ -291,8 +291,12 @@ final class SharedReader {
     }
   }
 
-  /** Gives every \mark \default the number after the one before it, in whichever staff that is */
+  /**
+   * Gives every \mark its place, and every \mark \default the number after the one before it, in
+   * whichever staff that is
+   */
   void numberMarks() {
+    musicReader.markLook.addTo(musicReader.rehearsalMarks);
     int last = 0;
     for (SharedMark shared : musicReader.rehearsalMarks.values()) {
       RehearsalMark mark = shared.mark;

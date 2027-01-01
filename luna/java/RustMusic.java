@@ -257,7 +257,6 @@ public class RustMusic {
     return lines;
   }
 
-  /** vec![...] of the events */
   private List<String> eventVec(String indent, String field, List<Event> events) {
     imports.add("Event");
     List<String> lines = new ArrayList<String>();
@@ -394,9 +393,16 @@ public class RustMusic {
       } else {
         rust += ".with_styled_mark_words(" + rustMark.textParts(mark.words.get()) + ")";
       }
+      rust += rustMark.markPlace(mark);
     }
     if (changes.numericTimes.isPresent()) {
       rust += ".with_numeric_times(" + changes.numericTimes.get() + ")";
+    }
+    if (changes.staffTimes.isPresent()) {
+      if (!changes.staffTimes.get().equals("None")) {
+        imports.add("TimeStyle");
+      }
+      rust += ".with_staff_time_style(" + changes.staffTimes.get() + ")";
     }
     if (changes.accidentalStyle.isPresent()) {
       imports.add("AccidentalStyle");

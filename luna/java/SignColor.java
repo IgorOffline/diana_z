@@ -25,7 +25,6 @@ final class SignColor {
   /** The \override for each sign that has a color, by the name of that sign */
   private final Map<String, Token> always = new TreeMap<String, Token>();
 
-  /** The same after a \once, only for the next note or rest */
   private final Map<String, Token> once = new TreeMap<String, Token>();
 
   void takeAll(SignColor other) {
@@ -163,11 +162,28 @@ final class SignColor {
           token, "a \\revert is for all signs from there on: write it without the \\once");
     }
     if (text.startsWith("\\revert")) {
-      return CompileError.at(token, "a \\revert only ends a color: " + EXAMPLE);
+      return CompileError.at(
+          token,
+          "this \\revert is not supported: write one for a color, for a sign that is not there or"
+              + " not seen, or for a side, as in \\revert NoteHead.color, \\revert"
+              + " TupletBracket.stencil or \\revert Stem.direction");
     }
     if (text.contains(".color")) {
       return CompileError.at(token, "this color needs a = and its name in quotes: " + EXAMPLE);
     }
-    return CompileError.at(token, "an \\override is only for a color: " + EXAMPLE);
+    return CompileError.at(
+        token,
+        "this \\override is not supported: there are only those for a color, as in \\override"
+            + " NoteHead.color = \"red\", for a sign that is not there, as in \\override"
+            + " TupletBracket.stencil = ##f, one that is not seen, as in \\override"
+            + " Stem.transparent = ##t, a side, as in \\override Stem.direction = #UP, the style of"
+            + " heads, as in \\override NoteHead.style = #'cross, the brackets of tuplets, as in"
+            + " \\override TupletBracket.bracket-visibility = ##f, a sign at another place, as in"
+            + " \\override TextScript.extra-offset = #'(1 . -0.5), the line after words, as in"
+            + " \\override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
+            + " DynamicLineSpanner.padding, Hairpin.minimum-length, Stem.length-fraction,"
+            + " Fingering.padding, Script.script-priority,"
+            + " Score.RehearsalMark.self-alignment-X, or"
+            + " Score.RehearsalMark.break-align-symbols");
   }
 }

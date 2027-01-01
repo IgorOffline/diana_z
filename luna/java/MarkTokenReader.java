@@ -2,6 +2,7 @@ package luna;
 
 import compiler.CompileError;
 import compiler.Tree;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import luna.Marking.SlurPoint;
@@ -12,6 +13,8 @@ import org.antlr.v4.runtime.Token;
  * MarkReader then makes into a MarkGroup
  */
 final class MarkTokenReader {
+
+  private static final List<String> JUMP_SIGNS = Arrays.asList("\\segno", "\\coda", "\\varcoda");
 
   private MarkTokenReader() {}
 
@@ -316,11 +319,17 @@ final class MarkTokenReader {
 
   static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks) {
     for (LunaParser.MarkContext mark : marks) {
-      if (!isForRests(MarkReader.sign(mark)) && !Tree.has(mark.PLACED_REST())) {
+      Token sign = MarkReader.sign(mark);
+      if (!isForRests(sign) && !isJumpSign(sign) && !Tree.has(mark.PLACED_REST())) {
         throw CompileError.at(mark, "a rest cannot have a " + mark.getText() + ", only a note can");
       }
     }
     return marksAfter(marks, "rest");
+  }
+
+  /** Players go to one of these or on from there, so it can also be where nothing is played */
+  private static boolean isJumpSign(Token mark) {
+    return JUMP_SIGNS.contains(mark.getText());
   }
 
   private static boolean isForRests(Token mark) {

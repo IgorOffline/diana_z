@@ -1,0 +1,419 @@
+package luna;
+
+import compiler.CompileError;
+import compiler.Tree;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import luna.Music.Event;
+import luna.Music.Grace;
+import org.antlr.v4.runtime.CommonToken;
+import org.antlr.v4.runtime.Token;
+
+/**
+ * Where the signs of a voice are drawn and how their lines look, by each \override
+ * TextScript.extra-offset = #'(1 . 0), TextSpanner.style = #'none or Hairpin.to-barline = ##f
+ * before them
+ */
+final class SignLook {
+  static final String MARK = "Score.RehearsalMark";
+  static final String OFFSET = "extra-offset";
+  static final String ALIGNMENT = "self-alignment-X";
+  static final String SYMBOLS = "break-align-symbols";
+
+  private static final String STYLE = "style";
+  private static final String WORDS_LINE = "TextSpanner.style";
+  private static final String HAIRPIN_LINE = "DynamicTextSpanner.style";
+  private static final String TO_BARLINE = "Hairpin.to-barline";
+  private static final String PADDING = "TextScript.padding";
+  private static final String ROW_PADDING = "DynamicLineSpanner.padding";
+  private static final String HAIRPIN_LENGTH = "Hairpin.minimum-length";
+
+  private static final String FINGER_PADDING = "Fingering.padding";
+  private static final String SCRIPT_PRIORITY = "Script.script-priority";
+  private static final String STEM_LENGTH = "Stem.length-fraction";
+
+  /** In front of those that can be for all voices of a staff */
+  private static final String STAFF = "Staff.";
+
+  /** The signs that can be moved; a stem or a beam would come apart from its heads */
+  private static final List<String> MOVED =
+      Arrays.asList(
+          "Rest",
+          "Dots",
+          "Accidental",
+          "TupletNumber",
+          "TupletBracket",
+          "Slur",
+          "PhrasingSlur",
+          "Tie",
+          "Script",
+          "Fingering",
+          "TextScript",
+          "DynamicText",
+          "Hairpin");
+
+  private static final String NUMBER = "([-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+))";
+
+  /** #'(1 . -0.5): to the right and up, in spaces between staff lines */
+  private static final Pattern PAIR =
+      Pattern.compile("#'\\(\\s*" + NUMBER + "\\s+\\.\\s+" + NUMBER + "\\s*\\)");
+
+  /** #2.5, in spaces between staff lines */
+  private static final Pattern DISTANCE = Pattern.compile("#" + NUMBER);
+
+  /** Farther than any page is wide */
+  private static final double MOST = 1000;
+
+  private static final double MOST_PADDING = 100;
+
+  /** The \override for each property that has one, such as TextScript.extra-offset */
+  private final Map<String, Token> always = new TreeMap<String, Token>();
+
+  /** The same after a \once, only for the next note or rest */
+  private final Map<String, Token> once = new TreeMap<String, Token>();
+
+  /** Whether it is for one voice, and not one of the marks of a score */
+  static boolean isForVoice(String sign, String property) {
+    String name = sign + "." + property;
+    boolean isLine = name.equals(WORDS_LINE) || name.equals(HAIRPIN_LINE);
+    boolean isOther = name.equals(TO_BARLINE) || name.equals(PADDING);
+    boolean canBeForStaff =
+        canBeForStaff(name.startsWith(STAFF) ? name.substring(STAFF.length()) : name);
+    return isLine
+        || isOther
+        || canBeForStaff
+        || name.equals(STEM_LENGTH)
+        || property.equals(OFFSET) && MOVED.contains(sign);
+  }
+
+  /** Whether it is an \override Staff.Hairpin.minimum-length = #8 or the like */
+  static boolean isForStaff(Token direction) {
+    return direction.getType() == LunaLexer.SIGN_LOOK && name(direction).startsWith(STAFF);
+  }
+
+  /** Whether there is a Staff.Hairpin.minimum-length, for example, next to the one for a voice */
+  static boolean canBeForStaff(String name) {
+    boolean isForRow = name.equals(ROW_PADDING) || name.equals(HAIRPIN_LENGTH);
+    return isForRow || name.equals(FINGER_PADDING) || name.equals(SCRIPT_PRIORITY);
+  }
+
+  /** What an \override Fingering.padding = #0.2 in the \with of a staff says for all its voices */
+  void startWith(LunaParser.FieldContext field) {
+    CommonToken direction = new CommonToken(field.start);
+    String name = STAFF + field.name.getText();
+    direction.setType(LunaLexer.SIGN_LOOK);
+    direction.setText(
+        "\\override " + name + " = " + (Tree.has(field.code) ? field.code.getText() : ""));
+    check(direction);
+    always.put(name, direction);
+  }
+
+  static boolean isForMark(String sign, String property) {
+    boolean isPlace =
+        property.equals(OFFSET) || property.equals(ALIGNMENT) || property.equals(SYMBOLS);
+    return sign.equals(MARK) && isPlace;
+  }
+
+  void takeAll(SignLook other) {
+    always.putAll(other.always);
+  }
+
+  /** What an \override Staff.Hairpin.minimum-length = #8 says for a new voice too */
+  void takeStaff(SignLook other) {
+    for (Map.Entry<String, Token> one : other.always.entrySet()) {
+      if (one.getKey().startsWith(STAFF)) {
+        always.put(one.getKey(), one.getValue());
+      }
+    }
+  }
+
+  void takeOnce(SignLook other) {
+    once.putAll(other.once);
+  }
+
+  void endOnce() {
+    once.clear();
+  }
+
+  void change(Token direction, boolean isInVoices) {
+    String name = name(direction);
+    if (name.startsWith(STAFF) && (isInVoices || DirectionRule.isOnce(direction))) {
+      String voiceName = name.substring(STAFF.length());
+      throw CompileError.at(
+          direction,
+          "this is for all voices of the staff: write it before they start and without a \\once,"
+              + " or "
+              + voiceName
+              + " for only this voice");
+    }
+    if (DirectionRule.isOnce(direction)) {
+      once.put(name, direction);
+    } else if (DirectionRule.name(direction).equals("\\revert")) {
+      // What a \once before it says still counts for the next note
+      always.remove(name);
+    } else {
+      always.put(name, direction);
+      once.remove(name);
+    }
+  }
+
+  /** TextScript.extra-offset for an \override TextScript.extra-offset = #'(1 . 0) */
+  static String name(Token direction) {
+    String text = direction.getText().split("\\s*=")[0];
+    String[] words = text.split("\\s+");
+    return words[words.length - 1];
+  }
+
+  /** The \override that counts for what comes next */
+  Optional<Token> now(String name) {
+    return Optional.ofNullable(once.containsKey(name) ? once.get(name) : always.get(name));
+  }
+
+  void addTo(Event event) {
+    event.laterLook.putAll(always);
+    Map<String, Token> all = new TreeMap<String, Token>(always);
+    all.putAll(once);
+    addTo(event, all);
+  }
+
+  static void addTo(Event event, Map<String, Token> all) {
+    for (Map.Entry<String, Token> one : all.entrySet()) {
+      Token direction = one.getValue();
+      if (one.getKey().equals(WORDS_LINE)) {
+        event.wordsLineStyle = style(direction);
+      } else if (one.getKey().equals(HAIRPIN_LINE)) {
+        event.hairpinLineStyle = style(direction);
+      } else if (one.getKey().equals(TO_BARLINE)) {
+        event.hasHairpinOverBarline = DirectionRule.value(direction).equals("##f");
+      } else if (one.getKey().equals(STEM_LENGTH)) {
+        if (DirectionRule.canHave(event, "Stem")) {
+          event.stemLength = padding(direction);
+        }
+      } else if (one.getKey().endsWith(FINGER_PADDING)) {
+        if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Fingering")) {
+          event.fingerPadding = Optional.of(padding(direction));
+        }
+      } else if (one.getKey().endsWith(SCRIPT_PRIORITY)) {
+        event.hasScriptsFirst = ScriptOrder.canChange(event.marks);
+      } else if (one.getKey().endsWith(HAIRPIN_LENGTH)) {
+        if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Hairpin")) {
+          event.hairpinLength = padding(direction);
+        }
+      } else if (one.getKey().endsWith(ROW_PADDING)) {
+        boolean hasRow =
+            event.marks.dynamic.isPresent()
+                || event.marks.hairpin.isPresent()
+                || event.marks.hairpinWord.isPresent();
+        if (!isHidden(one.getKey(), all) && hasRow) {
+          event.dynamicPadding = Optional.of(padding(direction));
+        }
+      } else if (one.getKey().equals(PADDING)) {
+        event.wordsPadding = DirectionRule.canHave(event, "TextScript") ? padding(direction) : 0;
+      } else {
+        String sign = one.getKey().substring(0, one.getKey().indexOf('.'));
+        Optional<String> offset = offset(direction);
+        if (offset.isPresent() && DirectionRule.canHave(event, sign)) {
+          event.offsets.put(sign, offset.get());
+        }
+      }
+    }
+  }
+
+  private static boolean isStemLength(long length) {
+    return length >= 10 && length <= 1000;
+  }
+
+  /** Whether it is for the whole staff, and the voice has one of its own */
+  private static boolean isHidden(String name, Map<String, Token> all) {
+    return name.startsWith(STAFF) && all.containsKey(name.substring(STAFF.length()));
+  }
+
+  /** Stops at one that only the first of these small notes has, or for a sign that they have */
+  void checkBefore(Grace grace) {
+    for (Token direction : once.values()) {
+      throw DirectionRule.onceBeforeGrace(direction);
+    }
+    Map<String, Token> signs = new TreeMap<String, Token>();
+    for (Map.Entry<String, Token> one : always.entrySet()) {
+      if (one.getKey().endsWith("." + OFFSET) || one.getKey().equals(PADDING)) {
+        signs.put(one.getKey().substring(0, one.getKey().indexOf('.')), one.getValue());
+      }
+      if (one.getKey().endsWith(HAIRPIN_LENGTH) || one.getKey().endsWith(ROW_PADDING)) {
+        signs.put("Hairpin", one.getValue());
+      }
+      if (one.getKey().endsWith(ROW_PADDING)) {
+        signs.put("DynamicText", one.getValue());
+      }
+      if (one.getKey().endsWith(SCRIPT_PRIORITY)) {
+        signs.put("Script", one.getValue());
+      }
+    }
+    DirectionRule.checkOmissions(signs, grace);
+  }
+
+  /** Stops at a value that this property cannot have */
+  static void check(Token token) {
+    if (DirectionRule.name(token).equals("\\revert")) {
+      return;
+    }
+    String name = name(token);
+    String value = DirectionRule.value(token);
+    if (name.endsWith("." + OFFSET) && !isPair(value)) {
+      throw CompileError.at(
+          token,
+          "an extra-offset is how far to the right and how far up, in spaces between staff lines,"
+              + " as in \\override TextScript.extra-offset = #'(1 . -0.5), and at most 1000 of"
+              + " them");
+    }
+    if (name.equals(PADDING) && !isDistance(value)) {
+      throw CompileError.at(
+          token,
+          "this padding is how far words are from the staff at least, in spaces between staff"
+              + " lines, as in \\override TextScript.padding = #2, and at most 100 of them");
+    }
+    if (name.equals(STEM_LENGTH) && (!isDistance(value) || !isStemLength(padding(token)))) {
+      throw CompileError.at(
+          token,
+          "this is how long stems are next to the usual ones, from 0.1 to 10 times, as in"
+              + " \\override Stem.length-fraction = #0.4");
+    }
+    if (name.endsWith(FINGER_PADDING) && !isDistance(value)) {
+      throw CompileError.at(
+          token,
+          "this padding is how far fingers are from the staff and its notes, in spaces between"
+              + " staff lines, as in \\override Fingering.padding = #1, and at most 100 of them");
+    }
+    if (name.endsWith(SCRIPT_PRIORITY) && !value.matches("#-[1-9][0-9]{2,}")) {
+      throw CompileError.at(
+          token,
+          "only a script-priority of -100 or less is supported, which puts a trill, a fermata and a"
+              + " bow stroke next to the note, before its fingers: write \\override"
+              + " Script.script-priority = #-100");
+    }
+    if (name.endsWith(ROW_PADDING) && !isDistance(value)) {
+      throw CompileError.at(
+          token,
+          "this padding is how far dynamics are from the staff and its notes, in spaces between"
+              + " staff lines, as in \\override DynamicLineSpanner.padding = #2, and at most 100 of"
+              + " them");
+    }
+    if (name.endsWith(HAIRPIN_LENGTH) && !isDistance(value)) {
+      throw CompileError.at(
+          token,
+          "this is how long hairpins are at least, in spaces between staff lines, as in \\override"
+              + " Hairpin.minimum-length = #8, and at most 100 of them");
+    }
+    if (name.endsWith("." + STYLE) && !isStyle(value)) {
+      throw CompileError.at(
+          token,
+          "this style of a line is not supported: write #'dashed-line, #'line or, for only the"
+              + " words, #'none, as in \\override "
+              + name
+              + " = #'none");
+    }
+    if (name.equals(TO_BARLINE) && !value.equals("##t") && !value.equals("##f")) {
+      throw CompileError.at(
+          token, "write ##t or ##f after it, as in \\override " + name + " = ##f");
+    }
+    if (name.endsWith("." + SYMBOLS) && !value.matches("#'\\(\\s*time-signature\\s*\\)")) {
+      throw CompileError.at(
+          token,
+          "a rehearsal mark is at its barline, or at a new time signature after an \\override "
+              + name
+              + " = #'(time-signature): other signs are not supported yet");
+    }
+    if (name.endsWith("." + ALIGNMENT) && !isAlignment(value)) {
+      throw CompileError.at(
+          token,
+          "a rehearsal mark starts at its barline with #LEFT, ends there with #RIGHT, or has it in"
+              + " the middle with #CENTER, as in \\override "
+              + name
+              + " = #LEFT");
+    }
+  }
+
+  private static boolean isPair(String value) {
+    Matcher pair = PAIR.matcher(value);
+    return pair.matches()
+        && Math.abs(Double.parseDouble(pair.group(1))) <= MOST
+        && Math.abs(Double.parseDouble(pair.group(2))) <= MOST;
+  }
+
+  private static boolean isDistance(String value) {
+    Matcher distance = DISTANCE.matcher(value);
+    return distance.matches() && Double.parseDouble(distance.group(1)) <= MOST_PADDING;
+  }
+
+  /** 250 for #2.5, and 0 for one below 0: words and dynamics are never on the staff */
+  private static long padding(Token direction) {
+    Matcher distance = DISTANCE.matcher(DirectionRule.value(direction));
+    distance.matches();
+    return Math.max(0, Math.round(100 * Double.parseDouble(distance.group(1))));
+  }
+
+  private static boolean isStyle(String value) {
+    return value.equals("#'dashed-line") || value.equals("#'line") || value.equals("#'none");
+  }
+
+  private static boolean isAlignment(String value) {
+    return isStart(value) || isEnd(value) || isMiddle(value);
+  }
+
+  private static boolean isStart(String value) {
+    return value.equalsIgnoreCase("#LEFT") || value.equals("#-1");
+  }
+
+  private static boolean isEnd(String value) {
+    return value.equalsIgnoreCase("#RIGHT") || value.equals("#1");
+  }
+
+  private static boolean isMiddle(String value) {
+    return value.equalsIgnoreCase("#CENTER") || value.equals("#0");
+  }
+
+  /** The LineStyle of diana_music */
+  private static String style(Token direction) {
+    switch (DirectionRule.value(direction)) {
+      case "#'line":
+        return "Solid";
+      case "#'none":
+        return "Hidden";
+      default:
+        return "Dashed";
+    }
+  }
+
+  /** On which side of its barline a mark is; empty over the middle of it */
+  static Optional<String> side(Token direction) {
+    String value = DirectionRule.value(direction);
+    if (isMiddle(value)) {
+      return Optional.empty();
+    }
+    return Optional.of(isStart(value) ? "Right" : "Left");
+  }
+
+  /** The TimeMark of diana_music for this \override of its alignment, if any */
+  static String atTime(Optional<Token> alignment) {
+    if (!alignment.isPresent() || isEnd(DirectionRule.value(alignment.get()))) {
+      return "Before";
+    }
+    return isMiddle(DirectionRule.value(alignment.get())) ? "Over" : "From";
+  }
+
+  /** SignOffset { right: 100, up: -50 } for #'(1 . -0.5), and empty for #'(0 . 0) */
+  static Optional<String> offset(Token direction) {
+    Matcher pair = PAIR.matcher(DirectionRule.value(direction));
+    pair.matches();
+    long right = Math.round(100 * Double.parseDouble(pair.group(1)));
+    long up = Math.round(100 * Double.parseDouble(pair.group(2)));
+    if (right == 0 && up == 0) {
+      return Optional.empty();
+    }
+    return Optional.of("SignOffset { right: " + right + ", up: " + up + " }");
+  }
+}

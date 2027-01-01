@@ -65,6 +65,12 @@ final class TextStyle {
         style.isBold = true;
         style.isDynamic = false;
         return style;
+      case "\\normal-text":
+        style.isBold = false;
+        style.isItalic = false;
+        style.isDynamic = false;
+        style.isSmallCapitals = false;
+        return style;
       case "\\normal-weight":
         style.isBold = false;
         return style;
@@ -107,9 +113,9 @@ final class TextStyle {
             token,
             command
                 + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic,"
-                + " \\normal-weight, \\upright, \\smallCaps, \\tiny, \\small, \\normalsize,"
-                + " \\large, \\huge, \\smaller, \\larger, \\fontsize #3, \\super, \\sub,"
-                + " \\underline, \\with-color \"red\", \\box, \\rounded-box, \\circle,"
+                + " \\normal-weight, \\normal-text, \\upright, \\smallCaps, \\tiny, \\small,"
+                + " \\normalsize, \\large, \\huge, \\smaller, \\larger, \\fontsize #3, \\super,"
+                + " \\sub, \\underline, \\with-color \"red\", \\box, \\rounded-box, \\circle,"
                 + " \\parenthesize, \\center-align, \\line, \\concat, \\column, \\left-column,"
                 + " \\center-column or \\right-column, or signs such as \\sharp, \\flat, \\note {"
                 + " 4. } #1 and \\musicglyph \"scripts.segno\"");
@@ -150,7 +156,6 @@ final class TextStyle {
     return withSize(size - 3);
   }
 
-  /** That of a small capital */
   TextStyle forSmallCapital(Token token) {
     checkSize(size - 2, token);
     return withSize(size - 2);

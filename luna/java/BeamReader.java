@@ -42,7 +42,6 @@ final class BeamReader {
       this.ctx = ctx;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> staff = Optional.empty();
       private Optional<Integer> at = Optional.empty();

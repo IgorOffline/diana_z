@@ -5,14 +5,12 @@ import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import luna.Marking.MarkGroup;
 import luna.Marking.SlurPoint;
 import luna.Marking.Syllable;
 import luna.Marking.TextPart;
 import luna.Marking.VerseNumber;
 import luna.Music.Event;
 import luna.Music.Note;
-import luna.Music.Skip;
 import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
@@ -31,37 +29,44 @@ final class LyricsReader {
   /**
    * Adds the syllables of each verse to the events that they are sung to
    *
+   * @param index the place of the staff
    * @param lines each \new Lyrics for this staff, those over it first
+   * @param all the events of every staff, for lyrics that a voice of another one sings
+   * @param severalVoices for each staff, whether it has more than one voice
    */
   static void add(
-      LunaParser.StaffContext staff, List<LyricsLine> lines, List<Event> events, BarCounter bars) {
-    boolean hasVoices = staff.voice().size() > 1;
+      LunaParser.StaffContext staff,
+      int index,
+      List<LyricsLine> lines,
+      List<List<Event>> all,
+      List<Boolean> severalVoices,
+      BarCounter bars) {
+    List<Event> events = all.get(index);
     int verse = 0;
     for (LyricsLine line : lines) {
       if (line.isOver) {
-        addLine(verse, line, events, hasVoices, bars);
+        addLine(verse, line, events, all, severalVoices, bars);
         verse++;
       }
     }
     for (LunaParser.LyricsContext lyrics : staff.lyrics()) {
-      if (hasVoices) {
+      if (severalVoices.get(index)) {
         throw CompileError.at(
             lyrics,
             "it is not clear which voice sings this \\addlyrics: give one a name, as in \\new Voice"
                 + " = \"alto\" { }, and use \\new Lyrics \\lyricsto \"alto\" { }");
       }
-      addVerse(verse, lyrics.syllable(), events, false, bars);
+      addVerse(verse, lyrics.syllable(), Singer.first(events, false), bars);
       verse++;
     }
     for (LyricsLine line : lines) {
       if (!line.isOver) {
-        addLine(verse, line, events, hasVoices, bars);
+        addLine(verse, line, events, all, severalVoices, bars);
         verse++;
       }
     }
   }
 
-  /** How many of these lines are over their staff */
   static int countOver(List<LyricsLine> lines) {
     int count = 0;
     for (LyricsLine line : lines) {
@@ -71,13 +76,27 @@ final class LyricsReader {
   }
 
   private static void addLine(
-      int verse, LyricsLine line, List<Event> events, boolean hasVoices, BarCounter bars) {
-    if (line.voice < 0) {
-      addTimed(verse, line.written.get(), events, bars);
+      int verse,
+      LyricsLine line,
+      List<Event> events,
+      List<List<Event>> all,
+      List<Boolean> severalVoices,
+      BarCounter bars) {
+    LunaParser.LyricsLineContext written = line.written.get();
+    if (!line.hasSinger()) {
+      addTimed(verse, written, events, bars);
       return;
     }
-    List<Event> sung = line.voice == 0 ? events : otherVoice(events, line.voice - 1);
-    addVerse(verse, line.written.get().syllable(), sung, hasVoices, bars);
+    Singer singer =
+        singer(line, all.get(line.staffOfSinger), severalVoices.get(line.staffOfSinger));
+    boolean isElsewhere = line.staffOfSinger != line.staff;
+    if (isElsewhere) {
+      singer.useSilences();
+    }
+    addVerse(verse, written.syllable(), singer, bars);
+    if (isElsewhere) {
+      singer.moveTo(events, verse, written);
+    }
   }
 
   /**
@@ -101,7 +120,8 @@ final class LyricsReader {
     // Whether the last one was a skip or a |, which no line comes after
     boolean isAfterSkip = false;
     Optional<LunaParser.VerseNumberContext> number = Optional.empty();
-    for (LunaParser.SyllableContext syllable : new SyllableList(line.syllable()).all) {
+    SyllableList syllables = new SyllableList(line.syllable());
+    for (LunaParser.SyllableContext syllable : syllables.all) {
       if (Tree.has(syllable.verseNumber())) {
         number = Optional.ofNullable(syllable.verseNumber());
         continue;
@@ -123,6 +143,7 @@ final class LyricsReader {
       }
       SyllableList.checkSkip(syllable);
       if (!Tree.has(syllable.SYLLABLE_SKIP())) {
+        syllables.checkLength(syllable);
         length = Optional.of(SyllableList.length(syllable, length));
       }
       if (position >= total) {
@@ -137,7 +158,7 @@ final class LyricsReader {
       Event event = events.get(place);
       isAfterSkip = SyllableList.isSkip(syllable);
       if (position > start && (number.isPresent() || !isAfterSkip)) {
-        event = later(event, position - start);
+        event = Singer.later(event, position - start);
       }
       if (number.isPresent()) {
         event.verseNumbers.add(verseNumber(verse, number.get()));
@@ -160,14 +181,6 @@ final class LyricsReader {
     if (position > total) {
       throw CompileError.at(line, "these lyrics last longer than the music of their staff");
     }
-  }
-
-  /** The silence with what is sung so many ticks after the start of this event */
-  private static Event later(Event event, int ticks) {
-    if (!event.sungLater.containsKey(ticks)) {
-      event.sungLater.put(ticks, new Skip(new Length("Quarter", 0), new MarkGroup()));
-    }
-    return event.sungLater.get(ticks);
   }
 
   private static VerseNumber verseNumber(int verse, LunaParser.VerseNumberContext number) {
@@ -200,15 +213,22 @@ final class LyricsReader {
     }
   }
 
-  /** The events of a voice next to the first one, which may be cut into parts at repeat signs */
-  private static List<Event> otherVoice(List<Event> events, int place) {
-    List<Event> voice = new ArrayList<Event>();
-    for (Event event : events) {
-      if (!event.changes.otherVoices.isEmpty()) {
-        voice.addAll(event.changes.otherVoices.get(place));
-      }
+  /** Who sings this line, by its place in the staff or its name inside of the music */
+  private static Singer singer(LyricsLine line, List<Event> events, boolean hasVoices) {
+    if (line.nameInside.isPresent()) {
+      return Singer.named(events, line.nameInside.get());
     }
-    return voice;
+    // Voices inside others come before them
+    int place = hasInnerVoices(events) ? line.voice + 2 : line.voice;
+    return place == 0 ? Singer.first(events, hasVoices) : Singer.other(events, place);
+  }
+
+  private static boolean hasInnerVoices(List<Event> events) {
+    boolean hasInner = false;
+    for (Event event : events) {
+      hasInner |= event.changes.hasInnerVoices;
+    }
+    return hasInner;
   }
 
   /**
@@ -216,10 +236,10 @@ final class LyricsReader {
    * note, nor those that a tie comes into, nor, after \autoBeamOff, those under a beam after its
    * first note
    *
-   * @param hasVoices whether these are all of one \new Voice next to others; if not, nothing is
-   *     sung to the voices in << >>
+   * <p>When it is the only voice, nothing is sung to the voices in << >>
    */
-  private static List<Integer> sungNotes(List<Event> events, boolean hasVoices) {
+  private static List<Integer> sungNotes(Singer singer) {
+    List<Event> events = singer.events;
     List<Integer> sung = new ArrayList<Integer>();
     // Those that are open, by their signs, such as LabeledSlur(1)
     List<String> slurs = new ArrayList<String>();
@@ -233,7 +253,7 @@ final class LyricsReader {
         isTiedIn = false;
         continue;
       }
-      boolean isSung = hasVoices || !event.isInVoices;
+      boolean isSung = singer.isOneOfSeveral || !event.isInVoices;
       List<String> slursBefore = new ArrayList<String>(slurs);
       if (event.changes.grace.isPresent()) {
         for (Event note : event.changes.grace.get().notes) {
@@ -276,12 +296,8 @@ final class LyricsReader {
   }
 
   private static void addVerse(
-      int verse,
-      List<LunaParser.SyllableContext> written,
-      List<Event> events,
-      boolean hasVoices,
-      BarCounter bars) {
-    List<Integer> sung = sungNotes(events, hasVoices);
+      int verse, List<LunaParser.SyllableContext> written, Singer singer, BarCounter bars) {
+    List<Integer> sung = sungNotes(singer);
     // The place of the note of each syllable, and of each _, in the order they are written
     List<Integer> places = new ArrayList<Integer>();
     // Empty for a _
@@ -302,7 +318,8 @@ final class LyricsReader {
       if (Tree.has(syllable.LYRICS_BAR_CHECK())) {
         // The bar starts at the next note that is sung, if any
         if (places.size() < sung.size()) {
-          BarCheck.checkBar(token, startOf(events, sung.get(places.size()), bars), bars);
+          int position = singer.positions.get(sung.get(places.size()));
+          BarCheck.checkBar(token, bars.start + position, bars);
         }
         isAfterSkip = true;
         continue;
@@ -327,7 +344,7 @@ final class LyricsReader {
       int note = sung.get(places.size());
       places.add(note);
       if (number.isPresent()) {
-        events.get(note).verseNumbers.add(verseNumber(verse, number.get()));
+        singer.shownAt.get(note).verseNumbers.add(verseNumber(verse, number.get()));
         number = Optional.empty();
       }
       lastLine = Optional.empty();
@@ -347,22 +364,12 @@ final class LyricsReader {
       }
       Syllable syllable = syllables.get(i).get();
       int place = places.get(i);
-      events.get(place).syllables.add(syllable);
-      if ("Extender".equals(syllable.end)
-          && !hold(verse, events, place, sung, places, syllables, hasVoices)) {
+      singer.shownAt.get(place).syllables.add(syllable);
+      if ("Extender".equals(syllable.end) && !hold(verse, singer, place, sung, places, syllables)) {
         // As nothing holds it on, there is no line to draw
         syllable.end = "Plain";
       }
     }
-  }
-
-  /** The position in the music of the event at this place */
-  private static int startOf(List<Event> events, int place, BarCounter bars) {
-    int position = bars.start;
-    for (Event event : events.subList(0, place)) {
-      position += event.ticks();
-    }
-    return position;
   }
 
   /**
@@ -371,22 +378,22 @@ final class LyricsReader {
    */
   private static boolean hold(
       int verse,
-      List<Event> events,
+      Singer singer,
       int place,
       List<Integer> sung,
       List<Integer> places,
-      List<Optional<Syllable>> syllables,
-      boolean hasVoices) {
+      List<Optional<Syllable>> syllables) {
     boolean isHeld = false;
     // The rests since the last note that holds it on: the line goes on under them to a later one
     List<Event> rests = new ArrayList<Event>();
-    for (int i = place + 1; i < events.size(); i++) {
-      Event event = events.get(i);
-      if (event.isInVoices && !hasVoices) {
+    for (int i = place + 1; i < singer.events.size(); i++) {
+      Event event = singer.events.get(i);
+      Event shownAt = singer.shownAt.get(i);
+      if (event.isInVoices && !singer.isOneOfSeveral) {
         break;
       }
       if (!(event instanceof Note)) {
-        rests.add(event);
+        rests.add(shownAt);
         continue;
       }
       // A note that the verse has no syllable for, as it ended before it, ends the line too
@@ -395,7 +402,7 @@ final class LyricsReader {
       if (written >= 0 && !isSkip || written < 0 && sung.contains(i)) {
         break;
       }
-      rests.add(event);
+      rests.add(shownAt);
       for (Event held : rests) {
         held.heldVerses.add(verse);
       }

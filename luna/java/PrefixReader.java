@@ -188,6 +188,20 @@ final class PrefixReader {
     }
   }
 
+  /** The 15/16 of an \afterGrace 15/16 c2 { d16 e }, of which any late enough looks the same */
+  private static void checkIsLate(Token fraction) {
+    String[] parts = fraction.getText().split("/");
+    boolean isShort = fraction.getText().length() <= "1000/1000".length();
+    long part = isShort ? Long.parseLong(parts[0]) : 0;
+    long whole = isShort ? Long.parseLong(parts[1]) : 1;
+    if (part >= whole || part * 4 < whole * PartGrace.LEAST_QUARTERS) {
+      throw CompileError.at(
+          fraction,
+          "the small notes of an \\afterGrace are drawn right before what follows them, so this can"
+              + " only be from 3/4 up to less than 1, like 15/16");
+    }
+  }
+
   /**
    * \afterGrace c2 { d16 e } -> c, and then the two that belong to it; they are read in this order,
    * so a length or octave carries over from c to d, and from e to what follows
@@ -195,11 +209,7 @@ final class PrefixReader {
   List<Item> afterGrace(LunaParser.AfterGraceContext ctx) {
     Token kind = ctx.AFTER_GRACE().getSymbol();
     if (Tree.has(ctx.FRACTION())) {
-      throw CompileError.at(
-          ctx.FRACTION().getSymbol(),
-          "leave out this "
-              + ctx.FRACTION().getText()
-              + ": the small notes of an \\afterGrace always come right before what follows them");
+      checkIsLate(ctx.FRACTION().getSymbol());
     }
     if (Tree.has(ctx.graceNotes().sameNote())) {
       throw CompileError.at(

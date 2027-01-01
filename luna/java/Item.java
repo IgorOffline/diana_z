@@ -39,6 +39,7 @@ final class Item {
   Optional<LunaParser.TranspositionContext> transposition = Optional.empty();
   Optional<LunaParser.NameChangeContext> nameChange = Optional.empty();
   Optional<LunaParser.BeamChangeContext> beamChange = Optional.empty();
+  Optional<LunaParser.ArpeggioChangeContext> arpeggioChange = Optional.empty();
 
   Optional<LunaParser.TabChangeContext> tabChange = Optional.empty();
 
@@ -62,6 +63,9 @@ final class Item {
   Optional<TempoMark> tempo = Optional.empty();
 
   Optional<LunaParser.RehearsalMarkContext> rehearsalMark = Optional.empty();
+
+  /** An \override for where the marks from here on are */
+  Optional<Token> markLook = Optional.empty();
 
   /** The figures of a <6 4>4, or a \bassFigureExtendersOn or Off between them */
   Optional<LunaParser.FigureEventContext> figures = Optional.empty();
@@ -111,10 +115,19 @@ final class Item {
   /** Where several voices start, or where they end */
   boolean isVoicesEdge;
 
+  /** The << that starts voices inside another one; empty for anything else */
+  Optional<Token> voicesToken = Optional.empty();
+
+  /** Whether the first two voices are from inside the last two, see InnerVoices */
+  boolean hasInnerVoices;
+
+  /** Whether it is a \voiceThree or \voiceFour in the place of a \voiceOne or \voiceTwo */
+  boolean isHighNumber;
+
   /** Whether the first voice there is the same as before and after them, up to a \oneVoice */
   boolean isSameVoice;
 
-  /** Whether the same voices go on on the other side of that edge, which is at a repeat sign */
+  /** Whether the same voices continue on the other side of that edge, which is at a repeat sign */
   boolean isCut;
 
   /** Where voices start: the others from there to the end of the last part of them, to check */
@@ -125,6 +138,12 @@ final class Item {
 
   /** The \voiceOne at the start of a \new Voice, if any */
   Optional<Token> voiceNumber = Optional.empty();
+
+  /** For an event of one of several voices where that has no \\voiceOne and so on */
+  Optional<VoiceNumber> withoutNumber = Optional.empty();
+
+  /** The name of its \new Voice when that is inside the music, for a \lyricsto */
+  Optional<String> voiceName = Optional.empty();
 
   /** The \repeat volta that starts here, if any */
   Optional<LunaParser.RepeatContext> repeatStart = Optional.empty();
@@ -145,7 +164,6 @@ final class Item {
   /** The \partCombine that starts here, if any */
   Optional<PartPair> partsStart = Optional.empty();
 
-  /** Whether the last \partCombine ends here */
   boolean isPartsEnd;
 
   /** Where a \partCombine puts it; empty outside of one */
@@ -242,6 +260,12 @@ final class Item {
     return item;
   }
 
+  static Item arpeggioChange(LunaParser.ArpeggioChangeContext arpeggioChange) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.arpeggioChange = Optional.of(arpeggioChange);
+    return item;
+  }
+
   static Item tabChange(LunaParser.TabChangeContext tabChange) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.tabChange = Optional.of(tabChange);
@@ -290,6 +314,12 @@ final class Item {
   static Item tempo(TempoMark tempo) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.tempo = Optional.of(tempo);
+    return item;
+  }
+
+  static Item markLook(Token change) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.markLook = Optional.of(change);
     return item;
   }
 
@@ -487,6 +517,8 @@ final class Item {
     Item item = new Item(Optional.of(event.get().withLength(length)), marks, tuplet);
     item.isChord = isChord;
     item.repeat = repeat;
+    item.withoutNumber = withoutNumber;
+    item.voiceName = voiceName;
     return item;
   }
 

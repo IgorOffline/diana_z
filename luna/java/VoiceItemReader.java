@@ -3,9 +3,11 @@ package luna;
 import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
 /**
@@ -50,29 +52,50 @@ final class VoiceItemReader {
   }
 
   /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
-  List<Item> newVoices(List<LunaParser.VoiceContext> written) {
+  private List<Item> newVoices(List<LunaParser.VoiceContext> written) {
     List<List<Item>> voices = new ArrayList<List<Item>>();
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     for (LunaParser.VoiceContext ctx : written) {
-      checkVoiceKind(ctx);
       reader.tupletSpan = Optional.empty();
-      addNumbered(ctx.body(), ctx, voices);
+      checkCount(ctx, voices);
+      voices.add(numbered(ctx));
     }
     reader.tupletSpan = spanBefore;
+    voices = VoiceNumber.takeAll(voices, new ArrayList<ParserRuleContext>(written));
+    checkPlayed(written.get(0), voices);
     return together(voices);
   }
 
-  /** Reads one more voice, which starts with its \voiceOne, \voiceTwo and so on */
-  private void addNumbered(
-      LunaParser.BodyContext body, ParserRuleContext ctx, List<List<Item>> voices) {
+  /**
+   * Reads one more voice, which starts with its \voiceOne, \voiceTwo and so on
+   *
+   * @param music a \new Voice, or the braces or other event that has its music
+   */
+  void addNumbered(ParserRuleContext music, ParserRuleContext ctx, List<List<Item>> voices) {
+    checkCount(ctx, voices);
+    List<Item> voice = numbered(music);
+    VoiceNumber.take(voice, ctx, voices.size());
+    voices.add(voice);
+  }
+
+  /** A voice that may have a \voiceOne and so on, which is still in it */
+  List<Item> numbered(ParserRuleContext music) {
+    reader.isInNewVoice = true;
+    List<Item> voice = nextVoice(music);
+    reader.isInNewVoice = false;
+    return voice;
+  }
+
+  /** The same for a voice between \\, which has no number */
+  void addVoice(ParserRuleContext music, List<List<Item>> voices) {
+    checkCount(music, voices);
+    voices.add(nextVoice(music));
+  }
+
+  private static void checkCount(ParserRuleContext ctx, List<List<Item>> voices) {
     if (voices.size() == ItemReader.MAX_VOICES) {
       throw CompileError.at(ctx, "a staff can have only four voices at the same time");
     }
-    reader.isInNewVoice = true;
-    List<Item> voice = nextVoice(body, voices);
-    reader.isInNewVoice = false;
-    VoiceReader.takeNumber(voice, ctx, voices.size());
-    voices.add(voice);
   }
 
   /**
@@ -81,30 +104,91 @@ final class VoiceItemReader {
    */
   private List<Item> passingVoices(LunaParser.VoicesContext ctx) {
     for (LunaParser.VoiceContext voice : ctx.voice()) {
-      if (Tree.has(voice.name)) {
+      if (Tree.has(voice.CONTEXT()) && !Tree.has(voice.name)) {
         throw CompileError.at(
-            voice.name,
-            "only a \\new Voice that lasts as long as its staff can have a name, for its lyrics:"
-                + " leave this one out");
+            voice, "a \\context Voice here goes on with the voice before it: write \\new Voice");
       }
     }
-    if (ctx.body().isEmpty()) {
-      return newVoices(ctx.voice());
+    if (!Tree.has(ctx.body()) && ctx.voice().size() == 1) {
+      throw CompileError.at(
+          ctx,
+          "only one voice is in these << >>: leave them out, as in \\new Staff { \\key d \\major"
+              + " \\new Voice { d'4 } }, or write another one next to it");
+    }
+    List<Item> all = settings(ctx.besideVoice());
+    if (!Tree.has(ctx.body())) {
+      all.addAll(newVoices(ctx.voice()));
+      return all;
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
-    addNumbered(ctx.body(0), ctx.body(0), voices);
+    addNumbered(ctx.body(), ctx.body(), voices);
     Optional<LunaParser.LengthContext> spanOfFirst = reader.tupletSpan;
     for (LunaParser.VoiceContext voice : ctx.voice()) {
-      checkVoiceKind(voice);
       reader.tupletSpan = Optional.empty();
-      addNumbered(voice.body(), voice, voices);
+      addNumbered(voice, voice, voices);
     }
     reader.tupletSpan = spanOfFirst;
+    checkPlayed(ctx, voices);
+    InnerVoices.refuse(voices);
     List<Item> items = together(voices);
     for (Item item : items) {
       item.isSameVoice = item.isVoicesEdge;
     }
-    return items;
+    all.addAll(items);
+    return all;
+  }
+
+  /**
+   * The \key d \major of << \key d \major \new Voice { } \new Voice { } >>, for all voices there
+   */
+  private List<Item> settings(List<LunaParser.BesideVoiceContext> written) {
+    List<Item> settings = new ArrayList<Item>();
+    for (LunaParser.BesideVoiceContext one : written) {
+      if (Tree.has(one.staffStart()) && Tree.has(one.staffStart().beamChange())) {
+        checkIsForStaff(one.staffStart().beamChange());
+      }
+      if (Tree.has(one.staffStart()) && Tree.has(one.staffStart().setting())) {
+        settings.add(setting(one.staffStart().setting()));
+      } else if (Tree.has(one.staffStart())) {
+        reader.staffPartReader.addStart(one.staffStart(), settings);
+      } else {
+        Token direction = one.direction().start;
+        if (!SignLook.isForStaff(direction)) {
+          throw CompileError.at(
+              direction,
+              "this "
+                  + direction.getText()
+                  + " is not for the voices beside it: write it in the braces of each voice that it"
+                  + " is for");
+        }
+        settings.add(Item.direction(direction));
+      }
+    }
+    return settings;
+  }
+
+  /** Stops at a \set subdivideBeams, which is for one voice, without the Staff. in front of it */
+  private static void checkIsForStaff(LunaParser.BeamChangeContext change) {
+    if (BeamReader.isForVoice(change)) {
+      String[] words = change.start.getText().split("[\\s.]+");
+      String name = words[words.length - 1];
+      throw CompileError.at(
+          change,
+          "this is not for the voices beside it: write \\set Staff." + name + " for all of them");
+    }
+  }
+
+  private Item setting(LunaParser.SettingContext setting) {
+    if (Tree.has(setting.clef())) {
+      return Item.clef(setting.clef());
+    }
+    if (Tree.has(setting.keySignature())) {
+      return Item.key(reader.pitchReader.transposedKey(setting.keySignature()));
+    }
+    if (Tree.has(setting.timeSignature())) {
+      return Item.time(setting.timeSignature());
+    }
+    return Item.pickup(setting.pickup());
   }
 
   /**
@@ -118,7 +202,11 @@ final class VoiceItemReader {
     if (!ctx.staff().isEmpty()) {
       return withPassingStaves(ctx);
     }
-    if (ctx.body().size() < 2 || ctx.body().size() > ItemReader.MAX_VOICES) {
+    if (ctx.NEXT_VOICE().isEmpty()) {
+      return reader.staffPartReader.oneVoice(ctx);
+    }
+    List<List<LunaParser.VoicePartContext>> sides = sides(ctx);
+    if (sides.size() > ItemReader.MAX_VOICES) {
       throw CompileError.at(
           ctx,
           "a staff can have two, three or four voices here, like << { c'4 } \\\\ { e4 } >>,"
@@ -126,20 +214,72 @@ final class VoiceItemReader {
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
-    for (LunaParser.BodyContext body : ctx.body()) {
+    for (List<LunaParser.VoicePartContext> side : sides) {
       reader.tupletSpan = Optional.empty();
-      voices.add(nextVoice(body, voices));
+      if (side.size() == 1) {
+        voices.add(nextVoice(music(side.get(0))));
+      } else if (side.isEmpty()) {
+        voices.add(new ArrayList<Item>());
+      } else {
+        List<Item> chord = new ArrayList<Item>();
+        chord.add(reader.notesTogether.chord(events(side)));
+        voices.add(chord);
+      }
     }
     reader.tupletSpan = spanBefore;
-    return together(voices);
+    checkPlayed(ctx, voices);
+    List<Item> items = together(voices);
+    for (Item item : items) {
+      if (item.isVoicesEdge) {
+        item.voicesToken = Optional.of(ctx.start);
+      }
+    }
+    return items;
+  }
+
+  /** What is on each side of a \\\\ */
+  private static List<List<LunaParser.VoicePartContext>> sides(LunaParser.VoicesContext ctx) {
+    List<List<LunaParser.VoicePartContext>> sides =
+        new ArrayList<List<LunaParser.VoicePartContext>>();
+    sides.add(new ArrayList<LunaParser.VoicePartContext>());
+    for (ParseTree child : ctx.children) {
+      if (child instanceof LunaParser.VoicePartContext) {
+        sides.get(sides.size() - 1).add((LunaParser.VoicePartContext) child);
+      } else if (ctx.NEXT_VOICE().contains(child)) {
+        sides.add(new ArrayList<LunaParser.VoicePartContext>());
+      }
+    }
+    return sides;
+  }
+
+  /** The braces of a part, or its only event */
+  static ParserRuleContext music(LunaParser.VoicePartContext part) {
+    if (Tree.has(part.body())) {
+      return part.body();
+    }
+    StaffPartReader.checkPart(part.event(), true);
+    return part.event();
+  }
+
+  /** Single notes that are in one voice at the same time */
+  private static List<LunaParser.EventContext> events(List<LunaParser.VoicePartContext> side) {
+    List<LunaParser.EventContext> events = new ArrayList<LunaParser.EventContext>();
+    for (LunaParser.VoicePartContext part : side) {
+      if (!Tree.has(part.event())) {
+        throw CompileError.at(
+            part, "each \\\\ is between two voices, as in << { c'4 } \\\\ { e4 } \\\\ { g4 } >>");
+      }
+      events.add(part.event());
+    }
+    return events;
   }
 
   /** << { d'1 e' } \new Staff { g'1 a' } >>: the notes in the first braces, and who joins them */
   private List<Item> withPassingStaves(LunaParser.VoicesContext ctx) {
     PassingStaff.checkPlace(ctx);
-    List<Item> notes = reader.items(ctx.body(0));
+    List<Item> notes = reader.items(ctx.body());
     if (!Item.hasEvent(notes)) {
-      throw CompileError.at(ctx.body(0), "nothing is played here: write s1, for example");
+      throw CompileError.at(ctx.body(), "nothing is played here: write s1, for example");
     }
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.StaffContext staff : ctx.staff()) {
@@ -174,41 +314,154 @@ final class VoiceItemReader {
     return items;
   }
 
-  /** A voice that is as long as the first of those before it, if there are any */
-  private List<Item> nextVoice(LunaParser.BodyContext body, List<List<Item>> before) {
+  private List<Item> nextVoice(ParserRuleContext music) {
+    reader.emptyChord.checkBeforeVoices();
     reader.voicesAround++;
-    List<Item> voice = voice(body);
+    List<Item> voice = voice(music);
+    reader.emptyChord.checkEnd();
     reader.voicesAround--;
-    int ticks = before.isEmpty() ? Item.ticks(voice) : Item.ticks(before.get(0));
-    int otherTicks = Item.ticks(voice);
-    if (ticks != otherTicks) {
-      throw CompileError.at(
-          body,
-          "all voices must be equally long, but this one is "
-              + (otherTicks < ticks ? "shorter" : "longer")
-              + " than the first: fill the shorter one with rests, or with s for silence");
-    }
     return voice;
   }
 
-  private static List<Item> together(List<List<Item>> voices) {
-    int repeated = VoiceReader.voiceWithRepeats(voices);
-    return repeated < 0 ? VoiceReader.together(voices) : VoiceReader.cutAtRepeats(voices, repeated);
+  /** A voice that ends before the longest one, or that has nothing at all, is silent from there */
+  static void fill(List<List<Item>> voices) {
+    int longest = 0;
+    for (List<Item> voice : voices) {
+      longest = Math.max(longest, Item.ticks(voice));
+    }
+    for (List<Item> voice : voices) {
+      int left = longest - Item.ticks(voice);
+      if (left > 0) {
+        voice.addAll(InnerVoices.silence(left, startIn(voices)));
+      }
+    }
   }
 
-  private List<Item> voice(LunaParser.BodyContext ctx) {
-    checkVoice(ctx);
-    List<Item> items = reader.items(ctx);
-    if (!Item.hasEvent(items)) {
-      throw CompileError.at(ctx, "nothing is played in this voice: write s1, for example");
+  /** Where the first note or rest in any of the voices is written */
+  private static Optional<Token> startIn(List<List<Item>> voices) {
+    for (List<Item> voice : voices) {
+      for (Item item : voice) {
+        if (item.marks.start.isPresent()) {
+          return item.marks.start;
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  static void checkPlayed(ParserRuleContext ctx, List<List<Item>> voices) {
+    boolean isPlayed = false;
+    for (List<Item> voice : voices) {
+      isPlayed |= Item.hasEvent(voice);
+    }
+    if (!isPlayed) {
+      throw CompileError.at(ctx, "nothing is played in these voices: write s1, for example");
+    }
+  }
+
+  /**
+   * A \partial at the start of any voice, which is for all of them; it comes out of the voices
+   *
+   * @param hasRepeats whether the voices are cut at their repeats later, and one after the start
+   *     may be at the start of a repeat
+   */
+  static List<Item> takePickup(List<List<Item>> voices, boolean hasRepeats) {
+    List<Item> found = new ArrayList<Item>();
+    for (List<Item> voice : voices) {
+      boolean isAtStart = true;
+      for (Item item : new ArrayList<Item>(voice)) {
+        isAtStart = isAtStart && !item.event.isPresent();
+        if (!item.pickup.isPresent()) {
+          continue;
+        }
+        LunaParser.PickupContext pickup = item.pickup.get();
+        if (!isAtStart && hasRepeats) {
+          continue;
+        }
+        if (!isAtStart) {
+          throw CompileError.at(
+              pickup,
+              "a \\partial goes before the << of the voices, or right at their start or at that of"
+                  + " a \\repeat volta 2 { } in them");
+        }
+        voice.remove(item);
+        if (found.isEmpty()) {
+          found.add(item);
+        } else {
+          checkSamePickup(found.get(0), item);
+        }
+      }
+    }
+    return found;
+  }
+
+  static void checkSamePickup(Item one, Item other) {
+    LunaParser.PickupContext pickup = other.pickup.get();
+    if (BarReader.ticks(pickup) != BarReader.ticks(one.pickup.get())) {
+      throw CompileError.at(
+          pickup,
+          "another voice has another \\partial, on line "
+              + one.pickup.get().start.getLine()
+              + ": it is for all of them, so one is enough");
+    }
+  }
+
+  static List<Item> together(List<List<Item>> voices) {
+    List<Item> pickup = takePickup(voices, VoiceReader.voiceWithRepeats(voices) >= 0);
+    fill(voices);
+    VoiceNumber.check(voices);
+    boolean hasInner = InnerVoices.areIn(voices);
+    List<List<Item>> all = hasInner ? InnerVoices.spread(voices) : voices;
+    int repeated = VoiceReader.voiceWithRepeats(all);
+    List<Item> items =
+        repeated < 0 ? VoiceReader.together(all) : VoiceReader.cutAtRepeats(all, repeated);
+    for (Item item : items) {
+      item.hasInnerVoices = hasInner && !item.otherVoices.isEmpty();
+    }
+    pickup.addAll(items);
+    return pickup;
+  }
+
+  private List<Item> voice(ParserRuleContext music) {
+    ParserRuleContext ctx = music;
+    if (music instanceof LunaParser.VoiceContext) {
+      checkVoiceKind((LunaParser.VoiceContext) music);
+      ctx = ((LunaParser.VoiceContext) music).body();
+    }
+    checkVoice(ctx, reader.voicesAround > 1);
+    List<Item> items =
+        ctx instanceof LunaParser.BodyContext
+            ? reader.items((LunaParser.BodyContext) ctx)
+            : reader.items(Collections.singletonList((LunaParser.EventContext) ctx));
+    if (music instanceof LunaParser.VoiceContext) {
+      Token name = ((LunaParser.VoiceContext) music).name;
+      for (Item item : items) {
+        item.voiceName = Tree.has(name) ? Optional.of(name.getText()) : Optional.<String>empty();
+      }
     }
     return items;
   }
 
-  private void checkVoice(ParseTree tree) {
-    if (tree instanceof LunaParser.VoicesContext) {
-      throw CompileError.at(
-          (LunaParser.VoicesContext) tree, "voices inside one of several voices are not supported");
+  /** Whether it is a << e'4 g' >> or << { \key d \major s1 } { d'2 e' } >> */
+  private static boolean isOneVoice(LunaParser.VoicesContext ctx) {
+    return ctx.NEXT_VOICE().isEmpty() && !ctx.voicePart().isEmpty();
+  }
+
+  /**
+   * @param isInner whether the voice is inside another one, and so can have none itself
+   */
+  private void checkVoice(ParseTree tree, boolean isInner) {
+    if (tree instanceof LunaParser.VoicesContext && !isOneVoice((LunaParser.VoicesContext) tree)) {
+      LunaParser.VoicesContext voices = (LunaParser.VoicesContext) tree;
+      if (isInner || voices.NEXT_VOICE().isEmpty()) {
+        throw CompileError.at(
+            voices,
+            isInner
+                ? "voices inside voices that are inside another one are not supported"
+                : "inside one of several voices only << { } \\\\ { } >> can have more voices");
+      }
+      // Its voices are checked when they are read
+      return;
     }
     if (tree instanceof LunaParser.CadenzaContext) {
       LunaParser.CadenzaContext cadenza = (LunaParser.CadenzaContext) tree;
@@ -216,17 +469,13 @@ final class VoiceItemReader {
           cadenza,
           "a " + cadenza.getText() + " goes before or after the << >> of the voices, not inside");
     }
-    if (tree instanceof LunaParser.PickupContext) {
-      throw CompileError.at(
-          (LunaParser.PickupContext) tree, "a \\partial goes before the << of the voices");
-    }
     if (tree instanceof LunaParser.NamedContext) {
       for (LunaParser.EventContext event : reader.eventsOf((LunaParser.NamedContext) tree)) {
-        checkVoice(event);
+        checkVoice(event, isInner);
       }
     }
     for (int i = 0; i < tree.getChildCount(); i++) {
-      checkVoice(tree.getChild(i));
+      checkVoice(tree.getChild(i), isInner);
     }
   }
 }

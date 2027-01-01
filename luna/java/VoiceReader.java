@@ -3,7 +3,6 @@ package luna;
 import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,13 +10,9 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
-import org.antlr.v4.runtime.Token;
 
 /** Puts several voices together on one staff, also where a repeat sign cuts them into parts */
 final class VoiceReader {
-  private static final List<String> NUMBERS =
-      Arrays.asList("\\voiceOne", "\\voiceTwo", "\\voiceThree", "\\voiceFour");
-
   /** Voices without repeat signs, as one list: the first voice, with the others where it starts */
   static List<Item> together(List<List<Item>> voices) {
     List<Item> first = voices.get(0);
@@ -65,45 +60,10 @@ final class VoiceReader {
     }
   }
 
-  /** Takes out the \voiceOne that the first of several \new Voice starts with, and so on */
-  static void takeNumber(List<Item> items, ParserRuleContext ctx, int place) {
-    String expected = NUMBERS.get(place);
-    if (items.isEmpty() || !isNumber(items.get(0), expected)) {
-      throw CompileError.at(
-          ctx,
-          "this is voice "
-              + (place + 1)
-              + " of its staff: start it with "
-              + expected
-              + (ctx instanceof LunaParser.VoiceContext ? ", as in \\new Voice { " : ", as in { ")
-              + expected
-              + " c'4 }");
-    }
-    items.remove(0);
-    for (Item item : items) {
-      if (item.voiceNumber.isPresent()) {
-        throw notAtStart(item.voiceNumber.get());
-      }
-    }
-  }
-
-  private static boolean isNumber(Item item, String expected) {
-    return item.voiceNumber.isPresent() && item.voiceNumber.get().getText().equals(expected);
-  }
-
-  static CompileError notAtStart(Token number) {
-    return CompileError.at(
-        number,
-        "a "
-            + number.getText()
-            + " in several voices is only for the start of a \\new Voice, as in \\new Staff"
-            + " << \\new Voice { \\voiceOne c''4 } \\new Voice { \\voiceTwo e'4 } >>");
-  }
-
   /** << { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>, not << { } \\ { } >> */
   static boolean isSameVoice(LunaParser.EventContext event) {
     return Tree.has(event.voices())
-        && !event.voices().body().isEmpty()
+        && Tree.has(event.voices().body())
         && !event.voices().voice().isEmpty();
   }
 
@@ -163,6 +123,17 @@ final class VoiceReader {
     return found;
   }
 
+  /** Whether one of these voices has the repeats of the other items; it may not have others */
+  static boolean haveSameRepeats(List<List<Item>> voices, List<Item> others) {
+    int repeated = voiceWithRepeats(voices);
+    if (repeated < 0 || RepeatReader.voltas(others).isEmpty()) {
+      return false;
+    }
+    checkHasAll(voices.get(repeated), others);
+    checkHasAll(others, voices.get(repeated));
+    return true;
+  }
+
   private static void checkHasAll(List<Item> voice, List<Item> other) {
     for (Volta volta : RepeatReader.voltas(other)) {
       if (!RepeatReader.hasAsMany(voice, other, volta)) {
@@ -182,16 +153,30 @@ final class VoiceReader {
    */
   static List<Item> cutAtRepeats(List<List<Item>> voices, int repeated) {
     TreeMap<Integer, List<Item>> between = takeRepeats(voices.get(repeated));
-    List<CutVoice> cutVoices = new ArrayList<CutVoice>();
+    List<List<Item>> others = new ArrayList<List<Item>>();
     for (int i = 0; i < voices.size(); i++) {
-      cutVoices.add(new CutVoice(i == repeated ? voices.get(i) : withoutRepeats(voices.get(i))));
+      others.add(i == repeated ? voices.get(i) : withoutRepeats(voices.get(i)));
+    }
+    return cut(others, between, new ArrayList<Boolean>());
+  }
+
+  /**
+   * The same for voices without any repeats
+   *
+   * @param between the repeat signs, by how many ticks after the start of the voices they are
+   * @param goesBack for each repeat that is open at the start, whether it is in an ending that goes
+   *     back
+   */
+  static List<Item> cut(
+      List<List<Item>> voices, TreeMap<Integer, List<Item>> between, List<Boolean> goesBack) {
+    List<CutVoice> cutVoices = new ArrayList<CutVoice>();
+    for (List<Item> voice : voices) {
+      cutVoices.add(new CutVoice(voice));
     }
     TreeSet<Integer> places = new TreeSet<Integer>(between.keySet());
     int end = Item.ticks(voices.get(0));
     places.add(end);
     List<Item> items = new ArrayList<Item>();
-    // For each repeat that is open there, whether it is in an ending that goes back
-    List<Boolean> goesBack = new ArrayList<Boolean>();
     for (Integer place : places) {
       if (place > 0) {
         List<List<Item>> parts = new ArrayList<List<Item>>();
@@ -203,6 +188,7 @@ final class VoiceReader {
             RepeatReader.checkNoTime(parts.get(parts.size() - 1));
           }
         }
+        addPickup(VoiceItemReader.takePickup(parts, false), items);
         items.addAll(together(parts));
       }
       if (!between.containsKey(place)) {
@@ -210,18 +196,39 @@ final class VoiceReader {
       }
       for (Item item : between.get(place)) {
         items.add(item);
-        int innermost = goesBack.size() - 1;
-        if (item.repeatStart.isPresent()) {
-          goesBack.add(false);
-        } else if (item.endingStart.isPresent()) {
-          goesBack.set(innermost, item.endingStart.get().goesBack());
-        } else if (item.repeatEnd.isPresent()) {
-          goesBack.remove(innermost);
-        }
+        follow(item, goesBack);
       }
     }
     joinParts(items);
     return items;
+  }
+
+  /**
+   * Adds the \partial of a part, unless the voice with the repeats has it before its \repeat volta
+   */
+  private static void addPickup(List<Item> pickup, List<Item> items) {
+    for (int i = items.size() - 1; i >= 0 && !pickup.isEmpty(); i--) {
+      if (items.get(i).event.isPresent()) {
+        break;
+      }
+      if (items.get(i).pickup.isPresent()) {
+        VoiceItemReader.checkSamePickup(items.get(i), pickup.get(0));
+        return;
+      }
+    }
+    items.addAll(pickup);
+  }
+
+  /** Keeps whether each open repeat is in an ending that goes back, after this item */
+  static void follow(Item item, List<Boolean> goesBack) {
+    int innermost = goesBack.size() - 1;
+    if (item.repeatStart.isPresent()) {
+      goesBack.add(false);
+    } else if (item.endingStart.isPresent()) {
+      goesBack.set(innermost, item.endingStart.get().goesBack());
+    } else if (item.repeatEnd.isPresent()) {
+      goesBack.remove(innermost);
+    }
   }
 
   /**
@@ -256,7 +263,7 @@ final class VoiceReader {
   }
 
   /** The \repeat or \alternative that has a repeat sign or an ending among these items */
-  private static Optional<ParserRuleContext> repeatAt(List<Item> items) {
+  static Optional<ParserRuleContext> repeatAt(List<Item> items) {
     Optional<ParserRuleContext> repeat = Optional.empty();
     for (Item item : items) {
       if (item.repeatStart.isPresent()) {
@@ -357,11 +364,12 @@ final class VoiceReader {
       isSignature |= item.accidentalStyle.isPresent() || item.instrument.isPresent();
       isSignature |= item.staffLook.isPresent() || item.transposition.isPresent();
       isSignature |= item.nameChange.isPresent() || item.headMerge.isPresent();
+      isSignature |= item.arpeggioChange.isPresent();
       isSignature |= item.beamChange.isPresent() && !BeamReader.isForVoice(item.beamChange.get());
       boolean isForStaff = isSignature || item.clef.isPresent() || item.ottava.isPresent();
       boolean isMark =
           item.tempo.isPresent() || item.rehearsalMark.isPresent() || item.startWords.isPresent();
-      if (isForStaff || isMark) {
+      if (isForStaff || isMark || item.markLook.isPresent()) {
         changes.add(0, voice.remove(i));
       }
     }

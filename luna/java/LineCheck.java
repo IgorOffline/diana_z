@@ -59,7 +59,8 @@ final class LineCheck {
     }
     open = after.event.get().marks.openNotesBefore;
     for (int i = 0; i < open.size(); i++) {
-      if (SpanCheck.isIn(tied, after.pitches().get(open.get(i)))) {
+      boolean isTied = SpanCheck.isIn(tied, after.pitches().get(open.get(i)));
+      if (isTied && !after.marks.isUnfolded) {
         throw tiedAlready(after.marks.noteOpenTiesBefore.get(i), "from", "to the one before");
       }
     }
@@ -144,7 +145,7 @@ final class LineCheck {
               + (DrumReader.areDrums(pitches) ? "drum" : "pitch")
               + " on both sides");
     }
-    if (after.marks.openTieBefore.isPresent()) {
+    if (after.marks.openTieBefore.isPresent() && !after.marks.isUnfolded) {
       throw tiedAlready(after.marks.openTieBefore.get(), "from", "to the one before");
     }
   }
@@ -195,7 +196,7 @@ final class LineCheck {
   static void checkGraces(List<Item> items) {
     Optional<GraceMark> open = Optional.empty();
     for (Item item : items) {
-      if (open.isPresent() && !item.barCheck.isPresent() && !item.isNote()) {
+      if (open.isPresent() && !item.barCheck.isPresent() && !canHaveGrace(item)) {
         throw noNoteAfter(open.get());
       }
       if (!item.barCheck.isPresent()) {
@@ -205,6 +206,11 @@ final class LineCheck {
     if (open.isPresent()) {
       throw noNoteAfter(open.get());
     }
+  }
+
+  /** A silence can have them too, as in << { d'2 } \\ { s4. \grace c'8 s8 } >> */
+  private static boolean canHaveGrace(Item item) {
+    return item.isNote() || item.isSkip();
   }
 
   static CompileError noNoteAfter(GraceMark grace) {

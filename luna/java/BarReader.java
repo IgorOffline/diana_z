@@ -1,6 +1,7 @@
 package luna;
 
 import compiler.CompileError;
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -70,7 +71,13 @@ final class BarReader {
   }
 
   static int ticks(LunaParser.PickupContext partial) {
-    return SymbolReader.written(partial.length()).ticks();
+    return length(partial).ticks();
+  }
+
+  /** Three eighths for a \partial 8*3 */
+  static Length length(LunaParser.PickupContext partial) {
+    Length length = SymbolReader.written(partial.length());
+    return Tree.has(partial.factor) ? SymbolReader.multiplied(length, partial.factor) : length;
   }
 
   private static CompileError anotherPartial(LunaParser.PickupContext partial) {
@@ -309,7 +316,7 @@ final class BarReader {
       if (!staff.pickup.isPresent()) {
         continue;
       }
-      Length pickup = SymbolReader.written(staff.pickup.get().length());
+      Length pickup = length(staff.pickup.get());
       if (shared.isPresent() && pickup.ticks() != shared.get().ticks()) {
         throw anotherPartial(staff.pickup.get());
       }

@@ -3,12 +3,14 @@ package luna;
 import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
 import luna.Music.Pitch;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.antlr.v4.runtime.tree.Trees;
@@ -33,22 +35,35 @@ final class TagReader {
     }
     for (ParseTree each : Trees.findAllRuleNodes(file, LunaParser.RULE_filtered)) {
       LunaParser.FilteredContext filtered = (LunaParser.FilteredContext) each;
-      for (TerminalNode name : filtered.tagNames().STRING()) {
-        if (!known.contains(SymbolReader.words(name.getSymbol()))) {
-          throw CompileError.at(
-              name.getSymbol(),
-              "no music in this file has this tag: write \\tag "
-                  + name.getText()
-                  + " in front of what it is for, as in \\tag "
-                  + name.getText()
-                  + " c4");
+      if (Tree.has(filtered.tagNames().TAG_LIST())) {
+        Token list = filtered.tagNames().TAG_LIST().getSymbol();
+        for (String name : HashValue.names(list)) {
+          checkName(name, list, known);
         }
       }
+      for (TerminalNode name : filtered.tagNames().STRING()) {
+        checkName(SymbolReader.words(name.getSymbol()), name.getSymbol(), known);
+      }
+    }
+  }
+
+  private static void checkName(String name, Token place, Set<String> known) {
+    if (!known.contains(name)) {
+      throw CompileError.at(
+          place,
+          "no music in this file has this tag: write \\tag \""
+              + name
+              + "\" in front of what it is for, as in \\tag \""
+              + name
+              + "\" c4");
     }
   }
 
   private static List<String> names(LunaParser.TagNamesContext ctx) {
     List<String> names = new ArrayList<String>();
+    if (Tree.has(ctx.TAG_LIST())) {
+      names.addAll(Arrays.asList(HashValue.names(ctx.TAG_LIST().getSymbol())));
+    }
     for (TerminalNode name : ctx.STRING()) {
       names.add(SymbolReader.words(name.getSymbol()));
     }
@@ -104,7 +119,9 @@ final class TagReader {
     MarkGroup lastNotesMarks = reader.lastNotesMarks;
     Optional<LunaParser.LengthContext> tupletSpan = reader.tupletSpan;
     boolean isCompressed = reader.isCompressed;
+    List<LunaParser.MarkContext> waiting = reader.emptyChord.copy();
     reader.items(last.event());
+    reader.emptyChord.restore(waiting);
     reader.tupletSpan = tupletSpan;
     reader.isCompressed = isCompressed;
     if (isBeforeRelative) {

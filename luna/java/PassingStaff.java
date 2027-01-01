@@ -119,7 +119,9 @@ final class PassingStaff {
   static void checkPlace(LunaParser.VoicesContext ctx) {
     ParserRuleContext around = ctx.getParent();
     while (around instanceof LunaParser.EventContext
+        || around instanceof LunaParser.BlockContext
         || around instanceof LunaParser.BodyContext
+        || around instanceof LunaParser.WrappedContext
         || around instanceof LunaParser.RelativeContext
         || around instanceof LunaParser.FixedContext) {
       around = around.getParent();

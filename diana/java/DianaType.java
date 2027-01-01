@@ -56,7 +56,6 @@ final class DianaType {
       this.type = type;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> name = Optional.empty();
       private Optional<String> type = Optional.empty();

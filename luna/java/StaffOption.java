@@ -19,7 +19,20 @@ final class StaffOption {
 
   /** Whether this is not one of the words of a staff, such as its instrumentName */
   static boolean isOption(LunaParser.FieldContext field) {
-    return Tree.has(field.FIELD_OVERRIDE()) || field.name.getText().equals(DRUM_STYLE);
+    return Tree.has(field.FIELD_OVERRIDE()) || isPlain(field);
+  }
+
+  private static boolean isPlain(LunaParser.FieldContext field) {
+    String name = field.name.getText();
+    return name.equals(DRUM_STYLE) || isOfVoices(name);
+  }
+
+  /** Whether it says how all voices of the staff look; FingerDirection and so on read these */
+  private static boolean isOfVoices(String name) {
+    return FingerDirection.isName(name)
+        || ArpeggioReader.isName(name)
+        || SwitchGroup.isName(name)
+        || SignLook.canBeForStaff(name);
   }
 
   /** Whether this is a \RemoveEmptyStaves or \RemoveAllEmptyStaves */
@@ -78,7 +91,8 @@ final class StaffOption {
 
   /** Whether a # is after the = of this */
   static boolean isName(String name) {
-    return name.equals(DRUM_STYLE) || name.equals(LINE_COUNT) || TabOption.isName(name);
+    boolean isOwn = name.equals(DRUM_STYLE) || name.equals(LINE_COUNT);
+    return isOwn || isOfVoices(name) || TabOption.isName(name);
   }
 
   /** Only a staff has these, and not a piano or a group */
@@ -119,6 +133,48 @@ final class StaffOption {
               + " and #drums-style");
     }
     return style.get();
+  }
+
+  /** \with { fingeringOrientations = #'(left) }, and the same for strings and plucking fingers */
+  static FingerDirection fingers(LunaParser.StaffContext staff) {
+    FingerDirection fingers = new FingerDirection();
+    if (!Tree.has(staff.with())) {
+      return fingers;
+    }
+    for (LunaParser.FieldContext field : staff.with().field()) {
+      if (FingerDirection.isName(field.name.getText())) {
+        fingers.startWith(field, Tree.has(field.code) ? field.code.getText() : "");
+      }
+    }
+    return fingers;
+  }
+
+  /** \with { doubleSlurs = ##t } */
+  static SwitchGroup switches(LunaParser.StaffContext staff) {
+    SwitchGroup switches = new SwitchGroup();
+    if (!Tree.has(staff.with())) {
+      return switches;
+    }
+    for (LunaParser.FieldContext field : staff.with().field()) {
+      if (SwitchGroup.isName(field.name.getText())) {
+        switches.startWith(field);
+      }
+    }
+    return switches;
+  }
+
+  /** \with { \override Fingering.padding = #0.2 } */
+  static SignLook looks(LunaParser.StaffContext staff) {
+    SignLook looks = new SignLook();
+    if (!Tree.has(staff.with())) {
+      return looks;
+    }
+    for (LunaParser.FieldContext field : staff.with().field()) {
+      if (Tree.has(field.FIELD_OVERRIDE()) && SignLook.canBeForStaff(field.name.getText())) {
+        looks.startWith(field);
+      }
+    }
+    return looks;
   }
 
   /**
@@ -165,7 +221,8 @@ final class StaffOption {
       return Optional.empty();
     }
     for (LunaParser.FieldContext field : staff.with().field()) {
-      if (isOption(field) && Tree.has(field.FIELD_OVERRIDE()) == isOverride) {
+      boolean isSought = isOption(field) && !isOfVoices(field.name.getText());
+      if (isSought && Tree.has(field.FIELD_OVERRIDE()) == isOverride) {
         return Optional.of(field);
       }
     }

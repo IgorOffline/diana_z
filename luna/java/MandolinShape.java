@@ -143,7 +143,6 @@ final class MandolinShape {
     table.add("b:m7.5-", "2-2;o;2-3;1-1;");
   }
 
-  /** There is no one shape that all agree on for these */
   private static void addProposals(ShapeTable table) {
     table.propose("c:m", "o;1-1;3-3;3-4;");
     table.propose("c:7", "3-2;2-1;3-3;3-4;");

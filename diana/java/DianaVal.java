@@ -10,7 +10,6 @@ final class DianaVal {
   /** One of DianaType: str, i32, ara_i32, i32?, ... */
   final String type;
 
-  /** How the Rust reads it */
   final String rust;
 
   final boolean isVar;
@@ -22,7 +21,6 @@ final class DianaVal {
     this.isVar = isVar;
   }
 
-  /** Names each value as it is given, so that two of one type cannot trade places */
   static final class Builder {
     private Optional<String> name = Optional.empty();
     private Optional<String> type = Optional.empty();

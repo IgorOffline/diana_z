@@ -176,6 +176,17 @@ final class InstrumentReader {
     return Optional.empty();
   }
 
+  /** The same in the music of a staff, where it is only for this staff */
+  static String ofStaff(LunaParser.InstrumentContext ctx) {
+    if (!ctx.start.getText().matches("(?s).*\\sStaff\\s*\\..*")) {
+      throw CompileError.at(
+          ctx,
+          "this is for all staves of a piano or group: write it in its << >>, before the first"
+              + " staff");
+    }
+    return instrument(ctx);
+  }
+
   /** \set Staff.midiInstrument = "violin" -> Violin */
   static String instrument(LunaParser.InstrumentContext ctx) {
     return instrument(SymbolReader.words(ctx.name), ctx);

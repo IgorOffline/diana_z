@@ -21,6 +21,20 @@ final class StaffSetup {
   /** Whether it is a \new RhythmicStaff, which shows no pitches */
   boolean isRhythmic = false;
 
+  /** What its \with says about the places of fingers and strings */
+  FingerDirection fingers = new FingerDirection();
+
+  /** What its \with says about slurs that are drawn twice */
+  SwitchGroup switches = new SwitchGroup();
+
+  /** What an \override in its \with says for all of its voices */
+  SignLook looks = new SignLook();
+
+  /** Whether it has the \consists that can join arpeggios, and whether it joins them at first */
+  boolean canJoinArpeggios = false;
+
+  boolean joinsArpeggios = false;
+
   /** Its strings, for a \new TabStaff; empty for all others */
   Optional<Tuning> tuning = Optional.empty();
 

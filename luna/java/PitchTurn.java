@@ -16,7 +16,6 @@ abstract class PitchTurn {
   /** How far each \transpose between it and the turn around it moves what comes out of it */
   final Interval transposed;
 
-  /** The next one around it, if any */
   final Optional<PitchTurn> around;
 
   private final ItemReader reader;

@@ -45,6 +45,9 @@ final class StaffCheck {
     if (item.beamChange.isPresent() && BeamReader.isForStaff(item.beamChange.get())) {
       return Optional.<ParserRuleContext>of(item.beamChange.get());
     }
+    if (item.arpeggioChange.isPresent()) {
+      return Optional.<ParserRuleContext>of(item.arpeggioChange.get());
+    }
     if (item.tabChange.isPresent()) {
       return Optional.<ParserRuleContext>of(item.tabChange.get());
     }

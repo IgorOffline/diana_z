@@ -3,26 +3,40 @@ parser grammar LunaParser;
 options { tokenVocab = LunaLexer; }
 
 // \language "english" between them has the names of notes in that language from there on
-file      : ( music | score | storedShape | LANGUAGE )* EOF ;
+file      : ( music | score | variable | storedShape | LANGUAGE )* EOF ;
+
+// melody = \relative c' { c4 d }, words = \lyricmode { la lo } or upper = \new Staff { c'4 d' }.
+// The second event can only be the \alternative of a \repeat: the lexer ends any other before it.
+// Where one of the last two is used, VariableTable.java has put what it has in its place already
+variable  : VARIABLE
+            ( event event? | scorePart | voice
+            | ( LYRIC_MODE syllable* | FIGURE_MODE event* ) RBRACE ) ;
+
+// What a variable such as bass = \clef bass has, on its own; VariablePiece.java puts a _ in
+// front of words
+piece     : ( event | mark ) EOF ;
 
 // A shape of its own for a chord, for all \new FretBoards of the file
 storedShape : STORE_SHAPE ( chordMode | CHORD_START pitch+ CHORD_END ) STORED_SHAPE ;
 
 // It may also be only for other music to use: music common { \key d \major }
 music     : MUSIC name=ID LBRACE event* RBRACE ;  // music d_major_scale { d4 e fis g a b cis' }
-event     : note | sameNote | chord | sameChord | rest | skipRest | barRest | barCheck | barline
+event     : note | sameNote | chord | emptyChord | sameChord | rest | skipRest | barRest | barCheck | barline
           | tempo | keySignature | clef | timeSignature | repeat | endings | relative | fixed
           | transpose | tuplet | grace | afterGrace | breath | ottava | lineBreak
           | timeStyle | accidentalStyle | staffLook | instrument | transposition
           | nameChange | cadenza | rehearsalMark | jumpSign | startWords | endWords
           | skipLength | voices | staffChange | direction | named
           | pickup | fine | inPasses | jump | unfolded | voiceNumber | oneVoice | compressed
-          | tupletSpan | beamChange | tabChange | scaled | feathered
+          | tupletSpan | beamChange | tabChange | arpeggioChange | scaled | feathered
           | emptyBars | parenthesized | pitchedTrill | crossed | headLook | after | drumMode
           | chordMode | chordStyle | tagged | filtered | retrograde | inversion | modal
           | figureEvent  // Only in figured bass, where the lexer leaves out most of the others
-          | octaveCheck | headMerge | autoChange
-          | partCombine | LANGUAGE ;
+          | octaveCheck | headMerge | autoChange | markLook
+          | partCombine | partTexts | LANGUAGE | block ;
+// \set Staff.printPartCombineTexts = ##f: no Solo or a2 over each \partCombine after it
+partTexts : PART_TEXTS ;
+block     : MUSIC_LBRACE event* RBRACE ;  // { c4 { d e } f } is the same as { c4 d e f }
 // \parenthesize c4; around a chord there is one pair for all of its notes
 parenthesized : PARENTHESIZE ( crossed | headLook | note | sameNote | chord | sameChord | rest ) ;
 // \pitchedTrill c4\startTrillSpan es d\stopTrillSpan: a trill with an es up to the d; a second note
@@ -41,6 +55,8 @@ trillNote : note | chord ;
 note      : pitch shown* noteLength? mark* ;
 sameNote  : noteLength mark* ;  // c4 8. 16: the last note or chord again, with this length
 chord     : CHORD_START chordNote+ CHORD_END noteLength? mark* ;  // <c e g>4
+// <>\p c4: its signs are for what comes next; with a length it gets a clear error
+emptyChord : CHORD_START CHORD_END noteLength? mark* ;
 sameChord : SAME_CHORD noteLength? mark* ;  // The notes of the last <...>, with marks of its own
 // <c-1 e-3 g!-5>4: each note may have a finger and a ! or ? of its own, a string
 // such as \5, a \rightHandFinger 1, a \harmonic, a ~ that ties only that note, as in <c~ e>4 <c f>,
@@ -104,13 +120,14 @@ markupPart : markupCommand* ( STRING | MARKUP_WORD | MARKUP_SIGN | MARKUP_GLYPH 
 sided     : side=( OVER | UNDER ) ( FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
           | articulation | TRILL_START | wordsWithLine | DYNAMIC | CRESCENDO
           | DECRESCENDO | HAIRPIN_WORD ) ;
-barCheck  : BAR_CHECK ;
+barCheck  : BAR_CHECK | BAR_NUMBER_CHECK NUMBER ;
 // \ottava 1, \ottava -2, or \ottava 0 to write the notes as they sound again
 cadenza   : CADENZA ;  // \cadenzaOn, outside of several voices
 ottava    : OTTAVA octaves=( NUMBER | FINGER ) ;
 // \stemUp, also inside a beam
 direction : DIRECTION | CURVE_STYLE | HAIRPIN_STYLE | AUTO_BEAM | ARPEGGIO_SHAPE | HEAD_SHAPE
-          | HIDE | SIZE | OMIT | COLOR | SHIFT | TEXT_LENGTH ;
+          | HIDE | SIZE | OMIT | COLOR | SHIFT | TEXT_LENGTH | FINGER_PLACE | TUPLET_LOOK
+          | HEAD_STYLE | SIGN_LOOK | VOICE_SWITCH ;
 lineBreak : BREAK | PAGE_BREAK | NO_BREAK | NO_PAGE_BREAK ;
 // \breathe or \caesura, after a note or rest; one with marks gets a clear error
 breath    : kind=( BREATHE | CAESURA ) mark* ;
@@ -123,6 +140,8 @@ speed     : beat=length EQUALS perMinute=NUMBER ( UNDER fastest=NUMBER | fastest
 // \mark \default is the next letter, \mark 5 an E, and \mark "Solo" has words of its own
 // also with a markup, as in \mark \markup \box "A"
 rehearsalMark : MARK ( DEFAULT | number=NUMBER | words=STRING | markup ) ;
+// \override Score.RehearsalMark.self-alignment-X = #LEFT: the marks from here on, of all staves
+markLook  : MARK_LOOK ;
 // \segnoMark \default is the next one, and \segnoMark 2 the second one
 jumpSign  : kind=( SEGNO | CODA ) ( DEFAULT | number=NUMBER ) ;
 // Before a note or rest: \textMark "with mute", or \sectionLabel \markup \italic "Trio"
@@ -145,58 +164,80 @@ score     : SCORE name=ID header? SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ S
 header    : HEADER ( field | looks+=FIELD_LOOK )* RBRACE ;
 // Without words between quotes it gets a clear error; only the names of a \with may have a \markup
 // \override StaffSymbol.line-count = #2 is only for a \with, and gets a clear error in a \header
-field     : FIELD_OVERRIDE? name=FIELD
+field     : FIELD_OVERRIDE? name=( FIELD | FIELD_CONSISTS )
             ( EQUALS ( value=STRING | markup | code=( FIELD_CODE | OWN_TUNING ) )? )? ;
-scorePart : staff | pianoStaff | staffGroup | chordNames | figuredBass | lyricsLine ;
+scorePart : staff | pianoStaff | staffGroup | chordNames | figuredBass | lyricsLine | partsTogether
+          | relativeStaves ;
+// << \new Staff { } \new Staff { } >> inside other << >>, which is the same as without its own; and
+// { \new PianoStaff << >> }, where only one part can be in the braces
+partsTogether : SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ SIM_END
+          | MUSIC_LBRACE LANGUAGE* ( scorePart LANGUAGE* )+ RBRACE ;
+// \relative c' << \new Staff { c4 } \new Staff { e4 } >>: the first note of a staff is near the
+// last one of the staff before it, as in one \relative for the music of both
+relativeStaves : RELATIVE pitch? scorePart ;
 // \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }, right before the staff that they
 // are over
 // \new FretBoards { <c e g c' e'>1 } has grids that show where the fingers go, at the same places;
 // its \with is for its strings
-chordNames : NEW CHORD_NAMES body | NEW FRET_BOARDS with? body | CHORDS chordEvent* RBRACE ;
+chordNames : ( NEW | CONTEXT ) CHORD_NAMES groupName? body
+           | ( NEW | CONTEXT ) FRET_BOARDS groupName? with? body | CHORDS chordEvent* RBRACE ;
+// It may have a name, which nothing uses
+groupName : EQUALS STRING | BARE_NAME ;
 chordEvent : pitch length? kind=CHORD_KIND? removed=CHORD_REMOVED? bass+=CHORD_BASS*
             | REST length? | SKIP_REST length?
            | chordStyle | tabChange | BAR_CHECK ;
 // \new FiguredBass \figuremode { <6 4>4 <5+> }, or \figures { <6 4>4 <5+> }, right after the staff
 // that it is under, or before the first one
-figuredBass : ( NEW FIGURED_BASS FIGURE_MODE | FIGURES ) event* RBRACE ;
+figuredBass : ( ( NEW | CONTEXT ) FIGURED_BASS groupName? FIGURE_MODE | FIGURES ) event* RBRACE ;
 figureEvent : FIGURES_OPEN figure* FIGURES_CLOSE noteLength? | FIGURE_LINES ;
 figure      : FIGURE_LBRACKET* ( NUMBER | STRING | FIGURE_EMPTY ) figureSign* FIGURE_RBRACKET*
               figureSign* ;
 figureSign  : FIGURE_ALTERATION | FIGURE_SLASH | FIGURE_BACKSLASH | FIGURE_PLUS | FIGURE_AGAIN ;
 chordStyle : CHORD_STYLE ;  // \germanChords, only for the names of chords
 // Staves joined by a brace
-pianoStaff : NEW ( PIANO_STAFF | GRAND_STAFF ) with?
-             SIM_START LANGUAGE* ( staff LANGUAGE* )+ SIM_END ;
+pianoStaff : ( NEW | CONTEXT ) kind=( PIANO_STAFF | GRAND_STAFF ) groupName? with?
+             ( SIM_START groupStart* ( staff LANGUAGE* )+ SIM_END
+             | MUSIC_LBRACE groupStart* SIM_START groupStart* ( staff LANGUAGE* )+ SIM_END RBRACE ) ;
+// \set PianoStaff.instrumentName = "Piano", before the staves, is the same as in a \with
+groupStart : LANGUAGE | nameChange | instrument ;
 // \new ChoirStaff << \new Staff { ... } \new Staff { ... } >>, joined by a bracket; one may be
 // inside another
-staffGroup : NEW kind=( STAFF_GROUP | CHOIR_STAFF ) with?
-             SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ SIM_END ;
+staffGroup : ( NEW | CONTEXT ) kind=( STAFF_GROUP | CHOIR_STAFF ) groupName? with?
+             ( SIM_START groupStart* ( scorePart LANGUAGE* )+ SIM_END
+             | MUSIC_LBRACE groupStart* ( scorePart LANGUAGE* )+ RBRACE ) ;
 // With a name, such as \new Staff = "left" { ... }, notes of other staves can go to it
-// It may have one \new Voice in its braces, or several between << and >>
+// It may have one \new Voice in its braces, or several between << and >>, also with settings for
+// all of them, as in \new Staff << \global \melody >>; StaffPartReader.java says what can be there
+// A \new Lyrics after a voice there is the same as one right after the staff
 // \new DrumStaff is the same for drums, whose names are in a \drummode { }; so is \drums { bd4 sn }
 // \new RhythmicStaff shows only the rhythm of its notes, all on one line
 // \new TabStaff has the frets of its notes on a line for each string
 // \new Dynamics { s2\p s2\f } has only skips, whose dynamics and words are in a row of their own;
 // anything else in it gets a clear error
-staff     : ( NEW kind=( STAFF | DRUM_STAFF | RHYTHMIC_STAFF | TAB_STAFF | DYNAMICS ) ( EQUALS name=STRING )? with?
-            ( named | voice | drumMode | chordMode
+staff     : ( ( NEW | CONTEXT ) kind=( STAFF | DRUM_STAFF | RHYTHMIC_STAFF | TAB_STAFF | DYNAMICS )
+            ( EQUALS name=STRING | name=BARE_NAME )? with?
+            ( named | voice | drumMode | chordMode | wrapped | partCombine | autoChange
+            | unfoldedBody
             | MUSIC_LBRACE staffStart* ( voice | event* ) RBRACE
-            | SIM_START staffStart* voice+ SIM_END )
+            | SIM_START ( staffStart | voice | event | NEXT_VOICE | lyricsLine )+ SIM_END )
           | DRUMS event* RBRACE ) lyrics* ;
 staffStart : setting | tempo | timeStyle | accidentalStyle | staffLook | headMerge | instrument
           | transposition | nameChange | beamChange | tabChange | rehearsalMark
-          | startWords ;
+          | startWords | partTexts | markLook | arpeggioChange ;
 // \new Voice = "alto" { \voiceTwo e'4 f' }, whose name is for its lyrics
 // On a drum staff each is a \new DrumVoice; a \new Voice there gets a clear error, and so does a
 // \new DrumVoice on another staff
-voice     : NEW kind=( VOICE | DRUM_VOICE | TAB_VOICE ) ( EQUALS name=STRING )? body ;
+voice     : ( NEW | CONTEXT ) kind=( VOICE | DRUM_VOICE | TAB_VOICE )
+            ( EQUALS name=STRING | name=BARE_NAME )? body ;
 // \voiceTwo at the start of one of several \new Voice, or where there is only one voice: from there
 // on it looks like the second of several, up to a \oneVoice
 voiceNumber : VOICE_NUMBER ;
-// \new Lyrics \lyricsto "alto" { la la }, right after the staff with that voice, or \new Lyrics
-// \lyricmode { la4 lo2 }. A \new Lyrics = "top" may also be empty, or have only skips: its
-// syllables are then in a \context Lyrics = "top" after it, and are over the staff that it is right before
-lyricsLine : kind=( NEW | CONTEXT ) LYRICS ( EQUALS name=STRING )? with?
+// \new Lyrics \lyricsto "alto" { la la }, under the staff before it, also for the voice of another
+// staff or for one in << >> inside the music, but not for one that comes later; or \new Lyrics
+// \lyricmode { la4 lo2 }; LyricsBrace.java makes longer forms the same. A \new Lyrics = "top" may
+// also be empty, or have only skips: its syllables are then in a \context Lyrics = "top" after it,
+// and are over the staff that it is right before
+lyricsLine : kind=( NEW | CONTEXT ) LYRICS ( EQUALS name=STRING | name=BARE_NAME )?
              ( ( LYRICS_TO | LYRIC_MODE ) syllable* RBRACE | MUSIC_LBRACE event* RBRACE )? ;
 // \addlyrics { Twin -- kle twin -- kle }: one for each verse, under the one before
 lyrics    : ADD_LYRICS syllable* RBRACE ;
@@ -211,7 +252,7 @@ verseNumber : VERSE_NUMBER STRING ;
 with      : WITH ( field | looks+=FIELD_LOOK )* RBRACE ;
 setting   : clef | keySignature | timeSignature | pickup ;
 headMerge : HEAD_MERGE ;  // \mergeDifferentlyHeadedOn, for all voices of the staff
-staffChange : CHANGE STAFF EQUALS name=STRING ;  // \change Staff = "left"
+staffChange : CHANGE STAFF ( EQUALS name=STRING | name=BARE_NAME ) ;  // \change Staff = "left"
 // \autoChange { d'4 b }: each note goes to the staff called "up" or the one called "down" by
 // itself, as it is over or under middle C, or the d' of \autoChange d' { }; a \with gets a clear
 // error
@@ -225,7 +266,8 @@ keySignature : KEY NOTE_NAME SCALE ;  // \key d \major, also between events
 // \time 4/4, also at the start of a later bar; \time 2,2,3 7/8 has its bars and beams in groups
 // of 2, 2 and 3 eighths, and with only the groups it gets a clear error
 timeSignature : TIME ( FRACTION | groups+=NUMBER ( OCTAVE_DOWN groups+=NUMBER )* FRACTION? ) ;
-timeStyle : NUMERIC_TIMES | DEFAULT_TIMES ;  // For every \time after it, in all staves
+// For every \time after it, in all staves, but \override Staff.TimeSignature.style is for one
+timeStyle : NUMERIC_TIMES | DEFAULT_TIMES | STAFF_TIMES ;
 accidentalStyle : ACCIDENTAL_STYLE ;
 // \omit Staff.Clef, \once \hide Staff.BarLine, \omit Score.BarNumber, \stopStaff or \startStaff
 staffLook : STAFF_LOOK | STAFF_LINES ;
@@ -239,10 +281,13 @@ nameChange : SET_NAME EQUALS ( STRING | markup ) ;
 beamChange : SET_BEATS EQUALS beats+=NUMBER ( OCTAVE_DOWN beats+=NUMBER )*
            | SET_DIVIDED EQUALS ON_OR_OFF
            | SET_ONLY_BY_BEAT EQUALS NO_EXCEPTIONS ;
+// \set Staff.connectArpeggios = ##t, for all voices of the staff
+arpeggioChange : JOINED_ARPEGGIOS ;
 // \set TabStaff.minimumFret = #5, for all voices of the staff
 tabChange : SET_LOWEST_FRET EQUALS value=( FRET | NUMBER ) | SET_NO_OPEN EQUALS value=ON_OR_OFF
           | FULL_TAB | SHAPES ;
-pickup    : PARTIAL length ;  // \partial 4, also between two events
+// \partial 4 or \partial 8*3, also between two events
+pickup    : PARTIAL length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;
 // Each note in the octave nearest the one before
 relative  : RELATIVE pitch? body ;
 // \fixed c' { c4 }: a note without ' or , is in the octave of this one, so here c is C4
@@ -252,7 +297,7 @@ transpose : TRANSPOSE from=pitch to=pitch body ;
 // \tag "part" c4, or \tag "part","score" { c4 d }: all of it is played where nothing leaves it out;
 // a sign after it, as in c4 \tag "part" \p, gets a clear error
 tagged    : TAG tagNames ( MUSIC_LBRACE event* RBRACE | event | mark ) ;
-tagNames  : STRING ( OCTAVE_DOWN STRING )* ;
+tagNames  : STRING ( OCTAVE_DOWN STRING )* | TAG_LIST ;
 // \keepWithTag "part" { ... } leaves out what has only other tags, and \removeWithTag "part" what
 // has this one
 filtered  : kind=( KEEP_TAG | REMOVE_TAG ) tagNames body ;
@@ -268,8 +313,12 @@ modal     : kind=( MODAL_TRANSPOSE | MODAL_INVERSION ) from=pitch to=pitch
 scaleNote : pitch noteLength? ;
 octaveCheck : OCTAVE_CHECK pitch ;  // \octaveCheck c', only in a \relative
 // \transpose c d \relative { ... } needs no braces of its own
-body      : MUSIC_LBRACE event* RBRACE | relative | fixed | transpose | named | compressed
-          | drumMode | chordMode | filtered | retrograde | inversion | modal ;
+body      : MUSIC_LBRACE event* RBRACE | named | drumMode | chordMode | wrapped | voices
+          | unfoldedBody ;
+// \unfoldRepeats \relative c' { ... }: all repeats in it are written out
+unfoldedBody : UNFOLD_REPEATS kind=( VOLTA | PERCENT | TREMOLO_REPEAT )? body ;
+// All that has music of its own in another \relative, for example, without braces around it
+wrapped   : relative | fixed | transpose | compressed | filtered | retrograde | inversion | modal ;
 // \drummode { bd4 sn <hh bd> }: here names are those of drums, and pitches get a clear error
 drumMode  : DRUM_MODE event* RBRACE ;
 // \chordmode { c2 g:7 }: here the chords are written as notes, without their names
@@ -282,8 +331,15 @@ emptyBars : EMPTY_BARS ;
 // goes on in the first braces, and after the >>; it also ends a \voiceTwo outside of several voices
 // In << { d'1 e' } \new Staff { g'1 a' } >> the music goes on in the first braces, and the other
 // staff is only there for as long as its own music
-voices    : SIM_START ( body ( NEXT_VOICE body )* | body voice+ | voice voice+ | body staff+ )
-            SIM_END ;
+// << { \key d \major s1 } { d'2 e' } >> is only one voice, and what is between the skips is for all
+// << e'4 g' >> is a chord of the voice that is there, and << e'4 \\ c' >> has two voices
+// In << \key d \major \new Voice { c''4 } \new Voice { e'4 } >> the key is for the whole staff
+voices    : SIM_START ( ( voicePart | NEXT_VOICE )+
+            | besideVoice* voice besideVoice*  // Gets a clear error
+            | besideVoice* ( body | voice ) besideVoice* voice ( besideVoice | voice )*
+            | body staff+ ) SIM_END ;
+voicePart : body | event ;
+besideVoice : staffStart | direction ;  // One that is only for a voice gets a clear error
 oneVoice  : ONE_VOICE ;
 // Played `times` times in a row; unfold writes it out as often, volta has repeat signs, and segno
 // has a segno sign, D.S. and codas instead; one may be inside another, but not in or around a
@@ -311,8 +367,8 @@ feathered : FEATHERED factor=( NUMBER | FRACTION ) body ;
 tupletSpan : TUPLET_SPAN ( length | DEFAULT ) ;
 // \grace d8 c4
 grace     : GRACE graceNotes ;
-// \afterGrace c2 { d16 e }; a rest, a length alone or a fraction in front of them gets a clear
-// error
+// \afterGrace c2 { d16 e }, or \afterGrace 15/16 c2 { d16 e }; a rest, a length alone or a fraction
+// below 3/4 gets a clear error
 // \after 8 \f c4, or \after 8 \< \after 4. \! c2; one without a length, with no sign or several of
 // them, or in front of anything but one note, chord or rest gets a clear error
 after     : AFTER noteLength? mark*

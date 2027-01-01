@@ -23,7 +23,6 @@ final class PartLayout {
   /** The ticks of notes that a slur or line goes on to while the parts are apart */
   private final TreeSet<Integer> kept = new TreeSet<Integer>();
 
-  /** How long all of it is */
   private final int end;
 
   /** A stretch between two ticks where nothing goes on over either */

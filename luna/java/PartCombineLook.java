@@ -40,6 +40,7 @@ final class PartCombineLook {
   static void addTo(Event event, Item item, boolean isInVoices, Optional<PartVoice> before) {
     event.changes.startsPart = !item.partVoice.equals(before);
     event.changes.partWords = item.partWords;
+    event.changes.isAlone = item.withoutNumber.isPresent();
     if (!item.partVoice.isPresent()) {
       return;
     }
