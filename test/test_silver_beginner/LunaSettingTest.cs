@@ -4,6 +4,9 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaSettingTest : LunaTranslatorTest
 {
+    const string NeedsQuotes = ": only a single word can be without quotes here, and not one that"
+        + @" is a note: write them in quotes, as in \tempo ""Lento assai""";
+
     private const string NothingPlayed =
         @": nothing is played at this \tempo: a note or rest must follow";
 
@@ -82,7 +85,11 @@ public class LunaSettingTest : LunaTranslatorTest
         @"\tempo 3 = 90 c4",
         @"1:18: duration 3 is not supported: use \longa, \breve, 1, 2, 4, 8, 16, 32,"
             + " 64, 128 or 256")]
-    [TestCase(@"\tempo Allegro c4", "1:18: 'Allegro'" + NotInMusic)]
+    [TestCase(@"\tempo Allegro c4", "C3 Quarter 'Allegro'")]
+    [TestCase(@"\tempo Allegro 4 = 90 c4", "C3 Quarter at 90 Quarter 'Allegro'")]
+    [TestCase(@"\tempo fis c4", "1:18" + NeedsQuotes)]
+    [TestCase(@"\tempo Molto vivace c4", "1:18" + NeedsQuotes)]
+    [TestCase(@"\tempo Poco-Allegro c4", "1:18" + NeedsQuotes)]
     public void Tempos(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

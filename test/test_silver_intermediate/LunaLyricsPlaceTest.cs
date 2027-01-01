@@ -8,6 +8,8 @@ public class LunaLyricsPlaceTest : LunaTranslatorTest
 {
     // What another staff sings has the same places as syllables with lengths of their own
     [TestCase(@"c''4 d'' e'' f''", @"c'2 d'", "la le li lo", "la4 le li lo")]
+    [TestCase(@"c''4 r e''2", @"c'1", @"\set stanza = #""1."" #""la"" -- le",
+        @"\set stanza = ""1."" la2 -- le")]
     [TestCase(@"c''4 r e''2", @"c'1", @"\set stanza = ""1."" la -- le",
         @"\set stanza = ""1."" la2 -- le")]
     [TestCase(@"c''4( d'') e''2", @"r2 c'2", "la le", "la2 le")]

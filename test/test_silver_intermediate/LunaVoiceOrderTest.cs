@@ -41,12 +41,13 @@ public class LunaVoiceOrderTest : LunaTranslatorTest
                 + @" time, like c and cis: write the voices in order here, with the \voiceOne first"));
     }
 
-    // A named voice can have lyrics, which go by where it is written
+    // A named voice can have lyrics, which go by where it is written, so both keep their places
     [Test]
     public void NamedVoiceInAnotherOrder()
     {
         string staff = @"\new Staff << \new Voice = ""a"" { \voiceTwo c'4 }"
             + @" \new Voice { \voiceOne e''4 } >>";
-        Assert.That(TranslateScore(staff), Does.Contain("this is voice 1 of its staff"));
+        Assert.That(TranslateScore(staff), Does.EndWith(
+            "C4 Quarter voice (below) shift 0 with {E5 Quarter voice (above) shift 0}"));
     }
 }

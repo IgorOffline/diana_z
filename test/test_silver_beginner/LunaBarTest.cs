@@ -119,10 +119,18 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"c1 \partial 4 d8 e8[ f]",
         "C3 Whole, D3 Eighth up to Quarter, E3 Eighth [, F3 Eighth ]")]
     [TestCase(
-        @"c1 \partial 1 d1", @"1:14: a \partial must be shorter than a bar, which is 4/4 here")]
+        @"c1 | \partial 2. \time 3/4 d2. | e2. |",
+        "C3 Whole, D3 Half. in 3/4 up to Half., E3 Half.")]
+    // It may be as long as a bar, or longer
+    [TestCase(@"c1 \partial 1 d1 | e1 |", "C3 Whole, D3 Whole up to Whole, E3 Whole")]
+    [TestCase(@"c1 | \partial 1. d1. | e1 |", "C3 Whole, D3 Whole. up to Whole., E3 Whole")]
+    [TestCase(@"c2 \partial 1 d1 | e1 |", "C3 Half, D3 Whole up to Whole, E3 Whole")]
     [TestCase(
-        @"c1 | \partial 2. \time 3/4 d2.",
-        @"1:16: a \partial must be shorter than a bar, which is 3/4 here")]
+        @"c2 \partial 1 d2 | e2",
+        "1:28: bar check failed: this | comes 4/4 into a bar of 6/4")]
+    [TestCase(
+        @"c2 \partial 1 d2 \time 3/4 e2.",
+        @"1:28: a \time must come at the start of a bar: this one comes 4/4 into a bar of 6/4")]
     [TestCase(
         @"c1 \partial 4 \partial 2 d2",
         @"1:25: \partial given twice in one staff, first on line 1")]

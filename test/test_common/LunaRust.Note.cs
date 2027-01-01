@@ -159,6 +159,8 @@ public static partial class LunaRust
         if (marks.Contains(".without_beam()")) slur += " no beam";
         Match beats = beamBeats.Match(marks);
         if (beats.Success) slur += " beamed by " + beats.Groups[1].Value;
+        Match beat = beamBeat.Match(marks);
+        if (beat.Success) slur += " of " + beat.Groups[1].Value;
         if (marks.Contains(".beamed_by_beat()")) slur += " by the beat";
         if (marks.Contains(".with_divided_beam()")) slur += " divided";
         Match held = fermata.Match(marks);

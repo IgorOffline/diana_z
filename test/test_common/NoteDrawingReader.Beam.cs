@@ -57,6 +57,45 @@ public class BeamHeightReader : IDrawingReader
     }
 }
 
+/// <summary>Whether each beam starts and ends at a head or at a rest, or else at nothing</summary>
+public class BeamEndReader : IDrawingReader
+{
+    static readonly string[] rests = { "eighth rest", "sixteenth rest", "thirty-second rest" };
+
+    public string Read(Drawing drawing)
+    {
+        List<string> beams = new List<string>();
+        for (int i = 0; i < drawing.Beams.Count; i++)
+        {
+            string start = At(drawing, drawing.BeamStarts[i]);
+            beams.Add(start + " to " + At(drawing, drawing.BeamEnds[i]));
+        }
+        return string.Join(", ", beams);
+    }
+
+    static string At(Drawing drawing, double x)
+    {
+        foreach (Glyph head in drawing.Glyphs("head"))
+        {
+            if (IsAt(head, x)) return "head";
+        }
+        foreach (string name in rests)
+        {
+            foreach (Glyph rest in drawing.Glyphs(name))
+            {
+                if (IsAt(rest, x)) return "rest";
+            }
+        }
+        return "nothing";
+    }
+
+    // Every glyph of the test's font is 300 wide
+    static bool IsAt(Glyph glyph, double x)
+    {
+        return x > glyph.X - 1 && x < glyph.X + 301;
+    }
+}
+
 /// <summary>On which side of the heads the first beam is</summary>
 public class BeamReader : IDrawingReader
 {

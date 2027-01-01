@@ -104,6 +104,36 @@ public class LastBarReader : IDrawingReader
     }
 }
 
+/// <summary>How far the first small G clef is in front of the last glyph with some name, in staff
+/// spaces</summary>
+public class SmallClefReader : IDrawingReader
+{
+    readonly string name;
+
+    public SmallClefReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> notes = new List<Glyph>(drawing.Glyphs(name));
+        double clef = new List<Glyph>(drawing.Glyphs("small G clef"))[0].X;
+        return Drawing.Spaces(notes[notes.Count - 1].X - clef);
+    }
+}
+
+/// <summary>How many different places from left to right the whole rests have</summary>
+public class RestColumnReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        SortedSet<double> places = new SortedSet<double>();
+        foreach (Glyph rest in drawing.Glyphs("whole rest")) places.Add(Math.Round(rest.X));
+        return places.Count + " columns";
+    }
+}
+
 /// <summary>From left to right, which way the stems of the beamed notes go</summary>
 public class HandStemReader : IDrawingReader
 {

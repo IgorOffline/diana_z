@@ -90,7 +90,7 @@ public partial class NoteDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(new BarWidthReader(), CMajor, "2/4", "r4 f1. r4"),
-            Is.EqualTo("2.9 and 2.9 spaces"));
+            Is.EqualTo("4.1 and 4.1 spaces"));
     }
 
     // A beam is one over the barline too, and a tuplet has one number; when a line ends there each
@@ -411,8 +411,8 @@ public partial class NoteDrawingTest : DrawingTest
                 .Build(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    [TestCase("d4 d d d", "2.7 spaces")]
-    [TestCase(@"\parenthesize dis4 \parenthesize disis d d", "5.7 spaces")]
+    [TestCase("d4 d d d", "2.9 spaces")]
+    [TestCase(@"\parenthesize dis4 \parenthesize disis d d", "4.8 spaces")]
     public void ParenthesesMoveNotesApart(string notes, string expected)
     {
         Assert.That(

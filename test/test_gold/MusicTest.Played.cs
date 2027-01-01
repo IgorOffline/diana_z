@@ -173,6 +173,7 @@ public abstract partial class MusicTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                spacing: NoteSpacing::USUAL,
             }
         }
 

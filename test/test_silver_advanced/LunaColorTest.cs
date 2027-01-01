@@ -19,8 +19,11 @@ public class LunaColorTest : LunaTranslatorTest
         + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
         + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
         + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
-        + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility, or"
-        + @" Score.RehearsalMark.break-align-symbols";
+        + @" Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
+        + @" TrillSpanner.bound-details.right.padding,"
+        + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"
+        + @" Score.RehearsalMark.break-align-symbols, Score.SpacingSpanner.spacing-increment, or"
+        + @" Score.SpacingSpanner.shortest-duration-space";
 
     const string OnlyColor =
         @"write one for the signs from there on, as in \override NoteHead.color = ""red"", up to a"

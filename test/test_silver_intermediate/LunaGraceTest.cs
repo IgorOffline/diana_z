@@ -37,6 +37,14 @@ public class LunaGraceTest : LunaTranslatorTest
         @"\grace d8 r4",
         "1:11: a note or chord must be right after this \\grace: write a \\clef, for example,"
             + " before it, and all its notes in one { }")]
+    // What is set for the next note can be between them, but not what the small notes need as well
+    [TestCase(
+        @"c4 \grace d8 \stemUp e4 \acciaccatura d8 \stemNeutral c4",
+        "C3 Quarter, {D3 Eighth} E3 Quarter stem (above), {/( D3 Eighth} C3 Quarter")]
+    [TestCase(
+        @"c4 \grace d8 \voiceTwo e4",
+        "1:14: a note or chord must be right after this \\grace: write a \\clef, for example,"
+            + " before it, and all its notes in one { }")]
     [TestCase(@"c4 \grace s8 \grace { s16 s } d4", "C3 Quarter, D3 Quarter")]
     [TestCase(@"\grace { s16 d } c4", "{D3 Sixteenth} C3 Quarter")]
     [TestCase(

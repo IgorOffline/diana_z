@@ -123,7 +123,7 @@ public partial class WordDrawingTest : DrawingTest
             Draw(new LeftReader.Builder()
                 .Name("letter A")
                 .Other("quarter stem up")
-                .Build(), CMajor, "4/4", @"c,4^\markup " + markup + " r r2"),
+                .Build(), CMajor, "4/4", @"e,4^\markup " + markup + " r r2"),
             Is.EqualTo(expected));
     }
 

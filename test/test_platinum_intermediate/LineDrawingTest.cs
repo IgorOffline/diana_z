@@ -281,6 +281,24 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new BothStemsReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // The outermost ties of a chord start over or under its heads, or past a stem that is there,
+    // and never on a line of the staff; the others are between the heads
+    [TestCase("<g, d>4~ q r2", "-0.7 at to at, 3.23 beside to at", Description = "stems up")]
+    [TestCase("<f a>4~ q r2", "1.77 at to beside, 4.7 at to at", Description = "stems down")]
+    [TestCase("<g, d>1~ q", "-0.7 at to at, 3.23 at to at", Description = "no stems")]
+    [TestCase(
+        "<g, b, d>4~ q r2",
+        "-0.7 at to at, 0.8 beside to beside, 3.23 beside to at",
+        Description = "three heads")]
+    [TestCase(
+        "<g, a,>4~ q r2",
+        "-0.7 at to at, 1.23 at to at",
+        Description = "heads on both sides of the stem")]
+    public void OuterTiesOfAChordGoAroundIt(string notes, string expected)
+    {
+        Assert.That(Draw(new ChordTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [TestCase("b,2~ b,2", "down", Description = "tie under stems up")]
     [TestCase("f2~ f2", "up", Description = "tie over stems down")]
     public void TiesCurveAwayFromTheStems(string notes, string expected)
@@ -353,7 +371,10 @@ public class LineDrawingTest : DrawingTest
     [TestCase(@"<g,\laissezVibrer b,>4 r r2", "after 2 down")]
     [TestCase(@"<c\laissezVibrer e g\laissezVibrer>4 r r2", "after 3 down, after 3 up")]
     [TestCase(@"r2. <fis\repeatTie ais>4", "after 0 up")]
-    [TestCase(@"<g,~ b,\laissezVibrer>4 <g, c> r2", "after 2 down, after 2 down")]
+    [TestCase(
+        @"<g,~ b,\laissezVibrer>4 <g, c> r2",
+        "after 2 down, after 2 down not clear",
+        Description = "the other tie ends under the next head")]
     public void OpenTiesHaveRoomOfTheirOwn(string notes, string expected)
     {
         Assert.That(Draw(new OpenTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -408,31 +429,33 @@ public class LineDrawingTest : DrawingTest
     // About as many dashes as there is room for, with one at each end; the solid half is one piece
     [TestCase(@"\slurDashed f4( g) r2", "up 0.3 0.3 0.3 0.3, 0 solid")]
     [TestCase(@"\slurDotted f4( g) r2", "up 0.1 0.1 0.1 0.1, 0 solid")]
-    [TestCase(@"\slurHalfDashed f4( g a) r", "up 0.2 0.2 0.2 0.2 0.2 2.7, 0 solid")]
-    [TestCase(@"\slurHalfSolid f4( g a) r", "up 2.7 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\slurHalfDashed f4( g a) r", "up 0.3 0.3 0.3 0.3 0.3 2.9, 0 solid")]
+    [TestCase(@"\slurHalfSolid f4( g a) r", "up 2.9 0.3 0.3 0.3 0.3, 0 solid")]
     [TestCase(@"\slurDashed f4( g) \slurSolid f( g)", "up 0.3 0.3 0.3 0.3, 1 solid")]
     [TestCase(@"\slurDashed f4( g a) r", "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 0 solid")]
     [TestCase(@"\slurDashed b,4( g, b,) r", "down 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 0 solid")]
     [TestCase(
         @"\phrasingSlurDashed f4\( g( a) f\)",
-        "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 1 solid")]
-    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3, 0 solid")]
-    [TestCase(@"\tieDotted b,2~ b,", "down 0.1 0.1 0.1 0.1, 0 solid")]
-    [TestCase(@"\tieDotted f4~ f r2", "up 0.1 0.1 0.1, 0 solid")]
-    [TestCase(@"\tieHalfDashed b,2~ b,", "down 0.4 0.4 1.4, 0 solid")]
-    [TestCase(@"\tieHalfSolid b,2~ b,", "down 1.4 0.4 0.4, 0 solid")]
-    [TestCase(@"\tieDashed <c e>4~ q r2", "down 0.3 0.3, up 0.3 0.3, 0 solid")]
+        "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3, 1 solid")]
+    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\tieDotted b,2~ b,", "down 0.1 0.1 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\tieDotted f4~ f r2", "up 0.1 0.1 0.1 0.1, 0 solid")]
+    [TestCase(@"\tieHalfDashed b,2~ b,", "down 0.3 0.3 0.3 1.7, 0 solid")]
+    [TestCase(@"\tieHalfSolid b,2~ b,", "down 1.7 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\tieDashed <c e>4~ q r2", "down 0.3 0.3 0.3, up 0.3 0.3 0.3 0.3, 0 solid")]
     // Ties to nothing are always solid
     [TestCase(@"\tieDashed b,4\laissezVibrer r b,\repeatTie r", "2 solid")]
     [TestCase(@"\slurDashed \grace f8( g4) r r2", "down 0.4 0.4, 0 solid")]
     [TestCase(@"\slurDashed \acciaccatura f8 g4 r r2", "down 0.4 0.4, 0 solid")]
-    [TestCase(@"\slurDashed <c( e>4 <d) f> r2", "up 0.2 0.2 0.2, 0 solid")]
+    [TestCase(@"\slurDashed <c( e>4 <d) f> r2", "up 0.3 0.3 0.3, 0 solid")]
     // A tied note that a barline cuts, and curves over a line break
-    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3, 0 solid")]
-    [TestCase(@"\slurDashed d1( \break d)", "up 0.3 0.3 0.3 0.3 0.3, up 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(
+        @"\slurDashed d1( \break d)",
+        "up 0.3 0.3 0.3 0.3 0.3 0.3 0.3, up 0.3 0.3 0.3, 0 solid")]
     [TestCase(
         @"\phrasingSlurDotted d1\( \break d\)",
-        "up 0.1 0.1 0.1 0.1 0.1, up 0.1 0.1 0.1, 0 solid")]
+        "up 0.1 0.1 0.1 0.1 0.1 0.1 0.1, up 0.1 0.1 0.1, 0 solid")]
     [TestCase(@"\tieDashed b,1~ \break b,", "down 0.3 0.3 0.3 0.3, down 0.3 0.3 0.3 0.3, 0 solid")]
     public void CurvesCanBeDashedOrDotted(string notes, string expected)
     {

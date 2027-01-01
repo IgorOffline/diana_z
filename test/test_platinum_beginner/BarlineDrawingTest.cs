@@ -516,6 +516,7 @@ public class BarlineDrawingTest : DrawingTest
     [TestCase(@"r1 \partial 4 r4 r1 r1", "4 barline")]
     [TestCase(@"r2 \partial 4 fis4 fis1", "2 sharp")]
     [TestCase(@"r1 \partial 2. d2. r1", "1 half stem down, 0 tie")]
+    [TestCase(@"r1 \partial 1. d1. r1", "1 whole, 1 dot, 0 tie, 3 barline")]
     public void PartialBarEndsEarly_Count(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));

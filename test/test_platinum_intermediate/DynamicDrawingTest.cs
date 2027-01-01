@@ -121,7 +121,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(new DistanceReader(), CMajor, "4/4", @"d4\unaCorda d\treCorde r2"),
-            Is.EqualTo("2.7 spaces"));
+            Is.EqualTo("2.9 spaces"));
     }
 
     [Test]
@@ -286,8 +286,10 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo("1 words, dashes after them, up to p"));
     }
 
-    [TestCase("d4 d d d", "2.7 spaces")]
-    [TestCase(@"d4\decresc d d d\!", "2.7 spaces")]
+    [TestCase("d4 d d d", "2.9 spaces")]
+    [TestCase(@"d4\decresc d d d\!", "2.9 spaces")]
+    [TestCase(@"d4\p\< d d\f d", "2.9 spaces")]
+    [TestCase(@"d4\p\< d\f d d", "3.8 spaces")]
     public void OnlyWhatEndsItIsMovedAwayFromIt_DistanceIn(string notes, string expected)
     {
         Assert.That(Draw(new DistanceReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -413,21 +415,21 @@ public class DynamicDrawingTest : DrawingTest
 
     // Each has a place of its own between the notes, or that of a note in another voice at that
     // moment
-    [TestCase(@"\after 4 \f d2 d", "note, f +2.7, note")]
+    [TestCase(@"\after 4 \f d2 d", "note, f +2.05, note")]
     [TestCase(
         @"\after 4 \f \after 4 \> d2\p d\!",
-        "note, p +0, f +2.7, hairpin +4.3 to +1.2, note")]
-    [TestCase(@"\after 2 \! d1\<", "note, hairpin +0 to +3.45")]
-    [TestCase(@"\after 4 \< \after 2. \! d1", "note, hairpin +2.7 to +5.9")]
-    [TestCase(@"\after 8 \f d4 r r2", "note, f +1.95, note")]
+        "note, p +0, f +2.05, hairpin +4.2 to +1.2, note")]
+    [TestCase(@"\after 2 \! d1\<", "note, hairpin +0 to +2.65")]
+    [TestCase(@"\after 4 \< \after 2. \! d1", "note, hairpin +1.8 to +4")]
+    [TestCase(@"\after 8 \f d4 r r2", "note, f +1.8, note")]
     [TestCase(@"<< { \after 4 \f d'2 d' } \\ { d4 d d d } >>", "note, note, f +0, note, note")]
     [TestCase(
         @"<< { \after 4 \! d'2\< d' } \\ { d4 d d d } >>",
         "note, hairpin +0 to +1.2, note, note, note")]
-    [TestCase(@"<< { \after 4 \! d'2\< d' } \\ { d2 d } >>", "note, hairpin +0 to +3.2, note")]
-    [TestCase(@"d4 \after 4 \f d2.", "note, note, f +4.2")]
-    [TestCase(@"d2. \after 8 \f d4 d1\p", "note, note, f +1.95, note, p +0")]
-    [TestCase(@"\tiny \after 4 \f d2 d", "note, f +2.58, note")]
+    [TestCase(@"<< { \after 4 \! d'2\< d' } \\ { d2 d } >>", "note, hairpin +0 to +2.2, note")]
+    [TestCase(@"d4 \after 4 \f d2.", "note, note, f +3.3")]
+    [TestCase(@"d2. \after 8 \f d4 d1\p", "note, note, f +1.8, note, p +0")]
+    [TestCase(@"\tiny \after 4 \f d2 d", "note, f +1.93, note")]
     public void DynamicWhileANoteGoesOn(string notes, string expected)
     {
         Assert.That(Draw(new LaterReader(), CMajor, "4/4", notes), Is.EqualTo(expected));

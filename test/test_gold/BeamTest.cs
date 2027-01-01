@@ -15,6 +15,19 @@ public class BeamTest : MusicTest
     // Eighths still share a beam for half a bar in 4/4, and for a whole one in 3/4
     [TestCase("4/4", @"\set Timing.beatStructure = 1,1,1,1 d8 d d d d2", "d8[ d8 d8 d8] d2")]
     [TestCase("3/4", @"\set Timing.beatStructure = 1,2 d8 d d d d d", "d8[ d8 d8 d8 d8 d8]")]
+    // The beats can be shorter than those of the time signature
+    [TestCase(
+        "2/2",
+        @"\set Timing.beatBase = #1/8 \set Timing.beatStructure = 3,3,2 \repeat unfold 8 d8",
+        "d8[ d8 d8] d8[ d8 d8] d8[ d8]")]
+    [TestCase(
+        "2/4",
+        @"\set Timing.beatBase = #1/16 \set Timing.beatStructure = 3,5 \repeat unfold 8 d16",
+        "d16[ d16 d16] d16[ d16 d16 d16 d16]")]
+    [TestCase(
+        "4/4",
+        @"\set Timing.beatBase = #1/8 \set Timing.beatStructure = 3,3,2 \repeat unfold 8 d8",
+        "d8[ d8 d8 d8] d8[ d8 d8 d8]")]
     // Until this says otherwise
     [TestCase("4/4", @"\set Timing.beamExceptions = #'() d8 d d d d2", "d8[ d8] d8[ d8] d2")]
     [TestCase(

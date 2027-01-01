@@ -19,6 +19,24 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
             Is.EqualTo(InC + "C3 Whole\n" + Signs + expected));
     }
 
+    // Rests are not drawn there either
+    [Test]
+    public void RestsAmongDynamicsAreSkips()
+    {
+        string[] both = TranslateTwo(
+            @"\new Staff { c1 } \new Dynamics { r4\p r8 r\f r2 }",
+            @"\new Staff { c1 } \new Dynamics { s4\p s8 s\f s2 }");
+        Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("Event::"));
+    }
+
+    [Test]
+    public void AWholeBarRestIsNoDynamic()
+    {
+        Assert.That(
+            TranslateScore(@"\new Staff { c1 } \new Dynamics { R1 }"),
+            Does.Contain(@"a \new Dynamics has only skips"));
+    }
+
     // Words there are italic, unless they say something else
     [TestCase(@"s1^""dolce""", true)]
     [TestCase(@"s1^\markup \upright ""dolce""", false)]
@@ -33,9 +51,6 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
     [TestCase(
         "c1",
         @"1:46: a \new Dynamics has only skips, as in \new Dynamics { s2\p s2\f }, not c")]
-    [TestCase(
-        "r1",
-        @"1:46: a \new Dynamics has only skips, as in \new Dynamics { s2\p s2\f }, not r")]
     [TestCase(
         @"\key g \major s1",
         @"1:46: a \new Dynamics cannot have a \key: write it in the music of a staff")]

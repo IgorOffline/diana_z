@@ -92,8 +92,10 @@ public class LunaHashValueTest : LunaTranslatorTest
     [TestCase(@"\tag #'(3  4) c4", "1:16: this #'(3 4)" + Misplaced)]
     [TestCase(
         @"c4\shape #'((0 . 0) (0 . 1)) Slur ( d)",
-        @"1:13: a \shape is not supported: leave it out, as Luna finds the shape of each slur and"
-            + " tie by itself")]
+        @"1:13: a \shape needs four points and the name of a curve, as in"
+            + @" \shape #'((0 . 0) (0 . 1) (0 . 1) (0 . 0)) Slur: how far to the right and up its"
+            + " start, the two points that pull it away from the notes and its end move, in spaces"
+            + " between staff lines")]
     [TestCase(
         @"\keepWithTag #'(a b) { \tag #'a c4 }",
         @"1:24: no music in this file has this tag: write \tag ""b"" in front of what it is for,"
