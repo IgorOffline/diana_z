@@ -66,7 +66,6 @@ impl DrawnSign {
         }
     }
 
-    /// The same for a fermata on this side
     pub(super) fn of_fermata(fermata: Fermata, side: Side) -> Option<DrawnSign> {
         match fermata {
             Fermata::VeryShort => Some(DrawnSign::VeryShortFermata(side)),

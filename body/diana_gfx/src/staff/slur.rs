@@ -3,7 +3,7 @@
 mod end;
 
 use super::ink::Ink;
-use diana_music::{CurveStyle, Fermata, Grace, Side, Sign};
+use diana_music::{CurveStyle, Event, Fermata, Grace, Side, Sign};
 
 use super::System;
 use super::canvas::{Canvas, Curve};
@@ -37,13 +37,49 @@ pub(super) fn ends_at_one_of(sign: Sign, grace: Option<&Grace>) -> bool {
     })
 }
 
+/// Which slur it is; a double one has a second curve under the notes, with the same sign
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct SlurName {
+    pub(super) sign: Sign,
+    pub(super) is_second: bool,
+}
+
+impl SlurName {
+    /// Those of the slur with this sign that starts at this event: one, or two for a double one
+    pub(super) fn all_at(event: &Event, sign: Sign) -> Vec<SlurName> {
+        let mut names = vec![SlurName {
+            sign,
+            is_second: false,
+        }];
+        if event.has_double_slur(sign) {
+            names.push(SlurName {
+                sign,
+                is_second: true,
+            });
+        }
+        names
+    }
+
+    /// The side of each curve of a double slur, whatever the music says; None for any other one
+    pub(super) fn own_side(&self, event: &Event) -> Option<Side> {
+        if !event.has_double_slur(self.sign) {
+            return None;
+        }
+        Some(if self.is_second {
+            Side::Below
+        } else {
+            Side::Above
+        })
+    }
+}
+
 /// The notes that this slur can go over, from left to right, with the small ones in front of each
 /// event and at its end
-fn slur_notes(sign: Sign, events: &[EventBox]) -> Vec<SlurNote> {
+fn slur_notes(name: SlurName, events: &[EventBox]) -> Vec<SlurNote> {
     let mut notes: Vec<SlurNote> = Vec::new();
     for (index, event) in events.iter().enumerate() {
         for (place, small) in event.grace_notes.iter().enumerate() {
-            notes.push(small_note(sign, index, event, small, Place::InFront(place)));
+            notes.push(small_note(name, index, event, small, Place::InFront(place)));
         }
         notes.push(SlurNote {
             index,
@@ -52,10 +88,10 @@ fn slur_notes(sign: Sign, events: &[EventBox]) -> Vec<SlurNote> {
             is_side_free: false,
             staff: event.staff,
             voice_side: event.side,
-            starts: start_of(sign, event),
-            ends: event.slur_ends.contains(&sign),
-            start_head: event.slur_heads.start(sign),
-            end_head: event.slur_heads.end(sign),
+            starts: start_of(name, event),
+            ends: event.slur_ends.contains(&name.sign),
+            start_head: event.slur_heads.start(name.sign),
+            end_head: event.slur_heads.end(name.sign),
             left: event.left,
             right: event.right,
             low: event.low,
@@ -63,11 +99,11 @@ fn slur_notes(sign: Sign, events: &[EventBox]) -> Vec<SlurNote> {
             fermata: event.fermata,
         });
         for (place, small) in event.small_notes.iter().enumerate() {
-            notes.push(small_note(sign, index, event, small, Place::AtEnd(place)));
+            notes.push(small_note(name, index, event, small, Place::AtEnd(place)));
         }
     }
     // Slurs that start at small notes are below, but phrasing slurs only when all stems go up
-    if sign.is_phrase() {
+    if name.sign.is_phrase() {
         for index in 0..notes.len() {
             if notes[index].is_side_free
                 && has_stem_down(&notes[index..])
@@ -80,11 +116,11 @@ fn slur_notes(sign: Sign, events: &[EventBox]) -> Vec<SlurNote> {
     notes
 }
 
-fn start_of(sign: Sign, event: &EventBox) -> Option<OpenSlur> {
+fn start_of(name: SlurName, event: &EventBox) -> Option<OpenSlur> {
     event
         .slur_starts
         .iter()
-        .find(|slur| slur.sign == sign)
+        .find(|slur| slur.name == name)
         .copied()
 }
 
@@ -102,16 +138,20 @@ fn has_stem_down(notes: &[SlurNote]) -> bool {
     false
 }
 
-/// One of the small notes of this event
 fn small_note(
-    sign: Sign,
+    name: SlurName,
     index: usize,
     event: &EventBox,
     small: &SmallNote,
     place: Place,
 ) -> SlurNote {
-    let starts = small.event.slur_starts().contains(&sign);
-    let side = small.event.side(sign).or(event.side);
+    let sign = name.sign;
+    let starts = small.event.slur_starts().contains(&sign)
+        && SlurName::all_at(&small.event, sign).contains(&name);
+    let side = name
+        .own_side(&small.event)
+        .or(small.event.side(sign))
+        .or(event.side);
     SlurNote {
         index,
         place,
@@ -120,7 +160,7 @@ fn small_note(
         staff: event.staff,
         voice_side: event.side,
         starts: starts.then_some(OpenSlur {
-            sign,
+            name,
             side: side.unwrap_or(Side::Below),
             style: small.event.curve_style(sign),
             ink: Ink::PLAIN,
@@ -153,9 +193,7 @@ struct SlurNote {
     /// Whether nothing says which side the slur that starts here is on
     is_side_free: bool,
     staff: usize,
-    /// The side of its voice; None where it is the only one
     voice_side: Option<Side>,
-    /// The slur that starts here; None when none does
     starts: Option<OpenSlur>,
     ends: bool,
     /// The heads that they start and end at, inside a chord
@@ -199,8 +237,7 @@ impl SlurNote {
 /// A slur that has started: which side it is on, and how it is drawn, also in the next system
 #[derive(Clone, Copy)]
 pub(super) struct OpenSlur {
-    /// Slur, Phrase, or one with a label
-    pub(super) sign: Sign,
+    pub(super) name: SlurName,
     pub(super) side: Side,
     pub(super) style: CurveStyle,
     pub(super) ink: Ink,
@@ -261,15 +298,15 @@ pub(super) fn slurs(
     around: &[Vec<ChangeBox>],
     slurs: SlurGroup,
 ) -> Vec<OpenSlur> {
-    let mut signs: Vec<Sign> = Vec::new();
-    for sign in signs_in(events, slurs.open) {
-        if sign.is_phrase() == slurs.is_phrase && !signs.contains(&sign) {
-            signs.push(sign);
+    let mut names: Vec<SlurName> = Vec::new();
+    for name in names_in(events, slurs.open) {
+        if name.sign.is_phrase() == slurs.is_phrase && !names.contains(&name) {
+            names.push(name);
         }
     }
     let mut left: Vec<Span> = Vec::new();
-    for sign in signs {
-        left.extend(spans(sign, &slur_notes(sign, events), slurs.open));
+    for name in names {
+        left.extend(spans(name, &slur_notes(name, events), slurs.open));
     }
     let mut open: Vec<OpenSlur> = Vec::new();
     for span in &left {
@@ -287,7 +324,7 @@ pub(super) fn slurs(
         let mut reached: Vec<(SlurNote, f32)> = Vec::new();
         let mut curves: Vec<(Vec<SlurNote>, Curve)> = Vec::new();
         for (index, span) in left.iter().enumerate() {
-            let notes = slur_notes(span.slur.sign, events);
+            let notes = slur_notes(span.slur.name, events);
             if is_around_another(index, &left, notes.len()) {
                 later.push(*span);
                 continue;
@@ -347,31 +384,35 @@ fn nearest(joined: &[SlurNote], x: f32) -> usize {
 }
 
 /// Those that start, end or go on here, some more than once
-fn signs_in(events: &[EventBox], open: &[OpenSlur]) -> Vec<Sign> {
-    let mut signs: Vec<Sign> = Vec::new();
+fn names_in(events: &[EventBox], open: &[OpenSlur]) -> Vec<SlurName> {
+    let mut names: Vec<SlurName> = Vec::new();
     for slur in open {
-        signs.push(slur.sign);
+        names.push(slur.name);
     }
     for event in events {
         for small in &event.grace_notes {
-            signs.extend(small.event.slur_starts());
+            for sign in small.event.slur_starts() {
+                names.extend(SlurName::all_at(&small.event, sign));
+            }
         }
         for slur in &event.slur_starts {
-            signs.push(slur.sign);
+            names.push(slur.name);
         }
         for small in &event.small_notes {
-            signs.extend(small.event.slur_starts());
+            for sign in small.event.slur_starts() {
+                names.extend(SlurName::all_at(&small.event, sign));
+            }
         }
     }
-    signs
+    names
 }
 
-/// Where the slurs with this sign start and end, from left to right
-fn spans(sign: Sign, notes: &[SlurNote], open: &[OpenSlur]) -> Vec<Span> {
+/// Where the slurs with this name start and end, from left to right
+fn spans(name: SlurName, notes: &[SlurNote], open: &[OpenSlur]) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     let mut last: Option<Span> = None;
     for &slur in open {
-        if slur.sign == sign {
+        if slur.name == name {
             last = Some(Span {
                 slur,
                 start: None,

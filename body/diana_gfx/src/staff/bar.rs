@@ -13,7 +13,6 @@ use super::layout::Layout;
 use super::lyrics::SungBox;
 use super::note::Spot;
 use super::part::Part;
-use super::repeat::RepeatSign;
 use super::staff_lines::ColumnFront;
 use super::system::{System, columns};
 use super::voice::make_room_for_visitors;
@@ -43,11 +42,12 @@ impl Engraver {
             return Some(x);
         }
         if let Some(&sign) = system.repeat_signs.get(&tick) {
-            let sign = RepeatSign {
-                ends: sign.ends,
-                starts: sign.starts && !ends_system,
+            let sign = if ends_system {
+                sign.at_line_end()
+            } else {
+                Some(sign)
             };
-            if sign.ends || sign.starts {
+            if let Some(sign) = sign {
                 return self.repeat_sign(canvas, system, sign, &looks, x);
             }
         }
@@ -146,7 +146,7 @@ impl Engraver {
                     let left = x;
                     x = self.time_signature(canvas, system, time, start, left)?;
                     if x > left {
-                        places.times.push(left);
+                        places.times.insert(start, left);
                     }
                 }
             }
@@ -258,7 +258,8 @@ impl Engraver {
                     }
                     if layout.placed.event.fills_bar() {
                         let head = self.width(smufl::NOTEHEAD_BLACK)?;
-                        part.sung.extend(SungBox::of(&layout.placed.event, x, head));
+                        part.sung
+                            .push(SungBox::of_bar_rest(&layout.placed, x, head));
                         has_many_rests |= layout.placed.event.bar_count() > 1;
                         advance =
                             advance.max(self.bar_rest_width(system.lines, &layout.placed.event)?);
@@ -318,7 +319,10 @@ impl Engraver {
             }
             let is_last = index == columns.len() - 1;
             let next = if is_last { bar.end } else { columns[index + 1] };
-            let least = marks_end + MIN_GAP * space;
+            let mut least = marks_end + MIN_GAP * space;
+            for span in &system.hairpin_spans {
+                least = least.max(span.share(start, next) * space);
+            }
             x += (advance + system.stretch * gap(next - start) * space).max(least);
             // Other notes may stand over a word such as cresc., but not what ends it
             for part in parts.iter() {

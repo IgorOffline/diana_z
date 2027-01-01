@@ -4,24 +4,26 @@ use std::slice;
 
 use super::ink::Ink;
 use diana_music::{
-    Event, HeadShape, Omission, Pedal, Pitch, ShownAccidental, Side, Technique, TremoloPlace,
+    Event, HeadShape, HeadSide, Omission, Pedal, Pitch, ShownAccidental, Side, Technique,
+    TremoloPlace,
 };
 
 use super::accidental::AccidentalMemory;
-use super::arpeggio::{arpeggio_room, schleifer_room};
+use super::arpeggio::{ArpeggioPlace, schleifer_room};
 use super::beam::STEM_THICKNESS;
 use super::bend::BEND_ROOM;
+use super::beside::BesideGroup;
 use super::canvas::Canvas;
 use super::chord_name::LabelReach;
-use super::dynamic::HairpinStyle;
 use super::grace::GraceLayout;
+use super::hairpin_style::HairpinStyle;
 use super::line::{LineGroup, Reading, staff_position};
 use super::note::{Spot, dot_positions};
 use super::other_pedal::{PedalMove, PedalReach};
+use super::outer_mark::OuterMark;
 use super::outer_mark::fermata_reach;
 use super::pedal::pedal_glyphs;
 use super::placed::{PlacedEvent, has_stems_up};
-use super::pluck::PluckGroup;
 use super::rest::rest_position;
 use super::size::scale_of;
 use super::slide::SLIDE_ROOM;
@@ -38,9 +40,20 @@ const WHOLE_TREMOLO_ROOM: f32 = 3.0;
 const ACCIDENTAL_GAP: f32 = 0.2;
 const PARENTHESIS_GAP: f32 = 0.15;
 /// Between a natural and the accidental after it
-const NATURAL_GAP: f32 = 0.1;
+pub(super) const NATURAL_GAP: f32 = 0.1;
 /// Accidentals this many staff positions apart fit above each other
 pub(super) const ACCIDENTAL_HEIGHT: i32 = 6;
+
+/// The heads of a note or chord and its accidentals
+pub(super) struct HeadGroup {
+    pub(super) heads: Vec<Head>,
+    /// Those in front of the heads
+    pub(super) signs: Vec<Sign>,
+    /// Those over or under the staff
+    pub(super) outside: Vec<OuterMark>,
+    /// How far the heads and the signs reach to the left of its column
+    pub(super) room: f32,
+}
 
 /// One event of a part, ready to be drawn
 pub(super) struct Layout {
@@ -48,6 +61,8 @@ pub(super) struct Layout {
     /// From the lowest to the highest: one for a note, more for a chord, none for a rest
     pub(super) heads: Vec<Head>,
     pub(super) signs: Vec<Sign>,
+    /// Those over or under the staff in place of in front of the heads
+    pub(super) outside: Vec<OuterMark>,
     pub(super) stem_up: bool,
     /// From the column to the note, with its stem: 0 unless it makes room for another voice
     pub(super) x: f32,
@@ -56,16 +71,20 @@ pub(super) struct Layout {
     /// The staff positions of its dots, and how far to the right of the note they may start
     pub(super) dots: Vec<i32>,
     pub(super) dots_left: f32,
-    /// The letters after its heads for the fingers that pluck them
-    pub(super) plucks: PluckGroup,
+    /// The fingers, strings and letters in front of its accidentals, and those after its dots
+    pub(super) before: BesideGroup,
+    pub(super) after: BesideGroup,
     /// How far its heads reach to the right, with their dots, parentheses and flag
     pub(super) heads_end: f32,
     /// The second note of a trill that starts here; None without one
     pub(super) trill_head: Option<TrillHead>,
-    /// How far its heads and accidentals reach to the left of its column
+    /// How far its heads, its accidentals and the fingers in front of these reach to the left of
+    /// its column
     pub(super) reach: f32,
     /// None when no grace notes are in front of it, or until these have their places
     pub(super) grace: Option<GraceLayout>,
+    /// None without one, or in front of a rest
+    pub(super) arpeggio: Option<ArpeggioPlace>,
     /// Between these, those of the other voices included, and its arpeggio or its open ties from
     /// before: 0 unless those of another voice are there
     pub(super) front_gap: f32,
@@ -85,7 +104,6 @@ pub(super) struct Layout {
     pub(super) verse_numbers: Option<f32>,
     /// How far its syllables reach to the right, with those it holds on
     pub(super) lyrics_right: f32,
-    /// Its chord name and grid
     pub(super) labels: Vec<LabelReach>,
 }
 
@@ -104,7 +122,6 @@ pub(super) struct Head {
 
 pub(super) struct Sign {
     pub(super) glyph: char,
-    /// There is a natural in front of it
     pub(super) has_natural: bool,
     pub(super) has_parentheses: bool,
     /// Smaller than 1 in front of a small note
@@ -142,7 +159,12 @@ impl Engraver {
         let scale = scale_of(&placed.event);
         let head = self.head_width(&placed.event)?;
         let before = written.clone();
-        let (heads, signs, mut room) = self.heads_and_signs(
+        let HeadGroup {
+            heads,
+            signs,
+            outside,
+            mut room,
+        } = self.heads_and_signs(
             lines,
             &placed.event,
             reading,
@@ -151,10 +173,13 @@ impl Engraver {
             written,
         )?;
         let trill = trill_sign(&placed.event, reading, &before, written);
+        let before_heads = self.beside(lines, &placed.event, &heads, HeadSide::Left, room)?;
+        room = room.max(before_heads.end);
         let reach = room;
         room += scale * schleifer_room(&placed.event) * lines.space;
-        if let Some(shape) = placed.event.arpeggio() {
-            room += scale * arpeggio_room(shape) * lines.space;
+        let arpeggio = ArpeggioPlace::of(&placed.event, &heads, scale);
+        if let Some(place) = arpeggio {
+            room += place.room() * lines.space;
         }
         // The second half of a tie from the line before goes in front of the accidentals too
         let has_half_tie = written.starts_line() && !placed.tied_in.is_empty();
@@ -182,8 +207,8 @@ impl Engraver {
         if let Some(hairpin) = HairpinStyle::of(&placed.event) {
             let end = marks_end + self.hairpin_room(lines, hairpin, scale)?;
             match hairpin {
-                HairpinStyle::Wedge(_) => marks_end = end,
-                HairpinStyle::Word(_) => word_end = Some(end),
+                HairpinStyle::Wedge { .. } => marks_end = end,
+                HairpinStyle::Word { .. } => word_end = Some(end),
             }
         }
         let pedal = pedal_glyphs(&placed.event);
@@ -229,11 +254,11 @@ impl Engraver {
         if stem_up && flag_width > 0.0 {
             letters_start = letters_start.max(head + flag_width);
         }
-        let plucks = self.plucks(lines, &placed.event, &heads, letters_start)?;
-        let mut signs_end = plucks.end;
+        let after = self.beside(lines, &placed.event, &heads, HeadSide::Right, letters_start)?;
+        let mut signs_end = after.end;
         let mut trill_head: Option<TrillHead> = None;
         if let Some((position, glyph)) = trill {
-            let from = letters_start.max(plucks.end);
+            let from = letters_start.max(after.end);
             let trill = self.trill_head(lines, position, glyph, from, scale)?;
             signs_end = trill.end();
             trill_head = Some(trill);
@@ -310,14 +335,17 @@ impl Engraver {
                 dot_positions(&heads)
             },
             dots_left,
-            plucks,
+            before: before_heads,
+            after,
             heads_end: letters_start,
             trill_head,
             front_gap: 0.0,
+            arpeggio,
             reach,
             placed,
             heads,
             signs,
+            outside,
             grace: None,
             stem_up,
             front,
@@ -343,8 +371,8 @@ impl Engraver {
         }
     }
 
-    /// The heads of the event on its stem, the accidentals in front of them, and how far these
-    /// reach to the left of its column; `tied_in` are the pitches that a tie holds on
+    /// The heads of the event on its stem, with the accidentals; `tied_in` are the pitches that a
+    /// tie holds on
     pub(super) fn heads_and_signs(
         &self,
         lines: LineGroup,
@@ -353,7 +381,7 @@ impl Engraver {
         stem_up: bool,
         tied_in: &[Pitch],
         written: &mut AccidentalMemory,
-    ) -> Option<(Vec<Head>, Vec<Sign>, f32)> {
+    ) -> Option<HeadGroup> {
         let mut pitches: Vec<Pitch> = event.pitches().to_vec();
         pitches.sort_by_key(|pitch| {
             (
@@ -374,6 +402,7 @@ impl Engraver {
             left = left.max(-head.x);
         }
         let mut signs: Vec<Sign> = Vec::new();
+        let mut outside: Vec<OuterMark> = Vec::new();
         let mut seen: Vec<Pitch> = Vec::new();
         for &pitch in &pitches {
             // Later notes go by those that can be seen
@@ -386,6 +415,13 @@ impl Engraver {
             if reading.has_pitches()
                 && let Some(sign) = written.next(pitch, is_tied_in, shown.is_some())
             {
+                if event.has_accidentals_outside() {
+                    outside.push(OuterMark::Accidental {
+                        glyph: sign.glyph,
+                        has_natural: sign.has_natural,
+                    });
+                    continue;
+                }
                 let has_parentheses =
                     sign.has_parentheses || shown.is_some_and(|shown| shown.has_parentheses);
                 if event.omits(Omission::Accidental) && !has_parentheses {
@@ -410,7 +446,12 @@ impl Engraver {
         written.hear(&seen, tied_in, event.ticks());
         let room = self.place_signs(lines, &mut signs, left)?;
         let room = room.max(self.parentheses_reach(lines, event, &heads, &signs)?);
-        Some((heads, signs, room))
+        Some(HeadGroup {
+            heads,
+            signs,
+            outside,
+            room,
+        })
     }
 
     /// Puts the accidentals in columns to the left of the heads, which reach `left` that way:
@@ -534,6 +575,7 @@ fn heads(
             ink: Ink {
                 is_hidden: event.hides_head(pitch) || event.omits(Omission::NoteHead),
                 color: event.head_color(pitch),
+                offset: event.offset(Omission::NoteHead),
             },
             position: staff_position(reading, pitch),
             x: 0.0,

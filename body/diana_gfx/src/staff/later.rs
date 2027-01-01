@@ -3,8 +3,8 @@
 use super::ink::Ink;
 use diana_music::{Event, Later, Omission, Sign};
 
-use super::dynamic::HairpinStyle;
 use super::event_box::SmallSign;
+use super::hairpin_style::HairpinStyle;
 use super::line::LineGroup;
 use super::lyrics::SungBox;
 use super::part::{Part, Voice};
@@ -40,7 +40,7 @@ impl LaterLayout {
 
     /// Its syllables when the column is at `x`; None without any
     pub(super) fn sung(&self, x: f32) -> Option<SungBox> {
-        SungBox::of(&self.marks, x, self.head)
+        SungBox::later(&self.marks, x, self.head)
     }
 
     /// The same for the row of dynamics, when the column is at `x`; a hairpin ends at `right`,
@@ -53,6 +53,7 @@ impl LaterLayout {
             right,
             dynamic: self.marks.dynamic(),
             dynamic_side: self.marks.side(Sign::Dynamic),
+            dynamic_padding: self.marks.dynamic_padding(),
             dynamic_ink: Ink::of(&self.marks, Omission::DynamicText),
             hairpin: HairpinStyle::of(&self.marks),
             hairpin_ink: Ink::of(&self.marks, Omission::Hairpin),
@@ -117,8 +118,8 @@ impl Engraver {
             if let Some(hairpin) = HairpinStyle::of(&later.marks) {
                 let end = dynamic_end + self.hairpin_room(lines, hairpin, scale)?;
                 match hairpin {
-                    HairpinStyle::Wedge(_) => layout.marks_end = layout.marks_end.max(end),
-                    HairpinStyle::Word(_) => layout.word_end = Some(end),
+                    HairpinStyle::Wedge { .. } => layout.marks_end = layout.marks_end.max(end),
+                    HairpinStyle::Word { .. } => layout.word_end = Some(end),
                 }
             }
             layouts.push(layout);

@@ -186,7 +186,6 @@ pub(super) fn beside(joined: &[SlurNote], graces: &[Vec<ChangeBox>]) -> Vec<Chan
     beside
 }
 
-/// Where the slur is at each of the notes it joins, with these notes
 pub(super) fn reach(lines: LineGroup, joined: &[SlurNote], curve: &Curve) -> Vec<(SlurNote, f32)> {
     let mut heights: Vec<(SlurNote, f32)> = Vec::new();
     for event in joined {

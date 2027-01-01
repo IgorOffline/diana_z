@@ -12,7 +12,7 @@ use diana_music::{
 use super::beam::BeamRole;
 use super::line::{PlaceOnLines, Reading, staff_position};
 use super::place::STAFF_DISTANCE;
-use super::slur::{OpenSlur, ends_at_one_of};
+use super::slur::{OpenSlur, SlurName, ends_at_one_of};
 
 /// The beams of a group on two staves are between them when its nearest notes there are at least
 /// this many staff positions apart
@@ -256,8 +256,11 @@ impl Placed {
 /// that voice, unless the music says where they are; so are the fingers of a chord, which would be
 /// on both sides of it otherwise, in the way of the other voices
 pub(super) fn with_signs_on(event: &Event, side: Side) -> Event {
-    let mut signs = vec![Sign::Stem, Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
-    signs.extend([Sign::Phrase, Sign::TrillLine]);
+    let mut signs = vec![Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
+    signs.extend([Sign::Phrase, Sign::TrillLine, Sign::Accidental]);
+    if !event.has_free_stem() {
+        signs.push(Sign::Stem);
+    }
     signs.extend(event.slur_starts());
     for &articulation in event.articulations() {
         signs.push(Sign::Articulation(articulation));
@@ -471,7 +474,6 @@ fn gap_between_staves(run: &Run, group: Range<usize>) -> Option<i32> {
     Some(gap)
 }
 
-/// For each event the slurs that start there
 fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<OpenSlur>> {
     let mut signs: Vec<Sign> = Vec::new();
     for event in &run.events {
@@ -486,19 +488,19 @@ fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<Op
         for (index, side) in slur_sides(run, roles, middle, sign).iter().enumerate() {
             if let &Some(side) = side {
                 let event = &run.events[index];
-                starts[index].push(OpenSlur {
-                    sign,
-                    side,
-                    style: event.curve_style(sign),
-                    ink: Ink::of(
-                        event,
-                        if sign.is_phrase() {
-                            Omission::PhrasingSlur
-                        } else {
-                            Omission::Slur
-                        },
-                    ),
-                });
+                let kind = if sign.is_phrase() {
+                    Omission::PhrasingSlur
+                } else {
+                    Omission::Slur
+                };
+                for name in SlurName::all_at(event, sign) {
+                    starts[index].push(OpenSlur {
+                        name,
+                        side: name.own_side(event).unwrap_or(side),
+                        style: event.curve_style(sign),
+                        ink: Ink::of(event, kind),
+                    });
+                }
             }
         }
     }

@@ -1,7 +1,6 @@
 /// A sign that plays the music right before it again
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Again {
-    /// How long the sign lasts
     pub ticks: u32,
     /// How long the music is that is played again: twice as long for a sign over two equal bars
     pub pass_ticks: u32,

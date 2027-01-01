@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use diana_music::Mark;
+use diana_music::{Event, HeadSide, TimeMark};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, highest};
+use super::ink::Ink;
 use super::part::all_events;
 use super::text::TextSpace;
 use super::{Part, PlaceMap, System};
@@ -36,13 +37,18 @@ impl Engraver {
         };
         let top = system.top();
         let mut reach = system.barline_top(top);
-        for (tick, mark) in marks(parts, system) {
-            let words = mark.parts();
+        for (tick, event) in marks(parts, system) {
+            let words = event.mark()?.parts();
             let at_zero = self.parts(&mut Canvas::new(), &words, 0.0, 0.0, measure)?;
-            let left = centered(system, places, tick, at_zero.right);
+            let left = mark_left(system, places, tick, &event, at_zero.right);
             let right = left + at_zero.right;
             let low = free_height(system, &parts[top], places, tick, left, right);
+            let before = canvas.dip(Ink {
+                offset: event.mark_offset(),
+                ..Ink::PLAIN
+            });
             let drawn = self.parts(canvas, &words, left, low - at_zero.low, measure)?;
+            canvas.dip(before);
             parts[top].changes.push(ChangeBox {
                 left,
                 right,
@@ -55,13 +61,38 @@ impl Engraver {
     }
 }
 
+/// Where the mark of this event starts, which is this wide, but not in front of the staff
+fn mark_left(system: &System, places: &PlaceMap, tick: u32, event: &Event, width: f32) -> f32 {
+    if let Some(place) = event.time_mark()
+        && let Some(&time) = places.times.get(&tick)
+    {
+        let left = match place {
+            TimeMark::Before => time - width,
+            TimeMark::Over => time - width / 2.0,
+            TimeMark::From => time,
+        };
+        return left.max(0.0);
+    }
+    match (middle(system, places, tick), event.mark_side()) {
+        (Some(middle), Some(HeadSide::Left)) => (middle - width).max(0.0),
+        (Some(middle), Some(HeadSide::Right)) => middle,
+        _ => centered(system, places, tick, width),
+    }
+}
+
 /// Where something this wide starts, so that it is in the middle of the barline or the start of the
 /// note at this tick, but not in front of the staff
 pub(super) fn centered(system: &System, places: &PlaceMap, tick: u32, width: f32) -> f32 {
-    match places.edges.get(&tick) {
-        Some(edge) if tick > system.start => ((edge.left + edge.right - width) / 2.0).max(0.0),
-        _ => 0.0,
+    match middle(system, places, tick) {
+        Some(middle) => (middle - width / 2.0).max(0.0),
+        None => 0.0,
     }
+}
+
+/// The middle of that barline or note start; None at the start of the system
+fn middle(system: &System, places: &PlaceMap, tick: u32) -> Option<f32> {
+    let edge = places.edges.get(&tick).filter(|_| tick > system.start)?;
+    Some((edge.left + edge.right) / 2.0)
 }
 
 /// The height from which on there is nothing over the top staff between `left` and `right`
@@ -83,14 +114,12 @@ pub(super) fn free_height(
     under + CLEARANCE * space
 }
 
-/// The marks of all parts by their ticks, those at the same tick only once
-fn marks(parts: &[Part], system: &System) -> BTreeMap<u32, Mark> {
-    let mut marks: BTreeMap<u32, Mark> = BTreeMap::new();
+/// The events with the marks of all parts by their ticks, those at the same tick only once
+fn marks(parts: &[Part], system: &System) -> BTreeMap<u32, Event> {
+    let mut marks: BTreeMap<u32, Event> = BTreeMap::new();
     for (tick, placed) in all_events(parts) {
-        if (system.start..system.end).contains(&tick)
-            && let Some(mark) = placed.event.mark()
-        {
-            marks.insert(tick, mark.clone());
+        if (system.start..system.end).contains(&tick) && placed.event.mark().is_some() {
+            marks.insert(tick, placed.event.clone());
         }
     }
     marks

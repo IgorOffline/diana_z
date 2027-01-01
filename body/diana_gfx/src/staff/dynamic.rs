@@ -3,13 +3,15 @@
 
 use super::ink::Ink;
 use diana_glyph_spi::Bounds;
-use diana_music::{Dynamic, Event, Hairpin, HairpinWord, Side};
+use diana_music::{Dynamic, Hairpin, HairpinWord, LineStyle, Side};
 
 use super::System;
 use super::canvas::{Canvas, Wedge};
 use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
+use super::hairpin_room::HAIRPIN_GAP;
+use super::hairpin_style::HairpinStyle;
 use super::line::LineGroup;
-use super::text::{TextBox, text};
+use super::text::text;
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: from the bottom line of the staff down to the line the letters stand on;
@@ -22,11 +24,8 @@ const CLEARANCE: f32 = 0.4;
 const HAIRPIN_MIDDLE: f32 = 0.5;
 const HAIRPIN_OPEN: f32 = 1.2;
 const HAIRPIN_THICKNESS: f32 = 0.13;
-const HAIRPIN_GAP: f32 = 0.4;
 /// Between a wedge that ends at the first note after a barline and that barline
 const BEFORE_BARLINE: f32 = 0.75;
-const MIN_HAIRPIN: f32 = 1.8;
-const MIN_SMALL_HAIRPIN: f32 = 1.2;
 /// How far it reaches out in front of the first note, when it comes from the system before
 const FROM_BEFORE: f32 = 1.2;
 
@@ -36,34 +35,20 @@ const DASH: f32 = 0.6;
 const DASH_GAP: f32 = 1.0;
 const DASH_THICKNESS: f32 = 0.11;
 
-#[derive(Clone, Copy)]
-pub(super) enum HairpinStyle {
-    Wedge(Hairpin),
-    Word(HairpinWord),
-}
-
-impl HairpinStyle {
-    pub(super) fn of(event: &Event) -> Option<HairpinStyle> {
-        match event.hairpin_word() {
-            Some(word) => Some(HairpinStyle::Word(word)),
-            None => event.hairpin().map(HairpinStyle::Wedge),
-        }
-    }
-}
-
 /// A hairpin that goes on in the next system
 #[derive(Clone, Copy)]
 pub(super) struct OpenHairpin {
     style: HairpinStyle,
     side: Side,
+    padding: Option<u32>,
     ink: Ink,
 }
 
-struct DynamicText {
+pub(super) struct DynamicText {
     dynamic: Dynamic,
     scale: f32,
-    left: f32,
-    right: f32,
+    pub(super) left: f32,
+    pub(super) right: f32,
     /// How far they reach under the line they stand on, so below 0
     low: f32,
     ink: Ink,
@@ -75,6 +60,8 @@ struct Row {
     /// The lowest staff that has one of their notes, as they are under that one, or the highest one
     /// when they are over it; None before the first one
     staff: Option<usize>,
+    /// How far it is from the staff and from what is there, as its first sign says; None as usual
+    padding: Option<u32>,
     letters: Vec<DynamicText>,
     wedges: Vec<(Wedge, Ink)>,
     dashed: Vec<Dashed>,
@@ -85,13 +72,17 @@ impl Row {
         Row {
             side,
             staff: None,
+            padding: None,
             letters: Vec::new(),
             wedges: Vec::new(),
             dashed: Vec::new(),
         }
     }
 
-    fn include(&mut self, staff: usize) {
+    fn include(&mut self, staff: usize, padding: Option<u32>) {
+        if self.staff.is_none() {
+            self.padding = padding;
+        }
         self.staff = Some(match (self.staff, self.side) {
             (None, _) => staff,
             (Some(own), Side::Above) => own.min(staff),
@@ -104,6 +95,7 @@ impl Row {
 struct Dashed {
     /// None when it was written in the system before
     word: Option<HairpinWord>,
+    line: LineStyle,
     scale: f32,
     from_x: f32,
     /// Where the word ends, or where the line starts without one
@@ -117,6 +109,7 @@ struct Dashed {
 struct Open {
     hairpin: HairpinStyle,
     side: Side,
+    padding: Option<u32>,
     /// How large its word is, if it is one
     scale: f32,
     from_x: f32,
@@ -141,6 +134,7 @@ struct Stop {
     dynamic: Option<Dynamic>,
     dynamic_ink: Ink,
     dynamic_side: Option<Side>,
+    padding: Option<u32>,
     center: f32,
     hairpin: Option<HairpinStyle>,
     hairpin_ink: Ink,
@@ -168,6 +162,7 @@ impl Stop {
             dynamic: event.dynamic,
             dynamic_ink: event.dynamic_ink,
             dynamic_side: event.dynamic_side,
+            padding: event.dynamic_padding,
             center: event.dynamic_center(),
             hairpin: event.hairpin,
             hairpin_ink: event.hairpin_ink,
@@ -197,6 +192,7 @@ impl Stop {
             dynamic: sign.dynamic,
             dynamic_ink: sign.dynamic_ink,
             dynamic_side: sign.dynamic_side,
+            padding: sign.dynamic_padding,
             center: sign.center,
             hairpin: sign.hairpin,
             hairpin_ink: sign.hairpin_ink,
@@ -232,6 +228,7 @@ impl Engraver {
         let mut open: Option<Open> = open.map(|open| Open {
             hairpin: open.style,
             side: open.side,
+            padding: open.padding,
             scale: 1.0,
             from_x: events[0].left - FROM_BEFORE * space,
             is_from_before: true,
@@ -251,14 +248,14 @@ impl Engraver {
                 Some(side) => side,
                 None => dynamic_side,
             };
-            if let Some(side) = side_before {
-                row_on(side, &mut over, &mut under).include(stop.staff);
+            if let Some(open) = &open {
+                row_on(open.side, &mut over, &mut under).include(stop.staff, open.padding);
             }
             if stop.dynamic.is_some() {
-                row_on(dynamic_side, &mut over, &mut under).include(stop.staff);
+                row_on(dynamic_side, &mut over, &mut under).include(stop.staff, stop.padding);
             }
             if stop.hairpin.is_some() {
-                row_on(hairpin_side, &mut over, &mut under).include(stop.staff);
+                row_on(hairpin_side, &mut over, &mut under).include(stop.staff, stop.padding);
             }
             let letters = match stop.dynamic {
                 Some(dynamic) => Some(self.letters(dynamic, stop.center, stop.scale)?),
@@ -267,9 +264,16 @@ impl Engraver {
             if stop.ends_hairpin
                 && let Some(ended) = open.take()
             {
-                let is_wedge = matches!(ended.hairpin, HairpinStyle::Wedge(_));
+                let is_wedge = matches!(ended.hairpin, HairpinStyle::Wedge { .. });
+                let stops_at_barline = matches!(
+                    ended.hairpin,
+                    HairpinStyle::Wedge {
+                        goes_over_barline: false,
+                        ..
+                    }
+                );
                 let to_x = match &letters {
-                    _ if is_wedge && let Some(barline) = stop.barline_before => {
+                    _ if stops_at_barline && let Some(barline) = stop.barline_before => {
                         barline - BEFORE_BARLINE * space
                     }
                     Some(letters) => letters.left - gap,
@@ -294,13 +298,14 @@ impl Engraver {
                 open = Some(Open {
                     hairpin,
                     side: hairpin_side,
+                    padding: stop.padding,
                     scale: stop.scale,
                     from_x,
                     is_from_before: false,
                     // A word such as cresc. is a different sign from a wedge
                     ink: match hairpin {
-                        HairpinStyle::Wedge(_) => stop.hairpin_ink,
-                        HairpinStyle::Word(_) => Ink::PLAIN,
+                        HairpinStyle::Wedge { .. } => stop.hairpin_ink,
+                        HairpinStyle::Word { .. } => Ink::PLAIN,
                     },
                 });
             }
@@ -313,7 +318,9 @@ impl Engraver {
         }
         if let Some(open) = &open {
             let to_x = match open.hairpin {
-                HairpinStyle::Wedge(_) if end.ends_hairpin => end.barline - BEFORE_BARLINE * space,
+                HairpinStyle::Wedge { .. } if end.ends_hairpin => {
+                    end.barline - BEFORE_BARLINE * space
+                }
                 _ => end.x - gap,
             };
             let row = row_on(open.side, &mut over, &mut under);
@@ -324,84 +331,9 @@ impl Engraver {
         Some(open.map(|open| OpenHairpin {
             style: open.hairpin,
             side: open.side,
+            padding: open.padding,
             ink: open.ink,
         }))
-    }
-
-    /// The room that the shortest one needs; `scale` is how large its word is
-    pub(super) fn hairpin_room(
-        &self,
-        lines: LineGroup,
-        hairpin: HairpinStyle,
-        scale: f32,
-    ) -> Option<f32> {
-        let length = match hairpin {
-            HairpinStyle::Wedge(_) => MIN_HAIRPIN * lines.space,
-            HairpinStyle::Word(word) => self.hairpin_word(lines, word, scale)?.right,
-        };
-        Some(length + 2.0 * HAIRPIN_GAP * lines.space)
-    }
-
-    /// How far the hairpin that starts at a grace note reaches from the left of its head, which is
-    /// `head` wide, when a dynamic or another hairpin comes right after it at `next`
-    pub(super) fn small_hairpin_end(
-        &self,
-        lines: LineGroup,
-        event: &Event,
-        head: f32,
-        next: Option<&Event>,
-    ) -> Option<f32> {
-        let Some(hairpin) = HairpinStyle::of(event) else {
-            return Some(0.0);
-        };
-        if next.is_some_and(|next| next.dynamic().is_none() && next.hairpin().is_none()) {
-            return Some(0.0);
-        }
-        let mut end = self.small_hairpin_room(lines, hairpin)?;
-        if let Some(dynamic) = event.dynamic() {
-            end += self.letters(dynamic, head / 2.0, 1.0)?.right + HAIRPIN_GAP * lines.space;
-        }
-        if let Some(dynamic) = next.and_then(Event::dynamic) {
-            end += (-self.letters(dynamic, head / 2.0, 1.0)?.left).max(0.0);
-        }
-        Some(end)
-    }
-
-    /// The same without what is around it, but for a gap at its end
-    fn small_hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
-        let length = match hairpin {
-            HairpinStyle::Wedge(_) => MIN_SMALL_HAIRPIN * lines.space,
-            HairpinStyle::Word(word) => self.hairpin_word(lines, word, 1.0)?.right,
-        };
-        Some(length + HAIRPIN_GAP * lines.space)
-    }
-
-    /// How far the words in place of hairpins at these grace notes reach to the right; None without
-    /// any
-    pub(super) fn small_word_end(
-        &self,
-        lines: LineGroup,
-        signs: &[SmallSign],
-    ) -> Option<Option<f32>> {
-        let mut end: Option<f32> = None;
-        for sign in signs {
-            if let Some(hairpin @ HairpinStyle::Word(_)) = sign.hairpin {
-                let from = match sign.dynamic {
-                    Some(dynamic) => {
-                        self.letters(dynamic, sign.center, 1.0)?.right + HAIRPIN_GAP * lines.space
-                    }
-                    None => sign.left,
-                };
-                end = Some(from + self.small_hairpin_room(lines, hairpin)?);
-            }
-        }
-        Some(end)
-    }
-
-    fn hairpin_word(&self, lines: LineGroup, word: HairpinWord, scale: f32) -> Option<TextBox> {
-        let font = self.fonts.italic_text.as_ref();
-        let space = scale * lines.space;
-        text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, space)
     }
 
     /// Adds the part of the hairpin that is in this system, up to `to_x`
@@ -414,22 +346,24 @@ impl Engraver {
         ends_here: bool,
     ) -> Option<()> {
         match open.hairpin {
-            HairpinStyle::Wedge(hairpin) => {
+            HairpinStyle::Wedge { hairpin, .. } => {
                 let wedge = wedge(open, hairpin, to_x, ends_here, lines.space);
                 row.wedges.push((wedge, open.ink));
             }
-            HairpinStyle::Word(_) if open.is_from_before => row.dashed.push(Dashed {
+            HairpinStyle::Word { line, .. } if open.is_from_before => row.dashed.push(Dashed {
                 word: None,
+                line,
                 scale: open.scale,
                 from_x: open.from_x,
                 word_end: open.from_x,
                 to_x,
                 low: 0.0,
             }),
-            HairpinStyle::Word(word) => {
+            HairpinStyle::Word { word, line } => {
                 let size = self.hairpin_word(lines, word, open.scale)?;
                 row.dashed.push(Dashed {
                     word: Some(word),
+                    line,
                     scale: open.scale,
                     from_x: open.from_x,
                     word_end: open.from_x + size.right,
@@ -461,7 +395,7 @@ impl Engraver {
         all
     }
 
-    fn letters(&self, dynamic: Dynamic, center: f32, scale: f32) -> Option<DynamicText> {
+    pub(super) fn letters(&self, dynamic: Dynamic, center: f32, scale: f32) -> Option<DynamicText> {
         let bounds = self.dynamic_bounds(dynamic)?;
         let half_width = scale * (bounds.x_max - bounds.x_min) / 2.0;
         Some(DynamicText {
@@ -507,9 +441,13 @@ impl Engraver {
         }
 
         let bottom_line = system.staves[staff];
-        let mut y = match row.side {
-            Side::Above => system.top_line(staff) + OVER_STAFF * space,
-            Side::Below => bottom_line - FROM_STAFF * space,
+        let padding = row.padding.map(|padding| padding as f32 / 100.0);
+        let clearance = padding.unwrap_or(CLEARANCE) * space;
+        let mut y = match (row.side, padding) {
+            (Side::Above, None) => system.top_line(staff) + OVER_STAFF * space,
+            (Side::Below, None) => bottom_line - FROM_STAFF * space,
+            (Side::Above, Some(_)) => system.top_line(staff) + clearance - tallest.y_min,
+            (Side::Below, Some(_)) => bottom_line - clearance - letter_height,
         };
         let is_row = system.lines_of(staff).is_row();
         if is_row {
@@ -523,11 +461,11 @@ impl Engraver {
             y = match row.side {
                 Side::Above => {
                     let high = highest(&[], &room[staff], left, right);
-                    y.max(high + CLEARANCE * space - tallest.y_min)
+                    y.max(high + clearance - tallest.y_min)
                 }
                 Side::Below => {
                     let low = lowest(&[], &room[staff], left, right);
-                    y.min(low - CLEARANCE * space - letter_height)
+                    y.min(low - clearance - letter_height)
                 }
             };
         }
@@ -555,8 +493,11 @@ impl Engraver {
                 text(canvas, font, word.text(), x, y, dashed.scale * space)?;
                 x = dashed.word_end + DASH_GAP * space;
             }
-            while x + DASH * space <= dashed.to_x {
-                let middle = y + HAIRPIN_MIDDLE * space;
+            let middle = y + HAIRPIN_MIDDLE * space;
+            if dashed.line == LineStyle::Solid && x < dashed.to_x {
+                canvas.line(x, dashed.to_x, middle, DASH_THICKNESS * space);
+            }
+            while dashed.line == LineStyle::Dashed && x + DASH * space <= dashed.to_x {
                 canvas.line(x, x + DASH * space, middle, DASH_THICKNESS * space);
                 x += (DASH + DASH_GAP) * space;
             }

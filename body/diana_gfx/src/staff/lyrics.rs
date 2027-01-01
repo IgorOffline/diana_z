@@ -7,6 +7,7 @@ use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
 use super::line::LineGroup;
 use super::part::Part;
+use super::placed::PlacedEvent;
 use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
@@ -29,11 +30,9 @@ const NUMBER_GAP: f32 = 1.0;
 const HYPHEN_THICKNESS: f32 = 0.12;
 const LINE_THICKNESS: f32 = 0.08;
 
-/// The room that the syllables at a column need
 pub(super) struct SyllableRoom {
     /// How far they reach to the left of it; below 0 when they start after it
     pub(super) room: f32,
-    /// How far they reach to the right
     pub(super) right: f32,
     /// The same with the room for a hyphen after them
     pub(super) marks_end: f32,
@@ -47,20 +46,52 @@ pub(super) struct SungBox {
     right: f32,
     syllables: Vec<Syllable>,
     verse_numbers: Vec<VerseNumber>,
+    held_verses: Vec<usize>,
+    /// The verses that are held over what comes after it; None when that is up to the note that
+    /// goes on here
+    held_after: Option<Vec<usize>>,
 }
 
 impl SungBox {
-    /// Those of an event at `x`, under a head as wide as `head`; None without any
-    pub(super) fn of(event: &Event, x: f32, head: f32) -> Option<SungBox> {
-        if event.syllables().is_empty() && event.verse_numbers().is_empty() {
+    /// Those that come later than their event, at `x` under a head as wide as `head`; None
+    /// without any
+    pub(super) fn later(event: &Event, x: f32, head: f32) -> Option<SungBox> {
+        let is_empty = event.syllables().is_empty()
+            && event.verse_numbers().is_empty()
+            && event.held_verses().is_empty();
+        if is_empty {
             return None;
         }
-        Some(SungBox {
+        Some(SungBox::new(event, x, head, None))
+    }
+
+    pub(super) fn of_bar_rest(rest: &PlacedEvent, x: f32, head: f32) -> SungBox {
+        SungBox::new(&rest.event, x, head, Some(rest.held_after.clone()))
+    }
+
+    fn new(event: &Event, x: f32, head: f32, held_after: Option<Vec<usize>>) -> SungBox {
+        SungBox {
             left: x,
             right: x + head,
             syllables: event.syllables().to_vec(),
             verse_numbers: event.verse_numbers().to_vec(),
-        })
+            held_verses: event.held_verses().to_vec(),
+            held_after,
+        }
+    }
+
+    fn has(&self, verse: usize) -> bool {
+        syllable_of(&self.syllables, verse).is_some()
+            || number_of(&self.verse_numbers, verse).is_some()
+            || self.held_verses.contains(&verse)
+            || self.is_held_after(verse)
+    }
+
+    fn is_held_after(&self, verse: usize) -> bool {
+        match &self.held_after {
+            Some(verses) => verses.contains(&verse),
+            None => false,
+        }
     }
 }
 
@@ -70,6 +101,10 @@ struct Spot<'a> {
     right: f32,
     syllable: Option<&'a Syllable>,
     number: Option<&'a VerseNumber>,
+    /// Whether the syllable before it is held over it
+    is_held: bool,
+    /// The same for what comes after it, also in the next system
+    is_held_after: bool,
     /// Where the line under the notes that the syllable is held for ends; None without one
     held_to: Option<f32>,
 }
@@ -94,7 +129,6 @@ struct Verse<'a> {
 }
 
 impl Engraver {
-    /// How large a syllable is
     fn syllable_size(&self, lines: LineGroup, parts: &[TextPart]) -> Option<TextBox> {
         let measure = TextSpace::new(lines.space);
         self.parts(&mut Canvas::new(), parts, 0.0, 0.0, measure)
@@ -238,37 +272,53 @@ impl Engraver {
         end: f32,
     ) -> Option<Verse<'a>> {
         let mut spots: Vec<Spot> = Vec::new();
-        let mut held_from_before: Option<(f32, f32)> = None;
         // Each verse is sung by one voice
         if let Some(voice) = part.voices.iter().find(|each| sings(&each.boxes, index)) {
-            let events = &voice.boxes;
-            for (place, event) in events.iter().enumerate() {
+            for event in &voice.boxes {
+                // Those of a rest for a whole bar are where the bar starts, see `SungBox`
+                if event.fills_bar {
+                    continue;
+                }
                 spots.push(Spot {
                     left: event.head_left,
                     right: event.head_right,
                     syllable: syllable_of(&event.syllables, index),
                     number: number_of(&event.verse_numbers, index),
-                    held_to: held_to(event, &events[place + 1..], index, end),
+                    is_held: event.held_verses.contains(&index),
+                    is_held_after: event.held_after.contains(&index),
+                    held_to: None,
                 });
-            }
-            if let Some(first) = events.first()
-                && first.held_verses.contains(&index)
-            {
-                let to = held_to(first, &events[1..], index, end).unwrap_or(first.head_right);
-                held_from_before = Some((first.head_left - GAP * lines.space, to));
             }
         }
         for sung in &part.sung {
-            spots.push(Spot {
-                left: sung.left,
-                right: sung.right,
-                syllable: syllable_of(&sung.syllables, index),
-                number: number_of(&sung.verse_numbers, index),
-                held_to: None,
-            });
+            if sung.has(index) {
+                let held_after = match &sung.held_after {
+                    Some(held_after) => held_after.contains(&index),
+                    None => is_held_after(&spots, sung.left),
+                };
+                spots.push(Spot {
+                    left: sung.left,
+                    right: sung.right,
+                    syllable: syllable_of(&sung.syllables, index),
+                    number: number_of(&sung.verse_numbers, index),
+                    is_held: sung.held_verses.contains(&index),
+                    is_held_after: held_after,
+                    held_to: None,
+                });
+            }
+        }
+        spots.sort_by(|one, other| one.left.total_cmp(&other.left));
+        for place in 0..spots.len() {
+            spots[place].held_to = held_to(&spots[place..], end);
+        }
+        let mut held_from_before: Option<(f32, f32)> = None;
+        if let Some(first) = spots.first()
+            && first.is_held
+        {
+            let to = first.held_to.unwrap_or(first.right);
+            held_from_before = Some((first.left - GAP * lines.space, to));
         }
         spots.retain(|spot| spot.syllable.is_some() || spot.number.is_some());
-        spots.sort_by(|one, other| one.left.total_cmp(&other.left));
         let mut ascent = ASCENT * lines.space;
         let mut descent = DESCENT * lines.space;
         for spot in &spots {
@@ -286,7 +336,6 @@ impl Engraver {
         })
     }
 
-    /// Draws a verse on a line at `base`
     fn draw_verse(
         &self,
         canvas: &mut Canvas,
@@ -374,12 +423,14 @@ impl Engraver {
     }
 }
 
-/// Whether these events have a syllable or the number of this verse, or hold a syllable on
+/// Whether these events have a syllable or the number of this verse, or hold a syllable on, or
+/// the one after them does
 fn sings(events: &[EventBox], verse: usize) -> bool {
     for event in events {
         let has_syllable = event.syllables.iter().any(|each| each.verse == verse);
         let has_number = event.verse_numbers.iter().any(|each| each.verse == verse);
-        if has_syllable || has_number || event.held_verses.contains(&verse) {
+        let is_held = event.held_verses.contains(&verse) || event.held_after.contains(&verse);
+        if has_syllable || has_number || is_held {
             return true;
         }
     }
@@ -410,6 +461,7 @@ fn verses(part: &Part) -> Option<(usize, usize)> {
     }
     for sung in &part.sung {
         add_verses(&mut all, &sung.syllables, &sung.verse_numbers);
+        all.extend(&sung.held_verses);
     }
     Some((*all.iter().min()?, *all.iter().max()?))
 }
@@ -423,20 +475,33 @@ fn add_verses(all: &mut Vec<usize>, syllables: &[Syllable], numbers: &[VerseNumb
     }
 }
 
-/// Where the heads of the events after `from` that a syllable of `verse` is held over end, the
-/// last of those right after each other, or `end` when they go on in the next system; None when
-/// the one after it is not held
-fn held_to(from: &EventBox, after: &[EventBox], verse: usize, end: f32) -> Option<f32> {
-    let mut to: Option<f32> = None;
-    let mut last = from;
-    for event in after {
-        if !event.held_verses.contains(&verse) {
-            return to;
+/// Whether what comes after the last of these spots that starts before `x` is held
+fn is_held_after(spots: &[Spot], x: f32) -> bool {
+    let mut last: Option<&Spot> = None;
+    for spot in spots {
+        if spot.left < x && last.is_none_or(|last| last.left < spot.left) {
+            last = Some(spot);
         }
-        to = Some(event.head_right);
-        last = event;
     }
-    if last.held_after.contains(&verse) {
+    last.is_some_and(|last| last.is_held_after)
+}
+
+/// Where the heads that the syllable at the first of these spots is held over end, the last of
+/// those right after each other, or `end` when they go on in the next system; None when the one
+/// after it is not held
+fn held_to(spots: &[Spot], end: f32) -> Option<f32> {
+    let mut to: Option<f32> = None;
+    let mut goes_on = false;
+    for (place, spot) in spots.iter().enumerate() {
+        if place > 0 {
+            if !spot.is_held {
+                return to;
+            }
+            to = Some(spot.right);
+        }
+        goes_on = spot.is_held_after;
+    }
+    if goes_on {
         return Some(end);
     }
     to

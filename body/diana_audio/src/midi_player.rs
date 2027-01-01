@@ -25,7 +25,7 @@ impl MidiPlayer {
     const STATUS_BEND: u8 = 0xE0;
     /// The larger half of a bend, whose other half is 0: this one bends nothing
     const NO_BEND: u8 = 64;
-    /// A quarter of the way up, which a synthesizer has at two semitones unless it is told otherwise
+    /// A quarter of the way up, which a synthesizer has at two semitones unless told otherwise
     const QUARTER_TONE_UP: u8 = 80;
     /// The controls that are the pedals of a piano: 127 is down, and 0 up
     const SUSTAIN: u8 = 64;

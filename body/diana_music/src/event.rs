@@ -1,5 +1,6 @@
 mod addition;
 mod drawn;
+mod look;
 mod piece;
 mod sign_addition;
 mod tab;
@@ -7,14 +8,16 @@ mod written;
 
 pub use drawn::drawn_events;
 
+use look::Look;
+
 use crate::{
     AccidentalStyle, Again, AgainSign, Arpeggio, Articulation, Barline, BeamRule, Bow, BreathMark,
     ChordLabel, Clef, Color, CurveStyle, Drum, DrumStyle, Duration, Dynamic, Ending, Fermata,
-    Grace, Hairpin, HairpinWord, HeadShape, Instrument, JumpSign, Key, Later, Length, Letter, Mark,
-    MergeChange, MidiNote, NoteArticulation, NoteFinger, NoteFret, NotePluck, NoteString,
-    NoteTechnique, Omission, Pedal, Pitch, ShapeNotes, ShownAccidental, Side, Sign,
-    StaffSignChange, Syllable, Technique, Tempo, TextPart, Time, TremoloPlace, TrillNote,
-    VerseNumber,
+    Grace, Hairpin, HairpinWord, HeadShape, HeadSide, Instrument, JumpSign, Key, Later, Length,
+    Letter, Mark, MergeChange, MidiNote, NoteArticulation, NoteFinger, NoteFret, NotePluck,
+    NoteString, NoteTechnique, Omission, Pedal, Pitch, ShapeNotes, ShownAccidental, Side, Sign,
+    StaffSignChange, Syllable, Technique, Tempo, TextPart, Time, TimeStyle, TremoloPlace,
+    TrillNote, TupletBracket, VerseNumber,
 };
 
 /// Where a slur starts or ends
@@ -39,7 +42,6 @@ pub struct Event {
     pitches: Vec<Pitch>,
     /// The drums that are struck, whose places are the `pitches`; none for notes with a pitch
     drums: Vec<Drum>,
-    /// What says how the drums are written
     drum_style: DrumStyle,
     length: Length,
     bar_rest: Option<Time>,
@@ -57,6 +59,7 @@ pub struct Event {
     staff: Option<usize>,
     time: Option<Time>,
     numeric_times: Option<bool>,
+    staff_time_style: Option<Option<TimeStyle>>,
     accidental_style: Option<AccidentalStyle>,
     staff_signs: Vec<StaffSignChange>,
     merges: Vec<MergeChange>,
@@ -104,6 +107,7 @@ pub struct Event {
     omissions: Vec<Omission>,
     hidden_signs: Vec<Omission>,
     colors: Vec<(Omission, Color)>,
+    look: Look,
     /// Those of single heads, by their places in `pitches`
     head_colors: Vec<(usize, Color)>,
     voice_side: Option<Side>,
@@ -138,7 +142,6 @@ pub struct Event {
     hairpin: Option<Hairpin>,
     hairpin_word: Option<HairpinWord>,
     has_hairpin_end: bool,
-    /// The dynamics and hairpins that come while it goes on, in order
     laters: Vec<Later>,
     lifted_pedals: Vec<Pedal>,
     pressed_pedals: Vec<Pedal>,
@@ -175,6 +178,8 @@ pub struct Event {
     sides: Vec<(Sign, Side)>,
     /// Only for slurs, phrasing slurs and ties that are not solid
     curve_styles: Vec<(Sign, CurveStyle)>,
+    head_sides: Vec<(Sign, HeadSide)>,
+    tuplet_bracket: TupletBracket,
 }
 
 impl Event {
@@ -204,6 +209,7 @@ impl Event {
             staff: None,
             time: None,
             numeric_times: None,
+            staff_time_style: None,
             accidental_style: None,
             staff_signs: Vec::new(),
             merges: Vec::new(),
@@ -245,6 +251,7 @@ impl Event {
             omissions: Vec::new(),
             hidden_signs: Vec::new(),
             colors: Vec::new(),
+            look: Look::default(),
             head_colors: Vec::new(),
             voice_side: None,
             starts_voice: false,
@@ -304,6 +311,8 @@ impl Event {
             note_articulations: Vec::new(),
             sides: Vec::new(),
             curve_styles: Vec::new(),
+            head_sides: Vec::new(),
+            tuplet_bracket: TupletBracket::Usual,
         }
     }
 
@@ -579,6 +588,12 @@ impl Event {
     /// Whether time signatures are only numbers from here on; None when it stays as before
     pub fn numeric_times(&self) -> Option<bool> {
         self.numeric_times
+    }
+
+    /// The style of the time signatures of its own staff from here on, which may again be that of
+    /// all staves; None when it stays as before
+    pub fn staff_time_style(&self) -> Option<Option<TimeStyle>> {
+        self.staff_time_style
     }
 
     /// How many octaves lower the notes are written from here on; None when it stays as before

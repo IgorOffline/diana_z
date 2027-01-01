@@ -105,7 +105,6 @@ impl Reach {
 }
 
 impl FigureRows {
-    /// The figures of this line, which starts at the tick `start`
     fn of(line: &FigureLine, start: u32) -> FigureRows {
         let mut stacks: BTreeMap<u32, Vec<Row>> = BTreeMap::new();
         let mut tick = start;
@@ -191,7 +190,6 @@ pub(super) fn figure_rows(score: &Score, staff: usize, start: u32) -> Vec<Figure
 }
 
 impl FigureRows {
-    /// What is in the row at this place then; None when nothing is
     fn row(&self, tick: u32, place: usize) -> Option<&Row> {
         self.stacks
             .get(&tick)?
@@ -201,7 +199,6 @@ impl FigureRows {
 }
 
 impl Part {
-    /// Every tick from `start` up to `end` that has figures
     pub(super) fn figure_ticks(&self, start: u32, end: u32) -> Vec<u32> {
         let mut ticks: Vec<u32> = Vec::new();
         for rows in &self.figure_rows {
@@ -551,7 +548,6 @@ fn stroke(sign: FigureSign, number: Option<u32>, width: f32) -> ((f32, f32), (f3
     }
 }
 
-/// A plus around this center
 fn plus(canvas: &mut Canvas, x: f32, y: f32, size: f32, space: f32) {
     let half = size / 2.0 - GAP / 2.0 * space;
     let thickness = STROKE * space;
@@ -559,7 +555,6 @@ fn plus(canvas: &mut Canvas, x: f32, y: f32, size: f32, space: f32) {
     canvas.rect(x - thickness / 2.0, y - half, thickness, 2.0 * half);
 }
 
-/// A bracket on each side of this
 fn brackets(canvas: &mut Canvas, around: Reach, edge: f32, thickness: f32) {
     for (x, inner) in [(around.left, edge), (around.right, -edge)] {
         canvas.rect(

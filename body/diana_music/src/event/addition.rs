@@ -5,7 +5,7 @@ use super::Event;
 use crate::{
     AccidentalStyle, Barline, BreathMark, Clef, Ending, Grace, Instrument, JumpSign, Key, Length,
     LookSpan, Mark, MergeChange, MergeKind, Pitch, SignLook, StaffSign, StaffSignChange, Tempo,
-    TextPart, Time,
+    TextPart, Time, TimeStyle,
 };
 
 impl Event {
@@ -129,6 +129,13 @@ impl Event {
     /// false as a C again; it is for all staves of its score, and changes none that is before it
     pub fn with_numeric_times(mut self, is_numeric: bool) -> Event {
         self.numeric_times = Some(is_numeric);
+        self
+    }
+
+    /// The same, where the time signatures of its own staff start to be written in this style, or
+    /// with None as those of all staves again
+    pub fn with_staff_time_style(mut self, style: Option<TimeStyle>) -> Event {
+        self.staff_time_style = Some(style);
         self
     }
 

@@ -34,7 +34,6 @@ pub(super) struct Spot {
     pub(super) staff: f32,
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// Draws one note, chord or rest with its dots, and the ties and slides that end or
     /// start at it;
@@ -94,6 +93,7 @@ impl Engraver {
                     stem_ink: Ink::PLAIN,
                     is_double: false,
                     tremolo_lines: 0,
+                    stem_scale: 1.0,
                     place: role.place,
                     event_box: voice.boxes.len() - 1,
                 });
@@ -155,6 +155,14 @@ impl Engraver {
             parentheses_end = parentheses_end.max(pair.end);
         }
         signs_left = signs_left.min(at.x + left);
+        let column = Spot {
+            x: at.x - layout.x,
+            staff: at.staff,
+        };
+        if let Some((left, high)) = self.draw_beside(canvas, lines, &layout.before, column, 1.0)? {
+            signs_left = signs_left.min(left);
+            signs_high = signs_high.max(high);
+        }
         let mut front = at.x - layout.x - layout.reach - layout.front_gap;
         let front_at = |x: f32| Spot { x, staff: at.staff };
         if layout
@@ -169,8 +177,8 @@ impl Engraver {
             front = left;
             signs_high = signs_high.max(top);
         }
-        if let Some(shape) = layout.placed.event.arpeggio() {
-            let (left, top) = arpeggio(canvas, lines, &layout.heads, front_at(front), shape, scale);
+        if let Some(place) = layout.arpeggio {
+            let (left, top) = arpeggio(canvas, lines, place, front_at(front));
             signs_left = left;
             front = left;
             signs_high = signs_high.max(top);
@@ -222,14 +230,14 @@ impl Engraver {
         }
         canvas.hide(false);
 
-        self.draw_plucks(canvas, lines, &layout.plucks, at, 1.0)?;
-        let plucks_end = layout.plucks.end;
-        width = width.max(parentheses_end).max(plucks_end);
+        self.draw_beside(canvas, lines, &layout.after, at, 1.0)?;
+        let after_end = layout.after.end;
+        width = width.max(parentheses_end).max(after_end);
         beside_x = beside_x.max(at.x + parentheses_end + CHORD_TIE_GAP * space);
-        beside_x = beside_x.max(at.x + plucks_end);
+        beside_x = beside_x.max(at.x + after_end);
 
         // Where lines after the note may start
-        let mut signs_end = parentheses_end.max(plucks_end);
+        let mut signs_end = parentheses_end.max(after_end);
         if let Some(trill) = &layout.trill_head {
             signs_end = signs_end.max(trill.end());
         }

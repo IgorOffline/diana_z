@@ -151,7 +151,6 @@ impl Reading {
         matches!(self.place, PlaceOnLines::ByClef { .. })
     }
 
-    /// The position of the line that the clef stands on
     pub(super) fn clef_position(&self) -> i32 {
         match self.place {
             PlaceOnLines::ByClef { lowered } => self.clef.line - lowered,

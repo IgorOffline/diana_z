@@ -1,5 +1,5 @@
-//! The names of chords, such as Dm⁷ or C/E, or grids that show where their fingers go, in lines over
-//! all else that is at a staff, or under it
+//! The names of chords, such as Dm⁷ or C/E, or grids that show where their fingers go, in lines
+//! over all else that is at a staff, or under it
 
 use diana_music::{Accidental, ChordLabel, ChordName, ChordRaised, ChordSign, Event};
 
@@ -310,8 +310,8 @@ const fn sign_glyph(sign: ChordSign) -> char {
     }
 }
 
-/// The events of a staff with the names or grids of the chords in the line at this place, each on the event
-/// that starts where its chord does; one that starts where no event does is left out
+/// The events of a staff with the names or grids of the chords in the line at this place, each on
+/// the event that starts where its chord does; one that starts where no event does is left out
 pub(super) fn with_chord_labels(events: &[Event], chords: &[Event], line: usize) -> Vec<Event> {
     let mut named: Vec<Event> = Vec::new();
     let mut at = 0;

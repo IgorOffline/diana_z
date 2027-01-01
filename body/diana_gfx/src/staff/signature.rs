@@ -3,7 +3,7 @@
 
 use diana_music::{
     Clef, ClefNumber, ClefSign, Duration, FLATS_IN_ORDER, Key, Letter, SHARPS_IN_ORDER, StaffSign,
-    Time,
+    Time, TimeStyle,
 };
 
 use super::canvas::Canvas;
@@ -484,7 +484,7 @@ impl Engraver {
 
     /// The time signature that starts at `tick` on every staff, from `x`: the number of beats
     /// right over the middle line and the beat right under it, centered on each other, or a C in
-    /// the middle for 4/4 and 2/2 unless the music asks for numbers; returns where what is
+    /// the middle for 4/4 and 2/2 unless the music asks for something else; returns where what is
     /// after it goes
     pub(super) fn time_signature(
         &self,
@@ -508,29 +508,43 @@ impl Engraver {
         if looks.iter().all(|&look| look == Look::Omitted) {
             return Some(x);
         }
-        if !system.has_numeric_time(tick)
-            && let Some(sign) = time_sign(time)
-        {
-            for (index, &staff) in system.staves.iter().enumerate() {
-                let middle = staff + system.lines_of(index).height() / 2.0;
-                canvas.hide(looks[index] != Look::Shown);
-                canvas.glyph(self, sign, x, middle)?;
-            }
-            canvas.hide(false);
-            return Some(x + self.width(sign)? + after);
-        }
-
-        let beats = smufl::time_signature_digits(time.beats);
-        let beat = smufl::time_signature_digits(time.beat.number());
-        let widest = self.digits_width(&beats)?.max(self.digits_width(&beat)?);
+        let mut widest = 0.0_f32;
         for (index, &staff) in system.staves.iter().enumerate() {
             let middle = staff + system.lines_of(index).height() / 2.0;
             canvas.hide(looks[index] != Look::Shown);
-            self.centered_digits(canvas, &beats, x, widest, middle + space)?;
-            self.centered_digits(canvas, &beat, x, widest, middle - space)?;
+            let style = system.time_style(index, tick);
+            widest = widest.max(self.staff_time(canvas, time, style, (x, middle), space)?);
         }
         canvas.hide(false);
         Some(x + widest + after)
+    }
+
+    /// The one of a single staff from `x`, around the `middle` of it; returns how wide it is
+    fn staff_time(
+        &self,
+        canvas: &mut Canvas,
+        time: Time,
+        style: TimeStyle,
+        (x, middle): (f32, f32),
+        space: f32,
+    ) -> Option<f32> {
+        if style == TimeStyle::Letters
+            && let Some(sign) = time_sign(time)
+        {
+            canvas.glyph(self, sign, x, middle)?;
+            return self.width(sign);
+        }
+        let beats = smufl::time_signature_digits(time.beats);
+        let mut widest = self.digits_width(&beats)?;
+        if style == TimeStyle::BeatsOnly {
+            self.centered_digits(canvas, &beats, x, widest, middle)?;
+            return Some(widest);
+        }
+        let beat = smufl::time_signature_digits(time.beat.number());
+        widest = widest.max(self.digits_width(&beat)?);
+        self.centered_digits(canvas, &beats, x, widest, middle + space)?;
+        self.centered_digits(canvas, &beat, x, widest, middle - space)?;
+        Some(widest)
     }
 
     fn digits_width(&self, digits: &[char]) -> Option<f32> {

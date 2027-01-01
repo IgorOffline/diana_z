@@ -1,6 +1,6 @@
 //! Words with a dashed line up to the note that ends it, such as rit. - - -
 
-use diana_music::{Event, Side, Sign};
+use diana_music::{Event, LineStyle, Side, Sign};
 
 use super::System;
 use super::canvas::Canvas;
@@ -19,6 +19,8 @@ const DASH: f32 = 0.6;
 /// From one dash to the next, at most: they are spread out so that the last one ends the line
 const DASH_GAP: f32 = 2.4;
 const WORDS_GAP: f32 = 0.6;
+/// The same in front of a line without gaps
+const SOLID_GAP: f32 = 0.2;
 const THICKNESS: f32 = 0.11;
 /// How far they reach out in front of the first note, when they come from the system before
 const FROM_BEFORE: f32 = 1.2;
@@ -30,7 +32,7 @@ const BEFORE_END: f32 = 0.4;
 pub(super) struct WordsLine {
     words: String,
     side: Side,
-    /// Smaller than 1 at a small note
+    style: LineStyle,
     scale: f32,
 }
 
@@ -39,6 +41,7 @@ impl WordsLine {
         event.words_with_line().map(|words| WordsLine {
             words: words.to_string(),
             side: event.side(Sign::WordsLine).unwrap_or(Side::Above),
+            style: event.words_line_style(),
             scale: scale_of(event),
         })
     }
@@ -146,15 +149,20 @@ impl Engraver {
             }
         };
         text(canvas, font, &line.words, part.left, base, letters)?;
+        let middle = base + DASH_HEIGHT * space;
+        let solid_from = size.right + SOLID_GAP * space;
+        if line.style == LineStyle::Solid && part.right > solid_from {
+            canvas.line(solid_from, part.right, middle, THICKNESS * space);
+        }
         let from = size.right + WORDS_GAP * space;
         let dash = DASH * space;
-        if part.right >= from + dash {
+        if line.style == LineStyle::Dashed && part.right >= from + dash {
             let run = part.right - from - dash;
             let gaps = (run / ((DASH + DASH_GAP) * space)).ceil();
             let step = if gaps > 0.0 { run / gaps } else { 0.0 };
             for index in 0..=gaps as usize {
                 let x = from + index as f32 * step;
-                canvas.line(x, x + dash, base + DASH_HEIGHT * space, THICKNESS * space);
+                canvas.line(x, x + dash, middle, THICKNESS * space);
             }
         }
         Some(ChangeBox {

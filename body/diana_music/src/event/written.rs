@@ -4,9 +4,9 @@
 use super::{Event, find};
 use crate::{
     Again, Arpeggio, Articulation, Barline, BeamRule, Bow, ChordLabel, Color, CurveStyle, Duration,
-    Dynamic, Fermata, Hairpin, HairpinWord, HeadShape, JumpSign, Later, NoteArticulation,
+    Dynamic, Fermata, Hairpin, HairpinWord, HeadShape, HeadSide, JumpSign, Later, NoteArticulation,
     NoteFinger, NotePluck, NoteString, Omission, Pedal, Pitch, ShownAccidental, Side, Sign,
-    Syllable, Technique, TextPart, Time, TremoloPlace, TrillNote, VerseNumber,
+    Syllable, Technique, TextPart, Time, TremoloPlace, TrillNote, TupletBracket, VerseNumber,
 };
 
 impl Event {
@@ -93,7 +93,8 @@ impl Event {
         self.hidden_signs.contains(&sign)
     }
 
-    /// The color of this sign; None for the usual one. A flag goes by its stem, unless it has its own
+    /// The color of this sign; None for the usual one. A flag goes by its stem, unless it has its
+    /// own
     pub fn color(&self, sign: Omission) -> Option<Color> {
         for &(each, color) in &self.colors {
             if each == sign {
@@ -219,7 +220,6 @@ impl Event {
         self.has_open_tie_before || self.is_among(&self.open_notes_before, pitch)
     }
 
-    /// Whether one of the notes at these places in the chord has this pitch
     fn is_among(&self, notes: &[usize], pitch: Pitch) -> bool {
         for &note in notes {
             if self.pitches.get(note) == Some(&pitch) {
@@ -425,7 +425,6 @@ impl Event {
         &self.syllables
     }
 
-    /// The numbers of verses in front of its syllables
     pub fn verse_numbers(&self) -> &[VerseNumber] {
         &self.verse_numbers
     }
@@ -467,6 +466,21 @@ impl Event {
             }
         }
         None
+    }
+
+    /// The side of its head that this sign is on; None when it is over or under the chord, or where
+    /// such signs always are
+    pub fn head_side(&self, sign: Sign) -> Option<HeadSide> {
+        for &(each, side) in &self.head_sides {
+            if each == sign {
+                return Some(side);
+            }
+        }
+        None
+    }
+
+    pub fn tuplet_bracket(&self) -> TupletBracket {
+        self.tuplet_bracket
     }
 
     /// How the slur or phrasing slur that starts here is drawn, or its ties to the next event; for

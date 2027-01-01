@@ -4,6 +4,8 @@ use crate::ScaleStep;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadShape {
     Normal,
+    /// As in old music, where a breve is square; shorter notes have the usual ones
+    Square,
     /// An x, as for words that are spoken or a muted string
     Cross,
     /// As for harmonics, where a string is only touched

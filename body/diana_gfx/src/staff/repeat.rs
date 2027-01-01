@@ -12,11 +12,38 @@ use crate::smufl::REPEAT_DOT;
 
 const DOT_GAP: f32 = 0.35;
 
-/// What is repeated from here on, or up to here, or both
+/// What is repeated from here on, or up to here, or both; with neither of them it has no dots
 #[derive(Clone, Copy)]
 pub(super) struct RepeatSign {
     pub(super) ends: bool,
     pub(super) starts: bool,
+}
+
+impl RepeatSign {
+    /// What is left of it at the start of a line, where the one before had what ends
+    pub(super) fn at_line_start(self) -> Option<RepeatSign> {
+        let start = RepeatSign {
+            ends: false,
+            starts: self.starts,
+        };
+        if self.ends && !self.starts {
+            None
+        } else {
+            Some(start)
+        }
+    }
+
+    /// What is left of it at the end of a line: a plain barline is there without what ends
+    pub(super) fn at_line_end(self) -> Option<RepeatSign> {
+        if self.ends {
+            Some(RepeatSign {
+                ends: true,
+                starts: false,
+            })
+        } else {
+            None
+        }
+    }
 }
 
 /// Every repeat sign in these parts by its tick: whichever staff one is in, it is for all of them

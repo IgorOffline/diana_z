@@ -39,7 +39,6 @@ pub struct Clef {
     /// How many octaves higher its notes are than without the small number at the sign:
     /// -1 with an 8 under it, 2 with a 15 over it, and 0 without one
     pub octaves: i32,
-    /// How that number is written
     pub number: ClefNumber,
 }
 

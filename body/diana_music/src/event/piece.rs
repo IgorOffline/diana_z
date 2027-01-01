@@ -126,6 +126,11 @@ impl Event {
                 staff: if is_first { self.staff } else { None },
                 time: if is_first { self.time } else { None },
                 numeric_times: if is_first { self.numeric_times } else { None },
+                staff_time_style: if is_first {
+                    self.staff_time_style
+                } else {
+                    None
+                },
                 instrument: if is_first { self.instrument } else { None },
                 transposition: if is_first { self.transposition } else { None },
                 accidental_style: if is_first {
@@ -199,6 +204,7 @@ impl Event {
                 omissions: self.omissions.clone(),
                 hidden_signs: self.hidden_signs.clone(),
                 colors: self.colors.clone(),
+                look: self.look.clone(),
                 head_colors: self.head_colors.clone(),
                 voice_side: self.voice_side,
                 starts_voice: self.starts_voice && is_first,
@@ -328,6 +334,8 @@ impl Event {
                 tremolo_place: self.tremolo_place,
                 sides: self.sides.clone(),
                 curve_styles: self.curve_styles.clone(),
+                head_sides: self.head_sides.clone(),
+                tuplet_bracket: self.tuplet_bracket,
                 articulations: if is_first {
                     self.articulations.clone()
                 } else {
@@ -369,6 +377,7 @@ impl Event {
         self.hairpin = marks.hairpin;
         self.hairpin_word = marks.hairpin_word;
         self.has_hairpin_end = marks.has_hairpin_end;
+        self.look.take_dynamics(&marks.look);
         for sign in [Omission::DynamicText, Omission::Hairpin] {
             self.omissions.retain(|&each| each != sign);
             self.hidden_signs.retain(|&each| each != sign);

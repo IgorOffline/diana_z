@@ -132,7 +132,6 @@ impl GroupMap {
         }
     }
 
-    /// The piano that the staff is in
     pub(super) fn piano_of(&self, staff: usize) -> Option<StaffRange> {
         self.braces.iter().find(|piano| piano.has(staff)).copied()
     }

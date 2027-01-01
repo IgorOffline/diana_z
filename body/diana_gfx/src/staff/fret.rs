@@ -26,7 +26,6 @@ pub(super) fn is_on_string(shape: HeadShape) -> bool {
     )
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     pub(super) fn fret_width(&self, shape: HeadShape) -> Option<f32> {
         let space = self.staff_space();

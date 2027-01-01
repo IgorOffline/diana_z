@@ -19,15 +19,19 @@ pub enum Barline {
     RepeatEnd,
     /// Both, where one repeat ends and the next one starts
     RepeatBoth,
+    /// The lines of [`Barline::RepeatStart`] without its dots
+    ThickThin,
 }
 
 impl Barline {
-    /// Whether what is repeated ends and starts here, for those that are repeat signs
+    /// Whether what is repeated ends and starts here, for those that are repeat signs; neither of
+    /// them for one without dots
     pub fn repeats(self) -> Option<(bool, bool)> {
         match self {
             Barline::RepeatStart => Some((false, true)),
             Barline::RepeatEnd => Some((true, false)),
             Barline::RepeatBoth => Some((true, true)),
+            Barline::ThickThin => Some((false, false)),
             _ => None,
         }
     }

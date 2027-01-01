@@ -3,13 +3,14 @@
 
 mod shift;
 
-use diana_music::{Event, Pitch, Side};
+use diana_music::{Pitch, Side};
 
 use super::accidental::AccidentalMemory;
-use super::arpeggio::{front_gaps, reach_of};
-use super::beam::own_stem_length;
+use super::arpeggio::{ArpeggioPlace, Front, front_gaps, join_arpeggios, reach_of};
+use super::beam::{own_stem_length, stem_scale};
+use super::beside::{BesideGroup, place_shared_before};
 use super::grace::{GraceGroup, GracePlace};
-use super::layout::{ACCIDENTAL_HEIGHT, Head, Layout, Sign};
+use super::layout::{ACCIDENTAL_HEIGHT, Layout, Sign};
 use super::line::LineGroup;
 use super::merge::Merging;
 use super::placed::PlacedEvent;
@@ -198,15 +199,40 @@ impl Engraver {
         }
         self.stand_aside(&mut notes, merging)?;
         place_dots(&mut notes);
-        self.place_shared_plucks(lines, &mut notes)?;
+        self.place_shared_after(lines, &mut notes)?;
         self.place_shared_trill_heads(lines, &mut notes)?;
         self.place_shared_signs(lines, &mut notes)?;
-        let mut fronts: Vec<(&[Head], &Event)> = Vec::new();
+        let mut fronts: Vec<Front> = Vec::new();
         for note in &notes {
-            fronts.push((&note.heads, &note.placed.event));
+            fronts.push(Front {
+                heads: &note.heads,
+                event: &note.placed.event,
+                arpeggio: note.arpeggio,
+            });
         }
+        join_arpeggios(&mut fronts);
         let gaps = front_gaps(&fronts);
-        for (note, gap) in notes.iter_mut().zip(gaps) {
+        let mut arpeggios: Vec<Option<ArpeggioPlace>> = Vec::new();
+        for front in fronts {
+            arpeggios.push(front.arpeggio);
+        }
+        // One line for several voices is in front of what all of them have
+        let mut reach = 0.0_f32;
+        for (note, arpeggio) in notes.iter().zip(&arpeggios) {
+            if arpeggio.is_some_and(|place| place.is_joined) {
+                reach = reach.max(note.reach);
+            }
+        }
+        for ((note, gap), arpeggio) in notes.iter_mut().zip(gaps).zip(arpeggios) {
+            let room = arpeggio.map_or(0.0, |place| place.room());
+            let mut more = (room - note.arpeggio.map_or(0.0, |place| place.room())) * lines.space;
+            if arpeggio.is_some_and(|place| place.is_joined) {
+                more += reach - note.reach;
+                note.reach = reach;
+            }
+            note.arpeggio = arpeggio;
+            note.front += more;
+            note.room += more;
             note.front_gap = gap * lines.space;
             note.front += note.front_gap;
             note.room += note.front_gap;
@@ -267,8 +293,9 @@ impl Engraver {
     }
 
     /// Leaves the heads out that both of these notes have, for one of the two, and all its dots at
-    /// them: those of the shorter one, or else of the one with fewer dots, when they differ. Returns
-    /// how far the one with its stem up moves to the right, so that this stem touches a wider head
+    /// them: those of the shorter one, or else of the one with fewer dots, when they differ.
+    /// Returns how far the one with its stem up moves to the right, so that this stem touches a
+    /// wider head
     fn merge(&self, notes: &mut [&mut Layout], up: usize, down: usize) -> Option<f32> {
         let up_length = notes[up].placed.event.length();
         let down_length = notes[down].placed.event.length();
@@ -328,7 +355,8 @@ impl Engraver {
             let has_stem_here = note.stem_up == is_above && !event.is_alone();
             if has_stem_here && event.length().duration.has_stem() {
                 let flags = event.length().duration.beams();
-                let stem = 2.0 * own_stem_length(flags, event.tremolo_lines()) / lines.spread;
+                let usual = own_stem_length(flags, event.tremolo_lines());
+                let stem = 2.0 * stem_scale(event) * usual / lines.spread;
                 end = toward * nearest as f32 + stem + REST_FROM_STEM;
             }
             least = least.max(end);
@@ -390,6 +418,20 @@ impl Engraver {
             note.front += reach - note.reach;
             note.reach = reach;
         }
+        let mut groups: Vec<(&mut BesideGroup, &mut f32)> = Vec::new();
+        let mut reaches: Vec<f32> = Vec::new();
+        for note in notes.iter() {
+            reaches.push(note.reach);
+        }
+        for (note, reach) in notes.iter_mut().zip(&mut reaches) {
+            groups.push((&mut note.before, reach));
+        }
+        place_shared_before(lines, groups);
+        for (note, reach) in notes.iter_mut().zip(reaches) {
+            note.room += reach - note.reach;
+            note.front += reach - note.reach;
+            note.reach = reach;
+        }
         Some(())
     }
 
@@ -419,7 +461,6 @@ impl Engraver {
     }
 }
 
-/// What starts at this tick on this staff in each voice of the part
 fn events_on(part: &Part, tick: u32, staff: usize) -> Vec<Option<&PlacedEvent>> {
     let mut placed: Vec<Option<&PlacedEvent>> = Vec::new();
     for voice in &part.voices {
@@ -519,6 +560,7 @@ fn stand_in_front(visitor: &mut Layout, own: &Layout) {
         return;
     }
     let away = own.reach;
+    visitor.before.move_away(away);
     for sign in &mut visitor.signs {
         sign.x -= away;
     }

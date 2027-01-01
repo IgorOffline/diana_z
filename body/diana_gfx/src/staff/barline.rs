@@ -150,9 +150,10 @@ impl Engraver {
             Barline::Hidden => Some(x),
             // The others are drawn as repeat signs: this is only the end of a system before a
             // repeat that starts in the next one
-            Barline::RepeatStart | Barline::RepeatEnd | Barline::RepeatBoth => {
-                Some(system.barline(canvas, looks, x, THIN_BARLINE))
-            }
+            Barline::RepeatStart
+            | Barline::RepeatEnd
+            | Barline::RepeatBoth
+            | Barline::ThickThin => Some(system.barline(canvas, looks, x, THIN_BARLINE)),
         }
     }
 

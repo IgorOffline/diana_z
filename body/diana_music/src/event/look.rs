@@ -1,0 +1,238 @@
+//! Where the signs of an event are drawn and how its lines look, when that is not as usual
+
+use super::Event;
+use crate::{HeadSide, LineStyle, Omission, Sign, SignOffset, TimeMark};
+
+const USUAL_STEM: u32 = 100;
+
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(super) struct Look {
+    offsets: Vec<(Omission, SignOffset)>,
+    mark_offset: SignOffset,
+    mark_side: Option<HeadSide>,
+    time_mark: Option<TimeMark>,
+    words_line: LineStyle,
+    hairpin_line: LineStyle,
+    has_hairpin_over_barline: bool,
+    joins_arpeggio: bool,
+    has_double_slurs: bool,
+    has_free_stem: bool,
+    has_accidentals_outside: bool,
+    words_padding: u32,
+    dynamic_padding: Option<u32>,
+    hairpin_length: u32,
+    stem_length: Option<u32>,
+    finger_padding: Option<u32>,
+    has_scripts_first: bool,
+}
+
+impl Look {
+    /// Takes over all that is about the dynamic and hairpin of the other one
+    pub(super) fn take_dynamics(&mut self, other: &Look) {
+        let signs = [Omission::DynamicText, Omission::Hairpin];
+        self.offsets.retain(|(sign, _)| !signs.contains(sign));
+        for &(sign, offset) in &other.offsets {
+            if signs.contains(&sign) {
+                self.offsets.push((sign, offset));
+            }
+        }
+        self.hairpin_line = other.hairpin_line;
+        self.has_hairpin_over_barline = other.has_hairpin_over_barline;
+        self.dynamic_padding = other.dynamic_padding;
+        self.hairpin_length = other.hairpin_length;
+    }
+}
+
+impl Event {
+    /// The same, with this sign drawn at another place; it may be given for several signs
+    pub fn with_offset(mut self, sign: Omission, offset: SignOffset) -> Event {
+        self.look.offsets.push((sign, offset));
+        self
+    }
+
+    /// How far this sign is from where it would be otherwise
+    pub fn offset(&self, sign: Omission) -> SignOffset {
+        for &(each, offset) in &self.look.offsets {
+            if each == sign {
+                return offset;
+            }
+        }
+        SignOffset::default()
+    }
+
+    /// The same, with its words at least this far from the staff, in hundredths of the space
+    /// between two staff lines; as usual where they are farther away already
+    pub fn with_words_padding(mut self, padding: u32) -> Event {
+        self.look.words_padding = padding;
+        self
+    }
+
+    pub fn words_padding(&self) -> u32 {
+        self.look.words_padding
+    }
+
+    /// The same, where the row of dynamics and hairpins that starts here is this far from the staff
+    /// and its notes, in hundredths of the space between two staff lines
+    pub fn with_dynamic_padding(mut self, padding: u32) -> Event {
+        self.look.dynamic_padding = Some(padding);
+        self
+    }
+
+    /// None when it is as far away as usual
+    pub fn dynamic_padding(&self) -> Option<u32> {
+        self.look.dynamic_padding
+    }
+
+    /// The same, where the hairpin that starts here goes on for at least so long, in hundredths of
+    /// the space between two staff lines: its notes move apart for it
+    pub fn with_hairpin_length(mut self, length: u32) -> Event {
+        self.look.hairpin_length = length;
+        self
+    }
+
+    /// 0 when it is as long as its notes need
+    pub fn hairpin_length(&self) -> u32 {
+        self.look.hairpin_length
+    }
+
+    /// The same with a longer or shorter stem, in hundredths of the usual length
+    pub fn with_stem_length(mut self, length: u32) -> Event {
+        self.look.stem_length = Some(length);
+        self
+    }
+
+    pub fn stem_length(&self) -> u32 {
+        self.look.stem_length.unwrap_or(USUAL_STEM)
+    }
+
+    /// The same, where the fingers over and under it are this far from the staff and its notes, in
+    /// hundredths of the space between two staff lines
+    pub fn with_finger_padding(mut self, padding: u32) -> Event {
+        self.look.finger_padding = Some(padding);
+        self
+    }
+
+    /// None when they are as far away as usual
+    pub fn finger_padding(&self) -> Option<u32> {
+        self.look.finger_padding
+    }
+
+    /// The same, where its trill, fermata and bow stroke are nearer to it than its other signs and
+    /// its fingers
+    pub fn with_scripts_first(mut self) -> Event {
+        self.look.has_scripts_first = true;
+        self
+    }
+
+    pub fn has_scripts_first(&self) -> bool {
+        self.look.has_scripts_first
+    }
+
+    /// The same as [`Event::with_offset`] for its rehearsal mark
+    pub fn with_mark_offset(mut self, offset: SignOffset) -> Event {
+        self.look.mark_offset = offset;
+        self
+    }
+
+    pub fn mark_offset(&self) -> SignOffset {
+        self.look.mark_offset
+    }
+
+    /// The same, with its rehearsal mark on this side of the barline instead of over its middle
+    pub fn with_mark_beside(mut self, side: HeadSide) -> Event {
+        self.look.mark_side = Some(side);
+        self
+    }
+
+    pub fn mark_side(&self) -> Option<HeadSide> {
+        self.look.mark_side
+    }
+
+    /// The same, with its rehearsal mark at the time signature in front of it, if there is one;
+    /// otherwise it is at its barline
+    pub fn with_mark_at_time_signature(mut self, place: TimeMark) -> Event {
+        self.look.time_mark = Some(place);
+        self
+    }
+
+    pub fn time_mark(&self) -> Option<TimeMark> {
+        self.look.time_mark
+    }
+
+    /// The same, with this line after the words of [`Event::words_line_start`]
+    pub fn with_words_line_style(mut self, style: LineStyle) -> Event {
+        self.look.words_line = style;
+        self
+    }
+
+    pub fn words_line_style(&self) -> LineStyle {
+        self.look.words_line
+    }
+
+    /// The same, with this line after the word of [`Event::hairpin_word_start`]
+    pub fn with_hairpin_line_style(mut self, style: LineStyle) -> Event {
+        self.look.hairpin_line = style;
+        self
+    }
+
+    pub fn hairpin_line_style(&self) -> LineStyle {
+        self.look.hairpin_line
+    }
+
+    /// The same, where the hairpin that starts here goes on to the note that ends it, also when a
+    /// barline is right before that note
+    pub fn with_hairpin_over_barline(mut self) -> Event {
+        self.look.has_hairpin_over_barline = true;
+        self
+    }
+
+    pub fn has_hairpin_over_barline(&self) -> bool {
+        self.look.has_hairpin_over_barline
+    }
+
+    /// The same, where its arpeggio is one long wavy line with those of the other voices that start
+    /// at the same time on its staff and say so too; without any it looks as usual
+    pub fn with_joined_arpeggio(mut self) -> Event {
+        self.look.joins_arpeggio = true;
+        self
+    }
+
+    pub fn joins_arpeggio(&self) -> bool {
+        self.look.joins_arpeggio
+    }
+
+    /// The same, where each slur that starts here is drawn twice, over and under the notes, but for
+    /// phrasing slurs and those that start at one note of a chord
+    pub fn with_double_slurs(mut self) -> Event {
+        self.look.has_double_slurs = true;
+        self
+    }
+
+    /// Whether this slur, which starts here, is drawn over and under the notes
+    pub fn has_double_slur(&self, sign: Sign) -> bool {
+        let is_at_chord = self.slur_start_pitch(sign).is_none();
+        self.look.has_double_slurs && !sign.is_phrase() && is_at_chord
+    }
+
+    /// The same, where its stem goes by its notes, also in one of several voices, whose other signs
+    /// stay on the side of that voice
+    pub fn with_free_stem(mut self) -> Event {
+        self.look.has_free_stem = true;
+        self
+    }
+
+    pub fn has_free_stem(&self) -> bool {
+        self.look.has_free_stem
+    }
+
+    /// The same, with its accidentals small and over the staff, or under it in a lower voice, in
+    /// place of in front of the notes, as those that an editor adds to old music
+    pub fn with_accidentals_outside(mut self) -> Event {
+        self.look.has_accidentals_outside = true;
+        self
+    }
+
+    pub fn has_accidentals_outside(&self) -> bool {
+        self.look.has_accidentals_outside
+    }
+}

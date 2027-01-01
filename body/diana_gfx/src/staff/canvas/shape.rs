@@ -15,7 +15,6 @@ pub(in crate::staff) struct ShapeNote {
     pub(in crate::staff) step: ScaleStep,
     pub(in crate::staff) stem_up: bool,
     pub(in crate::staff) is_hollow: bool,
-    /// How thick its sides are
     pub(in crate::staff) side: f32,
 }
 

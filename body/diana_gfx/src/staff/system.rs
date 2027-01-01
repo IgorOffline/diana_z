@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{AccidentalStyle, Bar, Barline, StaffSign, Time, TimeChange};
+use diana_music::{AccidentalStyle, Bar, Barline, StaffSign, Time, TimeChange, TimeStyle};
 
 use crate::Engraver;
 
@@ -12,6 +12,7 @@ use super::empty_staff::{EmptyStaffMap, StaffRole};
 use super::ending::{Edge, EndingSpan};
 use super::event_box::ChangeBox;
 use super::group::{GroupMap, StaffRange};
+use super::hairpin_length::HairpinSpan;
 use super::line::LineGroup;
 use super::merge::MergeMap;
 use super::outer_mark::MarkChoice;
@@ -50,6 +51,8 @@ pub(super) struct System {
     pub(super) new_times: Vec<TimeChange>,
     /// Whether time signatures are only numbers, by the ticks from which on that holds
     pub(super) numeric_times: BTreeMap<u32, bool>,
+    /// Those of single staves, from the top one down
+    pub(super) time_styles: Vec<BTreeMap<u32, Option<TimeStyle>>>,
     /// The same for which notes have accidentals, for every staff
     pub(super) accidental_styles: Vec<BTreeMap<u32, AccidentalStyle>>,
     /// Which clefs, signatures, barlines and bar numbers are not drawn, in the whole score
@@ -65,6 +68,8 @@ pub(super) struct System {
     pub(super) is_last: bool,
     /// It is only drawn to see how much room each staff needs
     pub(super) is_trial: bool,
+    /// The hairpins of the whole score that have a length of their own
+    pub(super) hairpin_spans: Vec<HairpinSpan>,
     /// How many times as much room as usual its notes have after them, to fill a page
     pub(super) stretch: f32,
 }
@@ -74,7 +79,6 @@ impl System {
         self.staff_lines[staff]
     }
 
-    /// The height of the top line of this staff
     pub(super) fn top_line(&self, staff: usize) -> f32 {
         self.staves[staff] + self.lines_of(staff).height()
     }
@@ -109,7 +113,6 @@ impl System {
         bottom
     }
 
-    /// The staves in this range that have lines
     pub(super) fn with_lines(&self, range: StaffRange) -> Vec<usize> {
         let mut staves: Vec<usize> = Vec::new();
         for staff in range.first..=range.last {
@@ -133,7 +136,6 @@ impl System {
         self.roles[staff] == StaffRole::LeftOut
     }
 
-    /// Leaves out the staves that are empty in its bars
     pub(super) fn leave_out(&mut self, parts: &[Part]) {
         self.set_roles(self.empty_staves.roles(self, parts));
     }
@@ -214,11 +216,13 @@ impl System {
         self.looks.at(staff, sign, tick)
     }
 
-    /// Whether a time signature at this tick is only numbers, not a C
-    pub(super) fn has_numeric_time(&self, tick: u32) -> bool {
+    pub(super) fn time_style(&self, staff: usize, tick: u32) -> TimeStyle {
+        if let Some((_, &Some(style))) = self.time_styles[staff].range(..=tick).next_back() {
+            return style;
+        }
         match self.numeric_times.range(..=tick).next_back() {
-            Some((_, &is_numeric)) => is_numeric,
-            None => false,
+            Some((_, true)) => TimeStyle::Numbers,
+            _ => TimeStyle::Letters,
         }
     }
 }
@@ -297,7 +301,7 @@ impl Engraver {
         x = self.key_signatures(canvas, system, parts, x)?;
         let mut places = PlaceMap {
             start_reach: self.start_reach(system, &parts[top_staff])?,
-            times: Vec::new(),
+            times: BTreeMap::new(),
             edges: BTreeMap::new(),
             after_barlines: Vec::new(),
             line_turns: Vec::new(),
@@ -306,17 +310,12 @@ impl Engraver {
             let left = x;
             x = self.time_signature(canvas, system, time, system.start, left)?;
             if x > left {
-                places.times.push(left);
+                places.times.insert(system.start, left);
             }
         }
         if let Some(sign) = system.repeat_signs.get(&system.start)
-            && sign.starts
+            && let Some(start) = sign.at_line_start()
         {
-            // Where it ends something too, that was at the end of the system before
-            let start = RepeatSign {
-                ends: false,
-                starts: true,
-            };
             let looks = system.looks(StaffSign::BarLine, system.start);
             if system.has_barlines(&looks) {
                 x = self.repeat_sign(canvas, system, start, &looks, x)? + 0.5 * space;

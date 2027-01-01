@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::ink::Ink;
-use diana_music::{AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Omission, Pedal};
+use diana_music::{
+    AccidentalStyle, BreathMark, Clef, Event, Grace, Key, Omission, Pedal, TimeStyle,
+};
 
 use super::AfterBarline;
 use super::accidental::AccidentalMemory;
@@ -44,7 +46,6 @@ pub(super) struct Voice {
     /// The same for a trill with a wavy line, and for words with a dashed one
     pub(super) trill_line: Option<OpenTrill>,
     pub(super) words_line: Option<OpenText>,
-    /// A hairpin that goes on in the next system
     pub(super) hairpin: Option<OpenHairpin>,
 }
 
@@ -138,7 +139,6 @@ pub(super) struct Part {
     /// The same for figured bass, and where each of its stacks is in this system
     pub(super) figure_rows: Vec<FigureRows>,
     pub(super) figure_columns: Vec<FigureColumn>,
-    /// How many verses are over the staff
     pub(super) verses_over: usize,
     /// The syllables of the system that come while a note goes on, or at a rest for a whole bar
     pub(super) sung: Vec<SungBox>,
@@ -256,7 +256,6 @@ impl Part {
         next.map(|(_, moves)| moves)
     }
 
-    /// The breath marks after what ends at this tick
     pub(super) fn breaths_at(&self, tick: u32) -> Vec<Breath> {
         let mut breaths: Vec<Breath> = Vec::new();
         for voice in &self.voices {
@@ -475,4 +474,22 @@ pub(super) fn numeric_times(parts: &[Part]) -> BTreeMap<u32, bool> {
         }
     }
     numeric
+}
+
+/// The style of the time signatures of each staff that has its own, by the ticks from which on it
+/// holds
+pub(super) fn time_styles(parts: &[Part]) -> Vec<BTreeMap<u32, Option<TimeStyle>>> {
+    let mut all: Vec<BTreeMap<u32, Option<TimeStyle>>> = Vec::new();
+    for part in parts {
+        let mut styles: BTreeMap<u32, Option<TimeStyle>> = BTreeMap::new();
+        for voice in &part.voices {
+            for (&start, placed) in &voice.placed.events {
+                if let Some(style) = placed.event.staff_time_style() {
+                    styles.insert(start, style);
+                }
+            }
+        }
+        all.push(styles);
+    }
+    all
 }

@@ -37,6 +37,8 @@ pub enum Sign {
     Tie,
     /// Those of its notes on lines: in the spaces over these, or under them
     Dots,
+    /// Those of all its notes, where [`crate::Event::has_accidentals_outside`]
+    Accidental,
 }
 
 impl Sign {
