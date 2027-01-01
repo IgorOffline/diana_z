@@ -15,7 +15,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // One that is not drawn is still heard
     [TestCase(@"\omit DynamicText d4\f d\p d", "95 69 69")]
     [TestCase(@"\hide DynamicText \omit Hairpin d4\p\< d d d\f", "69 78 86 95")]
     public void DynamicsThatAreLeftOut(string notes, string expected)
@@ -32,7 +31,6 @@ public class LoudnessTest : MusicTest
             Is.EqualTo("53 95 53 86 114 86 95 123 95 107 127 107"));
     }
 
-    // After these it is soft
     [Test]
     public void AfterFpAndSfpItIsSoft()
     {
@@ -176,7 +174,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // Accents are struck harder, and the short ones a little
     [TestCase("d4 d-. d-! d-- d-_ d-> d-^", "90 94 96 90 90 110 127")]
     [TestCase(@"d4\p-> d d\f->-. d\fff->", "89 69 119 127")]
     public void AccentsAreStruckHarder(string notes, string expected)

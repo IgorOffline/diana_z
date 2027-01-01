@@ -50,6 +50,18 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(JoinScore(staves), Is.EqualTo(expected));
     }
 
+    // It makes no difference whether settings are beside the notes or among them; one of the
+    // naturals is that of the c' in D major
+    [TestCase(@"\new Staff { \key d \major c'1 \key f \major d' }")]
+    [TestCase(@"\new Staff << { \key d \major s1 \key f \major s1 } { c'1 d' } >>")]
+    [TestCase(
+        @"\context Staff = up << { \key d \major s1 \key f \major } \new Voice { c'1 d' } >>")]
+    public void SettingsBesideTheNotesAreDrawnAsUsual(string staves)
+    {
+        string expected = "2 sharp, 3 natural, 1 flat, 2 whole";
+        Assert.That(DrawScore(new CountReader(expected), staves), Is.EqualTo(expected));
+    }
+
     [TestCase(1, 2, "start 32.5; brace 13 outside of a bracket; bracket 13; end 4 13 4;"
         + " apart 9 9 10.5")]
     [TestCase(0, 1, "nothing is drawn", Description = "only a part of the piano")]

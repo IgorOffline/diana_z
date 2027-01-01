@@ -397,7 +397,6 @@ public partial class SignDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // A bow stroke is over all of that, and over a fermata too
     [Test]
     public void BowStrokeIsOverAllOtherSigns_Count()
     {

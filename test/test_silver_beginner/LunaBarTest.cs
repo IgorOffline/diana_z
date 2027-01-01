@@ -125,8 +125,9 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"c1 \partial 4",
         @"1:14: nothing is played after this \partial: a note or rest must follow")]
     [TestCase(
-        @"c1 << { \partial 4 c'4 } \\ { d4 } >>",
-        @"1:19: a \partial goes before the << of the voices")]
+        @"c1 << { c'4 \partial 4 c'4 } \\ { d2 } >>",
+        @"1:23: a \partial goes before the << of the voices, or right at their start"
+        + @" or at that of a \repeat volta 2 { } in them")]
     public void PartialAfterTheStart(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -244,7 +245,8 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"c1 \bar "":|:"" d1",
         @"1:19: \bar "":|:"" is not supported: use ""|"", ""||"", ""|."", ""!"" for dashes, "";"""
             + @" for dots, ""'"" for a tick, """" for none, or "".|:"", "":|."" or "":..:"" for"
-            + @" repeat signs that are only drawn, as \repeat volta 2 { } plays them")]
+            + @" repeat signs that are only drawn, as \repeat volta 2 { } plays them, or"
+            + @" "".|-|"" for the lines of one without its dots")]
     public void Barlines(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -265,6 +267,9 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"c1 \repeat volta 2 { d1 \bar "":..:"" } \repeat volta 2 { e1 }",
         "C3 Whole, |: D3 Whole then RepeatBoth :| 2, |: E3 Whole :| 2")]
+    [TestCase(
+        @"c1 \bar "".|:-|"" d1 \bar "".|-|"" e1",
+        "C3 Whole then RepeatStart, D3 Whole then ThickThin, E3 Whole")]
     [TestCase(@"\bar "".|:"" c1", @"1:11: a \bar comes after a note or rest, not at the start")]
     public void HiddenBarlinesAndRepeatSignsByHand(string music, string expected)
     {

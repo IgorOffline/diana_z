@@ -62,7 +62,6 @@ public class LunaSharedStaffTest : LunaTranslatorTest
     [TestCase(
         @"\mergeDifferentlyHeadedOn \mergeDifferentlyDottedOn c4",
         "DifferentHeads true + DifferentDots true")]
-    // Any voice may ask for it
     [TestCase(@"<< { c4 } \\ { \mergeDifferentlyHeadedOn e } >>", "-, DifferentHeads true")]
     // After the last note of the voices it is for what follows them
     [TestCase(

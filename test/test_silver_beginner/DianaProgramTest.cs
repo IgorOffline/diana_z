@@ -6,7 +6,6 @@ public partial class DianaProgramTest : DianaTranslatorTest
 {
     private const string Word = "is a word of Diana, so nothing else can have that name";
 
-    // if, while and for
     [TestCase(
         "if true_bool di val a to 1_i32 do if else di val a to 2_i32 do else",
         """
@@ -272,7 +271,6 @@ public partial class DianaProgramTest : DianaTranslatorTest
         Assert.That(TranslateFile(file), Is.EqualTo(expected));
     }
 
-    // assert
     [TestCase(
         "val a to 1_i32 assert a is 1_i32",
         """

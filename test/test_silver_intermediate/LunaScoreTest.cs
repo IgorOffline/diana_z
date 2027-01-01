@@ -222,12 +222,15 @@ public class LunaScoreTest : LunaTranslatorTest
                 + "D3 Half.\npiano from 1 to 1"),
         new TestCaseData(
             @"\new PianoStaff << >>",
-            @"1:31: mismatched input '>>' expecting {LANGUAGE, '\new', DRUMS}"),
+            @"1:31: mismatched input '>>' expecting {LANGUAGE, '\new', DRUMS, '\context',"
+                + " SET_INSTRUMENT, SET_NAME}"),
         new TestCaseData(
-            @"\new PianoStaff { c1 }", "1:28: mismatched input '{' expecting {'<<', WITH}"),
+            @"\new PianoStaff { c1 }",
+            "1:30: mismatched input 'c' expecting {'<<', LANGUAGE, SET_INSTRUMENT, SET_NAME}"),
         new TestCaseData(
             @"\new PianoStaff << { c1 } >>",
-            @"1:31: mismatched input '{' expecting {LANGUAGE, '\new', DRUMS}"),
+            @"1:31: mismatched input '{' expecting {LANGUAGE, '\new', DRUMS, '\context',"
+                + " SET_INSTRUMENT, SET_NAME}"),
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
             "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff',"
@@ -363,6 +366,8 @@ public class LunaScoreTest : LunaTranslatorTest
         @"1:31: 'instrumentname' is not supported in a \with: only instrumentName,"
             + @" shortInstrumentName, midiInstrument, drumStyleTable,"
             + " stringTunings, minimumFret, restrainOpenStrings,"
+            + " fingeringOrientations, stringNumberOrientations, strokeFingerOrientations,"
+            + @" doubleSlurs, suggestAccidentals, connectArpeggios, \consists Span_arpeggio_engraver,"
             + @" \override StaffSymbol.line-count, \RemoveEmptyStaves, \RemoveAllEmptyStaves and"
             + @" \omit or \hide are")]
     [TestCase(@"<< \new Staff \with { instrumentName = Violin } { c1 } >>", "1:48: " + InQuotes)]
@@ -410,7 +415,7 @@ public class LunaScoreTest : LunaTranslatorTest
         RightStaff + "{ c1 } " + RightStaff + "{ c1 }",
         @"1:53: the staff on line 1 is ""right"" already: each needs a name of its own")]
     [TestCase(
-        RightStaff + @"{ c'2 \change Staff = left c }" + LeftStaff,
+        RightStaff + @"{ c'2 \change Staff = 1 c }" + LeftStaff,
         @"1:55: the name of a staff is between quotes, as in \change Staff = ""left""")]
     [TestCase(
         RightStaff + @"{ c'1 \change Staff = ""left"" }" + LeftStaff,
@@ -547,7 +552,8 @@ public class LunaScoreTest : LunaTranslatorTest
     }
 
     private const string Missing =
-        @" has no such \repeat volta at the same time: all staves of a score need the same ones";
+        @" has no such \repeat volta at the same time: write the same ones in every staff, or in only"
+        + " one of them, which is enough";
 
     // A repeat in one staff has to be in all of them, at the same time, as the staves go back
     // together
@@ -559,10 +565,6 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { c2 }",
         InC + "C3 Half, |: D3 Half :| 2\n" + InC + "C3 Half")]
-    [TestCase(
-        @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { c2 d }", "1:28: staff 2" + Missing)]
-    [TestCase(
-        @"\new Staff { c2 d } \new Staff { c2 \repeat volta 2 { d } }", "1:48: staff 1" + Missing)]
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { c2 \repeat volta 3 { d } }",
         "1:28: staff 2" + Missing)]

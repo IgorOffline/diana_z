@@ -230,6 +230,16 @@ public partial class SignatureDrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // Only on its own staff, whatever all staves have, up to a \revert
+    [TestCase(@"\override Staff.TimeSignature.style = #'numbered r1 r1",
+        "1 common time, 2 digit 4, 1 cut time, 2 digit 2")]
+    [TestCase(@"\override Staff.TimeSignature.style = #'single-number r1 r1",
+        "1 common time, 1 digit 4, 1 cut time, 1 digit 2")]
+    [TestCase(@"\override Staff.TimeSignature.style = #'C r1 \numericTimeSignature r1",
+        "2 common time, 1 cut time, 2 digit 2")]
+    [TestCase(
+        @"\override Staff.TimeSignature.style = #'numbered r1 \revert Staff.TimeSignature.style r1",
+        "1 common time, 2 digit 4, 2 cut time, 0 digit 2")]
     [TestCase(@"r1 \numericTimeSignature r1", "2 common time, 0 cut time, 4 digit 2")]
     [TestCase(
         @"\numericTimeSignature r1 \defaultTimeSignature r1",
@@ -310,7 +320,6 @@ public partial class SignatureDrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The new bar has no accidentals yet
     [Test]
     public void BarAfterANewTimeHasNoAccidentalsYet_Count()
     {

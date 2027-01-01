@@ -57,7 +57,6 @@ public class FigureDrawingTest : DrawingTest
             Does.StartWith("in order"));
     }
 
-    // Under everything at the staff
     [TestCase(@"\new Staff { \clef treble b'1 }")]
     [TestCase(@"\new Staff { \clef treble c'1\p }")]
     public void FiguresAreUnderTheStaff(string staff)

@@ -301,7 +301,6 @@ public class BarRestReader : IDrawingReader
         this.name = name;
     }
 
-    // Every glyph of the test's font is that wide
     const double Width = 300;
 
     public string Read(Drawing drawing)

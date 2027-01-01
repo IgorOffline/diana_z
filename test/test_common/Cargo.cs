@@ -72,8 +72,6 @@ public class Dependency
         License = license;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? name;
@@ -173,7 +171,6 @@ public static class Cargo
             ?? throw new InvalidOperationException("a package has no " + key);
     }
 
-    // The text under the key, if the package has one
     static string? TextIfAny(JsonElement package, string key)
     {
         return package.GetProperty(key).GetString();

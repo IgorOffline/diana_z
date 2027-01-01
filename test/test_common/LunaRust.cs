@@ -29,7 +29,7 @@ public static partial class LunaRust
         + @"(?:\.with_number\(ClefNumber::In(?<around>\w+)\))?\))?"
         + @"(?<time>\.with_time\(Time \{ beats: (?<beats>\d+), beat: Duration::(?<unit>\w+),"
         + @" groups: &\[(?<groups>[\d, ]*)\] \}\))?"
-        + @"((?:\.\w+\((?:[\w:, -]*|Sign::\w+\([\w:]+\), Side::\w+|JumpSign::\w+\(\d+\)|"
+        + @"((?:\.\w+\((?:[\w:, -]*|Sign::\w+\([\w:]+\), (?:Head)?Side::\w+|JumpSign::\w+\(\d+\)|"
         + @"&\[[\d, ]*\]|Pedal::\w+|Length::new\(Duration::\w+, \d\)|""[^""]*""|\d+, ""[^""]*""(?:, SyllableEnd::\w+)?"
         + @"|vec!\[TextPart::[^\]]*\]|Pitch::new\([\w:, -]*\)(?:, (?:true|false))?"
         + @"|Sign::Labeled\w+\(\d+\), (?:None|Some\(\d+\)|CurveStyle::\w+)"
@@ -83,6 +83,8 @@ public static partial class LunaRust
     // Its first group is what has a side, such as Fermata, Staccato, Finger(0) or NoteFinger(1)
     static readonly Regex side = new Regex(
         @"\.on_side\(Sign::(?:\w+\(\w+::(\w+)\)|(\w+(?:\(\d+\))?)), Side::(\w+)\)");
+    static readonly Regex besideHead =
+        new Regex(@"\.beside_head\(Sign::(\w+\(\d+\)), HeadSide::(\w+)\)");
     static readonly Regex labeledSlur = new Regex(
         @"\.with_slur_(\w+)\(Sign::(Labeled(\w+)\((\d+)\)), (?:None|Some\((\d+)\))\)");
     static readonly Regex curveStyle = new Regex(

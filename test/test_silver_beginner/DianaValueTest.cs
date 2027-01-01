@@ -12,7 +12,6 @@ public class DianaValueTest : DianaTranslatorTest
 
     private const string Thousands13 = "_000_000_000_000_000_000_000_000_000_000_000_000_000";
 
-    // Numbers
     [TestCase("val a to 1_000_000_i32", "let a = 1000000i32;")]
     [TestCase("val a to -1_000_i32", "let a = -1000i32;")]
     [TestCase("val a to 0_u8", "let a = 0u8;")]
@@ -165,7 +164,6 @@ public class DianaValueTest : DianaTranslatorTest
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Operations
     [TestCase(
         "val a to math_add 1_i32 2_i32 3_i32",
         "let a = diana_math::add(&1i32, &[&2i32, &3i32]).to_i32();")]
@@ -265,7 +263,6 @@ public class DianaValueTest : DianaTranslatorTest
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Vars
     [TestCase(
         """
         var loop to 1_i32
@@ -450,7 +447,6 @@ public class DianaValueTest : DianaTranslatorTest
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Mistakes in those
     [TestCase("val a to no_i32", "3:5: 'a' may be missing, so its name ends with ?: a?")]
     [TestCase(
         """val a? to "b"_str""",

@@ -31,6 +31,11 @@ public static partial class LunaRust
             sides[sign] = " (" + one.Groups[3].Value.ToLowerInvariant() + ")";
         }
         marks = side.Replace(marks, "");
+        foreach (Match one in besideHead.Matches(marks))
+        {
+            sides[one.Groups[1].Value] = " (" + one.Groups[2].Value.ToLowerInvariant() + ")";
+        }
+        marks = besideHead.Replace(marks, "");
         Dictionary<string, string> styles = new Dictionary<string, string>();
         foreach (Match one in curveStyle.Matches(marks))
         {
@@ -143,6 +148,10 @@ public static partial class LunaRust
             string line = shape.Groups[1].Value;
             slur += " arpeggio" + (line == "Wave" ? "" : " " + line);
         }
+        if (marks.Contains(".with_joined_arpeggio()")) slur += " joined";
+        if (marks.Contains(".with_double_slurs()")) slur += " doubled";
+        if (marks.Contains(".with_accidentals_outside()")) slur += " accidentals outside";
+        if (marks.Contains(".with_free_stem()")) slur += " free stem";
         if (marks.Contains(".with_slide()")) slur += " slides";
         if (marks.Contains(".beam_start()")) slur += " [";
         if (marks.Contains(".beam_end()")) slur += " ]";
@@ -432,7 +441,6 @@ public static partial class LunaRust
         return first == last ? first : first + "-" + last;
     }
 
-    /// <summary>The same text a number of times in a row</summary>
     private static string Repeat(string text, int times)
     {
         string all = "";

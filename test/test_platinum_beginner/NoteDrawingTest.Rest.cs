@@ -56,7 +56,6 @@ public partial class NoteDrawingTest
             Is.EqualTo("over"));
     }
 
-    // What starts with its bar is at the start of it
     [TestCase("c4 c c c", "same place", Description = "p at R1")]
     [TestCase("cis4 c c c", "same place", Description = "p at R1 over a sharp")]
     public void WhatStartsWithABarOfRestIsAtItsStart_LeftPAndQuarterStemUpInTwoStaves(

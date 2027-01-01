@@ -13,8 +13,7 @@ public class LunaVoiceTest : LunaTranslatorTest
     // after both
     [TestCase(
         @"<< { c'2 } \\ { e d } >> c",
-        "1:25: all voices must be equally long, but this one is longer than the first: fill the"
-            + " shorter one with rests, or with s for silence")]
+        "C4 Half with {E3 Half, D3 Half}, s Half, C3 Half")]
     [TestCase(
         @"<< { <c e>4 r } \\ { q s } >> q2",
         "<C3 E3> Quarter with {<C3 E3> Quarter, s Quarter}, - Quarter, <C3 E3> Half")]
@@ -59,8 +58,7 @@ public class LunaVoiceTest : LunaTranslatorTest
     // Each is checked, also against the others
     [TestCase(
         @"<< { c'2 } \\ { c2 } \\ { e4 } >>",
-        "1:35: all voices must be equally long, but this one is shorter than the first: fill the"
-            + " shorter one with rests, or with s for silence")]
+        "C4 Half with {C3 Half} with {E3 Quarter, s Quarter}")]
     [TestCase(
         @"<< { c'2 } \\ { c2 } \\ { e4( g } >>",
         "1:39: this slur never ends: a later note needs a ), like d4( e)")]
@@ -89,22 +87,11 @@ public class LunaVoiceTest : LunaTranslatorTest
     }
 
     // What is not possible there, or not yet
-    [TestCase(
-        @"<< { c4 } >>",
-        @"1:11: a staff can have two, three or four voices here, like << { c'4 } \\ { e4 } >>,"
-            + @" no more and no fewer")]
+    [TestCase("c4 << { d4 } >>", "C3 Quarter, D3 Quarter")]
     [TestCase(
         @"<< { c4 } \\ { e4 } \\ { g4 } \\ { b4 } \\ { d4 } >>",
         @"1:11: a staff can have two, three or four voices here, like << { c'4 } \\ { e4 } >>,"
             + @" no more and no fewer")]
-    [TestCase(
-        @"<< { c2 } \\ { e4 } >>",
-        "1:24: all voices must be equally long, but this one is shorter than the first: fill the"
-            + " shorter one with rests, or with s for silence")]
-    [TestCase(
-        @"<< { } \\ { e4 } >>", "1:14: nothing is played in this voice: write s1, for example")]
-    [TestCase(
-        @"<< { c4 } \\ { } >>", "1:24: nothing is played in this voice: write s1, for example")]
     [TestCase(
         @"<< { c4 | } \\ { e4 } >>", "1:19: bar check failed: this | comes 1/4 into a 4/4 bar")]
     [TestCase(
@@ -121,10 +108,12 @@ public class LunaVoiceTest : LunaTranslatorTest
         "1:28: this ~ ties to nothing: a note of the same pitch must follow")]
     [TestCase(
         @"<< { << { c4 } \\ { e4 } >> } \\ { e4 } >>",
-        "1:16: voices inside one of several voices are not supported")]
+        @"1:16: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
+            + @" staff: write the voices of the staff as \new Voice, and that one with \voiceFour")]
     [TestCase(
-        @"<< { c4 } \\ { \partial 4 e4 } >>",
-        @"1:26: a \partial goes before the << of the voices")]
+        @"<< { \partial 2 c2 } \\ { \partial 4 e2 } >>",
+        @"1:37: another voice has another \partial, on line 1: it is for all of them, so one is"
+            + @" enough")]
     public void WhatIsNotPossibleInSeveralVoices(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -202,11 +191,11 @@ public class LunaVoiceTest : LunaTranslatorTest
             + " Bass}")]
     [TestCase(
         @"<< { \repeat volta 2 { c'2. } d'4 } \\ { e2 e } >>",
-        @"1:16: a note, rest or tuplet of another voice goes on over a repeat sign of this"
+        @"1:16: a note, rest or tuplet of another voice or staff goes on over a repeat sign of this"
             + @" \repeat: it must end there")]
     [TestCase(
         @"<< { \repeat volta 2 { c'2. } d'4 } \\ { e2 \tuplet 3/2 { e4 e e } } >>",
-        @"1:16: a note, rest or tuplet of another voice goes on over a repeat sign of this"
+        @"1:16: a note, rest or tuplet of another voice or staff goes on over a repeat sign of this"
             + @" \repeat: it must end there")]
     [TestCase(
         @"<< { \repeat volta 2 { c'1 } d' } \\ { e1 \repeat volta 2 { e } } >>",
@@ -289,7 +278,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Tuplets and grace notes
     [TestCase(
         @"<< { \tuplet 3/2 { c'8 d' e' } } \\ { e8 f } >> r2.",
         "C4 Eighth/3 with {E3 Eighth, F3 Eighth}, D4 Eighth/3, E4 Eighth/3!, - Half.")]
@@ -316,7 +304,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Fermatas, ornaments, bow strokes and fingers
     [TestCase(
         @"<< { c'4\fermata\trill } \\ { e4\downbow-1 } >> r2.",
         "C4 Quarter fermata Trill with {E3 Quarter Down bow finger 1}, - Half.")]
@@ -519,7 +506,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Beams set by hand
     [TestCase(
         @"<< { c'8[ d'] } \\ { e8\noBeam f } >> r2.",
         "C4 Eighth [ with {E3 Eighth no beam, F3 Eighth}, D4 Eighth ], - Half.")]
@@ -547,7 +533,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Each voice has its own slurs, dynamics, hairpins and articulations
     [TestCase(
         @"<< { c'4\p( d') } \\ { e4\f\> f\! } >> r2",
         "C4 Quarter( p with {E3 Quarter f >, F3 Quarter !}, D4 Quarter), - Half")]

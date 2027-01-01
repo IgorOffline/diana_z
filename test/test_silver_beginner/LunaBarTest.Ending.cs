@@ -112,6 +112,7 @@ public partial class LunaBarTest
     [TestCase(@"\repeat segno 2 { c1 \volta 2 \fine }", "1:32: " + OnlyForFine)]
     [TestCase(@"\repeat segno 2 { c1 \volta 1 d \volta 2 \fine }", "1:32: " + OnlyForFine)]
     [TestCase(@"\repeat volta 2 { c1 \volta 2 \fine \volta 1 e }", "1:32: " + OnlyForFine)]
+    [TestCase(@"\repeat segno 2 { c1 \volta 2 \fine d }", "1:32: " + OnlyForFine)]
     [TestCase(@"c1 \volta 2 \fine", "1:14: " + OnlyForFine)]
     [TestCase(
         @"\repeat segno 2 { c1 \volta 2 \fine \volta 1 { } }",
@@ -207,7 +208,6 @@ public partial class LunaBarTest
         @"\repeat volta 2 { c1 } \alternative { { \repeat volta 2 { d } \alternative { { e } {"
             + @" \time 3/4 f2. } } } { g1 } }",
         @"1:96: among the endings only the one of just the last pass can have a \time")]
-    // Tempos
     [TestCase(
         @"\repeat volta 2 { c1 \tempo 4 = 90 } \alternative { { d1 } { e1 } }",
         @"1:32: a \tempo right before the endings goes into each of them")]
@@ -230,7 +230,6 @@ public partial class LunaBarTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Each ending with a list of its passes
     [TestCase(
         @"\repeat volta 3 { c1 } \alternative { \volta 1,2 { d1 } \volta 3 { e1 } }",
         "|: C3 Whole, [1-2/3 D3 Whole ], [3/3 E3 Whole ]")]

@@ -147,7 +147,6 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("2 slur"));
     }
 
-    // A beam goes on over them
     [TestCase(@"d8 \afterGrace d { e8 } d d r2", "1 beam, 5 head")]
     [TestCase(@"\afterGrace d2 fis8 fis2", "1 sharp, 0 natural")]
     [TestCase(@"r2. \afterGrace d2 e8 r2.", "1 tie, 1 head")]
@@ -168,7 +167,6 @@ public class GraceDrawingTest : DrawingTest
             Is.EqualTo("1 eighth flag up, 1 eighth flag down"));
     }
 
-    // An accidental of theirs holds for the notes after them
     [TestCase(@"\grace fis8 fis1", "1 sharp, 0 natural")]
     [TestCase(@"\grace fis8 f1", "1 sharp, 1 natural")]
     public void AccidentalOfAGraceNoteHoldsForTheNotesAfterIt_Count(string notes, string expected)
@@ -412,7 +410,6 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Draw(new TieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Each one goes from the first of its notes to the second
     [TestCase(@"\grace d8~ d4 r r2")]
     [TestCase(@"\grace d'8~ d'4 r r2")]
     [TestCase(@"\grace <d f>8~ <d f>4 r r2")]

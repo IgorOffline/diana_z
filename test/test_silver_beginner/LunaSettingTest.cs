@@ -294,7 +294,6 @@ public class LunaSettingTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Changes of the clef, which are read in the same way
     [TestCase(
         @"c4 \clef treble d \clef alto r \clef tenor <c e>",
         "C3 Quarter, D3 Quarter in Treble, - Quarter in Alto, <C3 E3> Quarter in Tenor")]

@@ -621,7 +621,7 @@ public class Drawing
         }
     }
 
-    static double Number(Match match, int group)
+    public static double Number(Match match, int group)
     {
         // With a decimal point, whatever country the computer is set to
         return double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);

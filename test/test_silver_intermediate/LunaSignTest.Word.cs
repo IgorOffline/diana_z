@@ -53,6 +53,13 @@ public partial class LunaSignTest
             + " 'd'.bold().with_size(-2) 'e'.bold().with_size(2)")]
     [TestCase(
         "c4^\\markup { a % not } this\n %{ nor this %} b } d", "C3 Quarter over 'a b', D3 Quarter")]
+    [TestCase(@"c4^\markup \bold \italic { a \normal-text b }",
+        "C3 Quarter over 'a'.bold().italic() 'b'")]
+    // An empty text is as if it were not there, and a space takes its room
+    [TestCase(@"c4^\markup { """" a """" b }", "C3 Quarter over 'a b'")]
+    [TestCase(@"c4^\markup { a "" "" b }", "C3 Quarter over 'a   b'")]
+    [TestCase(@"c4^\markup { "" "" }",
+        @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
     [TestCase(@"c4^\markup \italic (x) r_\markup { y }",
         "C3 Quarter over '(x)'.italic(), - Quarter under 'y'")]
     [TestCase(@"c4^\markup { }", @"1:14: this \markup has no words, as in c4^\markup \italic ""dolce""")]
@@ -82,8 +89,8 @@ public partial class LunaSignTest
     }
 
     private const string OtherCommands =
-        @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight, \upright,"
-        + @" \smallCaps, \tiny, \small, \normalsize, \large, \huge, \smaller, \larger,"
+        @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight,"
+        + @" \normal-text, \upright, \smallCaps, \tiny, \small, \normalsize, \large, \huge, \smaller, \larger,"
         + @" \fontsize #3, \super, \sub, \underline, \with-color ""red"", \box, \rounded-box,"
         + @" \circle, \parenthesize, \center-align, \line, \concat, \column, \left-column, \center-column or"
         + @" \right-column, or signs such as \sharp, \flat, \note { 4. } #1 and"
@@ -300,9 +307,9 @@ public partial class LunaSignTest
     [TestCase(
         @"\appoggiatura c8^( d4)", "1:28: \\appoggiatura has a slur already: leave out this (")]
     [TestCase("c4^d", NoSideOver)]
-    [TestCase("c4^~ c", NoSideOver)]
-    [TestCase(@"c4^\!", NoSideOver)]
-    [TestCase("c8^[ d]", NoSideOver)]
+    [TestCase("c4^~ c", "C3 Quarter~ tie (above), C3 Quarter")]
+    [TestCase(@"c4^\sustainOn", NoSideOver)]
+    [TestCase("c8^[ d]", "C3 Eighth stem (above) [, D3 Eighth stem (above) ]")]
     [TestCase(
         "c4_",
         @"1:13: a _ must be right in front of words or a sign, like c4_""dolce"", c4_., c4_1,"

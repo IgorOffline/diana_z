@@ -109,7 +109,6 @@ public partial class SignDrawingTest
         Assert.That(Draw(new FingerReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The others are shared out as if these were not there
     [Test]
     public void OtherFingersAreSharedOutAsIfThoseByHandWereNotThere_Finger()
     {
@@ -285,7 +284,6 @@ public partial class SignDrawingTest
         "U under, V under, upside-down U over, upside-down V over")]
     [TestCase(@"c4\heel c\toe c_\heel c_\toe",
         "U over, upside-down V over, U under, upside-down V under")]
-    // Also those of the other voice
     [TestCase(@"<< { c'1\ltoe } \\ { c1\rheel } >>", "V under, upside-down U over")]
     [TestCase(@"<< { c'1\toe } \\ { c1\heel } >>", "U under, upside-down V over")]
     [TestCase(@"c4\thumb c-1\thumb c_\thumb r",
@@ -347,7 +345,6 @@ public partial class SignDrawingTest
             Is.EqualTo("over all"));
     }
 
-    // Those of grace notes are as small as their notes
     [TestCase(@"\grace c'8-1 c'4-2 r r2", "1 over, large 2 over")]
     [TestCase(@"\grace { c'16-1 d'-2 e'\3 } c'4 r r2", "1 over, 2 over, string 3 over")]
     [TestCase(@"\grace c'8_1 c'4\2 r r2", "1 under, large string 2 over")]
@@ -356,7 +353,6 @@ public partial class SignDrawingTest
     [TestCase(@"\grace <c\rightHandFinger 1 e\rightHandFinger 2>8 c'4 r r2", "p beside, i beside")]
     [TestCase(@"\afterGrace c'2 { d'16-3 c'-1 } r2", "3 over, 1 over")]
     [TestCase(@"\appoggiatura { c'16_1 d'_2 } c'4 r r2", "1 under, 2 under")]
-    // On the side of their voice
     [TestCase(@"<< { \grace c'8-1 c'2 } \\ { \grace e8-2 e2 } >> r2", "2 under, 1 over")]
     public void SmallNotesHaveSmallMarks(string notes, string expected)
     {
@@ -388,7 +384,6 @@ public partial class SignDrawingTest
         Assert.That(Draw(new SmallSignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Two signs that are wider than their notes have room side by side
     [Test]
     public void WideSignsOfSmallNotesAreSideBySide()
     {

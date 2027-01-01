@@ -220,7 +220,6 @@ public partial class WrittenMusicTest
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }
 
-    // Grace notes are not in the way
     [Test]
     public void GraceNotesDoNotChangeTheBeams()
     {

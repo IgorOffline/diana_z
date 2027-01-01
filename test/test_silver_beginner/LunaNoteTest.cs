@@ -4,7 +4,6 @@ using NUnit.Framework;
 [TestFixture]
 public partial class LunaNoteTest : LunaTranslatorTest
 {
-    // The notes, their lengths and ties
     [TestCase("d4 fis", "D3 Quarter, F#3 Quarter")]
     [TestCase("d'4 d'' d, d,,", "D4 Quarter, D5 Quarter, D2 Quarter, D1 Quarter")]
     [TestCase("c1 c2 c4 c8 c16", "C3 Whole, C3 Half, C3 Quarter, C3 Eighth, C3 Sixteenth")]
@@ -117,7 +116,6 @@ public partial class LunaNoteTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Chords: notes that start and end together
     [TestCase("<c e g>4 d", "<C3 E3 G3> Quarter, D3 Quarter")]
     // In the order they are written, and with a length like any note
     [TestCase(
@@ -275,8 +273,7 @@ public partial class LunaNoteTest : LunaTranslatorTest
     [TestCase("<c4 e>", "1:13: extraneous input '4' expecting {CROSS, '\\hide', TWEAK_COLOR, NOTE_NAME,"
         + " DRUM_NAME, '>',"
         + " '\\parenthesize'}")]
-    [TestCase("<>4", "1:12: mismatched input '>' expecting {CROSS, '\\hide', TWEAK_COLOR, NOTE_NAME,"
-        + " DRUM_NAME, '\\parenthesize'}")]
+    [TestCase("<>4", @"1:13: a <> lasts no time, so leave out this length, as in <>\p c4 d")]
     public void Chords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

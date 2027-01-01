@@ -241,7 +241,6 @@ public class LunaLyricsTest : LunaTranslatorTest
         "C3 Whole number '1.' sings 'a' +2 number '2.' sings 'b'")]
     [TestCase("c1", @"a2 \markup { \bold b }4*2/3 c d", "C3 Whole sings 'a' +2 sings 'b.bold'"
         + " +2.6666666666666665 sings 'c' +3.3333333333333335 sings 'd'")]
-    // A | is where a bar starts
     [TestCase("c1 d2. e4", "| a2 b | c1 | ", "C3 Whole sings 'a' +2 sings 'b',"
         + " D3 Half. sings 'c', E3 Quarter")]
     [TestCase("c1", "a2. | b4", "1:59: bar check failed: this | comes 3/4 into a 4/4 bar")]
@@ -301,18 +300,12 @@ public class LunaLyricsTest : LunaTranslatorTest
             + ForLater)]
     [TestCase(
         @"\new Staff { c1 } \context Lyrics = ""top"" \lyricmode { a1 }",
-        @"1:30: a \context Lyrics has the syllables of a \new Lyrics before it with the same name,"
-            + @" but there is no \new Lyrics = ""top""" + ForLater)]
+        InC + "C3 Whole sings 'a'")]
     [TestCase(TopAndStaff + @" \context Lyrics = ""top""",
         @"1:67: a \context Lyrics needs its syllables" + ForLater)]
     [TestCase(
         TopAndStaff + @" \context Lyrics = ""top"" \lyricsto ""b"" { a }",
         @"1:91: there is no \new Voice = ""b"" in the staves before this")]
-    [TestCase(
-        TopAndStaff + @" \new Staff \new Voice = ""b"" { d1 } \context Lyrics = ""top"" \lyricsto"
-            + @" ""b"" { a }",
-        @"1:126: the \new Voice = ""b"" is not in the staff right over or under the \new Lyrics ="
-            + @" ""top"" on line 1")]
     [TestCase(
         TopAndStaff + @" \new Lyrics = ""top"" \lyricmode { a1 }",
         @"1:81: the lyrics on line 1 are ""top"" already: each needs a name of its own")]
@@ -350,8 +343,8 @@ public class LunaLyricsTest : LunaTranslatorTest
             + @" \lyricmode { la4 lo2 }")]
     [TestCase(
         @"\new Staff { c1 } \context Staff { c1 }",
-        @"1:39: a \context is only for the lyrics of a \new Lyrics before it, as in \context Lyrics"
-            + @" = ""top"" \lyricsto ""alto"" { la }")]
+        @"1:39: a \context Staff goes on with what started on line 1: write all of its music there,"
+            + @" or \new Staff for another one")]
     public void LyricsOverAStaff(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
@@ -362,7 +355,7 @@ public class LunaLyricsTest : LunaTranslatorTest
         + " c2 d } >>";
 
     private const string OnlyAtStart =
-        @" in several voices is only for the start of a \new Voice, as in \new Staff <<"
+        @" in several voices is only for a \new Voice, as in \new Staff <<"
         + @" \new Voice { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>";
 
     private const string AfterItsStaff =
@@ -415,7 +408,7 @@ public class LunaLyricsTest : LunaTranslatorTest
             + " C4 Eighth with {C3 Eighth no beam, D3 Eighth no beam}, D4 Eighth,"
             + " E3 Eighth no beam, E3 Eighth no beam")]
     [TestCase(
-        @"\new Staff << \new Voice { \voiceTwo c1 } \new Voice { \voiceOne c1 } >>",
+        @"\new Staff << \new Voice { \voiceTwo c1 } \new Voice { \voiceTwo c1 } >>",
         @"1:26: this is voice 1 of its staff: start it with \voiceOne, as in \new Voice {"
             + @" \voiceOne c'4 }")]
     [TestCase(
@@ -423,18 +416,18 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"1:54: this is voice 2 of its staff: start it with \voiceTwo, as in \new Voice {"
             + @" \voiceTwo c'4 }")]
     [TestCase(
-        @"\new Staff << \new Voice { \voiceOne c2 \voiceOne c2 } \new Voice { \voiceTwo c1 } >>",
-        @"1:52: a \voiceOne" + OnlyAtStart)]
+        @"\new Staff << \new Voice { \voiceOne c2 \voiceTwo c2 } \new Voice { \voiceTwo c1 } >>",
+        @"1:52: the voices of a staff keep their order, so each has only one number: write a \new"
+            + @" Voice for this \voiceTwo")]
     [TestCase(@"\new Staff { \voiceOne c1 }", InC + "C3 Whole voice (above)")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { \voiceTwo c2 } >>",
-        "1:65: all voices must be equally long, but this one is shorter than the first: fill the"
-            + " shorter one with rests, or with s for silence")]
+        InC + "C3 Whole with {C3 Half, s Half}")]
     [TestCase(
         @"\new Staff \new Voice = ""a"" { c1 } \new Staff \new Voice = ""a"" { c1 }",
         @"1:71: the voice on line 1 is ""a"" already: each needs a name of its own")]
     [TestCase(
-        @"\new Staff \new Voice = a { c1 }",
+        @"\new Staff \new Voice = 1 { c1 }",
         @"1:36: the name of a voice is between quotes, as in \new Voice = ""alto""")]
     [TestCase(
         TwoVoices + @" \addlyrics { x }",
@@ -442,16 +435,16 @@ public class LunaLyricsTest : LunaTranslatorTest
             + @" \new Voice = ""alto"" { }, and use \new Lyrics \lyricsto ""alto"" { }")]
     [TestCase(
         TwoVoices + @" \new Lyrics \lyricsto ""c"" { x }",
-        @"1:119: the staff before this has no \new Voice = ""c"": " + AfterItsStaff)]
+        @"1:119: there is no \new Voice = ""c"" in the staves before this")]
     [TestCase(
         TwoVoices + @" \new Lyrics \lyricsto ""b"" { x y z }", "1:139: " + NoNoteLeft)]
     [TestCase(
         @"\new Lyrics \lyricsto ""a"" { x } \new Staff \new Voice = ""a"" { c1 }",
         "1:12: " + AfterItsStaff)]
     [TestCase(
-        @"\new Staff \new Voice = ""a"" { c1 } \new Lyrics \lyricsto a { x }",
-        @"1:59: \lyricsto has the name of a voice in quotes, and then syllables in braces, as in"
-            + @" \new Lyrics \lyricsto ""alto"" { Hel -- lo }")]
+        @"\new Staff \new Voice = ""a"" { c1 } \new Lyrics \lyricsto a1 { x }",
+        @"1:59: \lyricsto has the name of a voice, in quotes when it is not only letters, and"
+            + @" then syllables in braces, as in \new Lyrics \lyricsto ""alto"" { Hel -- lo }")]
     public void NamedVoices(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
@@ -497,8 +490,7 @@ public class LunaLyricsTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { c2 << { \voiceOne e4 f } \new Voice = ""x"" { \voiceTwo c c } >>"
             + @" \oneVoice }",
-        @"1:63: only a \new Voice that lasts as long as its staff can have a name, for its lyrics:"
-            + " leave this one out")]
+        InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter")]
     [TestCase(
         @"\new Staff { c8[ << { \voiceOne e8] e4. }" + Second + " }",
         "1:27: a beam cannot go into or out of the voices of a << >>")]

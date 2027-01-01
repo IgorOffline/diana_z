@@ -35,8 +35,6 @@ class RaisedReader : IDrawingReader
         this.other = other;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? name;
@@ -86,8 +84,6 @@ class LineOrderReader : IDrawingReader
         this.lower = lower;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? upper;

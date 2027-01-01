@@ -29,7 +29,6 @@ public class QuarterToneTest : MusicTest
         Assert.That(PlayQuarterTones(notes), Is.EqualTo("bend+ 80, " + expected + ", bend+ 64"));
     }
 
-    // Without quarter tones nothing is bent
     [Test]
     public void OtherMusicIsAsItWas()
     {

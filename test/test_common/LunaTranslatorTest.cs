@@ -58,7 +58,7 @@ public abstract class LunaTranslatorTest : BatchedTest
         + @" \inversion c' c' { }, \modalTranspose c d { c d e f g a b } { }, \retrograde { },"
         + @" \tag ""part"" c4, \keepWithTag ""part"" { }, \octaveCheck c',"
         + @" \change Staff = ""left"","
-        + @" \drummode { bd4 sn hh } for drums on a \new DrumStaff, or \melody for what is in music melody { }, and close with }";
+        + @" \drummode { bd4 sn hh } for drums on a \new DrumStaff, or \melody for what is in melody = { }, and close with }";
 
     // What words cannot have
     protected const string GraceNoteMarks =
@@ -105,6 +105,12 @@ public abstract class LunaTranslatorTest : BatchedTest
         return LunaRust.Score(Answer("score s << " + staves + " >>"));
     }
 
+    /// <summary>The same for a file that has variables before these staves</summary>
+    protected string TranslateWith(string variables, string staves)
+    {
+        return LunaRust.Score(Answer(variables + "\nscore s << " + staves + " >>"));
+    }
+
     /// <summary>What is written around the music of a score</summary>
     protected string TranslateHeadings(string score)
     {
@@ -140,5 +146,15 @@ public abstract class LunaTranslatorTest : BatchedTest
     protected override string[] AnswerAll(string[] questions)
     {
         return Translator.Translate("luna", questions);
+    }
+
+    /// <summary>Both as Rust, which are scores of one file and have the same name here; the error
+    /// instead of the first one when there is one</summary>
+    protected string[] TranslateTwo(string one, string other)
+    {
+        string file = "score one << " + one + " >>\nscore other << " + other + " >>";
+        string[] scores = TranslateFile(file).Split("\npub fn ");
+        if (scores.Length != 3) return new string[] { scores[0], "" };
+        return new string[] { scores[1].Trim(), scores[2].Trim().Replace("other()", "one()") };
     }
 }

@@ -188,7 +188,6 @@ public partial class WrittenMusicTest : MusicTest
         Assert.That(Split("4/4", notes), Is.EqualTo(expected));
     }
 
-    // A fermata is at its end
     [Test]
     public void FermataIsAtTheEndOfANoteThatIsCut()
     {
@@ -220,7 +219,6 @@ public partial class WrittenMusicTest : MusicTest
         Assert.That(Split(meter, notes), Is.EqualTo(expected));
     }
 
-    // Its fingers are at its start
     [Test]
     public void FingersAreAtTheStartOfANoteThatIsCut()
     {
@@ -394,7 +392,6 @@ public partial class WrittenMusicTest : MusicTest
         Assert.That(Unfold(notes), Is.EqualTo(expected));
     }
 
-    // Every pass has its own ending, and what comes next is played once
     [TestCase(@"\repeat volta 2 { d1 } \alternative { { e4 } { fis4 } } r4", "d1 e4 d1 fis4 r4")]
     [TestCase(
         @"e1 \repeat volta 4 { d1 } \alternative { { e4 } { fis4 } { g4 } } r4",

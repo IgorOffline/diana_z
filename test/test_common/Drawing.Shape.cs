@@ -22,8 +22,6 @@ public class Glyph
         Scale = scale;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? code;
@@ -83,8 +81,6 @@ public class Tie
         Control = control;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? fromX;
@@ -143,8 +139,6 @@ public class Slur
         this.heights = heights;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? fromX;
@@ -212,8 +206,6 @@ public class Arpeggio
         Waves = waves;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? x;
@@ -273,8 +265,6 @@ public class ArpeggioShape
         ToY = toY;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? fromX;
@@ -334,8 +324,6 @@ public class Slide
         ToY = toY;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? fromX;
@@ -396,8 +384,6 @@ public class Hairpin
         ToOpen = toOpen;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         double? fromX;

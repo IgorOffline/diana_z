@@ -32,7 +32,6 @@ public class LunaTabTest : LunaTranslatorTest
     [TestCase(@"<c\5 e\4>1", "5/3 4/2")]
     // An open string is one that no finger is on
     [TestCase("b4-0 e'-0 e'-1 g", "2/0 1/0 1/0 3/0")]
-    // The small notes too
     [TestCase(@"\grace d8 c4 \afterGrace e4 { f16 } g2", "4/0 5/3 4/3 4/2 3/0")]
     public void EachNoteHasAString(string notes, string expected)
     {

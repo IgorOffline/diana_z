@@ -33,7 +33,6 @@ public abstract class DrawingTest : BatchedTest
         return DrawStaves(reader, "", clefs, key, meter, parts);
     }
 
-    /// <summary>What the reader sees in a whole score</summary>
     protected string DrawScore(IDrawingReader reader, string staves, string header = "")
     {
         return Read(reader, "svg_of(" + music.Score(staves, header) + ")");

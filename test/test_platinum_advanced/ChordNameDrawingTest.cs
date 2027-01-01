@@ -1,6 +1,5 @@
 using NUnit.Framework;
 
-/// <summary>Chord names over a staff</summary>
 [TestFixture]
 public class ChordNameDrawingTest : DrawingTest
 {
@@ -12,7 +11,6 @@ public class ChordNameDrawingTest : DrawingTest
         Assert.That(DrawScore(new OverReader("letter G"), staves), Is.EqualTo("over all"));
     }
 
-    // Each starts where the head of its note does
     [TestCase(@"\chords { c4 d e f } \new Staff { c'4 d' e' f' }", "letter E", 2)]
     [TestCase(@"\chords { c2 r4 f } \new Staff { c'4 d' e' f' }", "letter F", 3)]
     public void ChordNameStartsAtItsNote(string staves, string letter, int note)
@@ -63,7 +61,6 @@ public class ChordNameDrawingTest : DrawingTest
             Is.EqualTo("smaller, higher"));
     }
 
-    // A skip has no name
     [Test]
     public void SkipHasNoName()
     {
@@ -74,7 +71,6 @@ public class ChordNameDrawingTest : DrawingTest
             Does.StartWith("in order"));
     }
 
-    // The staff under chord names moves down
     [TestCase(@"\new Staff { d'1 } \new Staff { \clef bass d1 }", "9 spaces")]
     [TestCase(
         @"\new Staff { d'1 } \chords { c1 } \new Staff { \clef bass d1 }",
@@ -92,7 +88,6 @@ public class ChordNameDrawingTest : DrawingTest
         Assert.That(DrawScore(new UnderReader("letter G"), staves), Is.EqualTo(expected));
     }
 
-    // Lines of names are in the order that they are written in
     [TestCase(
         @"\chords { a1 } \chords { g1 } \new Staff { c'1 }",
         "letter A", "letter G", "2.5 over")]

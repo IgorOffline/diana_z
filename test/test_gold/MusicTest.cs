@@ -93,7 +93,6 @@ public abstract partial class MusicTest : BatchedTest
         return Answer("plays(" + LunaMusic.Meter("4/4") + ", &[" + music.Part(notes) + "], false)");
     }
 
-    /// <summary>What is played of the notes, with another staff that is not played</summary>
     protected string PlayWithOtherStaff(string notes, string otherStaff)
     {
         string staves = music.Part(notes) + ", " + music.Part(otherStaff);
@@ -125,7 +124,6 @@ public abstract partial class MusicTest : BatchedTest
             "plays_voice(" + LunaMusic.Meter("4/4") + ", &[" + music.Part(notes) + "], 1, true)");
     }
 
-    /// <summary>Every note that is struck, and when</summary>
     protected string StruckNotes(string notes)
     {
         return Answer("struck_at(" + LunaMusic.Meter("4/4") + ", " + music.Part(notes) + ")");
@@ -172,10 +170,9 @@ public abstract partial class MusicTest : BatchedTest
         return music.Ask("music", crates, Rust, questions);
     }
 
-    /// <summary>The functions in Rust that the questions call</summary>
     private const string Rust = WrittenRust + "\n\n" + PlayedRust;
 
-    /// <summary>The Rust functions that write music down: its pieces, beams, bars and notes</summary>
+    /// <summary>The Rust functions that write music down: pieces, beams, bars and notes</summary>
     private const string WrittenRust = """
         use diana_music::*;
         use std::sync::{Arc, Mutex};
