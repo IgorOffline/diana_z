@@ -170,6 +170,7 @@ public class OverReader : IDrawingReader
                     // The Y of a note is the middle of its head, which is a space high
                     bool isNote = other.StartsWith("quarter") || other == "head";
                     double top = one.Y + (isNote ? Drawing.StaffSpace / 2 : 250);
+                    if (other == "triplet") top = one.Y + 250 * one.Scale;
                     if (isUnder && glyph.Y < top) return "not over the " + other;
                 }
             }

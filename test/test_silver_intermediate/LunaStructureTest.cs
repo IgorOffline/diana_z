@@ -78,7 +78,7 @@ public class LunaStructureTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // Also with several voices, of which only the first one can be without a \new Voice
+    // Also with several voices
     [TestCase(
         @"\new Staff << { \key d \major s2 \key g \major s2 } \new Voice { \voiceOne c''1 }"
             + @" \new Voice { \voiceTwo d'2 e' } >>",
@@ -88,14 +88,9 @@ public class LunaStructureTest : LunaTranslatorTest
         InC + "C5 Whole with {E4 Whole}")]
     [TestCase(
         @"\new Staff << { \voiceOne c''1 } { \voiceTwo e'1 } >>",
-        @"1:45: only the first voice of a staff can be without a \new Voice: write one"
-            + @" here, as in \new Staff << { \voiceOne c''4 } \new Voice { \voiceTwo"
-                + " e'4 } >>")]
-    [TestCase(
-        @"\new Staff << { c''1 } { e'1 } >>",
-        @"1:35: only the first voice of a staff can be without a \new Voice: write one"
-            + @" here, as in \new Staff << { \voiceOne c''4 } \new Voice { \voiceTwo"
-                + " e'4 } >>")]
+        "1:45: this starts with something for the voice that is there already, and not with a note,"
+            + @" so it would go on in that voice: write a \new Voice here, as in \new Staff <<"
+            + @" { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >>")]
     [TestCase(@"\new Staff << { c''1 } \\ { e'1 } >>", InC + "C5 Whole with {E4 Whole}")]
     [TestCase(
         @"\new Staff << \key d \major { c''1 } \\ { e'1 } { g'1 } >>",

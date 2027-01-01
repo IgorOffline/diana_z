@@ -31,16 +31,9 @@ public abstract partial class MusicTest : BatchedTest
         return Answer(LunaMusic.Time(time) + ".bar_ticks()");
     }
 
-    protected string Split(string meter, string notes)
+    protected string Written(string notes)
     {
-        return Answer("split(" + LunaMusic.Meter(meter) + ", " + music.Part(notes) + ")");
-    }
-
-    protected string Sides(string notes)
-    {
-        string part = music.Part(notes);
-        string meter = "&whole(" + LunaMusic.Meter("4/4") + ", &[" + part + "])";
-        return Answer("sides(" + part + ", " + meter + ")");
+        return Answer("written(" + music.Part(notes) + ").join(\" \")");
     }
 
     protected string Bars(string meter, params string[] staves)
@@ -172,14 +165,10 @@ public abstract partial class MusicTest : BatchedTest
 
     private const string Rust = WrittenRust + "\n\n" + PlayedRust;
 
-    /// <summary>The Rust functions that write music down: pieces, beams, bars and notes</summary>
+    /// <summary>The Rust functions that write music down: beams, bars and notes</summary>
     private const string WrittenRust = """
         use diana_music::*;
         use std::sync::{Arc, Mutex};
-
-        fn split(meter: Meter, part: &[Event]) -> String {
-            written(&split_by_bar(part, &whole(meter, &[part]))).join(" ")
-        }
 
         /// [ starts a beam and ] ends it
         fn beams(meter: Meter, part: &[Event]) -> String {
@@ -235,18 +224,6 @@ public abstract partial class MusicTest : BatchedTest
                 }
             }
             all.join(" / ")
-        }
-
-        /// The sides of the stem and tie of each piece, or - for a rest
-        fn sides(part: &[Event], meter: &Meter) -> String {
-            let mut all: Vec<String> = Vec::new();
-            for event in split_by_bar(part, meter) {
-                all.push(match (event.side(Sign::Stem), event.side(Sign::Tie)) {
-                    (Some(stem), Some(tie)) => format!("{stem:?}/{tie:?}"),
-                    _ => "-".to_string(),
-                });
-            }
-            all.join(" ")
         }
 
         fn all_voices(part: &[Event]) -> String {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 // What is around the notes: staves, barlines, words and pages
 
@@ -47,6 +48,21 @@ public class BarlineReader : IDrawingReader
             if (x > drawing.Glyphs(name)[0].X) after++;
         }
         return "barlines after it: " + after;
+    }
+}
+
+/// <summary>How wide the second and the third bar are, in staff spaces</summary>
+public class BarWidthReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        return Width(drawing, 1) + " and " + Width(drawing, 2) + " spaces";
+    }
+
+    private static string Width(Drawing drawing, int bar)
+    {
+        double width = drawing.Barlines[bar] - drawing.Barlines[bar - 1];
+        return Math.Round(width / Drawing.StaffSpace, 1).ToString(CultureInfo.InvariantCulture);
     }
 }
 
@@ -180,7 +196,11 @@ public class EndingReader : IDrawingReader
         {
             foreach (Glyph glyph in drawing.Glyphs("small " + digit)) parts[glyph.X] = digit + "";
         }
-        foreach (Glyph dot in drawing.Glyphs("tempo dot")) parts[dot.X] = ".";
+        foreach (Glyph dot in drawing.Glyphs("letter ."))
+        {
+            // Those of D.S. are under the staff
+            if (dot.Y > 0) parts[dot.X] = ".";
+        }
         string all = string.Join("", parts.Values);
         return all.Replace("[[", "[ [");
     }

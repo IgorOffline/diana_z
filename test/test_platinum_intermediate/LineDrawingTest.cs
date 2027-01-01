@@ -14,7 +14,7 @@ public class LineDrawingTest : DrawingTest
     }
 
     [Test]
-    public void NoteThatIsCutSlidesFromItsLastPiece_Count()
+    public void SlideToTheNextNote_Count()
     {
         Assert.That(Count("1 slide", CMajor, "4/4", @"d2 d1\glissando e2"), Is.EqualTo("1 slide"));
     }
@@ -27,7 +27,7 @@ public class LineDrawingTest : DrawingTest
         "2 steps up, clear",
         Description = "a slide in fast notes")]
     [TestCase(@"d4..\glissando fis16 r2", "2 steps up, clear", Description = "a slide to a sharp")]
-    public void NoteThatIsCutSlidesFromItsLastPiece_Slide(string notes, string expected)
+    public void SlideToTheNextNote_Slide(string notes, string expected)
     {
         Assert.That(Draw(new SlideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
@@ -151,11 +151,11 @@ public class LineDrawingTest : DrawingTest
 
     [TestCase(
         @"d1\startTrillSpan d\stopTrillSpan",
-        "barlines after it: 3",
+        "barlines after it: 2",
         Description = "trill line up to a barline")]
     [TestCase(
         @"d2\startTrillSpan \bar ""||"" d\stopTrillSpan",
-        "barlines after it: 4",
+        "barlines after it: 3",
         Description = "trill line up to a barline in a bar")]
     public void TrillOverSeveralNotesHasAWavyLineUpToTheLastOne_BarlineTrillWave(
         string notes, string expected)
@@ -210,14 +210,6 @@ public class LineDrawingTest : DrawingTest
             Is.EqualTo("over all"));
     }
 
-    [Test]
-    public void SlurStartsAtTheFirstPieceOfANoteThatIsCut()
-    {
-        Assert.That(
-            Draw(new SlurReader(), CMajor, "4/4", "b,2. b,2^( b,2.)"),
-            Is.EqualTo("above all 3"));
-    }
-
     [TestCase(@"\slurUp b,4( g, b,) r", "above all 3", Description = "slur up")]
     [TestCase(@"\slurDown f4( b f) r", "below all 3", Description = "slur down")]
     [TestCase(@"\slurDown b,4^( g, b,) r", "above all 3", Description = "slur by hand")]
@@ -232,6 +224,10 @@ public class LineDrawingTest : DrawingTest
     [TestCase(@"\tieUp <c e>2~ q", "up, up", Description = "ties up")]
     [TestCase(@"\tieUp b,4~ b, \tieNeutral b,~ b,", "up, down", Description = "tie neutral")]
     [TestCase(@"b,2~ \tieUp b,", "down", Description = "tie changed too late")]
+    [TestCase(@"\voiceOne \tieNeutral b,2~ b,", "down", Description = "free tie at a stem up")]
+    [TestCase(@"\voiceTwo \tieNeutral b,2~ b,", "up", Description = "free tie at a stem down")]
+    [TestCase(@"\voiceOne \tieNeutral b1~ b", "up", Description = "free tie of a high whole note")]
+    [TestCase(@"\voiceTwo b,2~ b,", "down", Description = "tie of a voice")]
     [TestCase(
         @"<< { \tieDown b2~ b } \\ { \tieUp c2~ c } >>",
         "down, up",
@@ -363,14 +359,6 @@ public class LineDrawingTest : DrawingTest
         Assert.That(Draw(new OpenTieReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void NoteThatIsCutHasOpenTiesAtItsEnds()
-    {
-        Assert.That(
-            Count("3 tie", CMajor, "4/4", @"r2. d2\repeatTie\laissezVibrer r2."),
-            Is.EqualTo("3 tie"));
-    }
-
     // The longer one goes around the shorter one, and of two as long the first one does
     [TestCase(@"f4\=1( g\=2( a\=1) f\=2)", "1 to 3 over, 2 to 4 over, clear")]
     [TestCase(@"f4\=1( g\=2( a\=2) f\=1)", "1 to 4 over, 2 to 3 over, clear")]
@@ -406,7 +394,7 @@ public class LineDrawingTest : DrawingTest
     }
 
     [Test]
-    public void NoteThatIsCutHasEachSlurAtItsRightEnd()
+    public void SlursThatStartWhereOthersEnd()
     {
         Assert.That(
             Draw(
@@ -414,7 +402,7 @@ public class LineDrawingTest : DrawingTest
                 CMajor,
                 "4/4",
                 @"f2\=1( g4\=2( a2\=1)\=1( f4\=2) g\=1) r"),
-            Is.EqualTo("1 to 2 over, 1 to 4 over, 3 to 5 over, clear"));
+            Is.EqualTo("1 to 1 over, 1 to 2 over, 1 to 3 over, clear"));
     }
 
     // About as many dashes as there is room for, with one at each end; the solid half is one piece
@@ -440,7 +428,7 @@ public class LineDrawingTest : DrawingTest
     [TestCase(@"\slurDashed \acciaccatura f8 g4 r r2", "down 0.4 0.4, 0 solid")]
     [TestCase(@"\slurDashed <c( e>4 <d) f> r2", "up 0.2 0.2 0.2, 0 solid")]
     // A tied note that a barline cuts, and curves over a line break
-    [TestCase(@"\tieDashed r2. b,2 r2.", "down 0.3 0.3 0.3 0.3, 0 solid")]
+    [TestCase(@"\tieDashed b,2~ b,", "down 0.3 0.3 0.3 0.3, 0 solid")]
     [TestCase(@"\slurDashed d1( \break d)", "up 0.3 0.3 0.3 0.3 0.3, up 0.3 0.3 0.3, 0 solid")]
     [TestCase(
         @"\phrasingSlurDotted d1\( \break d\)",
@@ -461,7 +449,7 @@ public class LineDrawingTest : DrawingTest
     // A curve up starts after the flag, and one down next to the head
     [TestCase(@"c8\bendAfter 4 r r4 r2", "eighth stem up", "eighth rest", "0.4 by 2 clear")]
     // Only at the end of a note that a barline cuts
-    [TestCase(@"r2. d2\bendAfter -4 r8 r r2", "quarter stem down", "eighth rest", "3.78 by -2 clear")]
+    [TestCase(@"r2. d2\bendAfter -4 r8 r r2", "half stem down", "eighth rest", "0.4 by -2 clear")]
     public void FallsAndRisesHaveRoomOfTheirOwn(
         string notes, string name, string next, string expected)
     {

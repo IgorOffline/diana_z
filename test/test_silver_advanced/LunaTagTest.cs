@@ -21,6 +21,9 @@ public class LunaTagTest : LunaTranslatorTest
     [TestCase(@"\keepWithTag ""a"" \relative { c'4 \tag ""b"" g'' d' }", "C4 D6")]
     [TestCase(@"\relative { \keepWithTag ""a"" { c'4 \tag ""b"" g'' d' } }", "C4 D5")]
     [TestCase(@"\relative { c'4 \octaveCheck c' g \octaveCheck g d' }", "C4 G3 D4")]
+    // The octave that a note must have, after its name; in both ways to write octaves
+    [TestCase(@"\relative { c'='4 g,=,! <c''='' e= ''> }", "C4 G2 <C5 E5>")]
+    [TestCase(@"c=4 cis''=''!4", "C3 C#5")]
     public void TagsLeaveMusicOut(string music, string expected)
     {
         Assert.That(Pitches(@"\tag ""a"",""b"",""c"" { } " + music), Is.EqualTo(expected));
@@ -83,6 +86,8 @@ public class LunaTagTest : LunaTranslatorTest
         @"\relative { c'4 \octaveCheck c''' c }",
         @"1:27: the notes before this \octaveCheck c''' have gone to another octave: they are 2"
             + " octaves lower than it says")]
+    [TestCase(@"\relative { c'4 g=' }", "1:28: this g is 1 octave lower than the =' after it says")]
+    [TestCase(@"c''=4", "1:14: this c is 2 octaves higher than the = after it says")]
     public void TagsAndChecksThatCannotBe(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

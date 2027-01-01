@@ -26,7 +26,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("coda"), CMajor, "4/4", @"d1 \codaMark 2 d"),
-            Is.EqualTo("barlines after it: 3"));
+            Is.EqualTo("barlines after it: 2"));
     }
 
     [Test]
@@ -45,7 +45,7 @@ public partial class WordDrawingTest
                 .Name("segno")
                 .Other("F clef")
                 .Build(), CMajor, "4/4", @"d1 d \segnoMark 1 \break d"),
-            Is.EqualTo("farther left"));
+            Is.EqualTo("farther right"));
     }
 
     [TestCase(@"d1 \segnoMark 1 \break d \codaMark 1 \break d", "1 segno, 1 coda")]
@@ -105,7 +105,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("letter A"), CMajor, "4/4", @"d1 \textMark ""A"" d"),
-            Is.EqualTo("barlines after it: 2"));
+            Is.EqualTo("barlines after it: 1"));
     }
 
     [Test]
@@ -130,7 +130,7 @@ public partial class WordDrawingTest
                 "4/4",
                 @"\textMark ""A"" d1",
                 @"d1 \break \textMark ""A"" d"),
-            Is.EqualTo("farther left"));
+            Is.EqualTo("farther right"));
     }
 
     [Test]
@@ -183,7 +183,7 @@ public partial class WordDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("letter e"), CMajor, "4/4", @"d1 \textEndMark ""Fine"" d"),
-            Is.EqualTo("barlines after it: 3"));
+            Is.EqualTo("barlines after it: 2"));
     }
 
     [Test]

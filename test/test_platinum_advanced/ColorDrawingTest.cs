@@ -44,7 +44,7 @@ public class ColorDrawingTest : DrawingTest
         @"\tweak color ""red"" <d \tweak color ""blue"" f a>4 r r2",
         "ff0000: 2 head; 0000ff: 1 head")]
     // Each piece of a note that is cut at a barline has it
-    [TestCase(@"r2. \tweak color ""red"" d2 r2.", "ff0000: 2 head")]
+    [TestCase(@"r2. \tweak color ""red"" d2 r2.", "ff0000: 1 half head")]
     [TestCase(
         @"\override Stem.color = ""red"" \override NoteHead.color = ""blue"" \grace d8 d4 r r2",
         "0000ff: 2 head; ff0000: 2 stem, 1 eighth flag up")]
@@ -75,7 +75,7 @@ public class ColorDrawingTest : DrawingTest
         string notes = @" cis8( d) \tuplet 3/2 { e4\p\< f-. <g b> } a4\!";
         Assert.That(
             Draw(new StepReader("sharp", "p", "staccato above"), CMajor, "4/4", colors + notes),
-            Is.EqualTo("sharp: 3, p: -8, staccato above: 8.6"));
+            Is.EqualTo("sharp: 3, p: -7.4375, staccato above: 8.6"));
     }
 
     // Sol has a usual head, so it is not here

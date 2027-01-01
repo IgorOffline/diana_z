@@ -30,7 +30,7 @@ public class LunaTupletTest : LunaTranslatorTest
         @"\tuplet 3/2 { c8 d | e }", "1:30: bar check failed: this | comes 1/6 into a 4/4 bar")]
     [TestCase(
         @"c2. \tuplet 3/2 { c4 d e }",
-        "1:15: this tuplet crosses a barline: it must stay within one 4/4 bar")]
+        "C3 Half., C3 Quarter/3, D3 Quarter/3, E3 Quarter/3!")]
     [TestCase(
         @"\tuplet 3/2 { c8 d }",
         "1:11: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }")]
@@ -73,7 +73,7 @@ public class LunaTupletTest : LunaTranslatorTest
             + " D3 ThirtySecond/3!")]
     [TestCase(
         @"c2. \tuplet 3/2 { c4 \tuplet 3/2 { d8 e f } g4 }",
-        "1:15: this tuplet crosses a barline: it must stay within one 4/4 bar")]
+        "C3 Half., C3 Quarter/3, D3 Eighth/3/3, E3 Eighth/3/3, F3 Eighth/3/3!, G3 Quarter/3!")]
     public void Triplets(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -81,35 +81,37 @@ public class LunaTupletTest : LunaTranslatorTest
 
     [TestCase(
         @"\tuplet 3/2 { << { c'4 d' e' } \\ { e4 f g } >> }",
-        "C4 Quarter/3 with {E3 Quarter/3, F3 Quarter/3, G3 Quarter/3!}, D4 Quarter/3,"
-            + " E4 Quarter/3!")]
+        "C4 Quarter/3part with {E3 Quarter/3part, F3 Quarter/3part, G3 Quarter/3!part},"
+            + " D4 Quarter/3part, E4 Quarter/3!part")]
     [TestCase(
         @"\tuplet 3/2 { c4 << { d'4 e' } \\ { e4 f } >> }",
-        "C3 Quarter/3, D4 Quarter/3 with {E3 Quarter/3, F3 Quarter/3!part}, E4 Quarter/3!")]
+        "C3 Quarter/3, D4 Quarter/3part with {E3 Quarter/3part, F3 Quarter/3!part},"
+            + " E4 Quarter/3!part")]
     [TestCase(
         @"\tuplet 3/2 { << { c'4 } \\ { e8 f } \\ { g4 } >> d << { c'4 } \\ { e4 } >> }",
-        "C4 Quarter/3 with {E3 Eighth/3, F3 Eighth/3!part} with {G3 Quarter/3!part},"
-            + " D3 Quarter/3, C4 Quarter/3! with {E3 Quarter/3!part}")]
+        "C4 Quarter/3part with {E3 Eighth/3part, F3 Eighth/3!part} with {G3 Quarter/3!part},"
+            + " D3 Quarter/3, C4 Quarter/3!part with {E3 Quarter/3!part}")]
     [TestCase(
         @"\tuplet 3/2 4 { c8 << { d'8 e' f' g' a' } \\ { f8 g a4 b8 } >> }",
-        "C3 Eighth/3, D4 Eighth/3 with {F3 Eighth/3, G3 Eighth/3!part, A3 Quarter/3,"
-            + " B3 Eighth/3!}, E4 Eighth/3!, F4 Eighth/3, G4 Eighth/3, A4 Eighth/3!")]
+        "C3 Eighth/3, D4 Eighth/3part with {F3 Eighth/3part, G3 Eighth/3!part,"
+            + " A3 Quarter/3part, B3 Eighth/3!part}, E4 Eighth/3!part, F4 Eighth/3part,"
+            + " G4 Eighth/3part, A4 Eighth/3!part")]
     [TestCase(
         @"\tuplet 3/2 { << { \tuplet 3/2 { c'8 d' e' } } \\ { e4 } >> e4 f }",
-        "C4 Eighth/3/3 with {E3 Quarter/3!part}, D4 Eighth/3/3, E4 Eighth/3/3!, E3 Quarter/3,"
-            + " F3 Quarter/3!")]
+        "C4 Eighth/3/3part with {E3 Quarter/3!part}, D4 Eighth/3/3part, E4 Eighth/3/3!part,"
+            + " E3 Quarter/3, F3 Quarter/3!")]
     [TestCase(
         @"\tuplet 3/2 { c4 \tuplet 3/2 { d8 << { e'8 f' } \\ { g8 a } >> } d4 }",
-        "C3 Quarter/3, D3 Eighth/3/3, E4 Eighth/3/3 with {G3 Eighth/3/3,"
-            + " A3 Eighth/3/3!part!part}, F4 Eighth/3/3!, D3 Quarter/3!")]
+        "C3 Quarter/3, D3 Eighth/3/3, E4 Eighth/3/3partpart with {G3 Eighth/3/3partpart,"
+            + " A3 Eighth/3/3!part!part}, F4 Eighth/3/3!partpart, D3 Quarter/3!")]
     [TestCase(
         @"\tuplet 3/2 4 { << { c'8 d' e' f' g' a' } \\ { e4 f4 g4 } >> }",
         "1:23: a new tuplet starts every 4 here, but a note, rest or tuplet goes on past the"
             + " start of one")]
     [TestCase(
         @"\tuplet 3/2 { << { c'4 d' e' } \\ { e4 f } >> }",
-        "C4 Quarter/3 with {E3 Quarter/3, F3 Quarter/3, s Quarter/3!}, D4 Quarter/3,"
-            + " E4 Quarter/3!")]
+        "C4 Quarter/3part with {E3 Quarter/3part, F3 Quarter/3part, s Quarter/3!part},"
+            + " D4 Quarter/3part, E4 Quarter/3!part")]
     [TestCase(
         @"\tuplet 3/2 { << { c4 } \\ { e4 } >> }",
         "1:11: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }")]
@@ -122,8 +124,27 @@ public class LunaTupletTest : LunaTranslatorTest
         @"1:19: a note in this tuplet is too short: use longer ones in \tuplet 64/1")]
     [TestCase(
         @"<< { \tuplet 3/2 { << { c'4 d' e' } \\ { e2. } >> } } \\ { c2 } >>",
-        @"1:30: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
-            + @" staff: write the voices of the staff as \new Voice, and that one with \voiceFour")]
+        "s Half with {E3 Half./3!part} with {C4 Quarter/3 shift 0, D4 Quarter/3 shift 0,"
+            + " E4 Quarter/3! shift 0} with {C3 Half shift 0}")]
+    // These voices start and end inside the tuplet, and the silence next to them does too
+    [TestCase(
+        @"<< { \tuplet 3/2 { << { c'4 } \\ { e4 } >> d'4 e' } } \\ { c2 } >>",
+        "s Quarter (13440) with {E3 Quarter/3!part, s Quarter (26880)}"
+            + " with {C4 Quarter/3 shift 0, D4 Quarter/3, E4 Quarter/3!} with {C3 Half shift 0},"
+            + " s Quarter (26880)")]
+    // The same voice goes on inside: the second of two in the second of two, or that of the staff
+    [TestCase(
+        @"<< { c'2 } \\ { \tuplet 3/2 { << { c'4 d' e' } \\ { e2. } >> } } >>",
+        "C4 Quarter/3part with {s Half} with {C4 Half shift 0} with {E3 Half./3! shift 0},"
+            + " D4 Quarter/3part, E4 Quarter/3!part")]
+    [TestCase(
+        @"c4 \tuplet 3/2 { << { \voiceOne c'4 d' e' } \new Voice { \voiceTwo e2. } >> \oneVoice }",
+        "C3 Quarter, C4 Quarter/3 with {E3 Half./3!part}, D4 Quarter/3,"
+            + " E4 Quarter/3!")]
+    [TestCase(
+        @"\tuplet 3/2 { << { \voiceOne c'4 d' e' } \new Voice { \voiceTwo e2. } >> \oneVoice }",
+        "C4 Quarter/3part with {E3 Half./3!part}, D4 Quarter/3part,"
+            + " E4 Quarter/3!part")]
     public void SeveralVoicesMayBeInATuplet(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -150,7 +171,7 @@ public class LunaTupletTest : LunaTranslatorTest
             @"1:11: \tuplet 5/4 must fill 5 equal parts, such as 5 eighths"),
         new TestCaseData(
             @"c2. \tuplet 5/4 { c8 d e f g }",
-            "1:15: this tuplet crosses a barline: it must stay within one 4/4 bar"),
+            "C3 Half., C3 Eighth/5:4, D3 Eighth/5:4, E3 Eighth/5:4, F3 Eighth/5:4, G3 Eighth/5:4!"),
         new TestCaseData(
             @"\tuplet 5/4 { c8 d | e f g }",
             "1:30: bar check failed: this | comes 1/5 into a 4/4 bar"),
@@ -181,7 +202,7 @@ public class LunaTupletTest : LunaTranslatorTest
                 + " A3 Eighth/3!"),
         new TestCaseData(
             @"c2. \tuplet 3/2 2 { c4 d e }",
-            "1:15: this tuplet crosses a barline: it must stay within one 4/4 bar"),
+            "C3 Half., C3 Quarter/3, D3 Quarter/3, E3 Quarter/3!"),
         new TestCaseData(
             @"\tuplet 3/2 4 { c8 d e4 f8 g }",
             "1:23: a new tuplet starts every 4 here, but a note, rest or tuplet goes on past the"

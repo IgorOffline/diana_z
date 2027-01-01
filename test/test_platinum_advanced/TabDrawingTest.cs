@@ -86,7 +86,7 @@ public class TabDrawingTest : DrawingTest
         Assert.That(CountInTab(expected, @"\tabFullNotation " + notes), Is.EqualTo(expected));
     }
 
-    [TestCase("c4 d8 e2~ e8", "5/3 4/0 4/2 4/2 4/2")]
+    [TestCase("c4 d8 e2~ e8", "5/3 4/0 4/2 4/2")]
     [TestCase("c1~ c", "5/3 5/3")]
     [TestCase(@"\grace d8 c2 <c e g>", "'4/0' 5/3 3/0+4/2+5/3")]
     public void FullNotationHasAllNumbers(string notes, string expected)

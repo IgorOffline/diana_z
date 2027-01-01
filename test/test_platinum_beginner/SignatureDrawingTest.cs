@@ -64,9 +64,9 @@ public partial class SignatureDrawingTest : DrawingTest
     }
 
     // A pickup is in front of the four bars of the first line, so these take one line, and then
-    // two; the music ends with two barlines
-    [TestCase("r4 r1 r1 r1 r1", "2 sharp, 6 barline")]
-    [TestCase("r4 r1 r1 r1 r1 r1", "4 sharp, 7 barline")]
+    // two; the music ends with a plain barline
+    [TestCase("r4 r1 r1 r1 r1", "2 sharp, 5 barline")]
+    [TestCase("r4 r1 r1 r1 r1 r1", "4 sharp, 6 barline")]
     public void PickupIsInFrontOfTheFourBarsOfTheFirstLine(string notes, string expected)
     {
         Assert.That(Count(expected, DMajor, @"4/4 \partial 4", notes), Is.EqualTo(expected));

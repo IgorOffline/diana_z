@@ -112,7 +112,7 @@ public partial class FontTest
         "noteQuarterUp accidentalSharp noteheadBlack augmentationDot flag16thUp")]
     [TestCase(
         @"\repeat volta 2 { c1 } \alternative { { c1 } { c1 } }",
-        "noteWhole repeatDot tuplet1 metAugmentationDot tuplet2")]
+        "noteWhole repeatDot one period two")]
     public void GraceNotesAreTheSameGlyphs(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));

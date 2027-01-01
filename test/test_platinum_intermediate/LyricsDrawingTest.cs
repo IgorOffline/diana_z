@@ -22,6 +22,19 @@ public class LyricsDrawingTest : DrawingTest
             Is.EqualTo("centered"));
     }
 
+    [TestCase("LEFT", "-0.11 spaces off")]
+    [TestCase("RIGHT", "0.11 spaces off")]
+    [TestCase("CENTER", "centered")]
+    public void SyllableStartsOrEndsAtItsNote(string place, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new SyllableReader("quarter stem up", 0),
+                @"\new Staff { c'4 d' e' f' } \addlyrics { \once \override"
+                    + " LyricText.self-alignment-X = #" + place + " a b c d }"),
+            Is.EqualTo(expected));
+    }
+
     private const string TwoVoices =
         @"\new Staff << \new Voice = ""up"" { \voiceOne c''2 d'' } \new Voice = ""down"" { \voiceTwo"
         + " c'4 d' e' f' } >>";
@@ -65,6 +78,10 @@ public class LyricsDrawingTest : DrawingTest
     [TestCase(@"{ c'4( d' e') f' } \addlyrics { a __ b }", "line to a note")]
     [TestCase(@"{ c'4( d' e') f' } \addlyrics { a b }", "none")]
     [TestCase(
+        @"{ c'4 d' e' f' } \addlyrics { a __ b c d }",
+        "line to the end",
+        Description = "a short one, up to the next syllable")]
+    [TestCase(
         @"{ c'2( << { \voiceOne d'4) e' } \new Voice { \voiceTwo c'2 } >> \oneVoice }"
             + @" \addlyrics { a __ b }",
         "line to a note")]
@@ -84,10 +101,10 @@ public class LyricsDrawingTest : DrawingTest
     // The number of a verse is a space in front of its syllable, or of the note without one: under
     // the clef when it is short, so that no note moves, and otherwise from the start of the staff
     [TestCase("a", "letter a", "note at 5.4")]
-    [TestCase(@"\set stanza = ""b"" a", "letter a", "from 3.68, 1 in front, note at 5.4")]
+    [TestCase(@"\set stanza = ""b"" a", "letter a", "from 3.63, 1 in front, note at 5.4")]
     [TestCase(@"\set stanza = ""b"" _ a", "quarter stem down", "from 3.52, 1 in front, note at 5.4")]
     [TestCase(
-        @"\set stanza = ""bbbbbbbbbbbbbbb"" a", "letter a", "from 0, 1 in front, note at 14.04")]
+        @"\set stanza = ""bbbbbbbbbbbbbbb"" a", "letter a", "from 0, 1 in front, note at 14.09")]
     public void NumberOfAVerseIsInFrontOfIt(string lyrics, string after, string expected)
     {
         Assert.That(

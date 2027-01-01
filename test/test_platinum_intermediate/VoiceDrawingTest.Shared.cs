@@ -266,9 +266,9 @@ public partial class VoiceDrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    [TestCase(@"<< { f'2 f' } \\ { d4 d \bar ""||"" d2 } >> r1", "|| | |#")]
-    [TestCase(@"<< { f'2 } \\ { d4 \bar ""||"" d } >> r2 r1", "|| | |#")]
-    [TestCase(@"<< { f'2 } \\ { d2 \bar ""||"" } >> r2 r1", "|| | |#")]
+    [TestCase(@"<< { f'2 f' } \\ { d4 d \bar ""||"" d2 } >> r1", "|| | |")]
+    [TestCase(@"<< { f'2 } \\ { d4 \bar ""||"" d } >> r2 r1", "|| | |")]
+    [TestCase(@"<< { f'2 } \\ { d2 \bar ""||"" } >> r2 r1", "|| | |")]
     public void BarlineOrANewSystemInOneVoiceIsForBothOfThem_Sign(string notes, string expected)
     {
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -321,21 +321,21 @@ public partial class VoiceDrawingTest
     }
 
     [Test]
-    public void VoicesInsideATupletEachShowItsNumber_CountInThreeStaves()
+    public void VoicesInsideATupletDoNotShowItsNumber_CountInThreeStaves()
     {
         Assert.That(
             Count(
-                "6 triplet",
+                "2 triplet",
                 CMajor,
                 "4/4",
                 @"\tuplet 3/2 { << { f'4 f' f' } \\ { a,4 a, a, } >> } r2",
                 @"\tuplet 3/2 { << { f'4 f' f' } \\ { a,2. } >> } r2",
                 @"\tuplet 3/2 { << { \tuplet 3/2 { f'8 f' f' } } \\ { a,4 } >> f' f' } r2"),
-            Is.EqualTo("6 triplet"));
+            Is.EqualTo("2 triplet"));
     }
 
     [Test]
-    public void VoicesInsideATupletEachShowItsNumber_CountInTwoStaves()
+    public void VoicesInsideATupletDoNotShowItsNumber_CountInTwoStaves()
     {
         Assert.That(
             Count(
@@ -347,20 +347,39 @@ public partial class VoiceDrawingTest
             Is.EqualTo("2 triplet"));
     }
 
-    [Test]
-    public void VoicesInsideATupletEachShowItsNumber_Count()
+    // Each voice that ends before its beam does has flags; one that goes on after the others has it
+    // on both sides, and so have << >> right after each other
+    [TestCase(@"<< { f8 f f } \\ { d8 d d } >> r8 r2", "0 beam")]
+    [TestCase(@"<< { f8 f f f } \\ { d8 d d } >> r2", "1 beam, 3 eighth stem down")]
+    [TestCase(@"<< { f8 f f } \\ { d8 d d } >> << { f8 } \\ { d8 } >> r2", "2 beam")]
+    [TestCase(
+        @"<< { \voiceOne f8 f f } \new Voice { \voiceTwo d8 d d } >> \oneVoice f8 r2",
+        "1 beam, 3 eighth stem down")]
+    [TestCase(
+        @"f8 f << { \voiceOne f8 f } \new Voice { \voiceTwo d8 d } >> \oneVoice r2", "2 beam")]
+    [TestCase(@"f8 f << { f8 f } \\ { d8 d } >> r2", "3 beam")]
+    [TestCase(@"<< { f8 << { f8 f } \\ { d4 } >> f8 r2 } \\ { c,1 } >>", "1 beam")]
+    [TestCase(
+        @"<< { \tuplet 3/2 { << { f4 } \\ { d4 } >> f4 f } r2 } \\ { c,1 } >>", "1 triplet")]
+    public void BeamsAndTupletsWhereVoicesEnd(string notes, string expected)
     {
-        Assert.That(
-            Count(
-                "3 triplet",
-                CMajor,
-                "4/4",
-                @"\tuplet 3/2 4 { f'8 << { f'8 f' f' f' f' } \\ { a,8 a, a, a, a, } >> } r2"),
-            Is.EqualTo("3 triplet"));
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     [Test]
-    public void TupletNumberIsOnTheSideOfTheFirstVoice()
+    public void VoicesInsideATupletDoNotShowItsNumber_Count()
+    {
+        Assert.That(
+            Count(
+                "1 triplet",
+                CMajor,
+                "4/4",
+                @"\tuplet 3/2 4 { f'8 << { f'8 f' f' f' f' } \\ { a,8 a, a, a, a, } >> } r2"),
+            Is.EqualTo("1 triplet"));
+    }
+
+    [Test]
+    public void TupletNumberIsAtTheNoteBesideTheVoices()
     {
         Assert.That(
             Draw(
@@ -368,7 +387,7 @@ public partial class VoiceDrawingTest
                 CMajor,
                 "4/4",
                 @"\tuplet 3/2 { f'4 << { f'4 f' } \\ { a,4 a, } >> } r2"),
-            Is.EqualTo("above"));
+            Is.EqualTo("below"));
     }
 
     [Test]

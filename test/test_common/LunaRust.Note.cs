@@ -152,6 +152,7 @@ public static partial class LunaRust
         if (marks.Contains(".with_double_slurs()")) slur += " doubled";
         if (marks.Contains(".with_accidentals_outside()")) slur += " accidentals outside";
         if (marks.Contains(".with_free_stem()")) slur += " free stem";
+        if (marks.Contains(".with_free_ties()")) slur += " free ties";
         if (marks.Contains(".with_slide()")) slur += " slides";
         if (marks.Contains(".beam_start()")) slur += " [";
         if (marks.Contains(".beam_end()")) slur += " ]";

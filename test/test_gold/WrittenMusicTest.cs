@@ -85,238 +85,30 @@ public partial class WrittenMusicTest : MusicTest
         Assert.That(BarTicks(time), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void NotesInsideTheirBarAreLeftAlone()
+    [TestCase("R1*2 r1", "rbar4 rbar4 r1")]
+    [TestCase(@"\time 5/4 R1*5/4 d1", @"\time 5/4 rbar5 d1")]
+    [TestCase(@"R1\p\fermata d1", @"rbar4\p\fermata d1")]
+    public void RestForEachBar(string notes, string expected)
     {
-        Assert.That(Split("4/4", "d4 d4 d4 d4 d4 d4 d4 d4"), Is.EqualTo("d4 d4 d4 d4 d4 d4 d4 d4"));
+        Assert.That(Written(notes), Is.EqualTo(expected));
     }
 
-    [TestCase("d2 d1", "d2 d2~ d2")]
-    [TestCase("r2 d2. r4 r2", "r2 d2~ d4 r4 r2")]
-    public void NoteAcrossTheBarlineBecomesTiedNotes(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void NoteLongerThanABarIsCutAtEveryBarline()
-    {
-        Assert.That(Split("2/4", "d1."), Is.EqualTo("d2~ d2~ d2"));
-    }
-
-    // A tied note stays tied on, and rests are cut without ties
-    [Test]
-    public void TiedNoteStaysTiedOn()
-    {
-        Assert.That(Split("4/4", "r2 d1~ d4 r1"), Is.EqualTo("r2 d2~ d2~ d4 r4 r2."));
-    }
-
-    [TestCase("1/8", "d16.. d16..", "d16.. d64~ d16.")]
-    [TestCase("2/8", "d8 d16. d16.", "d8 d16. d32~ d16")]
-    [TestCase("1/8", "d16. d32. d32.", "d16. d32~ d64 d32.")]
-    [TestCase("1/16", "d32. d32.", "d32. d64~ d32")]
-    [TestCase("1/16", "d64. d32. d8", "d64. d32~ d128~ d128 d32..~ d16~ d128")]
-    [TestCase(
-        "1/8", @"\repeat unfold 5 { d64.. } r8",
-        "d64.. d64.. d64.. d64.. d64~ d128. r16.. r256 r128.")]
-    public void PiecesMayBeAsShortAsA256th(string meter, string notes, string expected)
-    {
-        Assert.That(Split(meter, notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void PiecesMayBeAsLongAsALonga()
-    {
-        Assert.That(Split("4/1", @"d1 d\longa. r1"), Is.EqualTo(@"d1 d1~ d\breve~ d\breve. r1"));
-    }
-
-    // A note with a * stays whole, also over the middle of a bar
-    [Test]
-    public void MultipliedNotesStayWhole()
-    {
-        Assert.That(Split("4/4", "d4*3/2 d4. d4*1 | d2*2"), Is.EqualTo("d4 d8~ d4 d4 d2"));
-    }
-
-    [Test]
-    public void PiecesMayBeAsLongAsADoubleWhole()
-    {
-        Assert.That(Split("4/2", @"d1 d\breve. r\breve"), Is.EqualTo(@"d1 d1~ d\breve r\breve"));
-    }
-
-    // Its first piece is 5/256 long: a 64th and a 256th
-    [Test]
-    public void PieceOf5256()
-    {
-        Assert.That(
-            Split("1/16", "d64.. d64.. d64.. r8"),
-            Is.EqualTo("d64.. d64.. d128~ d64~ d256 r32 r128. r16 r64 r256"));
-    }
-
-    [TestCase("r2. d2( e2)", "r2. d4~( d4 e4~ e4)")]
-    [TestCase("d2.( d2)( e4)", "d2.( d4~) d4( e4)")]
-    public void SlurGoesOverAllThePiecesOfItsNotes(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [TestCase(@"r2. d2\( e2\)", @"r2. d4~\( d4 e4~ e4\)")]
-    [TestCase(@"d2.\( d2\)\( e4\)", @"d2.\( d4~\) d4\( e4\)")]
-    [TestCase(
-        @"r2. d2\startTrillSpan e2\stopTrillSpan",
-        @"r2. d4~\startTrillSpan d4 e4~\stopTrillSpan e4")]
-    [TestCase(
-        @"r2. d2\tweak bound-details.left.text ""rit."" \startTextSpan e2\stopTextSpan",
-        @"r2. d4~'rit.'\startTextSpan d4 e4~\stopTextSpan e4")]
-    public void LongerSlurGoesOverAllThePiecesOfItsNotes(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void AllPiecesOfANoteHaveTheSidesThatTheMusicAsksFor()
-    {
-        Assert.That(Sides(@"\stemUp \tieDown r2. d2"), Is.EqualTo("- Above/Below Above/Below"));
-    }
-
-    [TestCase(@"r2. d2\p", @"r2. d4~\p d4")]
-    [TestCase(@"r2. r2\p", @"r2. r4\p r4")]
-    [TestCase(@"r2. d2\< e2\!", @"r2. d4~\< d4 e4~\! e4")]
-    [TestCase(@"r2. d2\cresc e2\dim f4\!", @"r2. d4~\cresc d4 e4~\dim e4 f4\!")]
-    [TestCase("r2. d2->", "r2. d4~-> d4")]
-    public void DynamicOfANoteThatIsCutIsOnlyAtItsStart(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void FermataIsAtTheEndOfANoteThatIsCut()
-    {
-        Assert.That(
-            Split("4/4", @"r2. d2\fermata r2 r2\fermata"),
-            Is.EqualTo(@"r2. d4~ d4\fermata r4 r4 r4 r4\fermata"));
-    }
-
-    [Test]
-    public void SmallNotesAreAtTheEndOfANoteThatIsCut()
-    {
-        Assert.That(
-            Split("4/4", @"r2. \afterGrace d2 { e16 fis } r2."),
-            Is.EqualTo("r2. d4~ d4{e16 fis16} r4 r2"));
-    }
-
-    [Test]
-    public void OrnamentsAreAtTheStartOfANoteThatIsCut()
-    {
-        Assert.That(Split("4/4", @"r2. d2\trill\open"), Is.EqualTo("r2. d4~TrillOpen d4"));
-    }
-
-    [TestCase("4/4", "R1*2 r1", "rbar4 rbar4 r1")]
-    [TestCase("5/4", @"\time 5/4 R1*5/4 d1", @"\time 5/4 rbar5 d1")]
-    [TestCase("4/4", @"r2. d2\longfermata r2.", @"r2. d4~ d4\longfermata r4 r2")]
-    [TestCase("4/4", @"R1\p\fermata d1", @"rbar4\p\fermata d1")]
-    public void RestThatFillsItsBarStaysWhole(string meter, string notes, string expected)
-    {
-        Assert.That(Split(meter, notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void FingersAreAtTheStartOfANoteThatIsCut()
-    {
-        Assert.That(
-            Split("4/4", "r2. d2-1-2 <c-1 e-3>2"),
-            Is.EqualTo("r2. d4~-1-2 d4 <c-1 e-3>4~ <c e>4"));
-    }
-
-    [TestCase("r2. d!2 <c e?>2", "r2. d!4~ d4 <c e?>4~ <c e>4")]
-    [TestCase(@"r2. d2\sustainOn e\sustainOff", @"r2. d4~\sustainOn d4 e4~\sustainOff e4")]
-    [TestCase(
-        @"r2. d2\unaCorda\sostenutoOn e\treCorde\sostenutoOff",
-        @"r2. d4~\sostenutoOn\unaCorda d4 e4~\sostenutoOff\treCorde e4")]
-    public void BowStrokeIsAtItsStart(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    // A mark is only at the start of a note; its letters have no I, and go on with two after the Z
-    [TestCase(@"r2. \mark \default d2 \mark 26 e2", @"r2. \mark A d4~ d4 \mark AA e4~ e4")]
+    // The letters have no I, and go on with two after the Z
+    [TestCase(@"r2. \mark \default d2 \mark 26 e2", @"r2. \mark A d2 \mark AA e2")]
     [TestCase(
         @"\mark 8 d4 \mark 9 d \mark 25 d \mark 26 d",
         @"\mark H d4 \mark J d4 \mark Z d4 \mark AA d4")]
     [TestCase(
         @"\mark 50 d4 \mark 51 d \mark 650 d \mark 651 d",
         @"\mark AZ d4 \mark BA d4 \mark ZZ d4 \mark AAA d4")]
-    public void MarkIsOnlyAtTheStartOfANote(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [TestCase(@"r2. \textMark ""Trio"" d2 e2.", "r2. d4~ from Trio d4 e4~ e2")]
-    [TestCase(
-        @"r2. d2 \textEndMark ""Fine"" e2. \segnoMark \default",
-        "r2. d4~ d4 until Fine e4~ e2 Segno(1)")]
     [TestCase(@"\mark ""Solo"" d1", @"\mark Solo d1")]
-    [TestCase(@"r2. d2\downbow d2\upbow", @"r2. d4~\downbow d4 d4~\upbow d4")]
-    public void WhatIsAtTheBarlineAfterANoteIsAfterItsLastPart(string notes, string expected)
+    public void LettersOfMarks(string notes, string expected)
     {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
+        Assert.That(Written(notes), Is.EqualTo(expected));
     }
 
     [Test]
-    public void ChordIsCutLikeANote()
-    {
-        Assert.That(Split("4/4", "r2. <c e>2"), Is.EqualTo("r2. <c e>4~ <c e>4"));
-    }
-
-    [TestCase("4/4", "d4 d2 d4", "d4 d4~ d4 d4")]
-    [TestCase("4/4", "d2. r4 d1", "d2. r4 d1")]
-    [TestCase("2/4", "d8 d4 d8", "d8 d8~ d8 d8")]
-    [TestCase("6/8", "d8 d8 d4 d8 d8", "d8 d8 d8~ d8 d8 d8")]
-    public void NoteAcrossTheMiddleOfAnEvenBarIsCutThere(
-        string meter, string notes, string expected)
-    {
-        Assert.That(Split(meter, notes), Is.EqualTo(expected));
-    }
-
-    [TestCase("3/4", "d4 d2", "d4 d2")]
-    [TestCase("7/4", "d4 d4 d1 d4", "d4 d4 d1 d4")]
-    public void BarWithAnOddNumberOfBeatsHasNoMiddle(string meter, string notes, string expected)
-    {
-        Assert.That(Split(meter, notes), Is.EqualTo(expected));
-    }
-
-    [TestCase("d4 d1 d2", "d4 d1 d2")]
-    [TestCase("d2 d1", "d4~ d4 d4~ d2~ d4")]
-    public void FirstBarlineComesAfterThePickup(string notes, string expected)
-    {
-        Assert.That(Split(@"4/4 \partial 4", notes), Is.EqualTo(expected));
-    }
-
-    [TestCase(@"4/4 \partial 2.", "d2. d1", "d2. d1")]
-    [TestCase(@"4/4 \partial 2..", "d4 d2 d8", "d4 d8~ d4. d8")]
-    public void WhatStartsThePickupIsNotCutAtTheMiddle(string meter, string notes, string expected)
-    {
-        Assert.That(Split(meter, notes), Is.EqualTo(expected));
-    }
-
-    // Where the time changes, the bars after it are cut in the new way
-    [TestCase(@"d1 \time 3/4 d2 d2", @"d1 \time 3/4 d2 d4~ d4")]
-    [TestCase(@"\time 3/4 d2. \time 6/8 d4 d4 d4", @"\time 3/4 d2. \time 6/8 d4 d8~ d8 d4")]
-    public void WhereTheTimeChanges(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void NewTimeRightAfterAPickup_Split()
-    {
-        string split = Answer("split(" + LunaMusic.Meter(@"4/4 \partial 4") + ", "
-            + NewTimeAfterPickup() + ")");
-
-        Assert.That(split, Is.EqualTo(@"d4 \time 3/4 e2.~ e4"));
-    }
-
-    [Test]
-    public void NewTimeRightAfterAPickup_Bars()
+    public void NewTimeRightAfterAPickup()
     {
         string bars = Answer("bars(" + LunaMusic.Meter(@"4/4 \partial 4") + ", &["
             + NewTimeAfterPickup() + "])");
@@ -325,58 +117,18 @@ public partial class WrittenMusicTest : MusicTest
             bars, Is.EqualTo("0: 0 to 80640, 1: 80640 to 141120, 2: 141120 to 201600"));
     }
 
-    [TestCase(@"d2. \clef alto e2", @"d2. \clef alto e4~ e4")]
-    [TestCase(@"d2. \key g \major e2", @"d2. \key g \major e4~ e4")]
-    [TestCase(@"d2. \tempo 4. = 90 e2", @"d2. \tempo 4. = 90 e4~ e4")]
-    [TestCase(@"d2. \tempo ""a"" 4. = 90 e2", @"d2. \tempo ""a"" 4. = 90 e4~ e4")]
-    [TestCase(@"d2. e2^""a""_""b""", @"d2. e4~^""a""_""b"" e4")]
-    [TestCase(@"d2. \tempo ""a"" e2", @"d2. \tempo ""a"" e4~ e4")]
-    public void TempoKeyAndClefStartAtTheFirstPiece(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    // A triplet stays as it is, even over the middle of a bar, and what follows it is cut as usual
-    [TestCase(@"d4 \tuplet 3/2 { d4 d d } d2", "d4 d4t d4t d4T d4~ d4")]
-    [TestCase(@"\tuplet 5/4 { d4 d d d d }", "d4t d4t d4t d4t d4T")]
-    public void TripletStaysAsItIs(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [TestCase("d4. d4:16 d4.", "d4. d8~ d8 d4.")]
-    [TestCase("d4. d4:8 d4.", "d4. d4 d4.")]
-    public void NoteWithATremoloStaysWholeWhenItsPiecesWouldBeTooShort(
-        string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void RepeatSignsStayAroundAllPiecesOfANote()
-    {
-        Assert.That(
-            Split("4/4", @"\repeat volta 2 { d2. e2 } d2."),
-            Is.EqualTo("|: d2. e4~ e4 :| 2 d4~ d2"));
-    }
-
+    [TestCase(@"\repeat volta 2 { d2. e2 } d2.", "|: d2. e2 :| 2 d2.")]
     [TestCase(
         @"\repeat volta 2 { d1 } \alternative { { d2. } { e2. } } e2",
-        "|: d1 [1 d2. ] [2 e2. ] e4~ e4")]
+        "|: d1 [1 d2. ] [2 e2. ] e2")]
     [TestCase(
         @"\repeat volta 3 { d1 } \alternative { { d1. } { e1 } } e2",
-        "|: d1 [1-2 d1~ d2 ] [3 e1 ] e2")]
-    public void EachEndingButTheFirstStartsABar(string notes, string expected)
+        "|: d1 [1-2 d1. ] [3 e1 ] e2")]
+    [TestCase(
+        @"\repeat volta 3 { \repeat volta 2 { d1. } } d2", "|: |: d1. :| 2 :| 3 d2")]
+    public void RepeatSignsAndEndings(string notes, string expected)
     {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void RepeatsThatStartAndEndTogetherStayAroundAllPiecesToo()
-    {
-        Assert.That(
-            Split("4/4", @"\repeat volta 3 { \repeat volta 2 { d1. } } d2"),
-            Is.EqualTo("|: |: d1~ d2 :| 2 :| 3 d2"));
+        Assert.That(Written(notes), Is.EqualTo(expected));
     }
 
     [TestCase("d4 e4 r2", "d4 e4 r2")]

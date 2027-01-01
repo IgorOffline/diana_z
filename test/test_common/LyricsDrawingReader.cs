@@ -6,9 +6,9 @@ using System.Collections.Generic;
 /// <summary>How far the middle of the first letter a is from that of one of the quarters</summary>
 public class SyllableReader : IDrawingReader
 {
-    // Each letter is 400 of the 1000 units of its font, which are 2.2 staff spaces, and each
+    // Each letter is 400 of the 1000 units of its font, which are 2.2 * 1.12 staff spaces, and each
     // glyph of the music font is 300 wide
-    const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
+    const double LetterWidth = 0.4 * 2.2 * 1.12 * Drawing.StaffSpace;
 
     readonly string quarter;
     readonly int place;
@@ -33,7 +33,7 @@ public class SyllableReader : IDrawingReader
 /// the letters around it, and each line from the letter before it to the end of a quarter</summary>
 public class LyricsLineReader : IDrawingReader
 {
-    const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
+    const double LetterWidth = 0.4 * 2.2 * 1.12 * Drawing.StaffSpace;
 
     public string Read(Drawing drawing)
     {
@@ -74,7 +74,7 @@ public class LyricsLineReader : IDrawingReader
 /// </summary>
 public class ApartReader : IDrawingReader
 {
-    const double LetterWidth = 0.4 * 2.2 * Drawing.StaffSpace;
+    const double LetterWidth = 0.4 * 2.2 * 1.12 * Drawing.StaffSpace;
 
     readonly string first;
     readonly string second;

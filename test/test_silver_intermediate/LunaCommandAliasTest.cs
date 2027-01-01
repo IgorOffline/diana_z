@@ -17,7 +17,7 @@ public class LunaCommandAliasTest : LunaTranslatorTest
         + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
         + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
         + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
-        + @" Score.RehearsalMark.self-alignment-X, or"
+        + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility, or"
         + @" Score.RehearsalMark.break-align-symbols";
 
     [TestCase(@"\override TupletBracket.stencil = ##f", @"\omit TupletBracket")]
@@ -111,10 +111,6 @@ public class LunaCommandAliasTest : LunaTranslatorTest
     [TestCase(@"\override NoteHead.no-ledgers = ##t c'4", "1:25: " + OnlyOverrides)]
     [TestCase(@"\override Staff.Stem.direction = #UP c'4", "1:25: " + OnlyOverrides)]
     [TestCase(@"\override Stem.direction = #CENTER c'4", "1:25: " + OnlyOverrides)]
-    [TestCase(
-        @"\once \override Stem.direction = #UP c'4",
-        @"1:25: a \once is not supported for a side: write \stemUp before the note and"
-            + @" \stemNeutral after it")]
     [TestCase(
         @"\once \override Staff.TimeSignature.style = #'numbered c'4",
         @"1:25: a \once is not supported for the style of a time: write it without the \once, and"

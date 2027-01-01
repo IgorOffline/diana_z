@@ -5,27 +5,27 @@ using NUnit.Framework;
 public class StoppedStaffDrawingTest : DrawingTest
 {
     // Without lines a staff has no barlines either, but the one where they stop or start is there
-    [TestCase("b'4 b' b' b' b'1", "(x x x x | | |)")]
-    [TestCase(@"b'4 b' \stopStaff b' b' b' b' \startStaff b' b'", "(x x) x x x x (x x | |)")]
+    [TestCase("b'4 b' b' b' b'1", "(x x x x | |)")]
+    [TestCase(@"b'4 b' \stopStaff b' b' b' b' \startStaff b' b'", "(x x) x x x x (x x |)")]
     [TestCase(@"b'4 b' b' b' \stopStaff b' b' b' b'", "(x x x x |) x x x x")]
-    [TestCase(@"\stopStaff b'4 b' b' b' \startStaff b' b' b' b'", "x x x x (| x x x x | |)")]
-    [TestCase(@"b'4 \stopStaff b' b' b' \bar ""||"" \startStaff b'1", "(x) x x x (| | | |)")]
+    [TestCase(@"\stopStaff b'4 b' b' b' \startStaff b' b' b' b'", "x x x x (| x x x x |)")]
+    [TestCase(@"b'4 \stopStaff b' b' b' \bar ""||"" \startStaff b'1", "(x) x x x (| | |)")]
     [TestCase(@"b'4 b' \stopStaff \bar ""||"" b' b'", "(x x | |) x x")]
-    [TestCase(@"b'4 \stopStaff b' \startStaff \bar ""||"" b' b'", "(x) x (| | x x | |)")]
+    [TestCase(@"b'4 \stopStaff b' \startStaff \bar ""||"" b' b'", "(x) x (| | x x |)")]
     // A clef is on the lines that start with it, and still on those that stop there
-    [TestCase(@"\stopStaff b'4 b' \startStaff \clef bass d d", "x x (clef x x | |)")]
+    [TestCase(@"\stopStaff b'4 b' \startStaff \clef bass d d", "x x (clef x x |)")]
     [TestCase(@"b'4 b' \stopStaff \clef bass d d", "(x x clef) x x")]
     [TestCase(@"b'4 b' b' b' \stopStaff \clef bass d1", "(x x x x clef |)")]
-    [TestCase(@"\stopStaff b'4 b' b' b' \startStaff \clef bass d1", "x x x x (clef | | |)")]
+    [TestCase(@"\stopStaff b'4 b' b' b' \startStaff \clef bass d1", "x x x x (clef | |)")]
     // At the same place the lines go on; the notes of an upper voice have stems up, and are not
     // counted here
-    [TestCase(@"b'4 b' \startStaff \stopStaff b' b'", "(x x x x | |)")]
+    [TestCase(@"b'4 b' \startStaff \stopStaff b' b'", "(x x x x |)")]
     [TestCase(@"b'4 \startStaff b' \stopStaff \stopStaff b' b'", "(x x) x x")]
-    [TestCase(@"<< { b'4 \stopStaff b' } \\ { s4 \startStaff s } >> b' b'", "(x x | |)")]
+    [TestCase(@"<< { b'4 \stopStaff b' } \\ { s4 \startStaff s } >> b' b'", "(x x |)")]
     [TestCase(
         @"b'4 b' \stopStaff b' b' \break b' b' \startStaff b' b'",
-        "(x x) x x, x x (x x | |)")]
-    [TestCase(@"\stopStaff b'4 b' b' b' \break \startStaff b'1", "(| |)")]
+        "(x x) x x, x x (x x |)")]
+    [TestCase(@"\stopStaff b'4 b' b' b' \break \startStaff b'1", "(|)")]
     public void LinesStopAndStart(string music, string expected)
     {
         Assert.That(
@@ -34,8 +34,8 @@ public class StoppedStaffDrawingTest : DrawingTest
     }
 
     // Barlines go through a staff without lines from the one over it to the one under it
-    [TestCase("StaffGroup", "| (| x x x x |) x x x x | x x x x (| x | |)")]
-    [TestCase("ChoirStaff", "| (| x x x x |) x x x x x x x x (| x | |)")]
+    [TestCase("StaffGroup", "| (| x x x x |) x x x x | x x x x (| x)")]
+    [TestCase("ChoirStaff", "| (| x x x x |) x x x x x x x x (| x)")]
     public void OtherStavesKeepTheirLines(string group, string expected)
     {
         const string Bar = " b'4 b' b' b'";
@@ -43,7 +43,7 @@ public class StoppedStaffDrawingTest : DrawingTest
         const string Stopped = @"\new Staff { \clef treble" + Bar + @" \stopStaff" + Bar + Bar
             + @" \startStaff b' }";
         // The first two are the bracket and the line at the start
-        const string Other = "| (| x x x x | x x x x | x x x x | x | |)";
+        const string Other = "| (| x x x x | x x x x | x x x x | x)";
         string score = @"\new " + group + " << " + All + Stopped + All + " >>";
         Assert.That(
             DrawScore(new StaffLineReader(), score),
@@ -67,25 +67,25 @@ public class StoppedStaffDrawingTest : DrawingTest
     // Another staff is only there for as long as its own music, with a clef in front of the barline
     [TestCase(
         @"b'4 b' b' b' << { b'4 b' b' b' } \new Staff { b'4 b' b' b' } >> b'4 b' b' b'",
-        "(x x x x | x x x x | x x x x | |), (clef | x x x x |)")]
+        "(x x x x | x x x x | x x x x |), (clef | x x x x |)")]
     [TestCase(
-        @"b'4 << { b'4 b' } \new Staff { b'4 b' } >> b'", "(x x x x | |), (clef x x)")]
+        @"b'4 << { b'4 b' } \new Staff { b'4 b' } >> b'", "(x x x x |), (clef x x)")]
     // It may end before the notes that it is played with
     [TestCase(
-        @"b'4 << { b'4. b'8 b'4 } \new Staff { b'4 } >>", "(x x x | |), (clef x)")]
+        @"b'4 << { b'4. b'8 b'4 } \new Staff { b'4 } >>", "(x x x |), (clef x)")]
     // It has a large clef when it is there from the start of a system on, and none before that
     [TestCase(
         @"b'4 b' b' b' \break << { b'1 } \new Staff { b'4 b' b' b' } >> b'1",
-        "(x x x x |), (| | | |), (| x x x x |)")]
-    [TestCase(@"<< { b'1 } \new Staff { b'4 } >> b'1", "(| | | |), (| x)")]
+        "(x x x x |), (| | |), (| x x x x |)")]
+    [TestCase(@"<< { b'1 } \new Staff { b'4 } >> b'1", "(| | |), (| x)")]
     // Without a clef, as an ossia has it
     [TestCase(
         @"b'1 << { b'4 b' } \new Staff \with { \omit Clef } { b'4 b' } >> b' b'",
-        "(| x x x x | |), (| x x)")]
+        "(| x x x x |), (| x x)")]
     // Over the staff that it starts in
     [TestCase(
         @"b'1 << { b'1 } \new Staff \with { alignAboveContext = ""it"" } { b'4 b' b' b' } >>",
-        "(clef | x x x x | |), (| | |)")]
+        "(clef | x x x x |), (| |)")]
     public void StavesComeAndGo(string music, string expected)
     {
         Assert.That(

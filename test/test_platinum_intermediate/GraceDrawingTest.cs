@@ -49,7 +49,7 @@ public class GraceDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("head"), CMajor, "4/4", @"\afterGrace d1 d8 r1"),
-            Is.EqualTo("barlines after it: 4"));
+            Is.EqualTo("barlines after it: 3"));
     }
 
     [Test]
@@ -149,7 +149,7 @@ public class GraceDrawingTest : DrawingTest
 
     [TestCase(@"d8 \afterGrace d { e8 } d d r2", "1 beam, 5 head")]
     [TestCase(@"\afterGrace d2 fis8 fis2", "1 sharp, 0 natural")]
-    [TestCase(@"r2. \afterGrace d2 e8 r2.", "1 tie, 1 head")]
+    [TestCase(@"r2. \afterGrace d2 e8 r2.", "0 tie, 1 head")]
     public void BeamGoesOnOverGraceNotes(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));

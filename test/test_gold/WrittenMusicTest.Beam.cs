@@ -203,7 +203,7 @@ public partial class WrittenMusicTest
             Is.EqualTo("d16t[ d16t d16t d16t d16t] d16t[ d16t d16t d16t d16T] d2"));
     }
 
-    [TestCase(@"\tuplet 3/2 { d8 d d } d8 d d d", "d8t[ d8t d8T] d8[ d8] d8[ d8]")]
+    [TestCase(@"\tuplet 3/2 { d8 d d } d8 d d d r4", "d8t[ d8t d8T] d8[ d8] d8[ d8] r4")]
     [TestCase(@"\tuplet 3/2 { d8 r d } \tuplet 3/2 { d4 d8 }", "d8t r8t d8T d4t d8T")]
     public void ThreeEighthsOfATripletFillABeat(string notes, string expected)
     {
@@ -216,6 +216,19 @@ public partial class WrittenMusicTest
     [TestCase("3/8", "d8. d16 d8", "d8.[ d16 d8]")]
     public void DottedEighthOffTheBeatDoesNotGoOnOverTheNextBeat(
         string meter, string notes, string expected)
+    {
+        Assert.That(Beams(meter, notes), Is.EqualTo(expected));
+    }
+
+    // At the end of the music a beam is only there when it would end there anyway
+    [TestCase("4/4", "d8 d d", "d8 d8 d8")]
+    [TestCase("4/4", "d8 d d d", "d8[ d8 d8 d8]")]
+    [TestCase("4/4", "d8. d16", "d8.[ d16]")]
+    [TestCase("4/4", "d2 d8 d", "d2 d8 d8")]
+    [TestCase("3/4", "d4 d8 d d d", "d4 d8[ d8 d8 d8]")]
+    [TestCase("6/8", "d8 d d d d", "d8[ d8 d8] d8 d8")]
+    [TestCase("4/4", "d8[ d d]", "d8[ d8 d8]")]
+    public void BeamThatIsOpenAtTheEndIsNone(string meter, string notes, string expected)
     {
         Assert.That(Beams(meter, notes), Is.EqualTo(expected));
     }

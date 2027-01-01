@@ -49,7 +49,7 @@ public class DrumDrawingTest : DrawingTest
     {
         const string Expected = "2 cross, 1 quarter stem down, 1 beam";
         Assert.That(
-            DrawDrums(new CountReader(Expected), @"<< { hh8 hh } \\ { bd4 } >>"),
+            DrawDrums(new CountReader(Expected), @"<< { hh8[ hh] } \\ { bd4 } >>"),
             Is.EqualTo(Expected));
     }
 

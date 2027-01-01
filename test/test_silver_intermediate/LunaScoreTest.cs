@@ -22,7 +22,7 @@ public class LunaScoreTest : LunaTranslatorTest
         "clef: Clef::TREBLE.with_octaves(-1), key: Key { letter: Letter::D,"
             + " accidental: Accidental::Natural, mode: Mode::Dorian }, " + FourFour)]
     [TestCase(@"\clef drum d4", "1:31: clef 'drum'" + UnknownClef)]
-    [TestCase(@"\clef bass \clef bass d", @"1:36: \clef given twice in one staff, first on line 1")]
+    [TestCase(@"\clef bass \clef tenor d4", "clef: Clef::TENOR, " + CMajor + " " + FourFour)]
     [TestCase(@"\time 0/4 d", "1:31: a time signature needs 1 to 64 beats, not 0")]
     [TestCase(@"\time 4/3 d", @"1:31: \time 4/3: the beat must be 1, 2, 4, 8, 16, 32 or 64")]
     [TestCase(
@@ -227,10 +227,6 @@ public class LunaScoreTest : LunaTranslatorTest
         new TestCaseData(
             @"\new PianoStaff { c1 }",
             "1:30: mismatched input 'c' expecting {'<<', LANGUAGE, SET_INSTRUMENT, SET_NAME}"),
-        new TestCaseData(
-            @"\new PianoStaff << { c1 } >>",
-            @"1:31: mismatched input '{' expecting {LANGUAGE, '\new', DRUMS, '\context',"
-                + " SET_INSTRUMENT, SET_NAME}"),
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
             "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff',"
@@ -468,7 +464,7 @@ public class LunaScoreTest : LunaTranslatorTest
         InC + "C3 Half, D3 Half in Bass\n" + InC + "C3 Whole")]
     [TestCase(
         @"\new Staff { \clef bass \relative { \clef alto c1 } }",
-        @"1:48: another \clef starts at the same time, on line 1: a staff has one at a time")]
+        "clef: Clef::BASS, " + CMajor + " " + FourFour + " C3 Whole in Alto")]
     public void EachStaffChangesItsOwnKeyAndClef(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));

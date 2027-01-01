@@ -168,8 +168,9 @@ public class LunaSettingTest : LunaTranslatorTest
         @"c4 \mark 3 \mark 4 d",
         @"1:22: another \mark is at the same time, on line 1: all staves of a score share one")]
     [TestCase(
-        @"c4 \mark \default",
-        @"1:14: nothing is played at this \mark: a note or rest must follow")]
+        @"\mark \default",
+        @"1:11: nothing is played at this \mark, and the music goes on: a note or rest must follow"
+            + " it, as in s1")]
     [TestCase(@"\mark 0 c4", "1:17: a \\mark needs a number from 1, which is an A, to 999")]
     [TestCase(@"\mark 1000 c4", "1:17: a \\mark needs a number from 1, which is an A, to 999")]
     [TestCase(
@@ -308,7 +309,7 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(@"c4 \clef alto \clef alto d", "C3 Quarter, D3 Quarter in Alto")]
     [TestCase(
         @"c4 \clef alto \key d \major \clef bass d",
-        @"1:39: another \clef starts at the same time, on line 1: a staff has one at a time")]
+        "C3 Quarter, D3 Quarter in D major in Bass")]
     [TestCase(
         @"c4 \clef alto", @"1:14: nothing is played after this \clef: a note or rest must follow")]
     [TestCase(@"c4 \clef drum d", "1:20: clef 'drum'" + UnknownClef)]
@@ -336,7 +337,7 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(@"c4 \clef treble \clef violin d", "C3 Quarter, D3 Quarter in Treble")]
     [TestCase(
         @"c4 \clef treble \clef ""treble_8"" d",
-        @"1:27: another \clef starts at the same time, on line 1: a staff has one at a time")]
+        "C3 Quarter, D3 Quarter in Treble(-1)")]
     [TestCase(
         @"\clef treble_8 c4", @"1:17: a clef with a number needs quotes, like \clef ""treble_8""")]
     [TestCase(
@@ -414,7 +415,7 @@ public class LunaSettingTest : LunaTranslatorTest
         @"1:27: a \time must come at the start of a bar: this one comes 2/4 into a 3/4 bar")]
     [TestCase(
         @"c1 \time 3/4 d2 \tuplet 3/2 { e4 e e }",
-        "1:27: this tuplet crosses a barline: it must stay within one 3/4 bar")]
+        "C3 Whole, D3 Half in 3/4, E3 Quarter/3, E3 Quarter/3, E3 Quarter/3!")]
     [TestCase(
         @"\time 5/32 c8 d32 | \time 3/64 e32. |",
         "C3 Eighth in 5/32, D3 ThirtySecond, E3 ThirtySecond. in 3/64")]

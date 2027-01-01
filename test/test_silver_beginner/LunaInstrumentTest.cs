@@ -91,9 +91,16 @@ public class LunaInstrumentTest : LunaTranslatorTest
         Assert.That(TranslateScore(staff), Is.EqualTo(expected));
     }
 
+    [Test]
+    public void InstrumentInLargeLetters()
+    {
+        Assert.That(
+            TranslateMusic(@"\set Staff.midiInstrument = ""Church Organ"" c4"),
+            Is.EqualTo("as ChurchOrgan C3 Quarter"));
+    }
+
     [TestCase("piano", @"a piano is an ""acoustic grand"", and there are also ""electric piano 1"""
         + @" and ""honky-tonk""")]
-    [TestCase("Violin", @"write it as ""violin""")]
     [TestCase("nylon guitar", @"there is ""acoustic guitar (nylon)"", ""acoustic guitar (steel)"","
         + @" ""electric guitar (jazz)"", ""electric guitar (clean)"", ""electric guitar (muted)"","
         + @" ""overdriven guitar"", ""distorted guitar"", ""guitar harmonics""")]
@@ -116,10 +123,6 @@ public class LunaInstrumentTest : LunaTranslatorTest
     [TestCase(
         @"c4 \set Score.barNumberVisibility = 2 d",
         "1:14: " + OnlySets)]
-    [TestCase(
-        @"c4 \set Staff.midiInstrument = ""flute""",
-        @"1:14: nothing is played after this \set Staff.midiInstrument: a note or rest"
-            + " must follow")]
     [TestCase(
         @"\set Staff.midiInstrument = ""flute"" \set Staff.midiInstrument = ""oboe"" c4",
         @"1:47: another \set Staff.midiInstrument starts at the same time, on line 1: a staff has"

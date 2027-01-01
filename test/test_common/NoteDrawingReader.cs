@@ -83,6 +83,27 @@ public class LookReader : IDrawingReader
     }
 }
 
+/// <summary>Whether the bracket of the only tuplet goes up, down or neither</summary>
+public class TiltReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        if (drawing.Tilts.Count == 0) return "flat";
+        return drawing.Tilts[0] > 0 ? "up" : "down";
+    }
+}
+
+/// <summary>How far the last two barlines are apart, in staff spaces</summary>
+public class LastBarReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<double> all = new List<double>(drawing.Barlines);
+        all.Sort();
+        return Drawing.Spaces(all[all.Count - 1] - all[all.Count - 2]);
+    }
+}
+
 /// <summary>From left to right, which way the stems of the beamed notes go</summary>
 public class HandStemReader : IDrawingReader
 {
@@ -149,7 +170,7 @@ public class HeadColumnReader : IDrawingReader
         const double HeadWidth = 300;
         SortedDictionary<double, List<int>> columns = new SortedDictionary<double, List<int>>();
         List<Glyph> heads = new List<Glyph>();
-        foreach (string name in new[] { "head", "quarter stem up", "quarter stem down" })
+        foreach (string name in new[] { "head", "quarter stem up", "quarter stem down", "whole" })
         {
             heads.AddRange(drawing.Glyphs(name));
         }

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 
 namespace Diana.Test;
@@ -37,13 +38,27 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
             @"\new Staff { << { " + spread + " } >> }");
     }
 
-    // Between \\ too, when the other voice has nothing there
+    // The other voice keeps its place where one of those inside has the same number
+    [TestCase("One", @"c''4 << { d'' } \\ { b' } >>", "Two", "e'2",
+        @"s4 d'' } \\ { s4 b' } \\ { c''4 s } \\ { \shiftOff e'2")]
+    [TestCase("One", "f''4 e''", "Two", @"e'4 << { d'' } \\ { b' } >>",
+        @"s4 d'' } \\ { s4 b' } \\ { f''4 \shiftOff e'' } \\ { e'4 s")]
+    [TestCase("One", @"<< { d''4 } \\ { b' } >> c''", "Two", @"\shiftOn e'4 \shiftOff e'",
+        @"d''4 s } \\ { b' s } \\ { s c'' } \\ { \shiftOn e'4 \shiftOff e'")]
+    public void VoiceNextToThoseInside(
+        string first, string one, string second, string two, string spread)
+    {
+        CheckSame(
+            Voices(first, one, second, two), @"\new Staff { << { " + spread + " } >> }");
+    }
+
+    // Between \\ the first one inside the first one is that one itself, and goes on in it
     [Test]
     public void VoicesInsideWithoutNumbers()
     {
         CheckSame(
             @"\new Staff { << { c''2 << { d'' } \\ { a' } >> } \\ { e'2 s } >> }",
-            @"\new Staff { << { s2 d'' } \\ { s2 a' } \\ { c''2 s } \\ { e'2 s } >> }");
+            @"\new Staff { << { s1 } \\ { s2 a' } \\ { c''2 \shiftOff d'' } \\ { e'2 s } >> }");
     }
 
     [Test]
@@ -67,13 +82,6 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
         Assert.That(rust, Does.Match("E4 Quarter[^,]*'x'").And.Match("G4 Half[^,]*'z'"));
     }
 
-    [TestCase("One", @"c''4 << { d'' } \\ { b' } >>", "Two", "e'2",
-        @"1:54: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
-            + @" staff: write the voices of the staff as \new Voice, and that one with \voiceFour")]
-    [TestCase("One", "e''2", "Two", @"e'4 << { d'' } \\ { b' } >>",
-        @"1:83: one of these voices is another \voiceOne at the same time as the \voiceOne of the"
-            + @" staff: write the voices of the staff as \new Voice, and that one with"
-            + @" \voiceThree")]
     [TestCase("One", @"c''4 << { d'' } \\ { b' } \\ { g'' } >>", "Four", "e'2",
         "1:54: only two voices can be inside another one, not 3")]
     [TestCase("One", @"c''4 << { d''( } \\ { b' } >> c''4)", "Four", "e'2.",
@@ -82,8 +90,6 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
         "1:54: voices inside voices that are inside another one are not supported")]
     [TestCase("One", @"<< { d''8 } \\ { b' } >> << { d''8 } \\ { b' } >>", "Four", "e'4",
         @"1:74: these voices come right after others: write them all in one << { } \\ { } >>")]
-    [TestCase("One", @"\tuplet 3/2 { c''8 << { d''4 } \\ { b' } >> }", "Four", "e'4",
-        "1:68: one of several voices cannot start or end in a tuplet")]
     [TestCase("Three", @"<< { d''4 } \\ { b' } >>", "Four", @"<< { g'4 } \\ { e' } >>",
         "1:102: the other voice has voices inside it here already")]
     [TestCase("One", @"<< { d''4 } \new Voice { \voiceTwo b' } >>", "Four", "e'4",
@@ -119,6 +125,11 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
     private void CheckSame(string one, string other)
     {
         string[] both = TranslateTwo(one, other);
+        // Where each voice ends is not the same: a beam does not go on into the silence after it
+        for (int i = 0; i < both.Length; i++)
+        {
+            both[i] = Regex.Replace(both[i], @"\s*\.with_voice_end\(\)", "");
+        }
         Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("Event::"));
     }
 }

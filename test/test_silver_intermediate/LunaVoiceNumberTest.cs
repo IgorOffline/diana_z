@@ -18,6 +18,9 @@ public class LunaVoiceNumberTest : LunaTranslatorTest
     [TestCase(@"{ \voiceOne c''2 \oneVoice d'' \voiceOne c'' }", @"{ \voiceTwo e'2 s e' }", 1)]
     [TestCase(@"{ \voiceOne c''2 \voiceOne d'' }", @"{ \voiceTwo e'2 f' }", 0)]
     [TestCase(@"{ c''2 d'' }", @"{ s2 s }", 4)]
+    [TestCase(@"{ c''2 \voiceOne d'' }", @"{ \voiceTwo e'1 }", 1)]
+    [TestCase(@"{ \voiceOne c''2 \oneVoice r }", @"{ \voiceTwo e'1 }", 1)]
+    [TestCase(@"{ c''1 }", @"{ \voiceTwo e'1 }", 1)]
     public void NumberAfterTheStart(string one, string other, int alone)
     {
         string rust = Translate(one, other);
@@ -33,19 +36,10 @@ public class LunaVoiceNumberTest : LunaTranslatorTest
         Assert.That(rust.Split("Sign::Stem").Length - 1, Is.EqualTo(sides), rust);
     }
 
-    [TestCase(@"{ c''2 \voiceOne d'' }", @"{ \voiceTwo e'1 }",
-        @"1:39: another voice has something here too, so this one needs its \voiceOne before this")]
-    [TestCase(@"{ c''2 \voiceOne d'' }", @"{ s4 e' \voiceTwo e'2 }",
-        @"1:39: another voice has something here too, so this one needs its \voiceOne before this")]
-    [TestCase(@"{ \voiceOne c''2 \oneVoice r }", @"{ \voiceTwo e'1 }",
-        @"1:64: another voice has something here too, so this one needs its \voiceOne before this")]
-    [TestCase(@"{ c''1 }", @"{ \voiceTwo e'1 }",
-        @"1:26: this is voice 1 of its staff: start it with \voiceOne, as in \new Voice {"
-            + @" \voiceOne c'4 }")]
     [TestCase(@"{ \voiceTwo c''1 }", @"{ \voiceTwo e'1 }",
         @"1:26: this is voice 1 of its staff: start it with \voiceOne, as in \new Voice {"
             + @" \voiceOne c'4 }")]
-    public void NumberThatIsMissing(string one, string other, string expected)
+    public void NumberOfAnotherVoice(string one, string other, string expected)
     {
         Assert.That(TranslateScore(Staff(one, other)), Is.EqualTo(expected));
     }

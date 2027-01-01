@@ -98,15 +98,15 @@ public class StaffDrawingTest : DrawingTest
     // On one or two lines a barline goes a space over and under them; between staves that are
     // joined it is as long as both and what is between them; the thickness of a line comes with it,
     // and at the end are the line at the start and the bracket
-    [TestCase(@"\new RhythmicStaff { c1 c }", "2.09, 2.09, 2.09")]
+    [TestCase(@"\new RhythmicStaff { c1 c }", "2.09, 2.09")]
     [TestCase(
-        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #2 } { c1 }", "3.09, 3.09")]
+        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #2 } { c1 }", "3.09")]
     [TestCase(
-        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #3 } { c1 }", "2.09, 2.09")]
+        @"\new RhythmicStaff \with { \override StaffSymbol.line-count = #3 } { c1 }", "2.09")]
     [TestCase(
         @"\new StaffGroup << \new RhythmicStaff { c1 } \new RhythmicStaff { c1 } >>",
-        "11.09, 11.09, 9.09, 9.4")]
-    [TestCase(@"\new RhythmicStaff { c1 } \new Staff { c'1 }", "2.09, 4.09, 2.09, 4.09, 11.09")]
+        "11.09, 9.09, 9.4")]
+    [TestCase(@"\new RhythmicStaff { c1 } \new Staff { c'1 }", "2.09, 4.09, 11.09")]
     public void BarlinesOnFewLines(string staves, string expected)
     {
         Assert.That(DrawScore(new BarlineLengthReader(), staves), Is.EqualTo(expected));
@@ -148,7 +148,7 @@ public class StaffDrawingTest : DrawingTest
         Assert.That(
             DrawPiano(
                 new StepReader("half stem up", "half stem down"), @"c''2. \left c2 c'2.", "s1 s1"),
-            Is.EqualTo("half stem up:, half stem down: 5 -8"));
+            Is.EqualTo("half stem up: -15, half stem down: 5 -8"));
     }
 
     [Test]

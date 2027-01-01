@@ -22,7 +22,8 @@ public class LunaSignLookTest : LunaTranslatorTest
     static readonly Regex look = new Regex(
         @"\.with_(?:offset\(Omission::(\w+), |(mark)_offset\()"
         + @"SignOffset \{ right: (-?\d+), up: (-?\d+) \}"
-        + @"|\.with_(mark)_beside\(HeadSide::(\w+)\)"
+        + @"|\.with_(mark)_(?:side|line)\(Mark(?:Side|Line)::(\w+)\)"
+        + @"|\.at_(side)\(MarkSide::(\w+)\)|\.with_(end_mark)\(EndMark::new\(Mark::(\w+)"
         + @"|\.with_(\w+)_line_style\(LineStyle::(\w+)\)|\.with_(hairpin_over_barline)\(\)");
 
     /// <summary>What each note or rest has of these, or - for none, or the mistake in the music
@@ -236,12 +237,38 @@ public class LunaSignLookTest : LunaTranslatorTest
         @"\new Staff { \override Score.RehearsalMark.self-alignment-X = #LEFT c'1 \once"
             + @" \override Score.RehearsalMark.self-alignment-X = #CENTER \mark ""a"" d'"
             + @" \mark ""b"" e' }",
-        "-, -, mark Right")]
+        "-, mark Middle, mark Right")]
+    // Between two lines: at the start of the second one, at the end of the first one, or at both
+    [TestCase(
+        Visibility + @"#begin-of-line-invisible \mark ""a"" c'1 \break"
+            + @" \revert Score.RehearsalMark.break-visibility \mark ""b"" d' }",
+        "mark Last, -")]
+    [TestCase(Visibility + @"##(#t #t #f) \mark ""a"" c'1 }", "mark Last")]
+    [TestCase(Visibility + @"#all-visible \mark ""a"" c'1 }", "mark Both")]
+    [TestCase(Visibility + @"##( #t #t #t ) \mark ""a"" c'1 }", "mark Both")]
+    [TestCase(Visibility + @"#end-of-line-invisible \mark ""a"" c'1 }", "-")]
+    [TestCase(Visibility + @"##(#f #t #t) \mark ""a"" c'1 }", "-")]
+    // After the last note, in any staff and in any voice
+    [TestCase(@"\new Staff { c'1 \mark ""a"" \bar ""|."" }", "end_mark Words")]
+    [TestCase(@"\new Staff { \mark 3 c'1 \mark \default }", "end_mark Number")]
+    [TestCase(@"\new Staff { c'1 d' } \new Staff { c'1 d' \mark ""a"" }",
+        "-, -, -, end_mark Words")]
+    [TestCase(@"\new Staff { << { c''1 } \\ { c'1 \mark ""a"" } >> }", "-, end_mark Words")]
+    [TestCase(
+        @"\new Staff { c'1 \once \override Score.RehearsalMark.self-alignment-X = #RIGHT"
+            + @" \mark ""Fine"" }",
+        "end_mark Words + side Left")]
+    [TestCase(@"\new Staff { c'1 \mark ""a"" } \new Staff { c'1 d' }", "1:29: " + EndMarks)]
     public void PlacesOfMarks(string staves, string expected)
     {
         Assert.That(
             Looks(TranslateFile("score s << " + staves + " >>")), Is.EqualTo(expected));
     }
+
+    const string Visibility = @"\new Staff { \override Score.RehearsalMark.break-visibility = ";
+
+    const string EndMarks = @"nothing is played at this \mark, and the music goes on: a note or"
+        + " rest must follow it, as in s1";
 
     // At the time signature, if there is one; also without a space after the \once
     [TestCase(AtTime + @"\mark ""a"" c'1 \mark ""b"" d' }", "Before, Before")]
@@ -273,6 +300,12 @@ public class LunaSignLookTest : LunaTranslatorTest
     [TestCase(@"\override TextScript.padding = #UP c4", Paddings)]
     [TestCase(@"\override TextScript.padding = #200 c4", Paddings)]
     [TestCase(@"\override Score.RehearsalMark.self-alignment-X = #UP c4", Alignments)]
+    [TestCase(
+        @"\override Score.RehearsalMark.break-visibility = ##(#f #f #t) c4",
+        "1:11: a rehearsal mark between two lines is at the start of the second one with"
+            + " #end-of-line-invisible, at the end of the first one with #begin-of-line-invisible,"
+            + @" or at both with #all-visible, as in \override"
+            + " Score.RehearsalMark.break-visibility = #begin-of-line-invisible")]
     [TestCase(
         @"\override Score.RehearsalMark.break-align-symbols = #'(clef) c4",
         "1:11: a rehearsal mark is at its barline, or at a new time signature after an \\override"
