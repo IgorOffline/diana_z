@@ -69,7 +69,9 @@ final class BarCheck {
       boolean isFirst = rests.isEmpty();
       MarkTokenGroup tokens = isFirst ? item.marks : new MarkTokenGroup();
       MarkGroup marks = isFirst ? item.event.get().marks : new MarkGroup();
-      rests.add(Item.event(rest.ofBar(time, isFirst, marks), tokens));
+      Item bar = Item.event(rest.ofBar(time, isFirst, marks), tokens);
+      bar.withoutNumber = item.withoutNumber;
+      rests.add(bar);
       position = next;
     }
     if (item.marks.words.start.isPresent()) {
@@ -186,8 +188,12 @@ final class BarCheck {
     }
   }
 
-  /** Refuses a | where no bar starts, in the notes or lyrics */
+  /** Refuses a | where no bar starts, in the notes or lyrics, and a wrong \barNumberCheck */
   static void checkBar(Token barCheck, int position, BarCounter bars) {
+    if (barCheck.getType() == LunaLexer.NUMBER) {
+      checkBarNumber(barCheck, bars.number(position));
+      return;
+    }
     if (bars.isAfterCadenza(position)) {
       throw CompileError.at(
           barCheck,
@@ -200,6 +206,15 @@ final class BarCheck {
       throw CompileError.at(
           barCheck,
           "bar check failed: this | comes " + fraction(intoBar, time) + " into a " + time + " bar");
+    }
+  }
+
+  /** That of a \barNumberCheck, which can also be inside a bar */
+  private static void checkBarNumber(Token expected, int number) {
+    if (!expected.getText().replaceFirst("^0+(?=.)", "").equals(Integer.toString(number))) {
+      throw CompileError.at(
+          expected,
+          "bar number check failed: this is in bar " + number + ", not " + expected.getText());
     }
   }
 

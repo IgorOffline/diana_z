@@ -429,7 +429,6 @@ public partial class PlayedMusicTest : MusicTest
             Is.EqualTo("2 seconds: on 51, off 51, on 50, off 50; waits for 1, 2"));
     }
 
-    // What is left out, or not drawn, still sounds
     [TestCase("")]
     [TestCase(@"\omit NoteHead \omit Staff.BarLine")]
     [TestCase(@"\override NoteHead.color = ""red"" \override Tie.color = ""blue"" \aikenHeads")]
@@ -479,7 +478,6 @@ public partial class PlayedMusicTest : MusicTest
                     + " 2.66667, 4"));
     }
 
-    // One in another staff holds too, also when it starts during a note
     [Test]
     public void TempoInAnotherStaffHoldsToo()
     {

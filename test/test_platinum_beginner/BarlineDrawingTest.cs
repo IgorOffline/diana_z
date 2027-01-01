@@ -153,6 +153,10 @@ public class BarlineDrawingTest : DrawingTest
     [TestCase(@"r1 \bar "".|:"" \repeat volta 2 { r1 \bar "":|."" } r1", "#|: :|# |#")]
     [TestCase(@"r1 \repeat volta 2 { r1 \bar "":..:"" } r1", "#|: :##: |#")]
     [TestCase(@"r2 \bar "".|:"" r2 r1", "#|: | |#")]
+    // Without its dots; at the end of a line there is only a plain one
+    [TestCase(@"r1 \bar "".|-|"" r2 \bar "".|-|"" r2 r1", "#| #| | |#")]
+    [TestCase(@"r1 r1 \bar "".|-|""", "| |")]
+    [TestCase(@"r1 r1 \bar "".|:-|""", "| |")]
     // \bar "" has no line, also at the end of a bar
     [TestCase(@"r1 \bar """" r1", "|#")]
     [TestCase(@"r2 \bar """" r2 r1", "| |#")]

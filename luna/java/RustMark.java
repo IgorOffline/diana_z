@@ -23,6 +23,7 @@ import luna.Marking.TextPart;
 import luna.Marking.TrillNote;
 import luna.Marking.VerseNumber;
 import luna.Music.Event;
+import luna.Music.RehearsalMark;
 import luna.Music.Skip;
 import luna.Sheet.ChangeGroup;
 
@@ -57,6 +58,15 @@ final class RustMark {
     if (event.headShape.isPresent()) {
       writer.imports.add("HeadShape");
       rust += ".with_heads(HeadShape::" + event.headShape.get() + ")";
+    }
+    if (event.tupletBracket.isPresent() && event.length.tuplet.isPresent()) {
+      writer.imports.add("TupletBracket");
+      rust += ".with_tuplet_bracket(TupletBracket::" + event.tupletBracket.get() + ")";
+    }
+    rust += sides(event.fingerSides);
+    for (Map.Entry<String, String> one : event.headSides.entrySet()) {
+      writer.imports.addAll(Arrays.asList("Sign", "HeadSide"));
+      rust += ".beside_head(Sign::" + one.getKey() + ", HeadSide::" + one.getValue() + ")";
     }
     if (event.shapeNotes.isPresent()) {
       writer.imports.add("ShapeNotes");
@@ -93,6 +103,26 @@ final class RustMark {
       writer.imports.add("Color");
       rust += ".with_color(Omission::" + one.getKey() + ", " + one.getValue() + ")";
     }
+    for (Map.Entry<String, String> one : event.offsets.entrySet()) {
+      imports("Omission", "SignOffset");
+      rust += ".with_offset(Omission::" + one.getKey() + ", " + one.getValue() + ")";
+    }
+    if (event.wordsPadding > 0) {
+      rust += ".with_words_padding(" + event.wordsPadding + ")";
+    }
+    if (event.dynamicPadding.isPresent()) {
+      rust += ".with_dynamic_padding(" + event.dynamicPadding.get() + ")";
+    }
+    if (event.stemLength != Music.Event.USUAL_STEM) {
+      rust += ".with_stem_length(" + event.stemLength + ")";
+    }
+    if (event.fingerPadding.isPresent()) {
+      rust += ".with_finger_padding(" + event.fingerPadding.get() + ")";
+    }
+    rust += event.hasScriptsFirst ? ".with_scripts_first()" : "";
+    if (event.hairpinLength > 0) {
+      rust += ".with_hairpin_length(" + event.hairpinLength + ")";
+    }
     for (int note : marks.harmonics) {
       rust += ".with_harmonic(" + note + ")";
     }
@@ -106,16 +136,20 @@ final class RustMark {
     }
     rust += changes.startsPart ? ".with_voice_start()" : "";
     rust += changes.isAlone ? ".alone()" : "";
+    rust += changes.hasFreeStem ? ".with_free_stem()" : "";
     rust += !changes.shift.isPresent() ? "" : ".with_shift(" + changes.shift.get() + ")";
     rust += changes.hasRoomForWords ? ".with_room_for_words()" : "";
     if (event.changes.arpeggio.isPresent()) {
       writer.imports.add("Arpeggio");
       rust += ".with_arpeggio(Arpeggio::" + event.changes.arpeggio.get() + ")";
+      rust += event.joinsArpeggio ? ".with_joined_arpeggio()" : "";
     }
     rust += marks.slides ? ".with_slide()" : "";
     for (SlurPoint point : marks.slurs) {
       rust += slur(point);
     }
+    rust += event.hasDoubleSlurs ? ".with_double_slurs()" : "";
+    rust += event.hasAccidentalsOutside ? ".with_accidentals_outside()" : "";
     rust += marks.endsTrillLine ? ".trill_line_end()" : "";
     rust += marks.startsTrillLine ? ".trill_line_start()" : "";
     if (marks.trillNote.isPresent()) {
@@ -128,6 +162,9 @@ final class RustMark {
         !marks.wordsWithLine.isPresent()
             ? ""
             : ".words_line_start(\"" + marks.wordsWithLine.get() + "\")";
+    if (marks.wordsWithLine.isPresent()) {
+      rust += lineStyle("words", event.wordsLineStyle);
+    }
     rust += marks.startsBeam ? ".beam_start()" : "";
     rust += marks.endsBeam ? ".beam_end()" : "";
     rust +=
@@ -154,9 +191,11 @@ final class RustMark {
     if (hairpinWord.isPresent()) {
       writer.imports.add("HairpinWord");
       rust += ".hairpin_word_start(HairpinWord::" + hairpinWord.get() + ")";
+      rust += lineStyle("hairpin", event.hairpinLineStyle);
     } else if (marks.hairpin.isPresent()) {
       writer.imports.add("Hairpin");
       rust += ".hairpin_start(Hairpin::" + marks.hairpin.get() + ")";
+      rust += event.hasHairpinOverBarline ? ".with_hairpin_over_barline()" : "";
     }
     if (marks.fermata.isPresent()) {
       writer.imports.add("Fermata");
@@ -245,6 +284,7 @@ final class RustMark {
     DirectionRule.addOmissions(skip, event.laterOmitted, skip.omissions);
     DirectionRule.addOmissions(skip, event.laterHidden, skip.hiddenSigns);
     SignColor.addTo(skip, event.laterColors);
+    SignLook.addTo(skip, event.laterLook);
     if (event.isLaterAbove.isPresent()) {
       if (later.marks.dynamic.isPresent()) {
         skip.changes.sides.add(new SignSide("Dynamic", event.isLaterAbove.get()));
@@ -262,6 +302,37 @@ final class RustMark {
       return event.marks.hairpinWord;
     }
     return event.marks.hairpin.get().equals("Crescendo") ? event.louderWord : event.softerWord;
+  }
+
+  /** Where a rehearsal mark is, when that is not over the middle of its barline */
+  String markPlace(RehearsalMark mark) {
+    String rust = "";
+    if (mark.side.isPresent()) {
+      imports("HeadSide");
+      rust += ".with_mark_beside(HeadSide::" + mark.side.get() + ")";
+    }
+    if (mark.atTime.isPresent()) {
+      imports("TimeMark");
+      rust += ".with_mark_at_time_signature(TimeMark::" + mark.atTime.get() + ")";
+    }
+    if (mark.offset.isPresent()) {
+      imports("SignOffset");
+      rust += ".with_mark_offset(" + mark.offset.get() + ")";
+    }
+    return rust;
+  }
+
+  /** .with_words_line_style(LineStyle::Solid), or nothing for the usual dashed one */
+  private String lineStyle(String line, String style) {
+    if (style.equals("Dashed")) {
+      return "";
+    }
+    imports("LineStyle");
+    return ".with_" + line + "_line_style(LineStyle::" + style + ")";
+  }
+
+  private void imports(String... names) {
+    writer.imports.addAll(Arrays.asList(names));
   }
 
   String styles(List<SignStyle> styles) {

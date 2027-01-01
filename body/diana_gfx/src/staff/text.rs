@@ -102,13 +102,16 @@ impl Engraver {
             for words in words_of(event, Side::Above) {
                 let place = self.place(lines, &words, Side::Above)?;
                 let edge = highest(events, changes, place.left, place.right);
-                let near = edge.max(staff + lines.height()) + clearance(lines, edge == staff);
+                let top = staff + lines.height();
+                let near = edge.max(top) + clearance(lines, edge == staff);
+                let near = near.max(top + words.padding);
                 self.words(canvas, lines, &words, place.at(near), &mut drawn)?;
             }
             for words in words_of(event, Side::Below) {
                 let place = self.place(lines, &words, Side::Below)?;
                 let edge = lowest(events, changes, place.left, place.right);
                 let near = -edge.min(staff) + clearance(lines, edge == staff);
+                let near = near.max(words.padding - staff);
                 self.words(canvas, lines, &words, place.at(near), &mut drawn)?;
             }
         }
@@ -377,7 +380,6 @@ fn can_reach_left(part: &TextPart) -> bool {
     false
 }
 
-/// Where words are
 #[derive(Clone, Copy)]
 enum WordSpot {
     Start(f32),
@@ -390,6 +392,8 @@ struct SpotWords<'a> {
     parts: &'a [TextPart],
     scale: f32,
     ink: Ink,
+    /// The least room between them and the staff
+    padding: f32,
 }
 
 /// The words on one side of an event and of the small notes before and after it, from left to
@@ -413,6 +417,7 @@ fn words_of(event: &EventBox, side: Side) -> Vec<SpotWords<'_>> {
             parts,
             scale: event.scale,
             ink: event.text_ink,
+            padding: event.text_padding,
         });
     }
     add_small_words(&mut all, &event.signs_after, side);
@@ -431,6 +436,7 @@ fn add_small_words<'a>(all: &mut Vec<SpotWords<'a>>, signs: &'a [SmallSign], sid
                 parts,
                 scale: 1.0,
                 ink: Ink::PLAIN,
+                padding: 0.0,
             });
         }
     }

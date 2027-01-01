@@ -35,7 +35,6 @@ public class FretDiagramDrawingTest : DrawingTest
             Is.EqualTo("4 strings 4 frets: 1/3 o4 o3 o2"));
     }
 
-    // Rests and skips have none
     [Test]
     public void OnlyChordsHaveGrids()
     {

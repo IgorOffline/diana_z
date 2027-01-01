@@ -9,6 +9,7 @@ mod bar_rest;
 mod barline;
 mod beam;
 mod bend;
+mod beside;
 mod breath;
 mod cadenza;
 mod canvas;
@@ -23,6 +24,9 @@ mod fret;
 mod fret_diagram;
 mod grace;
 mod group;
+mod hairpin_length;
+mod hairpin_room;
+mod hairpin_style;
 mod head;
 mod heading;
 mod ink;
@@ -77,6 +81,7 @@ use empty_staff::{EmptyStaffMap, StaffRole};
 use ending::{Edge, endings};
 use figure::figure_rows;
 use group::GroupMap;
+use hairpin_length::HairpinSpan;
 use heading::{NameColumn, count_bars, foot_words};
 use line::{LineGroup, PlaceOnLines};
 use merge::MergeMap;
@@ -84,7 +89,7 @@ pub use page::Paper;
 use page::{Page, SystemStart, earlier_page_end};
 use part::{
     Part, Voice, accidental_styles, are_keys_drawable, are_on_staves, line_breaks,
-    most_other_voices, no_breaks, numeric_times, page_breaks,
+    most_other_voices, no_breaks, numeric_times, page_breaks, time_styles,
 };
 use place::LastStaff;
 use placed::{Placed, ReadingGroup};
@@ -125,7 +130,8 @@ fn gap(ticks: u32) -> f32 {
 struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
     start_reach: f32,
-    times: Vec<f32>,
+    /// By its tick, where each time signature starts
+    times: BTreeMap<u32, f32>,
     /// By its tick, every barline, and every column that has none in front of it
     edges: BTreeMap<u32, Edge>,
     /// Every column that has a barline or a repeat sign right in front of it
@@ -286,6 +292,7 @@ impl Engraver {
         let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
         let bars = join_rests(&mut parts, bars);
         let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
+        let hairpin_spans = HairpinSpan::all_of(&parts);
         for bar in &bars {
             if meter.bar_at(bar.start).start != bar.start {
                 bars_go_on.insert(bar.start);
@@ -315,13 +322,14 @@ impl Engraver {
         }
         let endings = endings(&parts);
         let numeric_times = numeric_times(&parts);
+        let time_styles = time_styles(&parts);
         let accidental_styles = accidental_styles(&parts, &groups);
         let looks = LookMap::of(&parts, score, meter.start());
         let merges = MergeMap::of(&parts);
 
         let names = NameColumn::of(score, meter.start());
         let mut sheets: Vec<Staff> = Vec::new();
-        let mut canvas = Canvas::new();
+        let mut canvas = Canvas::with_space(space);
         let mut last_staff: Option<LastStaff> = None;
         let mut page_start = 0;
         let mut first_bar = 0;
@@ -383,12 +391,14 @@ impl Engraver {
                 repeat_signs: repeat_signs.clone(),
                 barlines: barlines.clone(),
                 numeric_times: numeric_times.clone(),
+                time_styles: time_styles.clone(),
                 accidental_styles: accidental_styles.clone(),
                 looks: looks.clone(),
                 merges: merges.clone(),
                 endings: endings.clone(),
                 is_last: end_bar == bars.len(),
                 is_trial: true,
+                hairpin_spans: hairpin_spans.clone(),
                 stretch: 1.0,
             };
             system.set_roles(all_roles.clone());
@@ -402,7 +412,7 @@ impl Engraver {
             }
             // Drawn once just to see how much room each staff needs, and then where it goes
             let mut trial = parts.clone();
-            self.system(&mut Canvas::new(), &system, &mut trial)?;
+            self.system(&mut Canvas::with_space(space), &system, &mut trial)?;
             let mut last = system.place_staves(&trial, last_staff.as_ref());
             if let Some(page) = &page
                 && last_staff.is_some()
@@ -439,13 +449,13 @@ impl Engraver {
                     self.page_foot(&mut canvas, page, &foot, space)?;
                     sheets.push(page.sheet(&canvas, page_start, self.px_per_mm));
                     page_start = system.start - meter.start();
-                    canvas = Canvas::new();
+                    canvas = Canvas::with_space(space);
                     last_staff = None;
                     last = system.place_staves(&trial, None);
                 }
             }
             system.is_trial = false;
-            let mut drawn = Canvas::new();
+            let mut drawn = Canvas::with_space(space);
             self.system(&mut drawn, &system, &mut parts)?;
             self.bar_number(&mut drawn, &system)?;
             let left = self.group_signs(&mut drawn, &system)?;

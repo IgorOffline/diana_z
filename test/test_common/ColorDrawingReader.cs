@@ -48,7 +48,7 @@ public class ColorReader : IDrawingReader
         return string.Join("; ", all);
     }
 
-    static string Counted(List<string> signs)
+    internal static string Counted(List<string> signs)
     {
         List<string> all = new List<string>();
         foreach (string sign in signs)
@@ -64,7 +64,7 @@ public class ColorReader : IDrawingReader
         return string.Join(", ", all);
     }
 
-    static string Name(string path)
+    internal static string Name(string path)
     {
         foreach (string name in names)
         {
@@ -95,7 +95,7 @@ public class ShapeNoteReader : IDrawingReader
         return string.Join(" ", heads.Values);
     }
 
-    static string Name(Match match, double x)
+    internal static string Name(Match match, double x)
     {
         string[] points = match.Groups[4].Value.Trim().Split(' ');
         int lines = match.Groups[4].Value.Split('L').Length - 1;

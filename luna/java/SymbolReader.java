@@ -336,7 +336,6 @@ final class SymbolReader {
     return perMinute;
   }
 
-  /** \ottava -1 -> -1 */
   static int octaves(LunaParser.OttavaContext ctx) {
     switch (ctx.octaves.getText()) {
       case "0":
@@ -371,7 +370,6 @@ final class SymbolReader {
   }
 
   private static String barline(Token kind) {
-    // Without the quotes around it
     switch (kind.getText().substring(1, kind.getText().length() - 1)) {
       case "|":
         return "Single";
@@ -387,7 +385,10 @@ final class SymbolReader {
         return "Tick";
       case "":
         return "Hidden";
+      case ".|-|":
+        return "ThickThin";
       case ".|:":
+      case ".|:-|":
         return "RepeatStart";
       case ":|.":
         return "RepeatEnd";
@@ -400,7 +401,8 @@ final class SymbolReader {
                 + kind.getText()
                 + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots,"
                 + " \"'\" for a tick, \"\" for none, or \".|:\", \":|.\" or \":..:\" for repeat"
-                + " signs that are only drawn, as \\repeat volta 2 { } plays them");
+                + " signs that are only drawn, as \\repeat volta 2 { } plays them, or \".|-|\" for"
+                + " the lines of one without its dots");
     }
   }
 

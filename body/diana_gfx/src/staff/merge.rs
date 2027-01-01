@@ -35,7 +35,6 @@ impl MergeMap {
         MergeMap { staves }
     }
 
-    /// What holds on this staff at this tick
     pub(super) fn at(&self, staff: usize, tick: u32) -> Merging {
         let mut now = Merging::default();
         for &(start, merging) in &self.staves[staff] {

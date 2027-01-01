@@ -204,7 +204,6 @@ fn own_ornament(event: &Event) -> Option<(Technique, Figure)> {
     None
 }
 
-/// The note that this ornament of the event is on
 fn ornament_pitch(event: &Event, ornament: Technique) -> Option<Pitch> {
     let own = event.technique_pitch(ornament);
     if own.is_some() {

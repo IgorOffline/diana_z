@@ -1,5 +1,6 @@
 package luna;
 
+import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -74,6 +75,18 @@ public final class Sheet {
      */
     public Optional<Boolean> numericTimes = Optional.empty();
 
+    /** The same for those of its own staff, as an Option<TimeStyle> of diana_music */
+    public Optional<String> staffTimes = Optional.empty();
+
+    /** \numericTimeSignature, \defaultTimeSignature or \override Staff.TimeSignature.style */
+    void takeTimes(LunaParser.TimeStyleContext ctx) {
+      if (Tree.has(ctx.STAFF_TIMES())) {
+        staffTimes = Optional.of(TimeStyle.ofStaff(ctx.start));
+      } else {
+        numericTimes = Optional.of(Tree.has(ctx.NUMERIC_TIMES()));
+      }
+    }
+
     /** A diana_music AccidentalStyle such as Modern, or empty when it stays as it was */
     public Optional<String> accidentalStyle = Optional.empty();
 
@@ -107,6 +120,9 @@ public final class Sheet {
 
     /** The events of each other voice on the same staff that starts here; empty without any */
     public final List<List<Event>> otherVoices = new ArrayList<List<Event>>();
+
+    /** Whether the first two of all these voices are from inside the last two */
+    boolean hasInnerVoices;
 
     /** How many repeats start with it: each has a later repeat sign that goes back to here */
     public int repeatStarts;
@@ -161,6 +177,9 @@ public final class Sheet {
     /** Whether it looks like the only voice, although it is in one of several */
     public boolean isAlone;
 
+    /** Whether its stem goes by its notes, although the other signs go by its voice */
+    public boolean hasFreeStem;
+
     /** What a \partCombine has over it, such as Solo, if anything */
     public Optional<String> partWords = Optional.empty();
 
@@ -174,7 +193,6 @@ public final class Sheet {
     /** The first and the last one of all passes that follow each other, in order */
     public final List<int[]> ranges = new ArrayList<int[]>();
 
-    /** How many passes the whole repeat has */
     public final int passes;
 
     Ending(int passes) {
@@ -199,17 +217,14 @@ public final class Sheet {
       return false;
     }
 
-    /** Whether it is the one that is written first */
     boolean isFirst() {
       return plays(1);
     }
 
-    /** Whether the music goes back to the start of the repeat after it, the first time at least */
     boolean goesBack() {
       return ranges.get(0)[0] < passes;
     }
 
-    /** How many passes it is for */
     int count() {
       int count = 0;
       for (int[] range : ranges) {
@@ -243,7 +258,6 @@ public final class Sheet {
       this.mode = mode;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<String> letter = Optional.empty();
       private Optional<String> accidental = Optional.empty();
@@ -296,7 +310,6 @@ public final class Sheet {
       this.number = number;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<String> name = Optional.empty();
       private Optional<Integer> octaves = Optional.empty();
@@ -383,7 +396,6 @@ public final class Sheet {
     public List<TextPart> full = new ArrayList<TextPart>();
     public List<TextPart> shortened = new ArrayList<TextPart>();
 
-    /** The short names that come later in the music, in order */
     public final List<NameChange> later = new ArrayList<NameChange>();
   }
 
@@ -458,7 +470,6 @@ public final class Sheet {
       this.events = events;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<InstrumentName> name = Optional.empty();
       private Optional<String> kind = Optional.empty();
@@ -587,7 +598,6 @@ public final class Sheet {
       this.staysTogether = staysTogether;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<Integer> first = Optional.empty();
       private Optional<Integer> last = Optional.empty();
@@ -643,7 +653,6 @@ public final class Sheet {
       this.joinsBarlines = joinsBarlines;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<Integer> first = Optional.empty();
       private Optional<Integer> last = Optional.empty();
@@ -777,7 +786,6 @@ public final class Sheet {
       this.sign = sign;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> before = Optional.empty();
       private Optional<String> accidental = Optional.empty();
@@ -828,7 +836,6 @@ public final class Sheet {
 
     public final Optional<String> accidental;
 
-    /** Right after the root: m for minor, + for augmented, or nothing */
     public String quality = "";
 
     /** Smaller and higher after that, such as 7 and sus4 */
@@ -844,7 +851,6 @@ public final class Sheet {
       this.accidental = accidental;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> root = Optional.empty();
       private Optional<String> accidental = Optional.empty();

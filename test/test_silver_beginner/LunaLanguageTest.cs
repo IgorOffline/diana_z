@@ -4,7 +4,6 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaLanguageTest : LunaTranslatorTest
 {
-    // Each language has its own names for the sharps and flats
     [TestCase(
         @"\language ""english"" c4 cs css cx cf cff",
         "C3 Quarter, C#3 Quarter, C##3 Quarter, C##3 Quarter, Cb3 Quarter, Cbb3"
@@ -33,6 +32,12 @@ public class LunaLanguageTest : LunaTranslatorTest
         @"\language ""italiano"" dod4 dodd reb rebb sold sib",
         "C#3 Quarter, C##3 Quarter, Db3 Quarter, Dbb3 Quarter, G#3 Quarter, Bb3"
             + " Quarter")]
+    // Both d and s are a sharp there, and a quarter tone has a q
+    [TestCase(
+        @"\language ""catalan"" do4 dod dos doss dodd reb rebb sib",
+        "C3 Quarter, C#3 Quarter, C#3 Quarter, C##3 Quarter, C##3 Quarter, Db3 Quarter, Dbb3"
+            + " Quarter, Bb3 Quarter")]
+    [TestCase(@"\language ""català"" sol4 sold", "G3 Quarter, G#3 Quarter")]
     [TestCase(
         @"\language ""english"" cs4 \language ""nederlands"" cis",
         "C#3 Quarter, C#3 Quarter")]
@@ -135,15 +140,15 @@ public class LunaLanguageTest : LunaTranslatorTest
     [TestCase(
         @"\language ""klingon"" c4",
         @"1:11: \language ""klingon"" is not supported: use ""nederlands"", ""english"","
-            + @" ""deutsch"" or ""italiano""")]
+            + @" ""deutsch"", ""italiano"" or ""catalan""")]
     [TestCase(
         @"\language ""English"" c4",
         @"1:11: \language ""English"" is not supported: use ""nederlands"", ""english"","
-            + @" ""deutsch"" or ""italiano""")]
+            + @" ""deutsch"", ""italiano"" or ""catalan""")]
     [TestCase(
-        @"\language ""catalan"" c4",
-        @"1:11: \language ""catalan"" is not supported: use ""nederlands"", ""english"","
-            + @" ""deutsch"" or ""italiano""")]
+        @"\language ""suomi"" c4",
+        @"1:11: \language ""suomi"" is not supported: use ""nederlands"", ""english"","
+            + @" ""deutsch"", ""italiano"" or ""catalan""")]
     [TestCase(
         @"\language english c4",
         @"1:11: a \language needs its name in quotes, as in \language ""english""")]

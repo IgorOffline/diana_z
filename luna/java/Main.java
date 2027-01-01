@@ -19,9 +19,9 @@ public class Main implements Translator.Language {
     BaseErrorListener errors = CompileError.listener(new LunaError());
     LunaLexer lexer = new LunaLexer(input);
     Translator.report(lexer, errors);
-    CommonTokenStream tokens = new CommonTokenStream(lexer);
     NoteName.reset();
     StoredShape.reset();
+    CommonTokenStream tokens = VariableTable.place(new CommonTokenStream(lexer));
     LunaError.refuseUnusable(tokens);
     LunaParser parser = new LunaParser(tokens);
     Translator.report(parser, errors);

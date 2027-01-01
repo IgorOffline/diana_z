@@ -22,7 +22,6 @@ public class StoppedStaffDrawingTest : DrawingTest
     [TestCase(@"b'4 b' \startStaff \stopStaff b' b'", "(x x x x | |)")]
     [TestCase(@"b'4 \startStaff b' \stopStaff \stopStaff b' b'", "(x x) x x")]
     [TestCase(@"<< { b'4 \stopStaff b' } \\ { s4 \startStaff s } >> b' b'", "(x x | |)")]
-    // Also in the next system
     [TestCase(
         @"b'4 b' \stopStaff b' b' \break b' b' \startStaff b' b'",
         "(x x) x x, x x (x x | |)")]

@@ -18,8 +18,16 @@ final class PartCombineReader {
 
   private final ItemReader reader;
 
+  /** Whether the next one in this staff has its Solo and a2 */
+  boolean hasTexts = true;
+
   PartCombineReader(ItemReader reader) {
     this.reader = reader;
+  }
+
+  /** \set Staff.printPartCombineTexts = ##f */
+  void readTexts(LunaParser.PartTextsContext texts) {
+    hasTexts = texts.getText().endsWith("##t");
   }
 
   /** \partCombine { c''4 e'' } { a'4 e'' } -> a chord, and one e'' with an a2 over it */
@@ -35,12 +43,14 @@ final class PartCombineReader {
               + AS_VOICES.substring(1));
     }
     checkAround(ctx);
+    reader.emptyChord.checkBeforeVoices();
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     List<List<Item>> parts = new ArrayList<List<Item>>();
     for (LunaParser.BodyContext body : ctx.body()) {
       reader.tupletSpan = Optional.empty();
       reader.voicesAround++;
       parts.add(reader.items(body));
+      reader.emptyChord.checkEnd();
       reader.voicesAround--;
     }
     reader.tupletSpan = spanBefore;
@@ -48,6 +58,7 @@ final class PartCombineReader {
       throw CompileError.at(
           ctx, "a \\partCombine has two parts, like \\partCombine { c''4 } { a'4 }");
     }
+    List<Item> atStart = takeStyles(parts);
     for (int i = 0; i < 2; i++) {
       if (!Item.hasEvent(parts.get(i))) {
         throw CompileError.at(
@@ -67,11 +78,47 @@ final class PartCombineReader {
               + (otherTicks < ticks ? "shorter" : "longer")
               + " than the first: fill the shorter one with rests");
     }
-    List<Item> items = new ArrayList<Item>();
+    List<Item> items = new ArrayList<Item>(atStart);
     items.add(Item.partsStart(PartPair.of(ctx.start, parts)));
-    items.addAll(together(parts, ctx.start));
+    items.addAll(together(parts, ctx.start, hasTexts));
     items.add(Item.partsEnd());
     return items;
+  }
+
+  /**
+   * Takes each \accidentalStyle, \partial and \numericTimeSignature before the first note out of
+   * the parts: they are for the whole staff, so it is enough to have those of the first part once
+   */
+  private static List<Item> takeStyles(List<List<Item>> parts) {
+    List<Item> taken = new ArrayList<Item>();
+    for (List<Item> part : parts) {
+      List<Item> others = new ArrayList<Item>();
+      boolean isAtStart = true;
+      for (Item item : part) {
+        isAtStart &= !item.event.isPresent();
+        boolean isStyle =
+            item.accidentalStyle.isPresent()
+                || item.pickup.isPresent()
+                || item.timeStyle.isPresent();
+        if (!isAtStart || !isStyle) {
+          others.add(item);
+        } else if (!hasSame(taken, item)) {
+          taken.add(item);
+        }
+      }
+      part.clear();
+      part.addAll(others);
+    }
+    return taken;
+  }
+
+  private static boolean hasSame(List<Item> items, Item item) {
+    for (Item other : items) {
+      if (other.written.get().getText().equals(item.written.get().getText())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** What is around it would be done after it, and move the notes away from what they look like */
@@ -158,7 +205,7 @@ final class PartCombineReader {
   }
 
   /** The notes, rests and signs of both parts, in one voice or two as they go together */
-  private static List<Item> together(List<List<Item>> parts, Token start) {
+  private static List<Item> together(List<List<Item>> parts, Token start, boolean hasTexts) {
     PartMoments moments = new PartMoments(parts.get(0), parts.get(1));
     PartLayout layout = new PartLayout(Item.ticks(parts.get(0)));
     List<List<Optional<PartVoice>>> voices = new ArrayList<List<Optional<PartVoice>>>();
@@ -170,7 +217,7 @@ final class PartCombineReader {
     for (int part = 0; part < 2; part++) {
       checkTuplets(parts, voices, part, start);
     }
-    List<Optional<String>> words = moments.words();
+    List<Optional<String>> words = moments.words(hasTexts);
     int[] next = {0, 0};
     List<List<Item>> events = Arrays.asList(events(parts.get(0)), events(parts.get(1)));
     int[] ends = {0, 0};

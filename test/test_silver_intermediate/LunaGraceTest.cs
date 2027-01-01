@@ -180,9 +180,9 @@ public class LunaGraceTest : LunaTranslatorTest
         @"1:14: an \afterGrace starts with the note or chord that its small notes belong to,"
             + @" like \afterGrace c2 { d16 e }")]
     [TestCase(
-        @"\afterGrace 15/16 c2 { d16 } e2",
-        @"1:23: leave out this 15/16: the small notes of an \afterGrace always come right before"
-            + @" what follows them")]
+        @"\afterGrace 1/4 c2 { d16 } e2",
+        @"1:23: the small notes of an \afterGrace are drawn right before what follows them, so this"
+            + @" can only be from 3/4 up to less than 1, like 15/16")]
     // Slurs that start or end at them, or both, also in one of several voices
     [TestCase(
         @"\afterGrace c2( { d16 e) } f2",

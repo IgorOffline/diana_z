@@ -263,7 +263,6 @@ public class LunaFretDiagramTest : LunaTranslatorTest
             Does.EndWith(expected));
     }
 
-    // A violin has the strings of a mandolin, and so its shapes
     [Test]
     public void ViolinHasTheShapesOfAMandolin()
     {

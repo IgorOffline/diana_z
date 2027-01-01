@@ -1,7 +1,7 @@
 //! Stems and beams for beamed groups of eighths and shorter notes
 
 use super::ink::Ink;
-use diana_music::{BeamPlace, Duration};
+use diana_music::{BeamPlace, Duration, Event};
 
 use super::canvas::Canvas;
 
@@ -26,6 +26,8 @@ const TREMOLO_GAP: f32 = 0.2;
 const TREMOLO_BEAM_GAP: f32 = 0.6;
 /// From the middle of the head of a whole note to the nearest beam of its tremolo, at least
 const BEAM_FROM_WHOLE_NOTE: f32 = 1.2;
+/// From the middle of the nearest head to the innermost beam, at least
+const BEAM_FROM_HEAD: f32 = 0.8;
 /// How much longer a stem with a flag is when it has a tremolo
 const FLAG_ROOM: f32 = 0.75;
 /// How many beams or flags have room on a stem of [`STEM_LENGTH`]
@@ -59,6 +61,11 @@ pub(super) fn own_stem_length(flags: u32, tremolo_lines: u32) -> f32 {
     } else {
         length
     }
+}
+
+/// How many times as long as usual the stem of this note is, as the music says
+pub(super) fn stem_scale(event: &Event) -> f32 {
+    event.stem_length() as f32 / 100.0
 }
 
 /// How much of the end of a stem its beams or flags and the gap after them take, so that a tremolo
@@ -326,7 +333,6 @@ pub(super) struct BeamedNote {
     /// At the head farthest from the beam, where the stem begins
     pub(super) from_y: f32,
     pub(super) is_rest: bool,
-    /// Its own stem is not drawn
     pub(super) is_hidden: bool,
     /// That of the beam that starts at it
     pub(super) beam_ink: Ink,
@@ -348,6 +354,8 @@ pub(super) struct BeamedNote {
     /// A half note on a staff for strings has two stems, as its number does not say how long it is
     pub(super) is_double: bool,
     pub(super) tremolo_lines: u32,
+    /// How many times as long as usual its stem is
+    pub(super) stem_scale: f32,
     pub(super) place: BeamPlace,
     /// The index of its box in the part, which reaches the end of the stem once the beam is drawn
     pub(super) event_box: usize,
@@ -357,7 +365,7 @@ impl BeamedNote {
     /// How far the beam would be from it, if it were the first one, in staff spaces
     fn usual_length(&self) -> f32 {
         if self.has_stem || self.is_rest {
-            STEM_LENGTH
+            self.stem_scale * STEM_LENGTH
         } else {
             self.least_length()
         }
@@ -371,7 +379,10 @@ impl BeamedNote {
         } else if !self.has_stem {
             BEAM_FROM_WHOLE_NOTE + self.beams as f32 * BEAM_DISTANCE
         } else {
-            stem_length(self.beams, self.tremolo_lines)
+            let inner_beams = self.beams.saturating_sub(1) as f32;
+            let beams = BEAM_THICKNESS + inner_beams * BEAM_DISTANCE;
+            let usual = stem_length(self.beams, self.tremolo_lines);
+            (self.stem_scale * usual).max(BEAM_FROM_HEAD + beams)
         }
     }
 }

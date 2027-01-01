@@ -4,10 +4,10 @@
 use super::{Event, SlurPoint};
 use crate::{
     Arpeggio, Articulation, Bow, ChordLabel, ChordName, Color, CurveStyle, Duration, Dynamic,
-    Fermata, FretDiagram, Hairpin, HairpinWord, HeadShape, Later, Length, Letter, NoteArticulation,
-    NoteFinger, NoteFret, NotePluck, NoteString, NoteTechnique, Omission, Pedal, Pitch, ShapeNotes,
-    ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, TextPart, TremoloPlace,
-    TrillNote, VerseNumber,
+    Fermata, FretDiagram, Hairpin, HairpinWord, HeadShape, HeadSide, Later, Length, Letter,
+    NoteArticulation, NoteFinger, NoteFret, NotePluck, NoteString, NoteTechnique, Omission, Pedal,
+    Pitch, ShapeNotes, ShownAccidental, Side, Sign, Syllable, SyllableEnd, Technique, TextPart,
+    TremoloPlace, TrillNote, TupletBracket, VerseNumber,
 };
 
 impl Event {
@@ -319,11 +319,13 @@ impl Event {
         self
     }
 
-    /// Adds the syllables and numbers of verses of another event to its own
+    /// Adds the syllables and numbers of verses of another event to its own, and the verses that
+    /// are held over it
     pub(crate) fn add_syllables(&mut self, other: &Event) {
         self.syllables.extend(other.syllables.iter().cloned());
         self.verse_numbers
             .extend(other.verse_numbers.iter().cloned());
+        self.held_verses.extend(&other.held_verses);
     }
 
     /// The same, with this pedal of the piano going down here until it goes up again; an event
@@ -538,6 +540,18 @@ impl Event {
     /// The same, with this sign of it on this side, wherever it would be otherwise
     pub fn on_side(mut self, sign: Sign, side: Side) -> Event {
         self.sides.push((sign, side));
+        self
+    }
+
+    /// The same, with this NoteFinger, NoteString or NotePluck of it beside its head
+    pub fn beside_head(mut self, sign: Sign, side: HeadSide) -> Event {
+        self.head_sides.push((sign, side));
+        self
+    }
+
+    /// The same, where the tuplets that start here have their brackets by this rule
+    pub fn with_tuplet_bracket(mut self, rule: TupletBracket) -> Event {
+        self.tuplet_bracket = rule;
         self
     }
 

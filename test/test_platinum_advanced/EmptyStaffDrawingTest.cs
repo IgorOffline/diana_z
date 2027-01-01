@@ -11,7 +11,6 @@ public class EmptyStaffDrawingTest : DrawingTest
     private const string LeavesOut = @"\with { \RemoveEmptyStaves } ";
     private const string LeavesOutAll = @"\with { \RemoveAllEmptyStaves } ";
 
-    // Each bracket is farther from the staves than the one around it
     [TestCase(
         @"\new StaffGroup << " + Staff + @"\new StaffGroup << " + Staff + Staff + ">> >>",
         "23.5 at -1.25, 13 at -2.5")]
@@ -98,7 +97,6 @@ public class EmptyStaffDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // A dynamic between them keeps a piano too
     [Test]
     public void DynamicsKeepAPiano()
     {
@@ -111,7 +109,6 @@ public class EmptyStaffDrawingTest : DrawingTest
             Is.EqualTo("G C F G C F"));
     }
 
-    // A bracket is as long as the staves that are left
     [Test]
     public void ABracketGoesAroundTheStavesThatAreLeft()
     {
@@ -123,7 +120,6 @@ public class EmptyStaffDrawingTest : DrawingTest
             Is.EqualTo("22 at -1.25, 13 at -1.25"));
     }
 
-    // More lines fit on a page when they have fewer staves
     [TestCase("", "0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44")]
     [TestCase(LeavesOut, "0, 4, 16, 28, 40")]
     public void PagesHaveRoomForMoreLinesWithoutEmptyStaves(string rule, string expected)

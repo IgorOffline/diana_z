@@ -32,7 +32,6 @@ impl Accidental {
         }
     }
 
-    /// Whether it is between two keys of a piano
     pub const fn is_between_keys(self) -> bool {
         self.quarter_tones() % 2 != 0
     }

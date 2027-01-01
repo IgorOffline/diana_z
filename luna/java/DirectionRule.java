@@ -91,13 +91,14 @@ final class DirectionRule {
       }
       if (hasSign) {
         String name = kind(one.getValue());
-        boolean isColor = one.getValue().getType() == LunaLexer.COLOR;
+        int type = one.getValue().getType();
+        boolean isProperty = type == LunaLexer.COLOR || type == LunaLexer.SIGN_LOOK;
         throw CompileError.at(
             one.getValue(),
             "grace notes after this "
                 + name
                 + " are not supported yet: write "
-                + (isColor ? "\\revert " : "\\undo ")
+                + (isProperty ? "\\revert " : "\\undo ")
                 + name
                 + " before them");
       }
@@ -157,6 +158,16 @@ final class DirectionRule {
     if (direction.getType() == LunaLexer.HEAD_SHAPE) {
       return "heads";
     }
+    if (direction.getType() == LunaLexer.HEAD_STYLE) {
+      return "NoteHead.style";
+    }
+    if (direction.getType() == LunaLexer.TUPLET_LOOK) {
+      return "TupletBracket." + BracketDirection.PROPERTY;
+    }
+    boolean isSet = direction.getType() == LunaLexer.FINGER_PLACE;
+    if (isSet || direction.getType() == LunaLexer.VOICE_SWITCH) {
+      return direction.getText().replaceFirst("^\\\\(un)?set\\s+", "").split("\\s*=")[0];
+    }
     if (direction.getType() == LunaLexer.HIDE) {
       return "\\hideNotes";
     }
@@ -168,6 +179,9 @@ final class DirectionRule {
     }
     if (direction.getType() == LunaLexer.COLOR) {
       return SignColor.sign(direction) + ".color";
+    }
+    if (direction.getType() == LunaLexer.SIGN_LOOK) {
+      return SignLook.name(direction);
     }
     if (direction.getType() == LunaLexer.CURVE_STYLE) {
       // Not the same as that of a \slurUp, which holds together with a \slurDashed
@@ -183,6 +197,12 @@ final class DirectionRule {
   static String lastWord(Token direction) {
     String[] words = direction.getText().split("\\s+");
     return words[words.length - 1];
+  }
+
+  /** What is after the = of an \override, and nothing for a \revert */
+  static String value(Token direction) {
+    String text = direction.getText();
+    return text.contains("=") ? text.substring(text.indexOf('=') + 1).trim() : "";
   }
 
   /** The first word of it, such as \once */

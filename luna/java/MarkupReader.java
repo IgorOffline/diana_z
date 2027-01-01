@@ -36,7 +36,6 @@ final class MarkupReader {
   private static final Pattern NOTE =
       Pattern.compile("\\\\note\\s*\\{\\s*(\\\\?[a-z0-9]+)(\\.*)\\s*\\}\\s*#(1|-1|UP|DOWN)");
 
-  /** The letters that dynamics are written with */
   private static final String DYNAMIC_LETTERS = "fmnprsz";
 
   /** How far boxes, columns and the like can be inside each other */
@@ -67,10 +66,21 @@ final class MarkupReader {
    */
   static List<TextPart> parts(LunaParser.MarkupContext markup, TextStyle usual) {
     List<TextPart> parts = partOf(markup.markupPart(), usual, Optional.of(markup.start));
-    if (parts.isEmpty()) {
+    if (!hasInk(parts)) {
       throw noWords(markup.start);
     }
     return joined(parts, " ");
+  }
+
+  /** Whether there is more than spaces */
+  private static boolean hasInk(List<TextPart> parts) {
+    for (TextPart part : parts) {
+      boolean isInk = part.parts.isEmpty() && !part.kind.equals("Words");
+      if (isInk || !part.words.trim().isEmpty() || hasInk(part.parts)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static CompileError noWords(Token token) {
@@ -197,7 +207,6 @@ final class MarkupReader {
     return false;
   }
 
-  /** What is after the commands */
   private static List<TextPart> plainPart(
       LunaParser.MarkupPartContext part, Optional<Token> at, TextStyle style) {
     List<TextPart> parts = new ArrayList<TextPart>();
@@ -319,8 +328,9 @@ final class MarkupReader {
   private static List<TextPart> wordsOf(String text, Token token, TextStyle style) {
     boolean hasQuotes = text.startsWith("\"");
     String words = hasQuotes ? text.substring(1, text.length() - 1) : text;
-    if (words.trim().isEmpty()) {
-      throw noWords(token);
+    if (words.isEmpty()) {
+      // It takes no room, so it is as if it were not there
+      return new ArrayList<TextPart>();
     }
     if (!hasQuotes && (words.indexOf('#') >= 0 || words.indexOf('$') >= 0)) {
       throw CompileError.at(token, "words with a # or $ need quotes, as in \"" + words + "\"");

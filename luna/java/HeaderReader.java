@@ -112,7 +112,10 @@ final class HeaderReader {
                 + field.name.getText()
                 + "' is not supported in a \\with: only instrumentName,"
                 + " shortInstrumentName, midiInstrument, drumStyleTable, stringTunings,"
-                + " minimumFret, restrainOpenStrings,"
+                + " minimumFret, restrainOpenStrings, fingeringOrientations,"
+                + " stringNumberOrientations, strokeFingerOrientations, doubleSlurs,"
+                + " suggestAccidentals,"
+                + " connectArpeggios, \\consists Span_arpeggio_engraver,"
                 + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
                 + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
     }

@@ -1,0 +1,308 @@
+package luna;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.antlr.v4.runtime.CommonToken;
+import org.antlr.v4.runtime.Token;
+
+/**
+ * Other places of a \new Voice or \context Voice, which become the usual ones before the parser: in
+ * a \relative, in the << >> of a score without a staff, and in the voice itself
+ */
+final class VoiceContext {
+  private static final List<Integer> VOICES =
+      Arrays.asList(LunaLexer.VOICE, LunaLexer.DRUM_VOICE, LunaLexer.TAB_VOICE);
+
+  private static final List<Integer> GROUPS =
+      Arrays.asList(
+          LunaLexer.PIANO_STAFF,
+          LunaLexer.GRAND_STAFF,
+          LunaLexer.STAFF_GROUP,
+          LunaLexer.CHOIR_STAFF);
+
+  private final List<Token> all;
+
+  private VoiceContext(List<Token> tokens) {
+    all = new ArrayList<Token>(tokens);
+  }
+
+  static List<Token> place(List<Token> tokens) {
+    VoiceContext words = new VoiceContext(tokens);
+    // From the outside in: \relative c' \context Voice is \context Voice \relative c' for the rest
+    for (int i = 0; i < words.all.size(); i++) {
+      words.putFirst(i);
+    }
+    words.takeUnnamed();
+    words.takeInner();
+    words.joinNext();
+    words.addStaves();
+    return words.all;
+  }
+
+  /** \relative c'' \context Voice = "top" { c4 } -> \context Voice = "top" \relative c'' { c4 } */
+  private void putFirst(int start) {
+    int end = afterTurns(start);
+    if (end > start && isVoice(end)) {
+      List<Token> turns = new ArrayList<Token>(all.subList(start, end));
+      int afterName = afterName(end + 2);
+      all.addAll(afterName, turns);
+      all.subList(start, end).clear();
+    }
+  }
+
+  /** The place after each \relative c', \fixed c' and \transpose c d from this one on */
+  private int afterTurns(int start) {
+    int place = start;
+    while (place < all.size()) {
+      int type = all.get(place).getType();
+      if (type != LunaLexer.RELATIVE && type != LunaLexer.FIXED && type != LunaLexer.TRANSPOSE) {
+        return place;
+      }
+      place++;
+      while (place < all.size() && isPitch(all.get(place).getType())) {
+        place++;
+      }
+    }
+    return place;
+  }
+
+  private static boolean isPitch(int type) {
+    return type == LunaLexer.NOTE_NAME
+        || type == LunaLexer.OCTAVE_UP
+        || type == LunaLexer.OCTAVE_DOWN;
+  }
+
+  /** Whether a \new Voice or \context Voice is here */
+  private boolean isVoice(int place) {
+    if (place < 0 || place + 2 >= all.size()) {
+      return false;
+    }
+    int type = all.get(place).getType();
+    return (type == LunaLexer.NEW || type == LunaLexer.CONTEXT)
+        && VOICES.contains(all.get(place + 1).getType());
+  }
+
+  private boolean isContext(int place) {
+    return isVoice(place) && all.get(place).getType() == LunaLexer.CONTEXT;
+  }
+
+  /** The place after a name that is here, or this one without a name */
+  private int afterName(int place) {
+    if (all.get(place).getType() == LunaLexer.BARE_NAME) {
+      return place + 1;
+    }
+    return all.get(place).getType() == LunaLexer.EQUALS ? place + 2 : place;
+  }
+
+  /** The alto of \new Voice = "alto", with or without quotes; an empty text without a name */
+  private String name(int voice) {
+    int end = afterName(voice + 2);
+    if (end == voice + 2 || end > all.size()) {
+      return "";
+    }
+    return all.get(end - 1).getText().replaceAll("[=\"\\s]", "");
+  }
+
+  /** The place after the braces of music that starts here, with the \relative before them */
+  private int afterMusic(int start) {
+    int place = afterTurns(start);
+    if (place >= all.size() || TokenCheck.depthChange(all.get(place)) <= 0) {
+      return place;
+    }
+    int depth = 0;
+    while (place < all.size()) {
+      depth += TokenCheck.depthChange(all.get(place));
+      place++;
+      if (depth == 0) {
+        return place;
+      }
+    }
+    return place;
+  }
+
+  /**
+   * \new Staff { c4 \context Voice { d } } -> \new Staff { c4 { d } }, in the voice that is there
+   */
+  private void takeUnnamed() {
+    List<Integer> around = new ArrayList<Integer>();
+    boolean isInStaff = false;
+    for (int i = 0; i < all.size(); i++) {
+      if (i > 0 && all.get(i - 1).getType() == LunaLexer.NEW || isAfterContext(i)) {
+        isInStaff = isInStaff && isVoice(i - 1) || all.get(i).getType() == LunaLexer.STAFF;
+      }
+      boolean isInBraces =
+          !around.isEmpty() && around.get(around.size() - 1) == LunaLexer.MUSIC_LBRACE;
+      if (isInStaff && isInBraces && isContext(i) && isUsual(i) && name(i).isEmpty()) {
+        all.subList(i, i + 2).clear();
+      }
+      int change = TokenCheck.depthChange(all.get(i));
+      if (change > 0) {
+        around.add(all.get(i).getType());
+      } else if (change < 0 && !around.isEmpty()) {
+        around.remove(around.size() - 1);
+      }
+    }
+  }
+
+  private boolean isAfterContext(int place) {
+    return place > 0 && all.get(place - 1).getType() == LunaLexer.CONTEXT;
+  }
+
+  /**
+   * \new Voice = "alto" { c4 \context Voice = "alto" { d } } -> \new Voice = "alto" { c4 { d } },
+   * as it is in that voice anyway; so is one without a name
+   */
+  private void takeInner() {
+    for (int i = 0; i < all.size(); i++) {
+      if (!isVoice(i)) {
+        continue;
+      }
+      int start = afterName(i + 2);
+      String name = name(i);
+      while (isContext(start) && (name(start).isEmpty() || name(start).equals(name))) {
+        all.subList(start, afterName(start + 2)).clear();
+      }
+      // The { and << around the place that is read now, where the innermost one is last
+      List<Integer> around = new ArrayList<Integer>();
+      int end = afterMusic(start);
+      for (int k = start; k < end; k++) {
+        boolean isInBraces =
+            around.isEmpty() || around.get(around.size() - 1) == LunaLexer.MUSIC_LBRACE;
+        if (isContext(k) && isInBraces && (name(k).isEmpty() || name(k).equals(name))) {
+          int length = afterName(k + 2) - k;
+          all.subList(k, k + length).clear();
+          end = afterMusic(start);
+          if (k >= end) {
+            break;
+          }
+        }
+        int change = TokenCheck.depthChange(all.get(k));
+        if (change > 0) {
+          around.add(all.get(k).getType());
+        } else if (change < 0 && !around.isEmpty()) {
+          around.remove(around.size() - 1);
+        }
+      }
+    }
+  }
+
+  /**
+   * { \context Voice = "alto" { c4 } \context Voice = "alto" { d } } -> { \context Voice = "alto" {
+   * { c4 } { d } } }
+   */
+  private void joinNext() {
+    List<Integer> around = new ArrayList<Integer>();
+    for (int i = 0; i < all.size(); i++) {
+      boolean isInBraces =
+          !around.isEmpty() && around.get(around.size() - 1) == LunaLexer.MUSIC_LBRACE;
+      while (isInBraces && isVoice(i) && joinNext(i)) {
+        isInBraces = true;
+      }
+      int change = TokenCheck.depthChange(all.get(i));
+      if (change > 0) {
+        around.add(all.get(i).getType());
+      } else if (change < 0 && !around.isEmpty()) {
+        around.remove(around.size() - 1);
+      }
+    }
+  }
+
+  /** Whether the voice here goes on in the one right after it, which is now in it */
+  private boolean joinNext(int voice) {
+    int start = afterName(voice + 2);
+    int next = afterMusic(start);
+    boolean goesOn = isContext(next) && !name(voice).isEmpty() && name(next).equals(name(voice));
+    if (!goesOn) {
+      return false;
+    }
+    int music = afterName(next + 2);
+    int end = afterMusic(music);
+    if (end <= music) {
+      return false;
+    }
+    all.add(end, as(all.get(end - 1), LunaLexer.RBRACE, "}"));
+    all.subList(next, music).clear();
+    all.add(start, as(all.get(start), LunaLexer.MUSIC_LBRACE, "{"));
+    return true;
+  }
+
+  /** << \new Voice { c4 } >> in a score or a piano -> << \new Staff \new Voice { c4 } >> */
+  private void addStaves() {
+    List<Boolean> areGroups = new ArrayList<Boolean>();
+    boolean isInScore = false;
+    for (int i = 0; i < all.size(); i++) {
+      Token token = all.get(i);
+      if (areGroups.isEmpty()) {
+        isInScore |= token.getType() == LunaLexer.SCORE;
+        isInScore &= token.getType() != LunaLexer.VARIABLE && token.getType() != LunaLexer.MUSIC;
+      }
+      boolean isInGroup = !areGroups.isEmpty() && areGroups.get(areGroups.size() - 1);
+      boolean hasStaff = i > 0 && all.get(i - 1).getType() == LunaLexer.STAFF;
+      if (isInGroup && !hasStaff && isVoice(i) && isUsual(i) && !isAfterStaff(i)) {
+        all.add(i, as(token, LunaLexer.STAFF, "Staff"));
+        all.add(i, as(token, LunaLexer.NEW, "\\new"));
+        i += 2;
+      }
+      int change = TokenCheck.depthChange(token);
+      if (change > 0) {
+        boolean isOpen = token.getType() == LunaLexer.SIM_START;
+        areGroups.add(isOpen && (areGroups.isEmpty() ? isInScore : isInGroup && isGroup(i)));
+      } else if (change < 0 && !areGroups.isEmpty()) {
+        areGroups.remove(areGroups.size() - 1);
+      }
+    }
+  }
+
+  /** Drums and frets need a staff for them, so only a plain voice gets one by itself */
+  private boolean isUsual(int voice) {
+    return all.get(voice + 1).getType() == LunaLexer.VOICE;
+  }
+
+  /** Whether it is the music of the \new Staff = "one" \with { } right before it */
+  private boolean isAfterStaff(int place) {
+    return kindBefore(place) != 0 && !GROUPS.contains(kindBefore(place));
+  }
+
+  /** Whether the << here is that of a \new PianoStaff or the like */
+  private boolean isGroup(int place) {
+    return GROUPS.contains(kindBefore(place));
+  }
+
+  /** The Staff of the \new Staff = "one" \with { } that ends right before this place, or 0 */
+  private int kindBefore(int place) {
+    int last = place - 1;
+    if (last >= 0 && all.get(last).getType() == LunaLexer.RBRACE) {
+      int depth = 0;
+      while (last >= 0) {
+        depth += TokenCheck.depthChange(all.get(last));
+        if (depth == 0) {
+          break;
+        }
+        last--;
+      }
+      if (last < 0 || all.get(last).getType() != LunaLexer.WITH) {
+        return 0;
+      }
+      last--;
+    }
+    if (last >= 1 && all.get(last).getType() == LunaLexer.BARE_NAME) {
+      last--;
+    } else if (last >= 2 && all.get(last - 1).getType() == LunaLexer.EQUALS) {
+      last -= 2;
+    }
+    boolean isStart =
+        last >= 1
+            && (all.get(last - 1).getType() == LunaLexer.NEW
+                || all.get(last - 1).getType() == LunaLexer.CONTEXT);
+    return isStart ? all.get(last).getType() : 0;
+  }
+
+  /** A token with this type and text in the place of another */
+  private static Token as(Token place, int type, String text) {
+    CommonToken token = new CommonToken(place);
+    token.setType(type);
+    token.setText(text);
+    return token;
+  }
+}

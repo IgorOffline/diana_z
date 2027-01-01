@@ -21,7 +21,6 @@ import org.antlr.v4.runtime.tree.Trees;
 final class FigureReader {
   private static final String EXAMPLE = ", as in <6 4>4";
 
-  /** The most digits that a figure has */
   private static final int MOST_DIGITS = 3;
 
   private final ItemReader reader;

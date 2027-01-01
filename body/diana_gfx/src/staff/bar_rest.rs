@@ -136,9 +136,6 @@ impl Engraver {
         }
         let rest_box = voice.boxes.last_mut()?;
         rest_box.start = start.x;
-        // They are where the bar starts, not under the rest in its middle
-        rest_box.syllables.clear();
-        rest_box.verse_numbers.clear();
         Some(())
     }
 

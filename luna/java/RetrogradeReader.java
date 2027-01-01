@@ -231,6 +231,8 @@ final class RetrogradeReader {
         refuseLoose(tie);
         refuseLoose(slide);
       }
+      refuseSide(item.marks.tie);
+      refuseSide(item.marks.beamStart);
       Optional<Token> nextTie = item.marks.tie;
       Optional<Token> nextSlide = item.marks.slide;
       item.marks.tie = tie;
@@ -242,6 +244,16 @@ final class RetrogradeReader {
     }
     refuseLoose(tie);
     refuseLoose(slide);
+  }
+
+  private static void refuseSide(Optional<Token> sign) {
+    if (sign.isPresent() && MarkReader.isAbove(sign.get()).isPresent()) {
+      throw CompileError.at(
+          sign.get(),
+          "a "
+              + sign.get().getText()
+              + " cannot be turned around: leave out its ^ or _ inside a \\retrograde");
+    }
   }
 
   private static void refuseLoose(Optional<Token> sign) {

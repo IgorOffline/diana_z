@@ -85,8 +85,6 @@ public class ApartReader : IDrawingReader
         this.second = second;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? first;

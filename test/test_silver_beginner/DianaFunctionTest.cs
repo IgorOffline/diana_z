@@ -39,7 +39,6 @@ public class DianaFunctionTest : DianaTranslatorTest
         Assert.That(TranslateMain(statements), Is.EqualTo(expected));
     }
 
-    // Calling functions of your own
     [TestCase(
         "main di val a to double_fn: 1_i32 then math_add 1_i32 do main",
         """
@@ -84,7 +83,6 @@ public class DianaFunctionTest : DianaTranslatorTest
         Assert.That(TranslateWithFunctions(code), Is.EqualTo(expected));
     }
 
-    // Mistakes in calling them
     [TestCase("main di val a to missing_fn: 1_i32 do main", "2:18: unknown function 'missing_fn'")]
     [TestCase(
         "main di val a to double_fn: 1_i32, 2_i32 do main",
@@ -144,7 +142,6 @@ public class DianaFunctionTest : DianaTranslatorTest
         Assert.That(TranslateWithFunctions(code), Is.EqualTo(expected));
     }
 
-    // Defining functions
     [TestCase(
         "def a_fn: di do def",
         """

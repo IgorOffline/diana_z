@@ -12,7 +12,6 @@ final class Volta {
 
   final List<Integer> endings = new ArrayList<Integer>();
 
-  /** The passes of each of them */
   final List<Ending> passes = new ArrayList<Ending>();
 
   Volta(LunaParser.RepeatContext ctx, int start) {

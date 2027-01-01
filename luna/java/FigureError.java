@@ -12,9 +12,7 @@ final class FigureError {
       ": write it after a staff of a score, as in \\new Staff { c1 } \\new FiguredBass"
           + " \\figuremode { <6 4>1 }, or \\figures { <6 4>1 }";
 
-  /**
-   * @param before the token before it, if any
-   */
+  /** Refuses this token where no figured bass can be; `before` is the token before it, if any */
   static void check(Token token, Optional<Token> before) {
     int typeBefore = before.isPresent() ? before.get().getType() : Token.INVALID_TYPE;
     boolean isAfterName = typeBefore == LunaLexer.FIGURED_BASS;

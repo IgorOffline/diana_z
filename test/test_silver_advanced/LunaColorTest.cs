@@ -8,6 +8,20 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaColorTest : LunaTranslatorTest
 {
+    const string OnlyOverrides =
+        @"this \override is not supported: there are only those for a color, as in"
+        + @" \override NoteHead.color = ""red"", for a sign that is not there,"
+        + @" as in \override TupletBracket.stencil = ##f, one that is not seen, as in \override"
+        + @" Stem.transparent = ##t, a side, as in \override Stem.direction = #UP, the style of"
+        + @" heads, as in \override NoteHead.style = #'cross, the brackets of tuplets, as in"
+        + @" \override TupletBracket.bracket-visibility = ##f, a sign at another place, as in"
+        + @" \override TextScript.extra-offset = #'(1 . -0.5), the line after words, as in"
+        + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
+        + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
+        + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
+        + @" Score.RehearsalMark.self-alignment-X, or"
+        + @" Score.RehearsalMark.break-align-symbols";
+
     const string OnlyColor =
         @"write one for the signs from there on, as in \override NoteHead.color = ""red"", up to a"
         + @" \revert NoteHead.color";
@@ -95,7 +109,6 @@ public class LunaColorTest : LunaTranslatorTest
     [TestCase(
         @"c4 \breathe \once \override BreathingSign.color = ""red"" d \breathe e",
         "BreathingSign 255 0 0, -, -")]
-    // Other voices have their own
     [TestCase(
         @"\override Stem.color = ""red"" << { c'4 } \\ { e4 } >> g",
         "-, -, Stem 255 0 0")]
@@ -161,9 +174,13 @@ public class LunaColorTest : LunaTranslatorTest
         "1:11: this color needs a = and its name in quotes: " + OnlyColor)]
     [TestCase(
         @"\override Stem.length = #7 c4",
-        @"1:11: an \override is only for a color: " + OnlyColor)]
-    [TestCase(@"\override", @"1:11: an \override is only for a color: " + OnlyColor)]
-    [TestCase(@"\revert Stem c4", @"1:11: a \revert only ends a color: " + OnlyColor)]
+        "1:11: " + OnlyOverrides)]
+    [TestCase(@"\override", "1:11: " + OnlyOverrides)]
+    [TestCase(
+        @"\revert Stem c4",
+        @"1:11: this \revert is not supported: write one for a color, for a sign that is not"
+            + @" there or not seen, or for a side, as in \revert NoteHead.color, \revert"
+            + @" TupletBracket.stencil or \revert Stem.direction")]
     [TestCase(
         @"\once \revert Stem.color c4",
         @"1:11: a \revert is for all signs from there on: write it without the \once")]
@@ -181,7 +198,6 @@ public class LunaColorTest : LunaTranslatorTest
 
     [TestCase(@"\with-color ""red"" solo", "solo 255 0 0")]
     [TestCase(@"{ a \with-color ""red"" { b \bold c } d }", "b 255 0 0, c 255 0 0")]
-    // The inner one counts
     [TestCase(@"\with-color ""red"" { a \with-color #""blue"" b }", "a 255 0 0, b 0 0 255")]
     [TestCase(@"\with-color ""red"" \sharp", "Accidental 255 0 0")]
     [TestCase(@"\with-color ""red"" \note { 4. } #1", "Quarter 255 0 0")]

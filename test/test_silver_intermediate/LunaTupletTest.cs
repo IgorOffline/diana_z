@@ -108,8 +108,8 @@ public class LunaTupletTest : LunaTranslatorTest
             + " start of one")]
     [TestCase(
         @"\tuplet 3/2 { << { c'4 d' e' } \\ { e4 f } >> }",
-        "1:45: all voices must be equally long, but this one is shorter than the first: fill the"
-            + " shorter one with rests, or with s for silence")]
+        "C4 Quarter/3 with {E3 Quarter/3, F3 Quarter/3, s Quarter/3!}, D4 Quarter/3,"
+            + " E4 Quarter/3!")]
     [TestCase(
         @"\tuplet 3/2 { << { c4 } \\ { e4 } >> }",
         "1:11: a triplet must fill three equal parts, like { c8 d e } or { c4 d8 }")]
@@ -122,7 +122,8 @@ public class LunaTupletTest : LunaTranslatorTest
         @"1:19: a note in this tuplet is too short: use longer ones in \tuplet 64/1")]
     [TestCase(
         @"<< { \tuplet 3/2 { << { c'4 d' e' } \\ { e2. } >> } } \\ { c2 } >>",
-        "1:30: voices inside one of several voices are not supported")]
+        @"1:30: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
+            + @" staff: write the voices of the staff as \new Voice, and that one with \voiceFour")]
     public void SeveralVoicesMayBeInATuplet(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

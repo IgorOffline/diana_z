@@ -45,7 +45,6 @@ pub(super) struct HeadColumn {
     pub(super) scale: f32,
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// The width of its widest head, or of a usual one for a rest
     pub(super) fn head_width(&self, event: &Event) -> Option<f32> {
@@ -140,7 +139,7 @@ impl Engraver {
 /// stem
 pub(super) fn stem_from_head(duration: Duration, shape: HeadShape, stem_up: bool) -> f32 {
     match shape {
-        HeadShape::Normal => STEM_FROM_HEAD,
+        HeadShape::Normal | HeadShape::Square => STEM_FROM_HEAD,
         HeadShape::Cross if is_hollow(duration) => STEM_FROM_HOLLOW_CROSS,
         HeadShape::Cross => STEM_FROM_CROSS,
         HeadShape::Diamond

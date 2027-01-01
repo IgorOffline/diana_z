@@ -366,7 +366,6 @@ public partial class NoteDrawingTest : DrawingTest
                 .Build(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Those next to them move away
     [TestCase("d4 d d d", "2.7 spaces")]
     [TestCase(@"\parenthesize dis4 \parenthesize disis d d", "5.7 spaces")]
     public void ParenthesesMoveNotesApart(string notes, string expected)

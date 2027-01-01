@@ -13,7 +13,6 @@ final class ScaleMove {
     this.to = to;
   }
 
-  /** Names each value as it is given, so that two of one type cannot trade places */
   static final class Builder {
     private Optional<Pitch> from = Optional.empty();
     private Optional<Pitch> to = Optional.empty();

@@ -49,7 +49,6 @@ public class LyricsDrawingTest : DrawingTest
             Is.EqualTo("over"));
     }
 
-    // Each verse is under the one before it
     [Test]
     public void SecondVerseIsUnderTheFirst()
     {
@@ -111,7 +110,6 @@ public class LyricsDrawingTest : DrawingTest
             Is.EqualTo("apart"));
     }
 
-    // The notes move apart for a long syllable
     [Test]
     public void LongSyllableMovesTheNotesApart()
     {
@@ -149,7 +147,6 @@ public class LyricsDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
-    // The first of them is at the top
     [Test]
     public void LyricsOverAStaffKeepTheirOrder()
     {
@@ -188,11 +185,28 @@ public class LyricsDrawingTest : DrawingTest
     // Hyphens and lines go on for a \melisma and under its rests, and a hyphen fits in one note
     [TestCase(@"{ c'4\melisma d' e'\melismaEnd f' } \addlyrics { a __ b }", "line to a note")]
     [TestCase(@"{ c'4\melisma r e'\melismaEnd f' } \addlyrics { a __ b }", "line to a note")]
+    [TestCase(
+        @"{ c'2\melisma e' R1 d'4\melismaEnd f' g'2 } \addlyrics { a __ b }",
+        "line to a note")]
     [TestCase(@"{ c'1 } \new Lyrics \lyricmode { a2 -- b __ }", "hyphen")]
     public void HyphensAndLinesOfMoreLyrics(string staff, string expected)
     {
         Assert.That(
             DrawScore(new LyricsLineReader(), @"\new Staff " + staff),
+            Is.EqualTo(expected));
+    }
+
+    // The same under another staff than that of the voice, whose notes start at other places
+    [TestCase("c'4( d') e'2", "c'1", "line to a note")]
+    [TestCase("c'2( d'4) e'", "r4 g'2 r4", "line to a note")]
+    [TestCase("c'2( e'2 \\break d'4) e'2.", "R1 R1", "line to the end, line to a note")]
+    public void LinesUnderAnotherStaff(string sung, string staff, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new LyricsLineReader(),
+                @"\new Staff \new Voice = ""a"" { " + sung + @" } \new Staff { " + staff
+                    + @" } \new Lyrics \lyricsto ""a"" { a __ b }"),
             Is.EqualTo(expected));
     }
 }

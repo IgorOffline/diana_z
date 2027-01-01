@@ -157,7 +157,6 @@ class Robot {
     }
   }
 
-  /** One rectangle around all the screens */
   static Rectangle wholeScreen() {
     Rectangle whole = new Rectangle();
     GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();

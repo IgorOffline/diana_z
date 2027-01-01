@@ -1,11 +1,13 @@
 package luna;
 
 import compiler.CompileError;
+import java.util.List;
 import java.util.Optional;
-import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
-import org.antlr.v4.runtime.misc.Interval;
+import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.TerminalNode;
+import org.antlr.v4.runtime.tree.Trees;
 
 /**
  * What single tokens can be, and what may come after them: the checks that LunaError makes before
@@ -24,6 +26,17 @@ final class TokenCheck {
         || type == LunaLexer.BREVE
         || type == LunaLexer.LONGA
         || type == LunaLexer.DOT;
+  }
+
+  static void checkBarNumber(Optional<Token> before, Token token) {
+    boolean isAfterCheck =
+        before.isPresent() && before.get().getType() == LunaLexer.BAR_NUMBER_CHECK;
+    if (isAfterCheck && token.getType() != LunaLexer.NUMBER) {
+      throw CompileError.at(
+          token,
+          "a \\barNumberCheck needs the number of the bar that it is in, as in \\barNumberCheck"
+              + " 20");
+    }
   }
 
   /** Stops where the = or the value after a \set for beams is not what it can be */
@@ -71,7 +84,9 @@ final class TokenCheck {
     boolean isTag =
         type == LunaLexer.TAG || type == LunaLexer.KEEP_TAG || type == LunaLexer.REMOVE_TAG;
     boolean isName =
-        token.getType() == LunaLexer.STRING || token.getType() == LunaLexer.UNCLOSED_STRING;
+        token.getType() == LunaLexer.STRING
+            || token.getType() == LunaLexer.UNCLOSED_STRING
+            || token.getType() == LunaLexer.TAG_LIST;
     if (isTag && !isName) {
       throw CompileError.at(
           token,
@@ -168,6 +183,18 @@ final class TokenCheck {
         || type == LunaLexer.UNCLOSED_STRING;
   }
 
+  /** The place of the } for the brace at this one; that of the end of the file without one */
+  static int end(List<Token> tokens, int open) {
+    int depth = 0;
+    for (int i = open; i < tokens.size(); i++) {
+      depth += depthChange(tokens.get(i));
+      if (depth == 0) {
+        return i;
+      }
+    }
+    return tokens.size();
+  }
+
   /** Whether the music of a \new ChordNames can start with it */
   static boolean startsBody(Token token) {
     switch (token.getType()) {
@@ -201,6 +228,8 @@ final class TokenCheck {
       case LunaLexer.ADD_LYRICS:
       case LunaLexer.LYRICS_TO:
       case LunaLexer.LYRIC_MODE:
+      case LunaLexer.LYRICS_START:
+      case LunaLexer.LYRICS_LBRACE:
       case LunaLexer.CHORD_MODE:
       case LunaLexer.DRUM_MODE:
       case LunaLexer.DRUMS:
@@ -218,9 +247,21 @@ final class TokenCheck {
 
   /** What the user wrote there, with its spaces, as in \hide e */
   static String written(ParserRuleContext ctx) {
-    CharStream in = ctx.start.getInputStream();
-    Interval all = Interval.of(ctx.start.getStartIndex(), ctx.stop.getStopIndex());
-    return in.getText(all).replaceAll("\\s+", " ");
+    StringBuilder text = new StringBuilder();
+    // Word by word, as some of them can be from a variable, which is at another place
+    Optional<Token> last = Optional.empty();
+    for (ParseTree tree : Trees.getDescendants(ctx)) {
+      if (!(tree instanceof TerminalNode)) {
+        continue;
+      }
+      Token word = ((TerminalNode) tree).getSymbol();
+      if (last.isPresent() && last.get().getStopIndex() + 1 != word.getStartIndex()) {
+        text.append(' ');
+      }
+      text.append(word.getText().replaceAll("\\s+", " "));
+      last = Optional.of(word);
+    }
+    return text.toString();
   }
 
   /** A ! or ? is between a note's name with its octave and its length, as in cis'!4 */

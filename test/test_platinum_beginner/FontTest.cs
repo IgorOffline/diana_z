@@ -17,7 +17,6 @@ public partial class FontTest : BatchedTest
 
     private const string Missing = "a glyph is missing";
 
-    // Notes with their stems up and down; a whole one has none
     [TestCase("c1 r", "noteWhole restWhole")]
     [TestCase("g1 r", "noteWhole restWhole")]
     [TestCase("c2 r", "noteHalfUp restHalf")]
@@ -183,7 +182,6 @@ public partial class FontTest : BatchedTest
         Assert.That(IsDrawn(words), Is.EqualTo("true"));
     }
 
-    // A letter that Edwin does not have is noticed
     [Test]
     public void WordsWithoutAGlyphAreNoticed_WordsAtANoteThatEdwinDoesNotHave()
     {

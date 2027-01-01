@@ -36,7 +36,6 @@ const WHITE: Color = Color::new(255, 255, 255);
 struct Grid {
     x: f32,
     y: f32,
-    /// From string to string
     step: f32,
     strings: u8,
     first_fret: u8,

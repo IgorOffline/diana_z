@@ -214,7 +214,6 @@ final class UkuleleShape {
     table.add("b:7.9-", "2-1;3-3;2-2;3-4;");
   }
 
-  /** There is no one shape that all agree on for these */
   private static void addProposals(ShapeTable table) {
     table.propose("c:sus2", "o;2-1;3-2;3-3;");
     table.propose("c:dim", "5-4;3-2;2-1;3-3;");

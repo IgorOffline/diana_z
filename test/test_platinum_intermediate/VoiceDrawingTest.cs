@@ -100,7 +100,6 @@ public partial class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new StepReader("dot"), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A dot at a line moves to the space that the music says
     [TestCase(@"\dotsUp a4. r8 \dotsDown a4. r8", "dot: 9 7")]
     [TestCase(@"\voiceTwo a4. r8 \voiceOne a4. r8", "dot: 7 9")]
     [TestCase(@"<< { a4. } \\ { \dotsUp d } >> r8 r2", "dot: 9 5")]
@@ -145,7 +144,6 @@ public partial class VoiceDrawingTest : DrawingTest
         Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // Dynamics are under both, and so is a pedal
     [Test]
     public void DynamicsAreUnderBothVoices_PUnderTwoVoices()
     {

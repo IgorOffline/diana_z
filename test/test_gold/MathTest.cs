@@ -40,7 +40,6 @@ public class MathTest : BatchedTest
         Assert.That(CheckAnswer(calculation, expected), Is.Empty);
     }
 
-    // One value
     [TestCase("math_abs -5_i32", "5_i32")]
     [TestCase("math_abs 5_u8", "5_u8")]
     [TestCase("math_abs -0d25_f64", "0d25_f64")]
@@ -63,7 +62,6 @@ public class MathTest : BatchedTest
         Assert.That(CheckAnswer(calculation, expected), Is.Empty);
     }
 
-    // Going around
     [TestCase("math_wrap 12_i32 0_i32 10_i32", "2_i32")]
     [TestCase("math_wrap -1_i32 0_i32 10_i32", "9_i32")]
     [TestCase("math_wrap -10_i32 0_i32 10_i32", "0_i32")]

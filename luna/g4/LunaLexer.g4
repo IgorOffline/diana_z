@@ -1,5 +1,10 @@
 lexer grammar LunaLexer;
 
+// What \set Staff.printPartCombineTexts = ##f, \override TupletBracket.bracket-visibility = ##f,
+// \override NoteHead.style = #'cross, \override TextScript.extra-offset = #'(1 . 0), \override
+// Score.RehearsalMark.self-alignment-X = #LEFT and the #'(a b) of a \tag #'(a b) become
+tokens { SIMULTANEOUS, STAFF_TIMES, PART_TEXTS, TUPLET_LOOK, HEAD_STYLE, SIGN_LOOK, MARK_LOOK, TAG_LIST }
+
 // A .luna file holds music: `music name { ... }` blocks and `score name << ... >>` scores
 MUSIC       : 'music' ;
 SCORE       : 'score' ;
@@ -18,6 +23,23 @@ fragment LANGUAGE_NAME : '\\language' ( [ \t\r\n]* '"' ~["\\\r\n]* '"' )? ;
 STORE_SHAPE : '\\storePredefinedDiagram' ( [ \t\r\n]* '#default-fret-table' )?
               -> pushMode(STORED_SHAPE_MODE) ;
 
+// melody = { c'4 d' }: from here on \melody is this music. VariableTable.java says what its name
+// can be
+VARIABLE : ANY_NAME [ \t\r\n]* '=' -> pushMode(VALUE_MODE) ;
+// title = "Waltz", or one command up to the end of its line, such as bass = \clef bass;
+// VariablePiece.java reads what is after the =
+VARIABLE_PIECE : ANY_NAME [ \t\r\n]* '=' [ \t\r\n]*
+                 ( [-_^]? [ \t]* '#'? '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"'
+                 | [-_^]? '\\' PIECE_COMMAND ~[a-zA-Z\r\n] ~[\r\n]* ) ;
+fragment ANY_NAME : [a-zA-Z_] [a-zA-Z0-9_-]* ;
+fragment PIECE_COMMAND : 'clef' | 'key' | 'time' | 'tempo' | 'partial' | 'bar' | 'mark'
+                | 'segnoMark' | 'codaMark' | 'textMark' | 'textEndMark' | 'sectionLabel' | 'jump'
+                | 'ottava' | 'set' | 'unset' | 'once' | 'undo' | 'override' | 'revert' | 'omit'
+                | 'hide' | 'tweak' | 'accidentalStyle' | 'transposition' | 'rightHandFinger' ;
+// After the first braces of one, as in tune = \new Staff { c'4 } \addlyrics { la }
+VARIABLE_LYRICS       : '\\addlyrics' [ \t\r\n]* '{' -> type(ADD_LYRICS), pushMode(LYRICS_MODE) ;
+VARIABLE_LYRICS_NAMED : '\\addlyrics' -> type(ADD_LYRICS_NAMED), pushMode(VALUE_MODE) ;
+VARIABLE_ENDINGS      : '\\alternative' -> type(ALTERNATIVE), pushMode(VALUE_MODE) ;
 ID  : [a-z_] [a-z0-9_]* ;
 WS  : [ \t\r\n]+ -> skip ;
 
@@ -38,6 +60,11 @@ SIM_END     : '>>' -> popMode ;
 VOICES_START : '<<' -> type(SIM_START), pushMode(MUSIC_MODE) ;
 NEXT_VOICE  : '\\\\' ;
 MUSIC_LBRACE: '{' -> pushMode(MUSIC_MODE) ;  // \repeat unfold 12 { ... } nests inside music
+// \sequential { c4 d } is { c4 d }, and \simultaneous { c4 e } is << c4 e >>
+MUSIC_SEQUENTIAL   : IN_A_ROW -> type(MUSIC_LBRACE), pushMode(MUSIC_MODE) ;
+MUSIC_SIMULTANEOUS : AT_ONE_TIME -> type(SIMULTANEOUS), pushMode(MUSIC_MODE) ;
+fragment IN_A_ROW    : '\\sequential' [ \t\r\n]* '{' ;
+fragment AT_ONE_TIME : '\\simultaneous' [ \t\r\n]* '{' ;
 MUSIC_LANGUAGE : LANGUAGE_NAME -> type(LANGUAGE) ;  // Also between notes
 REPEAT      : '\\repeat' ;
 UNFOLD      : 'unfold' ;
@@ -76,7 +103,7 @@ DYNAMICS    : 'Dynamics' ;
 // \new TabStaff { c4 e g c' }: a line for each string of a guitar, and the frets on them
 TAB_STAFF   : 'TabStaff' ;
 TAB_VOICE   : 'TabVoice' ;  // One of several voices on such a staff
-DRUM_VOICE  : 'DrumVoice' ;  // One of several voices on such a staff
+DRUM_VOICE  : 'DrumVoice' ;  // The same on a drum staff
 DRUM_MODE   : '\\drummode' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
 DRUMS       : '\\drums' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
 // \new Staff \with { instrumentName = "Violin" } { ... }
@@ -89,20 +116,56 @@ VOICE       : 'Voice' ;
 LYRICS      : 'Lyrics' ;
 // \new Lyrics \lyricmode { la4 lo2 }: here each syllable has a length of its own, and no voice
 LYRIC_MODE  : '\\lyricmode' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
-// \context Lyrics = "top" \lyricsto "alto" { la }: the syllables of a \new Lyrics = "top" before it
+// \lyrics { la4 lo2 } is the same, which LyricsBrace.java writes out before the parser
+LYRICS_START : '\\lyrics' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
+// \context Staff is the same as \new Staff, unless there is such a staff already, which
+// ContextCheck.java refuses; only \context Lyrics = "top" \lyricsto "alto" { la } may go on with
+// what is there, and has the syllables of a \new Lyrics = "top" before it
 CONTEXT     : '\\context' ;
-LYRICS_TO   : '\\lyricsto' [ \t\r\n]* '"' ~["\\\r\n]* '"' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
+LYRICS_TO   : '\\lyricsto' [ \t\r\n]* ( '"' ~["\\\r\n]* '"' | PLAIN_NAME )
+              [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
+// \lyricsto "alto" \words and \addlyrics \words, for words = \lyricmode { la }; VariableTable.java
+// makes them the same as those with braces
+LYRICS_TO_NAMED : '\\lyricsto' [ \t\r\n]* ( '"' ~["\\\r\n]* '"' | PLAIN_NAME ) ;
+ADD_LYRICS_NAMED : '\\addlyrics' ;
 // The first of several voices has its stems up, the second one down, and so on
 VOICE_NUMBER : '\\voice' ( 'One' | 'Two' | 'Three' | 'Four' ) ;
 // \change Staff = "left": the notes from here on are on the staff \new Staff = "left" { ... }
 CHANGE      : '\\change' ;
 // \set Staff.midiInstrument = "violin": what the staff sounds like from here on
-SET_INSTRUMENT : '\\set' [ \t\r\n]+ 'Staff' [ \t\r\n]* '.' [ \t\r\n]* 'midiInstrument' ;
+// \set PianoStaff.midiInstrument is before the staves of a piano, for all of them
+SET_INSTRUMENT : '\\set' [ \t\r\n]+
+              ( 'Staff' | 'PianoStaff' | 'GrandStaff' | 'StaffGroup' | 'ChoirStaff' )
+              [ \t\r\n]* '.' [ \t\r\n]* 'midiInstrument' ;
+// \set autoBeaming = ##f and \set Staff.printPartCombineTexts = ##f; CommandAlias.java makes the
+// first an AUTO_BEAM and the second a PART_TEXTS
+SET_SWITCH  : '\\set' [ \t\r\n]+ ( [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* )?
+              ( 'autoBeaming' | 'printPartCombineTexts' ) [ \t\r\n]* '=' [ \t\r\n]*
+              '##' [tf] ;
+// \set fingeringOrientations = #'(left): from here on the fingers in a chord are beside its heads;
+// the same for its strings and for the fingers that pluck them, up to an \unset
+FINGER_PLACE : ( '\\once' [ \t\r\n]* )? '\\set' [ \t\r\n]+ FINGER_SIGN [ \t\r\n]* '=' [ \t\r\n]*
+               '#'? '#\'(' ~[(){}"%]* ')'
+             | '\\unset' [ \t\r\n]+ FINGER_SIGN ;
+fragment FINGER_SIGN : ( [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* )?
+              ( 'fingeringOrientations' | 'stringNumberOrientations' | 'strokeFingerOrientations' ) ;
+// \set doubleSlurs = ##t: each slur that starts from here on is over and under the notes
+// \set suggestAccidentals = ##t: accidentals are over the staff, as those that an editor adds
+VOICE_SWITCH : ( '\\once' [ \t\r\n]* )? '\\set' [ \t\r\n]+ SWITCH_OWNER? VOICE_SWITCH_NAME
+               SWITCH_VALUE
+             | '\\unset' [ \t\r\n]+ SWITCH_OWNER? VOICE_SWITCH_NAME ;
+fragment VOICE_SWITCH_NAME : 'doubleSlurs' | 'suggestAccidentals' ;
+// \set Staff.connectArpeggios = ##t: one long line for the arpeggios of several voices
+JOINED_ARPEGGIOS : ( '\\once' [ \t\r\n]* )? '\\set' [ \t\r\n]+ SWITCH_OWNER? 'connectArpeggios'
+               SWITCH_VALUE
+             | '\\unset' [ \t\r\n]+ SWITCH_OWNER? 'connectArpeggios' ;
+fragment SWITCH_OWNER : [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* ;
+fragment SWITCH_VALUE : [ \t\r\n]* '=' [ \t\r\n]* '##' [tf] ;
 // \set Staff.shortInstrumentName = "Picc.": another name in front of the lines that start from here
 // on, of the staff or of a piano or group around it; LunaError.java refuses any other \set
 SET_NAME    : '\\set' [ \t\r\n]+
-              ( 'Staff' | 'DrumStaff' | 'RhythmicStaff' | 'TabStaff' | 'PianoStaff' | 'GrandStaff' | 'StaffGroup'
-              | 'ChoirStaff' )
+              ( 'Staff' | 'DrumStaff' | 'RhythmicStaff' | 'TabStaff' | 'PianoStaff' | 'GrandStaff'
+              | 'StaffGroup' | 'ChoirStaff' )
               [ \t\r\n]* '.' [ \t\r\n]* ( 'instrumentName' | 'shortInstrumentName' ) ;
 // \set Timing.beatStructure = 3,2,2: beams go over so many beats from here, up to the next \time;
 // for one staff with Staff, and for one voice without a name
@@ -129,7 +192,6 @@ FRET        : '#' [0-9]+ ;
 fragment BEAM_OWNER : ( 'Timing' | 'Score' | 'Staff' | 'Voice' ) [ \t\r\n]* '.' [ \t\r\n]* ;
 // \transposition bes: a written c' sounds like this note from here on, as on a clarinet in B flat
 TRANSPOSITION : '\\transposition' ;
-// \new PianoStaff << \new Staff { ... } \new Staff { ... } >>
 PIANO_STAFF : 'PianoStaff' ;
 GRAND_STAFF : 'GrandStaff' ;  // The same, such as for a harp or an organ
 STAFF_GROUP : 'StaffGroup' ;  // Several staves with a bracket in front, such as those of strings
@@ -184,7 +246,7 @@ SHIFT       : '\\shift' ( 'Off' | 'On' | 'Onn' | 'Onnn' ) ;
 // Two voices share one head where they have the same note: from \mergeDifferentlyHeadedOn on also
 // when one of them has a half note, but not when the other has a quarter note, and from
 // \mergeDifferentlyDottedOn on also when only one of them has a dot
-HEAD_MERGE  : ( '\\once' [ \t\r\n]+ )?
+HEAD_MERGE  : ( '\\once' [ \t\r\n]* )?
               '\\mergeDifferently' ( 'Headed' | 'Dotted' ) ( 'On' | 'Off' ) ;
 // From \textLengthOn on what comes after the start of words such as c4^"pizz." waits for their end
 TEXT_LENGTH : '\\textLength' ( 'On' | 'Off' ) ;
@@ -216,26 +278,28 @@ CROSS       : '\\xNote' | '\\deadNote' ;
 HIDE_HEAD   : '\\hide' ;
 // From \tiny on notes and rests and their signs are smaller, up to a \normalsize; after a \once
 // only at the next note or rest
-SIZE        : ( '\\once' [ \t\r\n]+ )?
+SIZE        : ( '\\once' [ \t\r\n]* )?
               '\\' ( 'teeny' | 'tiny' | 'small' | 'normalsize' | 'large' | 'huge' ) ;
 // The same for the signs of a whole staff, and for the numbers of the bars of a score
-STAFF_LOOK  : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )? '\\' ( 'omit' | 'hide' ) [ \t\r\n]+
+STAFF_LOOK  : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]* )? '\\' ( 'omit' | 'hide' ) [ \t\r\n]+
               ( 'Staff.' ( 'Clef' | 'KeySignature' | 'KeyCancellation' | 'TimeSignature'
               | 'BarLine' ) | 'Score.BarNumber' ) ;
 // From \stopStaff to \startStaff a staff has no lines
 STAFF_LINES : '\\' ( 'stopStaff' | 'startStaff' ) ;
 // From \omit Stem on notes have no stems, up to an \undo \omit Stem, and from \hide Stem on they
 // only have the room for them; TokenCheck.java refuses the names of other signs
-OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]+ )?
+OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]* )?
               ( '\\omit' [ \t\r\n]+ [a-zA-Z.]+ | '\\hide' [ \t\r\n]+ [A-Z] [a-zA-Z.]* ) ;
 // \override NoteHead.color = "red" has the heads from there on in a color, up to a \revert
 // NoteHead.color; SignColor.java refuses the names of other signs
-COLOR       : ( '\\once' [ \t\r\n]+ )? '\\override' [ \t\r\n]+ [a-zA-Z.]+ '.color'
+COLOR       : ( '\\once' [ \t\r\n]* )? '\\override' [ \t\r\n]+ [a-zA-Z.]+ '.color'
               [ \t\r\n]* '=' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"'
             | '\\revert' [ \t\r\n]+ [a-zA-Z.]+ '.color' ;
 // Any other one gets a clear error
-OVERRIDE    : ( '\\once' [ \t\r\n]+ )? '\\' ( 'override' | 'revert' )
-              ( [ \t\r\n]+ [a-zA-Z.\-]+ ( [ \t\r\n]* '=' [ \t\r\n]* '#' ~[ \t\r\n"{}]* )? )? ;
+OVERRIDE    : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' )
+              ( [ \t\r\n]+ [a-zA-Z.\-]+ ( [ \t\r\n]+ '#\'' [a-zA-Z\-]+ )?
+                ( [ \t\r\n]* '=' [ \t\r\n]* '#'
+                  ( ~[ \t\r\n"{}]* | [#']? '(' ~[(){}"]* ')' ) )? )? ;
 // \tweak color "red" c4 has only the head of one note in a color, or all heads of a chord, and
 // <\tweak color "red" c e>4 that of one of its notes
 TWEAK_COLOR : '\\tweak' [ \t\r\n]+ 'color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
@@ -284,8 +348,14 @@ CODA        : '\\codaMark' ;
 END_WORDS   : '\\textEndMark' ;
 START_WORDS : '\\textMark' ;  // \textMark "Trio": words that start there
 EQUALS      : '=' ;
+// \new Staff = left, the same as \new Staff = "left"; ContextName.java refuses it after anything
+// else than a \new, \context or \change, and a name that is also a note, such as c
+BARE_NAME   : '=' [ \t\r\n]* PLAIN_NAME ;
+fragment PLAIN_NAME : [a-zA-Z]+ ( [_-] [a-zA-Z]+ )* ;
 // "Allegro", on one line; SymbolReader.java refuses what cannot be drawn, such as a backslash
 STRING          : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
+// #"violin" is the same as "violin"; CommandAlias.java makes it a STRING
+HASH_STRING     : '#"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
 UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuses it
 NOTE_NAME   : NAME_OF_NOTE ;
 // Each name in any language that NoteName.java has, which says if it is one in the language there
@@ -306,7 +376,11 @@ fragment NAME_OF_NOTE
     // \language "italiano": do, dod (sharp), dodd, dob (flat) and dobb
     | ( 'do' | 're' | 'mi' | 'fa' | 'sol' | 'la' | 'si' ) ( 'd' | 'dd' | 'b' | 'bb' )?
     // dosd (a half sharp), dodsd (one and a half), dosb (a half flat) and dobsb
-    | ( 'do' | 're' | 'mi' | 'fa' | 'sol' | 'la' | 'si' ) ( 'sd' | 'dsd' | 'sb' | 'bsb' ) ;
+    | ( 'do' | 're' | 'mi' | 'fa' | 'sol' | 'la' | 'si' ) ( 'sd' | 'dsd' | 'sb' | 'bsb' )
+    // \language "catalan": also dos and doss (sharps), and doqd or doqs, dotqd or dotqs, doqb and
+    // dotqb, which are quarter tones
+    | ( 'do' | 're' | 'mi' | 'fa' | 'sol' | 'la' | 'si' )
+      ( 's' | 'ss' | 'qd' | 'qs' | 'tqd' | 'tqs' | 'qb' | 'tqb' ) ;
 // The drums and cymbals of a drum set, each with a short name and a long one; DrumReader.java says
 // what they are, and NoteReader.java refuses them outside of a \drummode
 DRUM_NAME   : 'bda' | 'acousticbassdrum' | 'bd' | 'bassdrum' | 'ss' | 'sidestick'
@@ -394,6 +468,7 @@ BREVE       : '\\breve' ;  // c\breve lasts as long as two whole notes
 LONGA       : '\\longa' ;  // and c\longa as long as four
 NUMBER      : [0-9]+ ;  // a duration (1 2 4 to 256), a repeat count, or beats a minute
 BAR_CHECK   : '|' ;
+BAR_NUMBER_CHECK : '\\barNumberCheck' ;  // \barNumberCheck 20: this is in bar 20
 CHORD_START : '<' ;  // <c e g>4 is three notes at the same time
 CHORD_END   : '>' ;
 // c4-. is short, c4-> is struck harder: each has a short name and a long one; c4^. has it over the
@@ -439,9 +514,13 @@ MARKUP      : '\\markup' -> pushMode(MARKUP_HEAD_MODE) ;
 // \parenthesize c4, for a note that may be left out or is hardly heard
 PITCHED_TRILL : '\\pitchedTrill' ;  // \pitchedTrill c4\startTrillSpan es d\stopTrillSpan
 PARENTHESIZE  : '\\parenthesize' ;
-// \melody or \slow_part: the notes of music melody { ... } and music slow_part { ... }, defined
-// before it; LunaError.java refuses a name without such music
-MUSIC_NAME    : '\\' [a-z]+ ( '_' [a-z]+ )* ;
+// \melody or \slow_part: the notes of music melody { ... } or slow_part = { ... }, defined before
+// it; LunaError.java refuses a name without such music
+MUSIC_NAME    : '\\' PLAIN_NAME ;
+// \tag #'part is \tag "part", and \scaleDurations #'(2 . 3) is \scaleDurations 2/3;
+// HashValue.java makes them the short ones, and refuses any other # with a clear error
+HASH_BELOW_ZERO : '#-' [0-9]+ ;  // The #-1 of \ottava #-1; the #1 of \ottava #1 is a FRET
+HASH_CODE     : '#' '\''? ( '(' ( ~[(){}"]* ')' )? | [a-zA-Z#:] [a-zA-Z0-9_:#-]* ) ;
 // Any other word: cd is not c and then d, and \relativec is not \relative c;
 // LunaError.java refuses it
 WORD        : '\\'? [a-zA-Z]+ ;
@@ -459,6 +538,7 @@ mode FIELDS_MODE;
 FIELDS_END      : [}] -> type(RBRACE), popMode ;
 FIELD_EQUALS    : [=] -> type(EQUALS) ;
 FIELD_STRING    : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+FIELD_HASH_STRING : HASH_STRING -> type(HASH_STRING) ;
 FIELD_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // instrumentName = \markup \column { "Clarinet" "in B" }
 FIELD_MARKUP    : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
@@ -466,10 +546,12 @@ FIELD_MARKUP    : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 FIELD_OVERRIDE  : '\\override' ;
 // \omit TimeSignature, only in a \with; StaffLook.java refuses the names of other signs
 FIELD_LOOK      : '\\' ( 'omit' | 'hide' ) [ \t\r\n]+ [a-zA-Z.]+ ;
+// \consists Span_arpeggio_engraver; ArpeggioReader.java refuses all others
+FIELD_CONSISTS  : '\\consists' ( [ \t\r\n]+ [a-zA-Z_]+ | [ \t\r\n]* '"' [a-zA-Z_]+ '"' )? ;
 // stringTunings = \stringTuning <c g d' a'>; Tuning.java reads its notes
 OWN_TUNING      : STRING_TUNING ;
 fragment STRING_TUNING : '\\stringTuning' ( [ \t\r\n]* '<' ~[<>{}"%\\]* '>' )? ;
-FIELD_CODE      : '#' ~[ \t\r\n{}="%]* | [0-9]+ ;
+FIELD_CODE      : '#\'(' ~[(){}"=%]* ')' | '#' ~[ \t\r\n{}="%]* | [0-9]+ ;
 // Anything else, also with braces of its own, so that Java can say what is wrong with it
 FIELD           : ~[ \t\r\n{}="%]+ ;
 FIELD_LBRACE    : [{] -> type(FIELD), pushMode(FIELDS_MODE) ;
@@ -501,10 +583,11 @@ SYLLABLE_SKIP   : '\\skip' ;
 SYLLABLE_LENGTH : ( [0-9]+ | '\\breve' | '\\longa' ) '.'*
                   ( [ \t\r\n]* '*' [ \t\r\n]* [0-9]+ ( '/' [0-9]+ )? )? ;
 // \repeat unfold 2 { la lo } is la lo la lo
-LYRICS_REPEAT   : '\\repeat' [ \t\r\n]+ 'unfold' [ \t\r\n]+ [0-9]+ ;
-LYRICS_LBRACE   : [{] -> pushMode(LYRICS_MODE) ;
-// Any other command; LunaError.java refuses it
-LYRICS_OTHER    : '\\' [a-zA-Z]* ;
+LYRICS_REPEAT   : '\\repeat' [ \t\r\n]+ ( 'unfold' | '"unfold"' ) [ \t\r\n]+ [0-9]+ ;
+// { la } and \lyricmode { la } are the same among syllables
+LYRICS_LBRACE   : ( '\\lyricmode' [ \t\r\n]* )? '{' -> pushMode(LYRICS_MODE) ;
+// \words, which VariableTable.java makes a MUSIC_NAME; LunaError.java refuses any other command
+LYRICS_OTHER    : '\\' PLAIN_NAME? ;
 LYRICS_WS       : [ \t\r\n]+ -> skip ;
 LYRICS_LINE_COMMENT     : LINE -> skip ;
 LYRICS_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
@@ -521,6 +604,7 @@ HEAD_NOTE       : MARKUP_NOTE -> type(MARKUP_NOTE), popMode ;
 HEAD_COMMAND    : MARKUP_COMMAND -> type(MARKUP_COMMAND) ;
 HEAD_NUMBER     : MARKUP_NUMBER -> type(MARKUP_NUMBER) ;
 HEAD_STRING     : MARKUP_STRING -> type(STRING), popMode ;
+HEAD_HASH_STRING : HASH_STRING -> type(HASH_STRING), popMode ;
 HEAD_UNCLOSED_STRING : MARKUP_UNCLOSED_STRING -> type(UNCLOSED_STRING), popMode ;
 HEAD_WORD       : MARKUP_WORD -> type(MARKUP_WORD), popMode ;
 HEAD_WS         : [ \t\r\n]+ -> skip ;
@@ -546,6 +630,7 @@ MARKUP_DIAGRAM  : '\\fret-diagram' '-terse'? [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"'
 MARKUP_NOTE     : '\\note' [ \t\r\n]* '{' ~["{}%]* '}' ( [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]* )? ;
 MARKUP_COMMAND  : '\\' [a-zA-Z\-]* | '\\with-color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 MARKUP_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
+MARKUP_HASH_STRING : HASH_STRING -> type(HASH_STRING) ;
 MARKUP_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // The number after a \fontsize; MarkupReader.java refuses any other
 MARKUP_NUMBER   : '#' ~[ \t\r\n{}"%\\]* ;
@@ -604,11 +689,11 @@ FIGURE_LINES    : '\\bassFigureExtenders' ( 'On' | 'Off' ) ;
 // \repeat unfold 2 { <6>2 } \alternative { { <7>2 } { <5>2 } }, read as in music
 // Each starts with a [ ], as a word that is written twice as '...' has no name in error messages
 FIGURE_REPEAT   : [\\] 'repeat' -> type(REPEAT) ;
-FIGURE_UNFOLD   : [u] 'nfold' -> type(UNFOLD) ;
-FIGURE_VOLTA    : [v] 'olta' -> type(VOLTA) ;
-FIGURE_SEGNO    : [s] 'egno' -> type(SEGNO_REPEAT) ;
-FIGURE_PERCENT  : [p] 'ercent' -> type(PERCENT) ;
-FIGURE_TREMOLO  : [t] 'remolo' -> type(TREMOLO_REPEAT) ;
+FIGURE_UNFOLD   : ( [u] 'nfold' | '"unfold"' ) -> type(UNFOLD) ;
+FIGURE_VOLTA    : ( [v] 'olta' | '"volta"' ) -> type(VOLTA) ;
+FIGURE_SEGNO    : ( [s] 'egno' | '"segno"' ) -> type(SEGNO_REPEAT) ;
+FIGURE_PERCENT  : ( [p] 'ercent' | '"percent"' ) -> type(PERCENT) ;
+FIGURE_TREMOLO  : ( [t] 'remolo' | '"tremolo"' ) -> type(TREMOLO_REPEAT) ;
 FIGURE_ENDINGS  : [\\] 'alternative' -> type(ALTERNATIVE) ;
 FIGURE_PASSES   : [\\] 'volta' -> type(IN_PASSES) ;
 FIGURE_COMMA    : [,] -> type(OCTAVE_DOWN) ;
@@ -659,3 +744,85 @@ STORED_WS        : [ \t\r\n]+ -> skip ;
 STORED_LINE_COMMENT     : LINE -> skip ;
 STORED_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
 STORED_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+
+// After melody =: up to its first { or <<, or the name of another one. Each word starts with a [ ],
+// so that errors go on to name it by its first place in this file
+mode VALUE_MODE;
+
+VALUE_LBRACE    : [{] -> type(MUSIC_LBRACE), mode(MUSIC_MODE) ;
+VALUE_SIM_START : [<] '<' -> type(SIM_START), mode(MUSIC_MODE) ;
+VALUE_SEQUENTIAL   : IN_A_ROW -> type(MUSIC_LBRACE), mode(MUSIC_MODE) ;
+VALUE_SIMULTANEOUS : AT_ONE_TIME -> type(SIMULTANEOUS), mode(MUSIC_MODE) ;
+VALUE_LYRICS    : [\\] 'lyricmode' [ \t\r\n]* '{' -> type(LYRIC_MODE), mode(LYRICS_MODE) ;
+VALUE_LYRICS_START : [\\] 'lyrics' [ \t\r\n]* '{' -> type(LYRICS_START), mode(LYRICS_MODE) ;
+VALUE_LYRICS_TO : [\\] 'lyricsto' [ \t\r\n]* ( '"' ~["\\\r\n]* '"' | PLAIN_NAME )
+                  [ \t\r\n]* '{' -> type(LYRICS_TO), mode(LYRICS_MODE) ;
+VALUE_LYRICS_TO_NAMED : [\\] 'lyricsto' [ \t\r\n]* ( '"' ~["\\\r\n]* '"' | PLAIN_NAME )
+                  -> type(LYRICS_TO_NAMED) ;
+VALUE_FIGURES   : [\\] 'figuremode' [ \t\r\n]* '{' -> type(FIGURE_MODE), mode(FIGURE_MODE_BEATS) ;
+VALUE_FIGURED   : [\\] 'figures' [ \t\r\n]* '{' -> type(FIGURES), mode(FIGURE_MODE_BEATS) ;
+VALUE_NAMED_CHORDS : [\\] 'chords' [ \t\r\n]* '{' -> type(CHORDS), mode(CHORD_MODE_NOTES) ;
+VALUE_DRUM_NOTES : [\\] 'drums' [ \t\r\n]* '{' -> type(DRUMS), mode(MUSIC_MODE) ;
+VALUE_CHORDS    : [\\] 'chordmode' [ \t\r\n]* '{' -> type(CHORD_MODE), mode(CHORD_MODE_NOTES) ;
+VALUE_DRUMS     : [\\] 'drummode' [ \t\r\n]* '{' -> type(DRUM_MODE), mode(MUSIC_MODE) ;
+VALUE_MARKUP    : [\\] 'markup' -> type(MARKUP), mode(MARKUP_HEAD_MODE) ;
+VALUE_OVER      : '^' -> type(OVER) ;
+VALUE_UNDER     : [-_] -> type(UNDER) ;
+VALUE_WITH      : [\\] 'with' [ \t\r\n]* '{' -> type(WITH), pushMode(FIELDS_MODE) ;
+VALUE_RELATIVE  : [\\] 'relative' -> type(RELATIVE) ;
+VALUE_FIXED     : [\\] 'fixed' -> type(FIXED) ;
+VALUE_TRANSPOSE : [\\] 'transpose' -> type(TRANSPOSE) ;
+VALUE_RETROGRADE: [\\] 'retrograde' -> type(RETROGRADE) ;
+VALUE_INVERSION : [\\] 'inversion' -> type(INVERSION) ;
+VALUE_KEEP_TAG  : [\\] 'keepWithTag' -> type(KEEP_TAG) ;
+VALUE_REMOVE_TAG: [\\] 'removeWithTag' -> type(REMOVE_TAG) ;
+VALUE_UNFOLD_REPEATS: [\\] 'unfoldRepeats' -> type(UNFOLD_REPEATS) ;
+VALUE_COMPRESS  : [\\] 'compressMMRests' -> type(COMPRESS) ;
+VALUE_REPEAT    : [\\] 'repeat' -> type(REPEAT) ;
+VALUE_TUPLET    : [\\] 'tuplet' -> type(TUPLET) ;
+VALUE_TIMES     : [\\] 'times' -> type(TIMES) ;
+VALUE_SCALED    : [\\] 'scaleDurations' -> type(SCALED) ;
+VALUE_NEW       : [\\] 'new' -> type(NEW) ;
+VALUE_CONTEXT   : [\\] 'context' -> type(CONTEXT) ;
+VALUE_STAFF     : [S] 'taff' -> type(STAFF) ;
+VALUE_DRUM_STAFF: [D] 'rumStaff' -> type(DRUM_STAFF) ;
+VALUE_RHYTHMIC_STAFF: [R] 'hythmicStaff' -> type(RHYTHMIC_STAFF) ;
+VALUE_TAB_STAFF : [T] 'abStaff' -> type(TAB_STAFF) ;
+VALUE_DYNAMICS  : [D] 'ynamics' -> type(DYNAMICS) ;
+VALUE_PIANO_STAFF: [P] 'ianoStaff' -> type(PIANO_STAFF) ;
+VALUE_GRAND_STAFF: [G] 'randStaff' -> type(GRAND_STAFF) ;
+VALUE_STAFF_GROUP: [S] 'taffGroup' -> type(STAFF_GROUP) ;
+VALUE_CHOIR_STAFF: [C] 'hoirStaff' -> type(CHOIR_STAFF) ;
+VALUE_CHORD_NAMES: [C] 'hordNames' -> type(CHORD_NAMES) ;
+VALUE_FRET_BOARDS: [F] 'retBoards' -> type(FRET_BOARDS) ;
+VALUE_LYRICS_LINE : [L] 'yrics' -> type(LYRICS) ;
+VALUE_FIGURED_BASS : [F] 'iguredBass' -> type(FIGURED_BASS) ;
+VALUE_VOICE     : [V] 'oice' -> type(VOICE) ;
+VALUE_DRUM_VOICE: [D] 'rumVoice' -> type(DRUM_VOICE) ;
+VALUE_TAB_VOICE : [T] 'abVoice' -> type(TAB_VOICE) ;
+VALUE_UNFOLD    : [u] 'nfold' -> type(UNFOLD) ;
+VALUE_VOLTA     : [v] 'olta' -> type(VOLTA) ;
+VALUE_NOTE      : NAME_OF_NOTE -> type(NOTE_NAME) ;
+VALUE_UP        : ['] -> type(OCTAVE_UP) ;
+VALUE_DOWN      : [,] -> type(OCTAVE_DOWN) ;
+VALUE_NUMBER    : [0-9]+ -> type(NUMBER) ;
+VALUE_FRACTION  : [0-9]+ '/' [0-9]+ -> type(FRACTION) ;
+VALUE_HASH_NUMBER : FRET -> type(FRET) ;
+VALUE_HASH_CODE : HASH_CODE -> type(HASH_CODE) ;
+VALUE_EQUALS    : [=] -> type(EQUALS) ;
+VALUE_BARE_NAME : [=] [ \t\r\n]* PLAIN_NAME -> type(BARE_NAME) ;
+VALUE_STRING    : '"' ~["\\\r\n]* '"' -> type(STRING) ;
+VALUE_WS        : [ \t\r\n]+ -> skip ;
+VALUE_LINE_COMMENT     : LINE -> skip ;
+VALUE_BLOCK_COMMENT    : OPEN_BLOCK '%'+ '}' -> skip ;
+VALUE_UNCLOSED_COMMENT : OPEN_BLOCK '%'* -> type(UNCLOSED_COMMENT) ;
+// What a variable cannot have; VariableTable.java refuses it
+VALUE_REFUSED   : ( [\\] ( 'markuplist' | 'lyrics' | 'partCombine' | 'autoChange'
+                | 'modalTranspose' | 'modalInversion' | 'addlyrics' ) | [\\] ~[a-zA-Z] | . )
+                  -> mode(REFUSED_MODE) ;
+VALUE_NAME      : [\\] PLAIN_NAME -> type(MUSIC_NAME), popMode ;
+
+// Nothing after a refused one matters, as its error is the first
+mode REFUSED_MODE;
+
+REFUSED_REST    : . -> skip ;

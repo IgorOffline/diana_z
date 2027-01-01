@@ -4,10 +4,18 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaInstrumentTest : LunaTranslatorTest
 {
-    private const string OnlySets = @"a \set is only for the instrument of a staff here, for a name"
-        + @" or for beams: write \set Staff.midiInstrument = ""violin"","
-        + @" \set Staff.shortInstrumentName = ""Vln."", \set Timing.beatStructure = 3,2,2 or"
-        + @" \set subdivideBeams = ##t";
+    private const string OnlySets =
+        @"a \set is only for the instrument of a staff here, for a name, for beams,"
+        + @" for the places of fingers, for double slurs, for accidentals"
+        + @" over the staff, for arpeggios or for the"
+        + @" words of a \partCombine: write"
+        + @" \set Staff.midiInstrument ="
+        + @" ""violin"", \set Staff.shortInstrumentName = ""Vln."", \set Timing.beatStructure ="
+        + @" 3,2,2, \set subdivideBeams = ##t, \set autoBeaming = ##f,"
+        + @" \set fingeringOrientations = #'(left), \set doubleSlurs = ##t,"
+        + @" \set suggestAccidentals = ##t,"
+        + @" \set Staff.connectArpeggios = ##t or \set"
+        + @" Staff.printPartCombineTexts = ##f";
 
     private const string Example =
         @"write its name in quotes, as in \set Staff.midiInstrument = ""violin""";

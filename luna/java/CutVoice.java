@@ -84,38 +84,46 @@ final class CutVoice {
     return again;
   }
 
-  /** Cuts the next R or s after so many ticks; nothing else can be cut */
   private void cutRest(int ticks, ParserRuleContext repeat) {
-    Item item = items.remove(next);
+    items.addAll(next, cut(items.remove(next), ticks, repeat));
+  }
+
+  /** Cuts an R or s after so many ticks; nothing else can be cut */
+  static List<Item> cut(Item item, int ticks, ParserRuleContext repeat) {
+    List<Item> parts = new ArrayList<Item>();
     int left = item.ticks() - ticks;
     MarkTokenGroup tokens = new MarkTokenGroup();
     tokens.start = item.marks.start;
     if (item.isBarRest()) {
       tokens.barRest = item.marks.barRest;
       boolean isCompressed = ((BarRest) item.event.get()).isCompressed;
-      items.add(next, Item.event(new BarRest(left, isCompressed, new MarkGroup()), tokens));
-      items.add(
-          next, Item.event(new BarRest(ticks, isCompressed, item.event.get().marks), item.marks));
-      return;
+      MarkGroup marks = item.event.get().marks;
+      parts.add(Item.event(new BarRest(ticks, isCompressed, marks), item.marks));
+      parts.add(Item.event(new BarRest(left, isCompressed, new MarkGroup()), tokens));
+    } else {
+      boolean isEven =
+          ticks % SymbolReader.TICKS_PER_256TH == 0 && left % SymbolReader.TICKS_PER_256TH == 0;
+      if (!item.isSkip() || !isEven || item.tuplet.isPresent()) {
+        throw goesOn(repeat);
+      }
+      List<Length> lengths = SymbolReader.lengths(ticks);
+      lengths.addAll(SymbolReader.lengths(left));
+      for (Length length : lengths) {
+        boolean isFirst = parts.isEmpty();
+        MarkGroup marks = isFirst ? item.event.get().marks : new MarkGroup();
+        parts.add(Item.event(new Skip(length, marks), isFirst ? item.marks : tokens));
+      }
     }
-    boolean isEven =
-        ticks % SymbolReader.TICKS_PER_256TH == 0 && left % SymbolReader.TICKS_PER_256TH == 0;
-    if (!(item.isSkip()) || !isEven || item.tuplet.isPresent()) {
-      throw goesOn(repeat);
+    for (Item part : parts) {
+      part.withoutNumber = item.withoutNumber;
     }
-    List<Length> lengths = SymbolReader.lengths(ticks);
-    lengths.addAll(SymbolReader.lengths(left));
-    for (int i = 0; i < lengths.size(); i++) {
-      MarkGroup marks = i == 0 ? item.event.get().marks : new MarkGroup();
-      items.add(
-          next + i, Item.event(new Skip(lengths.get(i), marks), i == 0 ? item.marks : tokens));
-    }
+    return parts;
   }
 
-  private static CompileError goesOn(ParserRuleContext repeat) {
+  static CompileError goesOn(ParserRuleContext repeat) {
     return CompileError.at(
         repeat,
-        "a note, rest or tuplet of another voice goes on over a repeat sign of this "
+        "a note, rest or tuplet of another voice or staff goes on over a repeat sign of this "
             + repeat.start.getText()
             + ": it must end there");
   }

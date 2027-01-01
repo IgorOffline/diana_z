@@ -9,10 +9,8 @@ import java.util.Optional;
 final class FretDiagram {
   final int strings;
 
-  /** How many frets it shows, unless its dots need more */
   int leastFrets = 4;
 
-  /** How large it is: 100 has its strings one staff space apart */
   int percent = 100;
 
   /** A diana_music DiagramFingers: Hidden, InDot or UnderString */
@@ -35,7 +33,6 @@ final class FretDiagram {
     final int string;
     final int fret;
 
-    /** 1 to 4, or T for the thumb */
     final Optional<String> finger;
 
     private Dot(int string, int fret, Optional<String> finger) {
@@ -44,7 +41,6 @@ final class FretDiagram {
       this.finger = finger;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> string = Optional.empty();
       private Optional<Integer> fret = Optional.empty();
@@ -76,7 +72,6 @@ final class FretDiagram {
 
   /** One finger over several strings */
   static final class Barre {
-    /** The lowest string, whose number is the higher one */
     final int from;
 
     final int to;
@@ -88,7 +83,6 @@ final class FretDiagram {
       this.fret = fret;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> from = Optional.empty();
       private Optional<Integer> to = Optional.empty();

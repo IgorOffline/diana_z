@@ -98,6 +98,20 @@ final class NoteName {
       add(italiano, LETTERS[i], name, name + "d", name + "dd", name + "b", name + "bb");
       addQuarters(italiano, LETTERS[i], name + "sd", name + "dsd", name + "sb", name + "bsb");
     }
+
+    // The same but for quarter tones, and a sharp can also be an s
+    Map<String, String[]> catalan = language("catalan");
+    for (int i = 0; i < syllables.length; i++) {
+      String name = syllables[i];
+      add(catalan, LETTERS[i], name, name + "d", name + "dd", name + "b", name + "bb");
+      add(catalan, LETTERS[i], "Sharp", name + "s");
+      add(catalan, LETTERS[i], "DoubleSharp", name + "ss");
+      addQuarters(catalan, LETTERS[i], name + "qd", name + "tqd", name + "qb", name + "tqb");
+      add(catalan, LETTERS[i], "HalfSharp", name + "qs");
+      add(catalan, LETTERS[i], "SharpAndHalf", name + "tqs");
+    }
+    // Its own name for itself, which no error has to name
+    LANGUAGES.put("català", catalan);
   }
 
   private static Map<String, String[]> language(String name) {
@@ -162,7 +176,7 @@ final class NoteName {
     IN_FORCE.put(language.getStartIndex(), name);
   }
 
-  /** "nederlands", "english", "deutsch" or "italiano" */
+  /** "nederlands", "english", "deutsch", "italiano" or "catalan" */
   private static String languages() {
     String text = "";
     for (int i = 0; i < ORDER.size(); i++) {
@@ -172,6 +186,16 @@ final class NoteName {
       text += "\"" + ORDER.get(i) + "\"";
     }
     return text;
+  }
+
+  /** Whether it is the name of a note in any of the languages */
+  static boolean isName(String name) {
+    for (String language : ORDER) {
+      if (LANGUAGES.get(language).containsKey(name)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** cs after \language "english" -> C */

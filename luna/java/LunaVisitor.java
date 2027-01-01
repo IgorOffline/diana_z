@@ -29,8 +29,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
   /** diana_music names the music uses, imported at the top of the file */
   private final Set<String> imports = new TreeSet<String>();
 
-  private final Map<String, LunaParser.MusicContext> music =
-      new HashMap<String, LunaParser.MusicContext>();
+  private final MusicTable music = new MusicTable();
 
   /** The names of those that a score or other music uses */
   private final Set<String> used = new HashSet<String>();
@@ -49,6 +48,8 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
     for (ParseTree child : ctx.children) {
       if (child instanceof LunaParser.StoredShapeContext) {
         checkPlace((LunaParser.StoredShapeContext) child, ctx);
+      } else if (child instanceof LunaParser.VariableContext) {
+        music.add((LunaParser.VariableContext) child);
       } else if (child instanceof ParserRuleContext) {
         ParserRuleContext block = (ParserRuleContext) child;
         String name = block.getToken(LunaLexer.ID, 0).getText();
@@ -58,18 +59,30 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
         }
         defined.put(name, block.start.getLine());
         if (block instanceof LunaParser.MusicContext) {
-          music.put(name, (LunaParser.MusicContext) block);
+          music.add((LunaParser.MusicContext) block);
         }
       }
     }
     for (ParseTree use : Trees.findAllRuleNodes(ctx, LunaParser.RULE_named)) {
       used.add(((LunaParser.NamedContext) use).MUSIC_NAME().getText().substring(1));
     }
+    checkNames(ctx, defined);
     TagReader.checkNames(ctx);
     for (LunaParser.StoredShapeContext shape : ctx.storedShape()) {
       StoredShape.add(shape, new ItemReader(music));
     }
     return visitChildren(ctx);
+  }
+
+  /** \melody is either a block or a variable; only variables can come more than once */
+  private static void checkNames(LunaParser.FileContext file, Map<String, Integer> blocks) {
+    for (LunaParser.VariableContext variable : file.variable()) {
+      String name = VariableTable.name(variable.start);
+      if (blocks.containsKey(name)) {
+        throw CompileError.at(
+            variable, "'" + name + "' is also a block, on line " + blocks.get(name));
+      }
+    }
   }
 
   /** Others would also use a shape in the scores before it */
@@ -91,7 +104,7 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
       emit(new RustMusic(imports).function(score));
       scores.append("    (\"" + score.name + "\", " + RustName.of(score.name) + "),\n");
     } catch (CompileError error) {
-      throw withUse(error, ctx, ctx.name.getText());
+      throw music.withUse(error, ctx, ctx.name.getText());
     }
     return defaultResult();
   }
@@ -111,23 +124,15 @@ public class LunaVisitor extends LunaParserBaseVisitor<Void> {
       if (used.contains(ctx.name.getText())) {
         return defaultResult();
       }
-      throw withUse(error, ctx, ctx.name.getText());
+      throw music.withUse(error, ctx, ctx.name.getText());
     }
     return defaultResult();
   }
 
-  /**
-   * An error in music that is fine on its own, but not where this score or other music uses it,
-   * also says so
-   */
-  private CompileError withUse(CompileError error, ParserRuleContext user, String name) {
-    for (LunaParser.MusicContext other : music.values()) {
-      if (other != user && error.isBetween(other.start, other.stop)) {
-        return error.withText(
-            error.text() + " (where '" + name + "' uses \\" + other.name.getText() + ")");
-      }
-    }
-    return error;
+  /** Its music is only in what uses it */
+  @Override
+  public Void visitVariable(LunaParser.VariableContext ctx) {
+    return defaultResult();
   }
 
   private void emit(List<String> lines) {

@@ -269,7 +269,6 @@ public partial class LunaSignTest
     private const string OneNoteOfTheChord =
         @"in a chord a \harmonic is for one note, so write it after that one, as in <c f\harmonic>4";
 
-    // Each kind is for all arpeggios from there on, until the next one
     [TestCase(
         @"\arpeggioArrowUp c4\arpeggio d \arpeggioArrowDown e\arpeggio f\arpeggio",
         "C3 Quarter arpeggio ArrowUp, D3 Quarter, E3 Quarter arpeggio ArrowDown,"

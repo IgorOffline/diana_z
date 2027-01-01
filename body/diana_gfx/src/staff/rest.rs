@@ -39,7 +39,7 @@ impl Engraver {
         }
         canvas.dip(Ink {
             is_hidden: event.is_hidden() || event.hides_rest(),
-            color: event.color(Omission::Rest),
+            ..Ink::of(event, Omission::Rest)
         });
         let width = canvas.scaled_glyph(self, glyph, at.x, y, scale)?;
         for position in rest_lines(lines, glyph, layout.rest_position) {

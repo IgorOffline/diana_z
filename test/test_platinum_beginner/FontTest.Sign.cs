@@ -216,7 +216,6 @@ public partial class FontTest
         throw new Exception("diana_skrifa does not use skrifa");
     }
 
-    /// <summary>The functions in Rust that the questions call</summary>
     private const string Rust = """
         use diana_glyph_spi::{GlyphSource, Outline};
         use diana_music::*;

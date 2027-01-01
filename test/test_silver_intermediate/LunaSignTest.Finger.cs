@@ -140,7 +140,9 @@ public partial class LunaSignTest
         @"1:14: a \bachschleifer is always in front of its note: leave out the ^ or _")]
     [TestCase(
         @"\grace c8\bachschleifer d4", "{C3 Eighth Schleifer} D3 Quarter")]
-    [TestCase(@"r4\segno", @"1:13: a rest cannot have a \segno, only a note can")]
+    // Where players go to can also be a rest, or nothing at all
+    [TestCase(@"r4\segno s2._\coda R1\varcoda",
+        "- Quarter Segno, s Half. Coda (below), - Bar4_Quarter SquareCoda")]
     [TestCase(@"c4\heel\heel", @"1:18: a note has at most one \heel")]
     public void SignsForFeetAndPlaces(string music, string expected)
     {

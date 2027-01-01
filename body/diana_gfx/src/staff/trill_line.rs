@@ -1,10 +1,11 @@
-//! Trills over several notes: tr with a wavy line up to the note that ends it
+//! Trills over several notes: tr with a wavy line up to the note that ends it, which can be a small
+//! one
 
 use diana_music::{Side, Technique};
 
 use super::System;
 use super::canvas::Canvas;
-use super::event_box::{ChangeBox, EventBox, highest, lowest};
+use super::event_box::{ChangeBox, EventBox, SmallNote, highest, lowest};
 use crate::{Engraver, smufl};
 
 const CLEARANCE: f32 = 0.45;
@@ -24,6 +25,10 @@ struct Part {
     trill: OpenTrill,
     center: f32,
     right: f32,
+}
+
+fn trill_end(notes: &[SmallNote]) -> Option<&SmallNote> {
+    notes.iter().find(|small| small.event.ends_trill_line())
 }
 
 impl Engraver {
@@ -48,6 +53,16 @@ impl Engraver {
         let mut open = open;
         let mut center = events[0].center();
         for (index, event) in events.iter().enumerate() {
+            if let Some(small) = trill_end(&event.grace_notes)
+                && let Some(trill) = open.take()
+                && index > 0
+            {
+                parts.push(Part {
+                    trill,
+                    center,
+                    right: small.room.left - BEFORE_NOTE * space,
+                });
+            }
             if event.ends_trill_line
                 && let Some(trill) = open.take()
                 && index > 0
@@ -69,6 +84,15 @@ impl Engraver {
                     scale: event.scale,
                 });
                 center = event.center();
+            }
+            if let Some(small) = trill_end(&event.small_notes)
+                && let Some(trill) = open.take()
+            {
+                parts.push(Part {
+                    trill,
+                    center,
+                    right: small.room.left - BEFORE_NOTE * space,
+                });
             }
         }
         if let Some(trill) = open {

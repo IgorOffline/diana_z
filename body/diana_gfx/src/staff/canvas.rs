@@ -124,6 +124,8 @@ pub(super) struct Wedge {
 pub(super) struct Canvas {
     paths: Vec<String>,
     ink: Ink,
+    /// Between two staff lines, by which the ink moves signs; 0 where they are only measured
+    space: f32,
     /// Where staff lines have a gap for what stands on them: from left to right, and how high
     gaps: Vec<(f32, f32, f32)>,
     min_x: f32,
@@ -137,11 +139,20 @@ impl Canvas {
         Canvas {
             paths: Vec::new(),
             ink: Ink::PLAIN,
+            space: 0.0,
             gaps: Vec::new(),
             min_x: f32::INFINITY,
             min_y: f32::INFINITY,
             max_x: f32::NEG_INFINITY,
             max_y: f32::NEG_INFINITY,
+        }
+    }
+
+    /// One to draw on, for staves whose lines are so far apart
+    pub(super) fn with_space(space: f32) -> Canvas {
+        Canvas {
+            space,
+            ..Canvas::new()
         }
     }
 
@@ -172,6 +183,12 @@ impl Canvas {
         if self.ink.is_hidden {
             return;
         }
+        let (right, up) = self.offset();
+        let path = if (right, up) == (0.0, 0.0) {
+            path
+        } else {
+            format!(r#"<g transform="translate({right} {up})">{path}</g>"#)
+        };
         let Some(color) = self.ink.color else {
             self.paths.push(path);
             return;
@@ -182,11 +199,20 @@ impl Canvas {
         self.paths.push(format!(r#"<g fill="{name}">{path}</g>"#));
     }
 
+    /// How far what is drawn now is from its place, in font units
+    fn offset(&self) -> (f32, f32) {
+        let offset = self.ink.offset;
+        let unit = self.space / 100.0;
+        (offset.right as f32 * unit, offset.up as f32 * unit)
+    }
+
+    /// Has room for this point, and for where it is drawn when it is moved from there
     fn include(&mut self, x: f32, y: f32) {
-        self.min_x = self.min_x.min(x);
-        self.min_y = self.min_y.min(y);
-        self.max_x = self.max_x.max(x);
-        self.max_y = self.max_y.max(y);
+        let (right, up) = self.offset();
+        self.min_x = self.min_x.min(x).min(x + right);
+        self.min_y = self.min_y.min(y).min(y + up);
+        self.max_x = self.max_x.max(x).max(x + right);
+        self.max_y = self.max_y.max(y).max(y + up);
     }
 
     /// Returns how far the glyph reaches to the right of x, or None when the font has no such glyph
@@ -250,8 +276,8 @@ impl Canvas {
 
     /// A tie: an arch from (from_x, y) to (to_x, y), thickest in the middle,
     /// bulging up when `above`, down otherwise
-    /// Leaves this part of a staff line at the height `y` out when it is drawn later, unless what is
-    /// drawn now cannot be seen
+    /// Leaves this part of a staff line at the height `y` out when it is drawn later, unless what
+    /// is drawn now cannot be seen
     pub(super) fn leave_gap(&mut self, (from, to): (f32, f32), y: f32) {
         if !self.ink.is_hidden {
             self.gaps.push((from, to, y));

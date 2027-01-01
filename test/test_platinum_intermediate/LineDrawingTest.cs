@@ -135,6 +135,14 @@ public class LineDrawingTest : DrawingTest
             + @" g\stopTrillSpan } >>",
         "under 2 to 6, over 2 to 6",
         Description = "trill lines of two voices")]
+    [TestCase(
+        @"d4 \afterGrace d4\startTrillSpan { c16 e\stopTrillSpan } g2",
+        "over 2 to 3",
+        Description = "trill line up to the last small note at the end of a note")]
+    [TestCase(
+        @"d4\startTrillSpan \grace { c16\stopTrillSpan e } g4 g2",
+        "over 1 to 1",
+        Description = "trill line up to a grace note")]
     public void TrillOverSeveralNotesHasAWavyLineUpToTheLastOne_TrillLine(
         string notes, string expected)
     {

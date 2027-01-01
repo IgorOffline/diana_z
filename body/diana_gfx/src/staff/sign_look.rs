@@ -110,7 +110,6 @@ impl LookMap {
         }
     }
 
-    /// How this sign is drawn on this staff at this tick
     pub(super) fn at(&self, staff: usize, sign: StaffSign, tick: u32) -> Look {
         look_at(&self.staves[staff], sign, tick)
     }

@@ -3,8 +3,10 @@ package luna;
 import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 
@@ -14,6 +16,15 @@ final class SyllableList {
   private static final int MOST = 20000;
 
   final List<LunaParser.SyllableContext> all = new ArrayList<LunaParser.SyllableContext>();
+
+  /**
+   * Those whose length cannot be that of the one before them: the first ones in \words and after
+   * it, as the lengths in it are apart
+   */
+  private final Set<LunaParser.SyllableContext> apart = new HashSet<LunaParser.SyllableContext>();
+
+  /** Whether the next syllable is one of them */
+  private boolean isApart = false;
 
   SyllableList(List<LunaParser.SyllableContext> written) {
     for (LunaParser.SyllableContext syllable : written) {
@@ -46,6 +57,9 @@ final class SyllableList {
         }
       }
     } else if (Tree.has(syllable.LYRICS_LBRACE())) {
+      // VariableTable.java gives braces the text \words where they are those of a variable
+      boolean isNamed = !syllable.LYRICS_LBRACE().getText().endsWith("{");
+      isApart = isApart || isNamed;
       List<LunaParser.SyllableContext> inBraces = syllable.syllable();
       for (int i = 0; i < inBraces.size(); i++) {
         LunaParser.SyllableContext one = inBraces.get(i);
@@ -54,7 +68,12 @@ final class SyllableList {
         }
         add(one);
       }
+      isApart = isApart || isNamed;
     } else {
+      if (isApart && !hasNoLength(syllable)) {
+        apart.add(syllable);
+        isApart = false;
+      }
       all.add(syllable);
     }
   }
@@ -84,7 +103,6 @@ final class SyllableList {
     SymbolReader.ofSyllable(syllable.SYLLABLE_LENGTH().getSymbol());
   }
 
-  /** Refuses a length where the notes have them */
   static void refuseLength(LunaParser.SyllableContext syllable) {
     if (Tree.has(syllable.SYLLABLE_LENGTH()) && !Tree.has(syllable.SYLLABLE_SKIP())) {
       throw CompileError.at(
@@ -92,6 +110,25 @@ final class SyllableList {
           "a syllable is as long as its note, and has a length only in \\new Lyrics \\lyricmode {"
               + " la4 lo }; a number that is sung needs quotes, as in \"3\"");
     }
+  }
+
+  /** Refuses one without a length where it is not clear which one it would have */
+  void checkLength(LunaParser.SyllableContext syllable) {
+    if (apart.contains(syllable) && !Tree.has(syllable.SYLLABLE_LENGTH())) {
+      throw CompileError.at(
+          syllable,
+          "the first syllable in the lyrics of a variable, and the first one after them, need a"
+              + " length of their own, as in la4");
+    }
+  }
+
+  /** Whether it says nothing about the lengths of others */
+  private static boolean hasNoLength(LunaParser.SyllableContext syllable) {
+    return Tree.has(syllable.HYPHEN())
+        || Tree.has(syllable.EXTENDER())
+        || Tree.has(syllable.verseNumber())
+        || Tree.has(syllable.LYRICS_BAR_CHECK())
+        || Tree.has(syllable.SYLLABLE_SKIP());
   }
 
   /** The 4. of la4., or the length before it, which the first one has not */

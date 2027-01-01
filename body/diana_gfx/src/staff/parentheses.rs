@@ -24,11 +24,9 @@ pub(super) struct Parentheses {
     /// are 0 for a rest
     low: i32,
     high: i32,
-    /// Smaller than 1 around small notes
     scale: f32,
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// The parentheses of a note, chord or rest; `head` is how wide its heads or its rest are, and
     /// `dots_end` where its dots end

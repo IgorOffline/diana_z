@@ -59,7 +59,6 @@ public partial class DianaProgramTest
         di main di val a to b_i32 do main do expect_fail
         """,
         "2:21: expected \"wrong\", got \"unknown value 'b_i32'\"")]
-    // One inside another
     [TestCase(
         """
         expect_fail "expected "wrong", got "unknown value 'b_i32'""_str
@@ -229,7 +228,6 @@ public partial class DianaProgramTest
                 """));
     }
 
-    // Mistakes in gfx
     [TestCase("gfx_key_down di if gfx_key is key_up di do if do gfx_key_down", "")]
     [TestCase(
         "gfx_key_down di if gfx_key is key_f13 di do if do gfx_key_down",

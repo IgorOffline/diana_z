@@ -106,7 +106,6 @@ impl<'a> Row<'a> {
         })
     }
 
-    /// Draws the words over `bottom`
     fn draw(&self, canvas: &mut Canvas, bottom: f32, space: f32, width: f32) -> Option<()> {
         let mut low = 0.0_f32;
         for line in [&self.left, &self.middle, &self.right]

@@ -229,8 +229,6 @@ public class ParenthesesReader : IDrawingReader
         this.last = last;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? first;
@@ -287,7 +285,6 @@ public class ParenthesesReader : IDrawingReader
 /// parentheses and does not touch what is next to it</summary>
 public class TrillHeadReader : IDrawingReader
 {
-    // Every glyph of the test's font is that wide
     const double Width = 300;
     const double Small = 0.63;
 

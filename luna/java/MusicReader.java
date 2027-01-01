@@ -58,6 +58,8 @@ public class MusicReader {
   /** Every \mark so far by the tick it is at, in order, as all staves count them together */
   final TreeMap<Integer, SharedMark> rehearsalMarks = new TreeMap<Integer, SharedMark>();
 
+  final MarkLook markLook = new MarkLook();
+
   final TreeMap<Integer, SharedSign> jumpSigns = new TreeMap<Integer, SharedSign>();
 
   /** Every \textMark so far by the tick it is at */
@@ -75,13 +77,14 @@ public class MusicReader {
   final SharedReader sharedReader = new SharedReader(this);
   final EventReader eventReader = new EventReader(this);
 
-  public MusicReader(Map<String, LunaParser.MusicContext> music) {
+  public MusicReader(MusicTable music) {
     this.reader = new ItemReader(music);
   }
 
   /** music name { d4 e fis } */
   public Block block(LunaParser.MusicContext ctx) {
     List<Item> items = reader.items(ctx.event());
+    reader.emptyChord.checkEnd();
     checkTotal(items, ctx.name);
     StaffSetup settings = new StaffSetup();
     // It may be for a piano, as the staves with it say later
@@ -145,7 +148,7 @@ public class MusicReader {
    * the staves first, as they hold for the staves before them too
    */
   public Score score(LunaParser.ScoreContext ctx) {
-    StaffReader parts = new StaffReader();
+    StaffReader parts = new StaffReader(reader.staffPartReader);
     parts.read(ctx.scorePart());
     parts.checkChords();
     parts.checkFigures();
@@ -173,7 +176,8 @@ public class MusicReader {
     TreeMap<Integer, Item> endings = new TreeMap<Integer, Item>();
     Map<LunaParser.StaffContext, PassingStaff> passing =
         new HashMap<LunaParser.StaffContext, PassingStaff>();
-    List<List<Item>> all = staffItems(written, passing);
+    List<List<Item>> all = staffItems(written, parts.relatives, passing);
+    SharedRepeat.addTo(all, written);
     List<List<Item>> music = new ArrayList<List<Item>>();
     for (int i = 0; i < written.size(); i++) {
       List<Item> items = all.get(i);
@@ -208,8 +212,6 @@ public class MusicReader {
       }
       Key key = !staff.key.isPresent() ? DEFAULT_KEY : staff.key.get().key;
       List<Event> events = eventReader.events(music.get(i), bars, staff);
-      List<LyricsLine> lyrics = parts.lyrics(i);
-      LyricsReader.add(written.get(i), lyrics, events, bars);
       Optional<PassingStaff> part = Optional.ofNullable(passing.get(written.get(i)));
       InstrumentName name =
           part.isPresent()
@@ -221,7 +223,7 @@ public class MusicReader {
       String whenEmpty = parts.whenEmpty(i);
       String instrument = parts.instrument(i);
       Time time = BarReader.firstTime(times);
-      int versesOver = LyricsReader.countOver(lyrics);
+      int versesOver = LyricsReader.countOver(parts.lyrics(i));
       staves.add(
           new Staff.Builder()
               .name(name)
@@ -237,6 +239,7 @@ public class MusicReader {
               .events(events)
               .build());
     }
+    addLyrics(written, staves, parts, bars);
     NameReader.addChanges(music, staves, parts);
     List<Optional<Token>> starts = new ArrayList<Optional<Token>>();
     List<List<Event>> notes = new ArrayList<List<Event>>();
@@ -246,6 +249,7 @@ public class MusicReader {
       notes.add(staves.get(i).events);
     }
     BeamReader.addRules(music, starts, notes);
+    ArpeggioReader.join(music, settings, notes);
     for (List<Item> items : music) {
       sharedReader.checkTemposBeforeRepeats(items);
     }
@@ -288,16 +292,37 @@ public class MusicReader {
         figureLines);
   }
 
+  private void addLyrics(
+      List<LunaParser.StaffContext> written,
+      List<Staff> staves,
+      StaffReader parts,
+      BarCounter bars) {
+    List<List<Event>> all = new ArrayList<List<Event>>();
+    List<Boolean> severalVoices = new ArrayList<Boolean>();
+    for (int i = 0; i < staves.size(); i++) {
+      all.add(staves.get(i).events);
+      severalVoices.add(reader.staffPartReader.voices(written.get(i)).size() > 1);
+    }
+    for (int i = 0; i < staves.size(); i++) {
+      LyricsReader.add(written.get(i), i, parts.lyrics(i), all, severalVoices, bars);
+    }
+  }
+
   /**
    * The music of each staff; that of one for a part of the music is found in that of another one
    */
   private List<List<Item>> staffItems(
-      List<LunaParser.StaffContext> written, Map<LunaParser.StaffContext, PassingStaff> passing) {
+      List<LunaParser.StaffContext> written,
+      Map<LunaParser.StaffContext, LunaParser.RelativeStavesContext> relatives,
+      Map<LunaParser.StaffContext, PassingStaff> passing) {
+    // The last note so far in each \relative around staves
+    Map<LunaParser.RelativeStavesContext, Integer> last =
+        new HashMap<LunaParser.RelativeStavesContext, Integer>();
     Map<LunaParser.StaffContext, List<Item>> found =
         new HashMap<LunaParser.StaffContext, List<Item>>();
     for (LunaParser.StaffContext staff : written) {
       if (!PassingStaff.isOne(staff)) {
-        List<Item> items = reader.items(staff);
+        List<Item> items = items(staff, relatives, last);
         found.put(staff, items);
         PassingStaff.addAll(items, passing);
       }
@@ -307,6 +332,21 @@ public class MusicReader {
       music.add(found.containsKey(staff) ? found.get(staff) : passing.get(staff).items);
     }
     return music;
+  }
+
+  private List<Item> items(
+      LunaParser.StaffContext staff,
+      Map<LunaParser.StaffContext, LunaParser.RelativeStavesContext> relatives,
+      Map<LunaParser.RelativeStavesContext, Integer> last) {
+    if (!relatives.containsKey(staff)) {
+      return reader.items(staff);
+    }
+    LunaParser.RelativeStavesContext relative = relatives.get(staff);
+    List<Item> items =
+        reader.octaveReader.relativeItems(staff, relative, Optional.ofNullable(last.get(relative)));
+    last.put(relative, reader.previous.get());
+    reader.previous = Optional.empty();
+    return items;
   }
 
   /** The music of the staves that are there from start to end */
@@ -360,6 +400,10 @@ public class MusicReader {
     TabOption.addTo(settings, ctx);
     // Also where no drum asks for it
     StaffOption.drumStyle(ctx);
+    settings.fingers = StaffOption.fingers(ctx);
+    settings.switches = StaffOption.switches(ctx);
+    settings.looks = StaffOption.looks(ctx);
+    ArpeggioReader.addTo(settings, Optional.ofNullable(ctx.with()));
     Map<String, Integer> given = new HashMap<String, Integer>();
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
       if (!Tree.has(start.setting())) {

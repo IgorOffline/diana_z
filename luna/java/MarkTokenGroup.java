@@ -30,6 +30,12 @@ final class MarkTokenGroup {
   /** A \repeatTie */
   Optional<Token> openTieBefore = Optional.empty();
 
+  /**
+   * Whether an unfoldRepeats writes it out: its \repeatTie is for the music with its repeat signs,
+   * so that it may have a tie as well
+   */
+  boolean isUnfolded = false;
+
   /** Those inside a chord, in the order of the notes they are for */
   final List<Token> noteOpenTiesAfter = new ArrayList<Token>();
 

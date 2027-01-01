@@ -1,5 +1,7 @@
 //! Tempo marks, such as Allegro or a quarter note = 90, over the top staff
 
+use std::collections::BTreeMap;
+
 use diana_music::{Tempo, TextPart};
 
 use super::Part;
@@ -66,7 +68,7 @@ impl Engraver {
         staff: f32,
         parts: &mut [Part],
         top_staff: usize,
-        times: &[f32],
+        times: &BTreeMap<u32, f32>,
     ) -> Option<f32> {
         let space = lines.space;
         let mut reach = staff + lines.height();
@@ -214,7 +216,7 @@ impl Engraver {
 }
 
 /// The marks of all parts from left to right, those at the same place only once
-fn marks(parts: &[Part], times: &[f32]) -> Vec<Mark> {
+fn marks(parts: &[Part], times: &BTreeMap<u32, f32>) -> Vec<Mark> {
     let mut marks: Vec<Mark> = Vec::new();
     for part in parts {
         for voice in &part.voices {
@@ -223,7 +225,7 @@ fn marks(parts: &[Part], times: &[f32]) -> Vec<Mark> {
                 let column = event.column_x();
                 if event.tempo.is_some() || event.tempo_words.is_some() {
                     let mut x = column;
-                    for &time in times {
+                    for &time in times.values() {
                         if last_column < time && time < column {
                             x = time;
                         }

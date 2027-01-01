@@ -71,7 +71,6 @@ public partial class WordDrawingTest : DrawingTest
             Is.EqualTo("over"));
     }
 
-    // Words are over or under everything at their notes, and start where those do
     [Test]
     public void WordsAreOverOrUnderEverythingAtTheirNotes_Count()
     {

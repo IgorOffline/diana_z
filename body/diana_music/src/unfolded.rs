@@ -25,7 +25,6 @@ impl Repeat {
         }
     }
 
-    /// Whether every pass has had its ending
     fn has_all_endings(&self) -> bool {
         let mut count = 0;
         let mut passes = 0;

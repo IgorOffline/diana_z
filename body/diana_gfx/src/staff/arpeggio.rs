@@ -41,8 +41,94 @@ const SCHLEIFER_GAP: f32 = 0.0;
 /// How far its end is over the middle of the head that it leads to
 const SCHLEIFER_TOP: f32 = 0.25;
 
-/// How much room it needs in front of the heads and accidentals, in staff spaces
-pub(super) fn arpeggio_room(shape: Arpeggio) -> f32 {
+/// The arpeggio of a chord: how it looks, and from which staff position up to which one it goes
+#[derive(Clone, Copy)]
+pub(super) struct ArpeggioPlace {
+    shape: Arpeggio,
+    pub(super) low: i32,
+    pub(super) high: i32,
+    scale: f32,
+    /// Whether it is one line with those of other voices, and whether this voice draws it
+    pub(super) is_joined: bool,
+    pub(super) is_drawn: bool,
+}
+
+impl ArpeggioPlace {
+    pub(super) fn of(event: &Event, heads: &[Head], scale: f32) -> Option<ArpeggioPlace> {
+        let shape = event.arpeggio()?;
+        let (low, high) = reach_of(heads);
+        Some(ArpeggioPlace {
+            shape,
+            low,
+            high,
+            scale,
+            is_joined: false,
+            is_drawn: true,
+        })
+    }
+
+    /// How much room it needs in front of the heads and accidentals, in staff spaces
+    pub(super) fn room(&self) -> f32 {
+        self.scale * arpeggio_room(self.shape)
+    }
+}
+
+/// What is in front of a note or chord of one voice
+pub(super) struct Front<'a> {
+    pub(super) heads: &'a [Head],
+    pub(super) event: &'a Event,
+    pub(super) arpeggio: Option<ArpeggioPlace>,
+}
+
+impl Front<'_> {
+    /// The staff positions of the lowest and the highest note that it is in front of
+    fn reach(&self) -> (i32, i32) {
+        match self.arpeggio {
+            Some(place) if place.is_joined => (place.low, place.high),
+            _ => reach_of(self.heads),
+        }
+    }
+
+    fn is_joined(&self) -> bool {
+        self.arpeggio.is_some_and(|place| place.is_joined)
+    }
+}
+
+/// Makes one plain wavy line of the arpeggios of these notes that say so, which start at the same
+/// time; it is as large for small notes as for others. One alone stays as it is
+pub(super) fn join_arpeggios(notes: &mut [Front]) {
+    let mut joined: Vec<usize> = Vec::new();
+    let mut low = i32::MAX;
+    let mut high = i32::MIN;
+    let mut highest = 0;
+    for (index, note) in notes.iter().enumerate() {
+        if let Some(place) = note.arpeggio
+            && note.event.joins_arpeggio()
+        {
+            joined.push(index);
+            low = low.min(place.low);
+            if place.high > high {
+                high = place.high;
+                highest = index;
+            }
+        }
+    }
+    if joined.len() < 2 {
+        return;
+    }
+    for index in joined {
+        notes[index].arpeggio = Some(ArpeggioPlace {
+            shape: Arpeggio::Wave,
+            low,
+            high,
+            scale: 1.0,
+            is_joined: true,
+            is_drawn: index == highest,
+        });
+    }
+}
+
+fn arpeggio_room(shape: Arpeggio) -> f32 {
     GAP + match shape {
         Arpeggio::Wave => WIDTH,
         Arpeggio::ArrowUp | Arpeggio::ArrowDown => (WIDTH + ARROW_WIDTH) / 2.0,
@@ -51,20 +137,22 @@ pub(super) fn arpeggio_room(shape: Arpeggio) -> f32 {
     }
 }
 
-/// Draws the arpeggio of a chord with these heads to the left of `right`, where the heads and
-/// accidentals start, `scale` times as large; returns its left end and its top
+/// Draws the arpeggio of a chord to the left of `right`, where the heads and accidentals start;
+/// returns its left end and its top, which is as low as can be where another voice draws it
 pub(super) fn arpeggio(
     canvas: &mut Canvas,
     lines: LineGroup,
-    heads: &[Head],
+    place: ArpeggioPlace,
     Spot { x: right, staff }: Spot,
-    shape: Arpeggio,
-    scale: f32,
 ) -> (f32, f32) {
-    let space = scale * lines.space;
-    let lowest = lines.y(staff, heads[0].position);
-    let highest = lines.y(staff, heads[heads.len() - 1].position);
+    let shape = place.shape;
+    let space = place.scale * lines.space;
+    let lowest = lines.y(staff, place.low);
+    let highest = lines.y(staff, place.high);
     let left = right - arpeggio_room(shape) * space;
+    if !place.is_drawn {
+        return (left, f32::NEG_INFINITY);
+    }
     let (past_head, least) = match shape {
         Arpeggio::Bracket => (BRACKET_PAST_HEAD, 0.0),
         Arpeggio::Parenthesis => (0.0, LEAST_PARENTHESIS),
@@ -112,11 +200,11 @@ pub(super) fn schleifer_heads<'a>(event: &Event, heads: &'a [Head]) -> &'a [Head
 /// How much farther to the left the arpeggio or the open ties in front of each of these notes and
 /// chords are, which stand together, so that they do not touch those of the ones before it; in
 /// staff spaces
-pub(super) fn front_gaps(notes: &[(&[Head], &Event)]) -> Vec<f32> {
+pub(super) fn front_gaps(notes: &[Front]) -> Vec<f32> {
     let mut gaps: Vec<f32> = Vec::new();
-    for (index, &note) in notes.iter().enumerate() {
+    for (index, note) in notes.iter().enumerate() {
         let mut gap = 0.0_f32;
-        for (&other, other_gap) in notes[..index].iter().zip(&gaps) {
+        for (other, other_gap) in notes[..index].iter().zip(&gaps) {
             let own_gap = front_gap(other, note);
             if own_gap > 0.0 {
                 gap = gap.max(other_gap + own_gap);
@@ -128,25 +216,24 @@ pub(super) fn front_gaps(notes: &[(&[Head], &Event)]) -> Vec<f32> {
 }
 
 /// 0 unless they would touch if one were right under the other
-fn front_gap(
-    (first_heads, first): (&[Head], &Event),
-    (second_heads, second): (&[Head], &Event),
-) -> f32 {
-    let (first_low, first_high) = reach_of(first_heads);
-    let (second_low, second_high) = reach_of(second_heads);
-    if first_low >= second_high + 2 || second_low >= first_high + 2 {
+fn front_gap(first: &Front, second: &Front) -> f32 {
+    let (first_low, first_high) = first.reach();
+    let (second_low, second_high) = second.reach();
+    let are_apart = first_low >= second_high + 2 || second_low >= first_high + 2;
+    if are_apart || first.is_joined() && second.is_joined() {
         return 0.0;
     }
-    let has_second =
-        second.arpeggio().is_some() || second.has_open_tie_before() || schleifer_room(second) > 0.0;
+    let has_second = second.arpeggio.is_some()
+        || second.event.has_open_tie_before()
+        || schleifer_room(second.event) > 0.0;
     if !has_second {
         return 0.0;
     }
-    let mut gap = schleifer_room(first);
-    if let Some(shape) = first.arpeggio() {
-        gap += arpeggio_room(shape);
+    let mut gap = schleifer_room(first.event);
+    if let Some(place) = first.arpeggio {
+        gap += arpeggio_room(place.shape);
     }
-    if first.has_open_tie_before() {
+    if first.event.has_open_tie_before() {
         gap += OPEN_TIE_ROOM;
     }
     gap

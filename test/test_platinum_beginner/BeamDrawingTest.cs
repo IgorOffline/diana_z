@@ -316,7 +316,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new TripletReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // One inside another has a side of its own
     [TestCase(
         @"\tupletDown \tuplet 3/2 { g,4 \tupletUp \tuplet 5/4 { g,16 g, g, g, g, } g,4 } r2",
         "over")]
@@ -413,7 +412,6 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new TremoloReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The 3 is where the stems are
     [TestCase(Triplet + "a,4 a, a, } r2", "above", Description = "a triplet, stems up")]
     [TestCase(Triplet + "f4 f f } r2", "below", Description = "a triplet, stems down")]
     [TestCase(Triplet + "a,8 a, a, } r2.", "above", Description = "a triplet, beam up")]

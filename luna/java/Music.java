@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import luna.Marking.MarkGroup;
+import luna.Marking.SignSide;
 import luna.Marking.Syllable;
 import luna.Marking.TextPart;
 import luna.Marking.VerseNumber;
@@ -15,6 +16,7 @@ import luna.Sheet.ChangeGroup;
 import luna.Sheet.Time;
 import luna.Timing.BeamRule;
 import luna.Timing.Length;
+import org.antlr.v4.runtime.Token;
 
 /**
  * Music as Luna understands it, already checked: what MusicReader reads and RustMusic writes;
@@ -129,7 +131,6 @@ public final class Music {
       this.drumName = drumName;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> letter = Optional.empty();
       private Optional<String> accidental = Optional.empty();
@@ -266,7 +267,6 @@ public final class Music {
       this.quarterTones = quarterTones;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> steps = Optional.empty();
       private Optional<Integer> quarterTones = Optional.empty();
@@ -316,6 +316,15 @@ public final class Music {
     /** 1 is A; 0 with words, and for a \mark \default until all staves are read */
     public int number;
 
+    /** Where it is drawn, as a SignOffset of diana_music; empty where it always is */
+    Optional<String> offset = Optional.empty();
+
+    /** On which HeadSide of its barline it is; empty over the middle of it */
+    Optional<String> side = Optional.empty();
+
+    /** The TimeMark for where it is at a new time signature; empty when it is at its barline */
+    Optional<String> atTime = Optional.empty();
+
     public RehearsalMark(Optional<List<TextPart>> words, int number) {
       this.words = words;
       this.number = number;
@@ -356,11 +365,23 @@ public final class Music {
     /** Whether it is in the first voice of << >>, which gets no syllables of lyrics */
     boolean isInVoices;
 
+    /** The name of its \new Voice when that is inside the music of a staff, with the quotes */
+    Optional<String> voiceName = Optional.empty();
+
     /** Whether \autoBeamOff lets it keep its flag */
     boolean hasOwnFlag;
 
     /** Cross, Diamond or Slash, by an \xNotesOn, \xNote or the like; empty for the usual heads */
     Optional<String> headShape = Optional.empty();
+
+    /** The sides of the signs of its notes by a \set fingeringOrientations or the like */
+    final List<SignSide> fingerSides = new ArrayList<SignSide>();
+
+    /** Left or Right for each of those that are beside their heads, by the name of that sign */
+    final Map<String, String> headSides = new TreeMap<String, String>();
+
+    /** A diana_music TupletBracket such as Never; empty for the usual rule */
+    Optional<String> tupletBracket = Optional.empty();
 
     /** A diana_music ShapeNotes such as Aiken, by an \aikenHeads or the like; empty without one */
     Optional<String> shapeNotes = Optional.empty();
@@ -399,6 +420,50 @@ public final class Music {
 
     /** Those for what comes while it goes on, which leave out a \once \override before it */
     final Map<String, String> laterColors = new TreeMap<String, String>();
+
+    /** How far some signs are from their places, by the name of each, as a SignOffset */
+    final Map<String, String> offsets = new TreeMap<String, String>();
+
+    /** How far its words are from the staff at least, in hundredths of a space, or 0 */
+    long wordsPadding = 0;
+
+    /** The same for its dynamic and hairpin and what is there; empty when that is as usual */
+    Optional<Long> dynamicPadding = Optional.empty();
+
+    /** How long a hairpin from here is at least, in hundredths of a space, or 0 */
+    long hairpinLength = 0;
+
+    /** How far fingers over or under it are from the staff and its notes; empty when as usual */
+    Optional<Long> fingerPadding = Optional.empty();
+
+    /** Whether its trill, fermata and bow stroke are nearer to it than its other signs */
+    boolean hasScriptsFirst = false;
+
+    static final long USUAL_STEM = 100;
+
+    /** In hundredths of the usual length */
+    long stemLength = USUAL_STEM;
+
+    /** The \override of each property that holds for what comes while it goes on */
+    final Map<String, Token> laterLook = new TreeMap<String, Token>();
+
+    /** The LineStyle of the line after words such as rit. that start here */
+    String wordsLineStyle = "Dashed";
+
+    /** The same after a word such as cresc. */
+    String hairpinLineStyle = "Dashed";
+
+    /** Whether a hairpin from here goes on to the note after a barline that ends it */
+    boolean hasHairpinOverBarline;
+
+    /** Whether its arpeggio is one long line with those of other voices of the staff */
+    boolean joinsArpeggio;
+
+    /** Whether each slur that starts here is drawn twice, over and under the notes */
+    boolean hasDoubleSlurs;
+
+    /** Whether its accidentals are over or under the staff, and not in front of its notes */
+    boolean hasAccidentalsOutside;
 
     /** Whether it is under a beam after its first note, which \autoBeamOff sings to one syllable */
     boolean isHeldByBeam;
@@ -453,7 +518,6 @@ public final class Music {
       this.isSlurred = isSlurred;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<List<Event>> notes = Optional.empty();
       private Optional<Boolean> isSlashed = Optional.empty();
@@ -569,7 +633,6 @@ public final class Music {
       this.sign = sign;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> ticks = Optional.empty();
       private Optional<Integer> passTicks = Optional.empty();
@@ -661,7 +724,6 @@ public final class Music {
       this.goesOn = goesOn;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<Integer> ticks = Optional.empty();
       private Optional<Time> time = Optional.empty();
@@ -714,7 +776,6 @@ public final class Music {
       }
     }
 
-    /** The rest for one of its bars */
     BarRest ofBar(Time bar, boolean isFirst, MarkGroup own) {
       return new BarRest.Builder()
           .ticks(bar.barTicks())

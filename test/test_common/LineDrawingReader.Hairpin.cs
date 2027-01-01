@@ -233,8 +233,6 @@ public class BendReader : IDrawingReader
         this.next = next;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? name;

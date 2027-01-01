@@ -56,12 +56,15 @@ impl Engraver {
             let spot = Spot { x, staff: at.staff };
             let is_hidden = note.event.is_hidden();
             self.grace_heads(canvas, lines, note, grace.stem_up, spot)?;
-            self.draw_plucks(canvas, lines, &note.plucks, spot, SCALE)?;
+            self.draw_beside(canvas, lines, &note.after, spot, SCALE)?;
+            if let Some((_, high)) = self.draw_beside(canvas, lines, &note.before, spot, SCALE)? {
+                around.include(high);
+            }
             if let Some((low, high)) = self.grace_front(canvas, lines, note, spot)? {
                 around.include(low);
                 around.include(high);
             }
-            around.right = around.right.max(x + SCALE * note.plucks.end);
+            around.right = around.right.max(x + SCALE * note.after.end);
             let marks_right = SCALE * (heads_right(note) + note.marks_reach);
             around.right = around.right.max(x + marks_right);
             let tied = SmallTieNote {
@@ -272,6 +275,7 @@ impl Engraver {
             stem_ink: Ink::of(&note.event, Omission::Stem),
             is_double: is_fret && note.length.duration == Duration::Half,
             tremolo_lines: note.event.tremolo_lines(),
+            stem_scale: 1.0,
             place: grace.beam_place(index),
             event_box: 0,
         })

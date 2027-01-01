@@ -5,7 +5,6 @@ import compiler.Tree;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
@@ -19,17 +18,6 @@ import org.antlr.v4.runtime.Token;
  */
 final class ItemReader {
   static final int MAX_VOICES = 4;
-
-  /**
-   * \relative without a start pitch starts from f (F3), so its first note means what it does in
-   * absolute octaves
-   */
-  private static final Pitch RELATIVE_DEFAULT_START =
-      new Pitch.Builder()
-          .letter("F")
-          .accidental("Natural")
-          .octave(SymbolReader.OCTAVE_WITHOUT_MARKS)
-          .build();
 
   /** How many notes a tuplet may have, from 2 on */
   static final int MAX_IN_TUPLET = 64;
@@ -121,7 +109,6 @@ final class ItemReader {
   /** The same for a length alone, which may repeat the chord of a \skip */
   MarkGroup lastNotesMarks;
 
-  /** Whether one of several \new Voice is read now */
   boolean isInNewVoice = false;
 
   boolean isInAfterGrace = false;
@@ -132,21 +119,29 @@ final class ItemReader {
   /** The staff that is read now; empty in a music block, which may be for any kind of staff */
   Optional<LunaParser.StaffContext> staff = Optional.empty();
 
-  /** Every music block of the file by its name, for the places that use it, such as \melody */
-  private final Map<String, LunaParser.MusicContext> music;
+  /** The music of the file by its name, for the places that use it, such as \melody */
+  private final MusicTable music;
+
+  /** The names whose music is read now, from the outside in */
+  final List<LunaParser.NamedContext> uses = new ArrayList<LunaParser.NamedContext>();
 
   final FigureReader figureReader = new FigureReader(this);
   final ChordModeReader chordModeReader = new ChordModeReader(this);
   final VoiceItemReader voiceItemReader = new VoiceItemReader(this);
 
+  final StaffPartReader staffPartReader = new StaffPartReader(this);
+
   final RepeatItemReader repeatItemReader = new RepeatItemReader(this);
   final ScaledReader scaledReader = new ScaledReader(this);
   final PrefixReader prefixReader = new PrefixReader(this);
   final NoteReader noteReader = new NoteReader(this);
+
+  final EmptyChord emptyChord = new EmptyChord();
+  final NotesTogether notesTogether = new NotesTogether(this);
   final PitchReader pitchReader = new PitchReader(this);
   final TagReader tagReader = new TagReader(this);
   private final AutoChangeReader autoChangeReader = new AutoChangeReader(this);
-  private final PartCombineReader partCombineReader = new PartCombineReader(this);
+  final PartCombineReader partCombineReader = new PartCombineReader(this);
   final TurnReader turnReader = new TurnReader(this);
   final RetrogradeReader retrogradeReader = new RetrogradeReader(this);
 
@@ -156,7 +151,9 @@ final class ItemReader {
   /** Whether its chords are shown as grids */
   boolean isInFretBoards;
 
-  ItemReader(Map<String, LunaParser.MusicContext> music) {
+  final OctaveReader octaveReader = new OctaveReader(this);
+
+  ItemReader(MusicTable music) {
     this.music = music;
   }
 
@@ -164,12 +161,15 @@ final class ItemReader {
   List<Item> items(LunaParser.StaffContext ctx) {
     staff = Optional.of(ctx);
     tupletSpan = Optional.empty();
+    partCombineReader.hasTexts = true;
     isInDrumMode = Tree.has(ctx.DRUMS());
     forgetLast();
-    return itemsOf(ctx);
+    List<Item> items = itemsOf(ctx);
+    emptyChord.checkEnd();
+    return items;
   }
 
-  /** The same, but the last length and so on are as before */
+  /** What is in a staff after its settings, but the last length and so on are as before */
   List<Item> itemsOf(LunaParser.StaffContext ctx) {
     // These may also be before, between or after the settings
     List<Item> items = new ArrayList<Item>();
@@ -177,43 +177,27 @@ final class ItemReader {
       items.add(Item.staffLook(look));
     }
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
-      if (Tree.has(start.timeStyle())) {
-        items.add(Item.timeStyle(start.timeStyle()));
-      } else if (Tree.has(start.accidentalStyle())) {
-        items.add(Item.accidentalStyle(start.accidentalStyle()));
-      } else if (Tree.has(start.staffLook())) {
-        items.add(Item.staffLook(StaffLook.read(start.staffLook())));
-      } else if (Tree.has(start.headMerge())) {
-        items.add(Item.headMerge(start.headMerge()));
-      } else if (Tree.has(start.instrument())) {
-        items.add(Item.instrument(start.instrument()));
-      } else if (Tree.has(start.transposition())) {
-        items.add(Item.transposition(start.transposition()));
-      } else if (Tree.has(start.nameChange())) {
-        items.add(Item.nameChange(start.nameChange()));
-      } else if (Tree.has(start.beamChange())) {
-        items.add(Item.beamChange(start.beamChange()));
-      } else if (Tree.has(start.tabChange())) {
-        items.add(Item.tabChange(start.tabChange()));
-      } else if (Tree.has(start.tempo())) {
-        items.add(pitchReader.tempo(start.tempo()));
-      } else if (Tree.has(start.rehearsalMark())) {
-        items.add(Item.rehearsalMark(start.rehearsalMark()));
-      } else if (Tree.has(start.startWords())) {
-        items.add(Item.startWords(start.startWords()));
-      }
+      staffPartReader.addStart(start, items);
     }
     if (Tree.has(ctx.drumMode())) {
       items.addAll(drumMode(ctx.drumMode()));
     } else if (Tree.has(ctx.chordMode())) {
       items.addAll(chordModeReader.chordMode(ctx.chordMode()));
+    } else if (Tree.has(ctx.wrapped())) {
+      items.addAll(wrapped(ctx.wrapped()));
+    } else if (Tree.has(ctx.unfoldedBody())) {
+      items.addAll(repeatItemReader.unfolded(ctx.unfoldedBody()));
+    } else if (Tree.has(ctx.partCombine())) {
+      items.addAll(partCombineReader.partCombine(ctx.partCombine()));
+    } else if (Tree.has(ctx.autoChange())) {
+      items.addAll(autoChangeReader.autoChange(ctx.autoChange()));
+    } else if (Tree.has(ctx.SIM_START())) {
+      items.addAll(staffPartReader.items(ctx));
     } else if (ctx.voice().isEmpty()) {
       items.addAll(items(ctx.event(), ctx.named()));
-    } else if (ctx.voice().size() == 1) {
+    } else {
       voiceItemReader.checkVoiceKind(ctx.voice(0));
       items.addAll(items(ctx.voice(0).body()));
-    } else {
-      items.addAll(voiceItemReader.newVoices(ctx.voice()));
     }
     if (ctx.staffStart().isEmpty()) {
       markFirst(items);
@@ -269,19 +253,24 @@ final class ItemReader {
 
   /** Every event in the order it is written, with what \repeat unfold repeats written out */
   List<Item> items(List<LunaParser.EventContext> events) {
-    VoiceReader.checkOneVoice(events, voicesAround > 0);
+    VoiceReader.checkOneVoice(events, voicesAround > 0 && !isInNewVoice);
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.EventContext event : events) {
       int count = items.size();
+      Optional<LunaParser.MarkContext> waiting = emptyChord.first();
       if (isInChordNames && !Tree.has(event.LANGUAGE())) {
         ChordModeReader.checkInChordNames(event, isInFretBoards);
       }
-      if (Tree.has(event.note())) {
+      if (Tree.has(event.block())) {
+        items.addAll(items(event.block().event()));
+      } else if (Tree.has(event.note())) {
         items.add(noteReader.note(event.note()));
       } else if (Tree.has(event.sameNote())) {
         items.add(noteReader.sameNote(event.sameNote()));
       } else if (Tree.has(event.chord())) {
         items.add(noteReader.chord(event.chord()));
+      } else if (Tree.has(event.emptyChord())) {
+        emptyChord.read(event.emptyChord(), retrogradesAround > 0);
       } else if (Tree.has(event.sameChord())) {
         items.add(noteReader.sameChord(event.sameChord()));
       } else if (Tree.has(event.rest())) {
@@ -319,11 +308,11 @@ final class ItemReader {
               "an \\alternative must be right after a \\repeat, or the last thing in its { }");
         }
       } else if (Tree.has(event.relative())) {
-        items.addAll(relative(event.relative()));
+        items.addAll(octaveReader.relative(event.relative()));
       } else if (Tree.has(event.fixed())) {
-        items.addAll(fixed(event.fixed()));
+        items.addAll(octaveReader.fixed(event.fixed()));
       } else if (Tree.has(event.transpose())) {
-        items.addAll(transpose(event.transpose()));
+        items.addAll(octaveReader.transpose(event.transpose()));
       } else if (Tree.has(event.tagged())) {
         items.addAll(tagReader.tagged(event.tagged()));
       } else if (Tree.has(event.filtered())) {
@@ -344,6 +333,8 @@ final class ItemReader {
         items.addAll(scaledReader.feathered(event.feathered()));
       } else if (Tree.has(event.beamChange())) {
         items.add(Item.beamChange(event.beamChange()));
+      } else if (Tree.has(event.arpeggioChange())) {
+        items.add(ArpeggioReader.item(event.arpeggioChange()));
       } else if (Tree.has(event.tabChange())) {
         items.add(Item.tabChange(event.tabChange()));
       } else if (Tree.has(event.figureEvent())) {
@@ -355,7 +346,8 @@ final class ItemReader {
       } else if (Tree.has(event.afterGrace())) {
         items.addAll(prefixReader.afterGrace(event.afterGrace()));
       } else if (Tree.has(event.barCheck())) {
-        items.add(Item.barCheck(event.barCheck().BAR_CHECK().getSymbol()));
+        // The | itself, or the number of a \barNumberCheck
+        items.add(Item.barCheck(event.barCheck().stop));
       } else if (Tree.has(event.ottava())) {
         items.add(Item.ottava(event.ottava()));
       } else if (Tree.has(event.timeStyle())) {
@@ -388,6 +380,8 @@ final class ItemReader {
         items.add(pitchReader.tempo(event.tempo()));
       } else if (Tree.has(event.rehearsalMark())) {
         items.add(Item.rehearsalMark(event.rehearsalMark()));
+      } else if (Tree.has(event.markLook())) {
+        items.add(Item.markLook(event.markLook().start));
       } else if (Tree.has(event.chordStyle())) {
         if (!isInChordNames) {
           throw ChordModeReader.noChordNames(event.start);
@@ -409,12 +403,12 @@ final class ItemReader {
         if (isInNewVoice) {
           items.add(Item.voiceNumber(event.start));
         } else if (voicesAround > 0) {
-          throw VoiceReader.notAtStart(event.start);
+          throw VoiceNumber.notAtStart(event.start);
         } else {
           items.add(Item.direction(event.start));
         }
       } else if (Tree.has(event.oneVoice())) {
-        items.add(Item.direction(event.start));
+        items.add(isInNewVoice ? Item.voiceNumber(event.start) : Item.direction(event.start));
       } else if (Tree.has(event.tupletSpan())) {
         if (repeatsAround > 0 || tupletsAround > 0) {
           throw CompileError.at(
@@ -425,6 +419,8 @@ final class ItemReader {
         }
         // \tupletSpan \default has no length, and ends the one before
         tupletSpan = Optional.ofNullable(event.tupletSpan().length());
+      } else if (Tree.has(event.partTexts())) {
+        partCombineReader.readTexts(event.partTexts());
       } else if (Tree.has(event.direction())) {
         items.add(Item.direction(event.direction().start));
       } else if (Tree.has(event.timeSignature())) {
@@ -454,6 +450,7 @@ final class ItemReader {
       if (items.size() == count + 1 && !items.get(count).written.isPresent()) {
         items.get(count).written = Optional.of(event);
       }
+      emptyChord.checkTaken(waiting, items.subList(count, items.size()));
     }
     return items;
   }
@@ -464,9 +461,10 @@ final class ItemReader {
   }
 
   /**
-   * \melody -> what is in music melody { ... }, read as if it were written here: inside \relative
-   * its notes are near the ones before them. Only the lengths are apart: the first one in the music
-   * is its own, and a note after the \melody repeats the last length before it
+   * \melody -> what is in melody = { ... } or music melody { ... }, read as if it were written
+   * here: inside \relative its notes are near the ones before them. Only the lengths are apart: the
+   * first one in the music is its own, and a note after the \melody repeats the last length before
+   * it
    */
   private List<Item> named(LunaParser.NamedContext ctx) {
     String name = ctx.MUSIC_NAME().getText();
@@ -487,7 +485,9 @@ final class ItemReader {
     times = 1;
     parts = 1;
     isMultiplied = false;
+    uses.add(ctx);
     List<Item> items = items(eventsOf(ctx));
+    uses.remove(uses.size() - 1);
     // Here already, as music in music in music could soon be too much for the memory
     MusicReader.checkTotal(items, ctx.start);
     duration = durationAround;
@@ -499,50 +499,8 @@ final class ItemReader {
     return items;
   }
 
-  /** LunaError has checked that there is music with this name */
   List<LunaParser.EventContext> eventsOf(LunaParser.NamedContext ctx) {
-    return music.get(ctx.MUSIC_NAME().getText().substring(1)).event();
-  }
-
-  /**
-   * \relative c' { ... }: each note is put in the octave nearest the previous one (at most a fourth
-   * away), then moved by its own ' and , marks; the start pitch is written in absolute octaves, f
-   * (F3) when none is given
-   */
-  private List<Item> relative(LunaParser.RelativeContext ctx) {
-    checkNotForDrums(ctx);
-    retrogradeReader.checkOctaves(ctx);
-    Pitch start =
-        !Tree.has(ctx.pitch()) ? RELATIVE_DEFAULT_START : SymbolReader.absolute(ctx.pitch());
-    // A \transpose in it is not \relative, and does not go by a \fixed around it either
-    octavesAround++;
-    List<Item> items =
-        items(ctx.body(), Optional.of(start.steps()), SymbolReader.OCTAVE_WITHOUT_MARKS);
-    octavesAround--;
-    return items;
-  }
-
-  /** \fixed c' { ... }: only the octave of this pitch counts, so fis' would do the same */
-  private List<Item> fixed(LunaParser.FixedContext ctx) {
-    checkNotForDrums(ctx);
-    retrogradeReader.checkOctaves(ctx);
-    octavesAround++;
-    List<Item> items =
-        items(ctx.body(), Optional.<Integer>empty(), SymbolReader.absolute(ctx.pitch()).octave);
-    octavesAround--;
-    return items;
-  }
-
-  /** \transpose c d { c4 e } -> D3 and F#3 */
-  private List<Item> transpose(LunaParser.TransposeContext ctx) {
-    checkNotForDrums(ctx);
-    Interval around = transposed;
-    transposed =
-        around.plus(
-            Interval.between(SymbolReader.absolute(ctx.from), SymbolReader.absolute(ctx.to)));
-    List<Item> items = items(ctx.body(), Optional.<Integer>empty(), octaveWithoutMarks);
-    transposed = around;
-    return items;
+    return music.eventsOf(ctx);
   }
 
   /**
@@ -565,29 +523,14 @@ final class ItemReader {
 
   /** { c4 d }, or another \relative, \fixed or \transpose without braces around it */
   List<Item> items(LunaParser.BodyContext body) {
-    if (Tree.has(body.relative())) {
-      return relative(body.relative());
+    if (Tree.has(body.wrapped())) {
+      return wrapped(body.wrapped());
     }
-    if (Tree.has(body.fixed())) {
-      return fixed(body.fixed());
+    if (Tree.has(body.unfoldedBody())) {
+      return repeatItemReader.unfolded(body.unfoldedBody());
     }
-    if (Tree.has(body.transpose())) {
-      return transpose(body.transpose());
-    }
-    if (Tree.has(body.filtered())) {
-      return tagReader.filtered(body.filtered());
-    }
-    if (Tree.has(body.retrograde())) {
-      return retrogradeReader.retrograde(body.retrograde());
-    }
-    if (Tree.has(body.inversion())) {
-      return turnReader.inversion(body.inversion());
-    }
-    if (Tree.has(body.modal())) {
-      return turnReader.modal(body.modal());
-    }
-    if (Tree.has(body.compressed())) {
-      return compressed(body.compressed());
+    if (Tree.has(body.voices())) {
+      return voiceItemReader.voices(body.voices());
     }
     if (Tree.has(body.drumMode())) {
       return drumMode(body.drumMode());
@@ -596,6 +539,31 @@ final class ItemReader {
       return chordModeReader.chordMode(body.chordMode());
     }
     return items(body.event(), body.named());
+  }
+
+  private List<Item> wrapped(LunaParser.WrappedContext ctx) {
+    if (Tree.has(ctx.relative())) {
+      return octaveReader.relative(ctx.relative());
+    }
+    if (Tree.has(ctx.fixed())) {
+      return octaveReader.fixed(ctx.fixed());
+    }
+    if (Tree.has(ctx.transpose())) {
+      return octaveReader.transpose(ctx.transpose());
+    }
+    if (Tree.has(ctx.filtered())) {
+      return tagReader.filtered(ctx.filtered());
+    }
+    if (Tree.has(ctx.retrograde())) {
+      return retrogradeReader.retrograde(ctx.retrograde());
+    }
+    if (Tree.has(ctx.inversion())) {
+      return turnReader.inversion(ctx.inversion());
+    }
+    if (Tree.has(ctx.modal())) {
+      return turnReader.modal(ctx.modal());
+    }
+    return compressed(ctx.compressed());
   }
 
   /** \compressMMRests { R1*4 c1 } */

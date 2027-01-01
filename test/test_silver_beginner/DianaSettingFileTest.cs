@@ -73,7 +73,6 @@ public class DianaSettingFileTest : BatchedTest
         Assert.That(Answer(file), Is.EqualTo(expected));
     }
 
-    // A setting before any [section] is a mistake
     [Test]
     public void NoSection()
     {

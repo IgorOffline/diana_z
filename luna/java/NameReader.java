@@ -60,6 +60,16 @@ final class NameReader {
     this.parts = parts;
   }
 
+  /** \set PianoStaff.instrumentName = "Piano" right in its << >>, before its staves */
+  static void addAtStart(InstrumentName name, LunaParser.NameChangeContext ctx) {
+    Change change = new Change(ctx, name, 0);
+    if (change.isShort()) {
+      name.shortened = change.words();
+    } else {
+      name.full = change.words();
+    }
+  }
+
   /** instrumentName = "Violin", or = \markup { ... }, in a \with */
   static List<TextPart> words(LunaParser.FieldContext field, String example) {
     if (Tree.has(field.markup())) {

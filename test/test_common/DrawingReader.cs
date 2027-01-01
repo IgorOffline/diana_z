@@ -249,8 +249,6 @@ public class LeftReader : IDrawingReader
         this.other = other;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? name;
@@ -308,8 +306,6 @@ public class HeightReader : IDrawingReader
         this.other = other;
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? name;

@@ -67,7 +67,6 @@ public partial class LunaLineTest : LunaTranslatorTest
     private const string StepsOfABend =
         @"a \bendAfter falls by -1 to -12 steps of the staff or rises by 1 to 12, not ";
 
-    // Slides go to the next note or chord
     [TestCase(
         @"c4\glissando g8 \glissando <a c'>\glissando <b d'>",
         "C3 Quarter slides, G3 Eighth slides, <A3 C4> Eighth slides, <B3 D4> Eighth")]
@@ -380,8 +379,12 @@ public partial class LunaLineTest : LunaTranslatorTest
             "C3 Quarter stem (below) shift 1, D3 Quarter voice (above),"
                 + " E3 Quarter stem (below) voice (above), F3 Quarter"),
         new TestCaseData(
-            @"\voiceOne c4 \stemNeutral d",
-            @"1:24: a \stemNeutral after this \voiceOne is not supported yet: write a \oneVoice"
+            @"\voiceOne c4 \stemNeutral d \stemUp e \stemNeutral \oneVoice f",
+            "C3 Quarter voice (above), D3 Quarter voice (above) free stem,"
+                + " E3 Quarter stem (above) voice (above), F3 Quarter"),
+        new TestCaseData(
+            @"\voiceOne c4 \slurNeutral d",
+            @"1:24: a \slurNeutral after this \voiceOne is not supported yet: write a \oneVoice"
                 + " before it"),
         // At the end there is nothing left for it to change
         new TestCaseData(@"c1 \stemUp", "C3 Whole"),
@@ -416,8 +419,11 @@ public partial class LunaLineTest : LunaTranslatorTest
             @"1:11: \grace can only have plain notes and chords in its { }"),
         new TestCaseData(
             @"<< { \stemNeutral c'2 } \\ { c2 } >> r2",
-            @"1:16: a \stemNeutral in one of several voices is not supported yet: write \stemUp"
-                + @" or \stemDown"),
+            "C4 Half free stem with {C3 Half}, - Half"),
+        new TestCaseData(
+            @"<< { c'4 d' } \\ { \stemUp c \stemNeutral d } >> r2",
+            "C4 Quarter with {C3 Quarter stem (above), D3 Quarter free stem}, D4 Quarter,"
+                + " - Half"),
         new TestCaseData(
             @"<< { c'2 } \\ { c2 \tieNeutral } >> r2",
             @"1:30: a \tieNeutral in one of several voices is not supported yet: write \tieUp or"

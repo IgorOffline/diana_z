@@ -155,7 +155,6 @@ public partial class LunaLineTest
         @"\repeat unfold 2 { c4( d) \slurDashed }",
         "C3 Quarter(, D3 Quarter), C3 Quarter( Dashed, D3 Quarter)")]
     [TestCase(@"\slurdashed c1", @"1:11: '\slurdashed'" + NotInMusic)]
-    // One with numbers of its own
     [TestCase(@"\slurDashPattern c1", @"1:11: '\slurDashPattern'" + NotInMusic)]
     public void CurvesCanBeDashedOrDotted(string music, string expected)
     {
@@ -235,8 +234,8 @@ public partial class LunaLineTest
         @"1:13: a rest cannot have a \startTrillSpan, only a note can")]
     [TestCase(
         @"c4 d^\stopTrillSpan",
-        @"1:15: a ^ must be right in front of words or a sign, like c4^""dolce"", c4^., c4^1,"
-            + @" c4^\fermata or c4^(")]
+        @"1:16: this \stopTrillSpan ends nothing: an earlier note needs a \startTrillSpan,"
+            + @" like d4\startTrillSpan e\stopTrillSpan")]
     public void TrillsOverSeveralNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

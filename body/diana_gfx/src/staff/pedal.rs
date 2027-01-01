@@ -29,7 +29,6 @@ pub(super) fn pedal_glyphs(event: &Event) -> Vec<char> {
     glyphs
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     pub(super) fn pedal_width(&self, lines: LineGroup, glyphs: &[char]) -> Option<f32> {
         let mut width = 0.0;

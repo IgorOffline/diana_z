@@ -381,13 +381,13 @@ final class PartMoments {
   }
 
   /** The words over each moment where a solo or unison starts, and empty for all others */
-  List<Optional<String>> words() {
+  List<Optional<String>> words(boolean hasTexts) {
     List<Optional<String>> words = new ArrayList<Optional<String>>();
     Optional<String> last = Optional.empty();
     for (int i = 0; i < ticks.size(); i++) {
       boolean isSilent = state(i).isSilent();
       Optional<String> now = isSilent ? last : state(i).words();
-      words.add(now.equals(last) ? Optional.<String>empty() : now);
+      words.add(!hasTexts || now.equals(last) ? Optional.<String>empty() : now);
       last = now;
     }
     return words;

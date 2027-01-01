@@ -24,6 +24,10 @@ import org.antlr.v4.runtime.Token;
  */
 final class HandDirection {
   private Optional<Token> stem = Optional.empty();
+
+  /** Whether a \stemNeutral has the stems go by the notes again, and not by their voice */
+  private boolean hasFreeStem = false;
+
   private Optional<Token> slur = Optional.empty();
   private Optional<Token> tie = Optional.empty();
   private Optional<Token> phrase = Optional.empty();
@@ -49,10 +53,7 @@ final class HandDirection {
 
   private Optional<Token> newSlur = Optional.empty();
 
-  /** Whether \autoBeamOff leaves all beams to [ and ], and whether one of those is open */
-  private boolean isAutoBeamOff = false;
-
-  private boolean isInBeam = false;
+  private BeamDirection beams = new BeamDirection();
 
   /** What a \set subdivideBeams or the like says for this voice */
   private BeamRule beamRule = new BeamRule();
@@ -73,6 +74,12 @@ final class HandDirection {
 
   private final HeadDirection heads = new HeadDirection();
 
+  private final BracketDirection brackets = new BracketDirection();
+
+  private final FingerDirection fingers = new FingerDirection();
+
+  private final SwitchGroup switches = new SwitchGroup();
+
   /** Whether \hideNotes leaves out notes and rests, but not what is around them */
   private boolean isHidden = false;
 
@@ -85,13 +92,13 @@ final class HandDirection {
   /** The same for each \hide, which leaves the room of the sign empty */
   private final Map<String, Token> hiddenSigns = new TreeMap<String, Token>();
 
-  /** The same after a \once, only for the next note or rest */
   private Optional<Token> onceSize = Optional.empty();
 
   private final Map<String, Token> onceOmitted = new TreeMap<String, Token>();
   private final Map<String, Token> onceHidden = new TreeMap<String, Token>();
 
   private final SignColor colors = new SignColor();
+  private final SignLook looks = new SignLook();
 
   /** The last note or rest so far, whose breath mark goes by what is in force after it */
   private Optional<Event> last = Optional.empty();
@@ -102,10 +109,42 @@ final class HandDirection {
     this.isInVoices = isInVoices;
   }
 
+  /** For the first voice of this staff */
+  static HandDirection ofStaff(StaffSetup staff) {
+    HandDirection first = new HandDirection(false);
+    first.fingers.takeStaff(staff.fingers);
+    first.switches.takeStaff(staff.switches);
+    first.looks.takeStaff(staff.looks);
+    first.heads.isInTab = staff.tuning.isPresent();
+    return first;
+  }
+
+  /** For a new voice in the staff of this one */
+  HandDirection newVoice() {
+    HandDirection voice = new HandDirection(true);
+    voice.beams = beams.newVoice();
+    voice.fingers.takeStaff(fingers);
+    voice.looks.takeStaff(looks);
+    voice.switches.takeStaff(switches);
+    voice.heads.isInTab = heads.isInTab;
+    return voice;
+  }
+
+  /** For the voices of a \partCombine in the staff of this one */
+  HandDirection newPart() {
+    HandDirection part = new HandDirection(false);
+    part.beams = beams.newVoice();
+    part.fingers.takeStaff(fingers);
+    part.looks.takeStaff(looks);
+    part.switches.takeStaff(switches);
+    part.heads.isInTab = heads.isInTab;
+    return part;
+  }
+
   /** For the first of several voices that starts here, when it is the same one as before them */
   HandDirection inVoices() {
     HandDirection inside = new HandDirection(true);
-    inside.isAutoBeamOff = isAutoBeamOff;
+    inside.beams = beams.goOn();
     inside.arpeggio = arpeggio;
     inside.heads.take(heads);
     inside.isHidden = isHidden;
@@ -117,13 +156,18 @@ final class HandDirection {
     inside.onceOmitted.putAll(onceOmitted);
     inside.onceHidden.putAll(onceHidden);
     inside.colors.takeOnce(colors);
+    inside.looks.takeOnce(looks);
+    inside.heads.takeOnce(heads);
+    inside.brackets.takeOnce(brackets);
+    inside.fingers.takeOnce(fingers);
+    inside.switches.takeOnce(switches);
     return inside;
   }
 
   /** After its \oneVoice, which also ends every \stemUp and so on from before */
   HandDirection afterVoices() {
     HandDirection after = new HandDirection(false);
-    after.isAutoBeamOff = isAutoBeamOff;
+    after.beams = beams.goOn();
     after.arpeggio = arpeggio;
     after.heads.take(heads);
     after.isHidden = isHidden;
@@ -144,6 +188,10 @@ final class HandDirection {
     omitted.putAll(other.omitted);
     hiddenSigns.putAll(other.hiddenSigns);
     colors.takeAll(other.colors);
+    looks.takeAll(other.looks);
+    brackets.take(other.brackets);
+    fingers.take(other.fingers);
+    switches.take(other.switches);
     hasRoomForWords = other.hasRoomForWords;
   }
 
@@ -153,6 +201,11 @@ final class HandDirection {
     onceOmitted.clear();
     onceHidden.clear();
     colors.endOnce();
+    looks.endOnce();
+    heads.endOnce();
+    brackets.endOnce();
+    fingers.endOnce();
+    switches.endOnce();
   }
 
   /**
@@ -162,7 +215,7 @@ final class HandDirection {
   void change(Token direction, boolean goesOn) {
     String name = direction.getText();
     if (direction.getType() == LunaLexer.AUTO_BEAM) {
-      isAutoBeamOff = name.endsWith("Off");
+      beams.change(direction, last, isInVoices);
       return;
     }
     if (direction.getType() == LunaLexer.ARPEGGIO_SHAPE) {
@@ -180,6 +233,22 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.HEAD_SHAPE) {
       heads.change(direction, goesOn);
+      return;
+    }
+    if (direction.getType() == LunaLexer.HEAD_STYLE) {
+      heads.changeStyle(direction);
+      return;
+    }
+    if (direction.getType() == LunaLexer.TUPLET_LOOK) {
+      brackets.change(direction);
+      return;
+    }
+    if (direction.getType() == LunaLexer.FINGER_PLACE) {
+      fingers.change(direction, isInVoices);
+      return;
+    }
+    if (direction.getType() == LunaLexer.VOICE_SWITCH) {
+      switches.change(direction, isInVoices);
       return;
     }
     if (direction.getType() == LunaLexer.HIDE) {
@@ -201,6 +270,10 @@ final class HandDirection {
     }
     if (direction.getType() == LunaLexer.COLOR) {
       colors.change(direction);
+      return;
+    }
+    if (direction.getType() == LunaLexer.SIGN_LOOK) {
+      looks.change(direction, isInVoices);
       return;
     }
     if (direction.getType() == LunaLexer.SHIFT) {
@@ -227,7 +300,9 @@ final class HandDirection {
       dynamics = isNeutral ? Optional.<Token>empty() : Optional.of(direction);
       return;
     }
-    if (isNeutral && voice.isPresent()) {
+    if (name.startsWith("\\stem")) {
+      hasFreeStem = isNeutral && (voice.isPresent() || isInVoices);
+    } else if (isNeutral && voice.isPresent()) {
       throw CompileError.at(
           direction,
           "a "
@@ -236,7 +311,7 @@ final class HandDirection {
               + voice.get().getText()
               + " is not supported yet: write a \\oneVoice before it");
     }
-    if (isNeutral && isInVoices) {
+    if (isNeutral && isInVoices && !hasFreeStem) {
       String kind = name.substring(0, name.length() - "Neutral".length());
       throw CompileError.at(
           direction,
@@ -286,6 +361,7 @@ final class HandDirection {
     voice = Optional.empty();
     shift = Optional.empty();
     stem = Optional.empty();
+    hasFreeStem = false;
     slur = Optional.empty();
     tie = Optional.empty();
     phrase = Optional.empty();
@@ -380,6 +456,11 @@ final class HandDirection {
     DirectionRule.checkOmissions(omitted, grace);
     DirectionRule.checkOmissions(hiddenSigns, grace);
     colors.checkBefore(grace);
+    looks.checkBefore(grace);
+    heads.checkBeforeGrace();
+    brackets.checkBeforeGrace();
+    fingers.checkBeforeGrace();
+    switches.checkBeforeGrace();
   }
 
   /**
@@ -387,12 +468,11 @@ final class HandDirection {
    * note, which is a copy of its own
    */
   void addLook(Event event) {
-    boolean startsBeam = event.marks.startsBeam;
-    if (isAutoBeamOff && event instanceof Note) {
-      event.isHeldByBeam = isInBeam;
-      event.hasOwnFlag = !isInBeam && !startsBeam && SpanCheck.isShort(event);
-    }
+    beams.addTo(event);
     heads.addTo(event);
+    brackets.addTo(event);
+    fingers.addTo(event);
+    switches.addTo(event);
     event.beamRule = beamRule;
     event.isHidden = isHidden && (event instanceof Note || event instanceof Rest);
     event.size = DirectionRule.steps(onceSize.isPresent() ? onceSize : size);
@@ -405,6 +485,7 @@ final class HandDirection {
             : Optional.<Boolean>empty();
     colors.addBreath(last, event);
     colors.addTo(event);
+    looks.addTo(event);
     addBreathLook(event);
     event.laterOmitted.addAll(omitted.keySet());
     event.laterHidden.addAll(hiddenSigns.keySet());
@@ -413,7 +494,6 @@ final class HandDirection {
     DirectionRule.addOmissions(
         event, DirectionRule.withOnce(hiddenSigns, onceHidden), event.hiddenSigns);
     endOnce();
-    isInBeam = (isInBeam || startsBeam) && !event.marks.endsBeam;
   }
 
   /**
@@ -457,7 +537,7 @@ final class HandDirection {
     checkLook(grace);
     HandDirection own = new HandDirection(isInVoices);
     own.arpeggio = arpeggio;
-    own.isAutoBeamOff = isAutoBeamOff;
+    own.beams = beams.goOn();
     own.heads.take(heads);
     own.isHidden = isHidden;
     own.dynamics = dynamics;
@@ -466,6 +546,10 @@ final class HandDirection {
     own.hasRoomForWords = hasRoomForWords;
     own.beamRule = beamRule;
     own.colors.takeAll(colors);
+    own.looks.takeAll(looks);
+    own.brackets.take(brackets);
+    own.fingers.take(fingers);
+    own.switches.take(switches);
     List<Event> notes = new ArrayList<Event>();
     for (Event note : grace.notes) {
       ChangeGroup changes = new ChangeGroup();
@@ -473,7 +557,8 @@ final class HandDirection {
       own.addLook(copy);
       own.addArpeggio(copy, changes);
       own.addRoomForWords(copy, changes);
-      if (tie.isPresent() && copy.marks.hasTie()) {
+      boolean hasTieSide = DirectionRule.hasSide(copy.marks.sides, "Tie");
+      if (tie.isPresent() && copy.marks.hasTie() && !hasTieSide) {
         changes.sides.add(new SignSide("Tie", DirectionRule.isUp(tie.get())));
       }
       if (dots.isPresent() && copy.length.dots > 0) {
@@ -482,6 +567,9 @@ final class HandDirection {
       DirectionRule.addSlurSides(copy, changes.sides, true, phrase);
       own.addDynamicSides(copy, changes.sides);
       // The first note also has the style of the slur from all of them to their main note
+      if (grace.isSlurred && notes.isEmpty()) {
+        own.switches.addToFirst(copy);
+      }
       if (slurStyle.isPresent() && grace.isSlurred && notes.isEmpty()) {
         changes.styles.add(new SignStyle.Builder().sign("Slur").style(slurStyle.get()).build());
       }
@@ -502,8 +590,12 @@ final class HandDirection {
     newSlur = Optional.empty();
     // A rest has a place for a stem in a beam, which counts when the beam chooses its side
     boolean isRestInBeam = event instanceof Rest && SpanCheck.isShort(event);
-    if (stem.isPresent() && (event instanceof Note || isRestInBeam)) {
-      sides.add(new SignSide("Stem", DirectionRule.isUp(stem.get())));
+    boolean hasStem = event instanceof Note || isRestInBeam;
+    Optional<Boolean> beamSide = beams.side(event);
+    changes.hasFreeStem = hasFreeStem && hasStem && !beamSide.isPresent();
+    if (hasStem && (beamSide.isPresent() || stem.isPresent())) {
+      boolean isUp = beamSide.isPresent() ? beamSide.get() : DirectionRule.isUp(stem.get());
+      sides.add(new SignSide("Stem", isUp));
     }
     if (voice.isPresent()) {
       changes.isUpperVoice = Optional.of(DirectionRule.isUpperVoice(voice.get()));
@@ -527,7 +619,8 @@ final class HandDirection {
     }
     addDynamicSides(event, sides);
     // One without a ~ may still be cut into tied pieces, at a barline
-    if (tie.isPresent() && event instanceof Note) {
+    boolean hasTieSide = DirectionRule.hasSide(event.marks.sides, "Tie");
+    if (tie.isPresent() && event instanceof Note && !hasTieSide) {
       sides.add(new SignSide("Tie", DirectionRule.isUp(tie.get())));
     }
     addStyles(event, changes.styles, event instanceof Note);

@@ -311,7 +311,6 @@ public class PageDrawingTest : DrawingTest
         Assert.That(DrawPage(new WordsReader(), page, staff, Foot), Is.EqualTo(expected));
     }
 
-    // They stand at the bottom margin
     [TestCase(0, "3.36")]
     [TestCase(2, "3.36")]
     public void WordsAtTheFootStandAtTheMargin(int page, string expected)

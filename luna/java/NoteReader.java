@@ -58,7 +58,7 @@ final class NoteReader {
       }
       return placedRest(ctx, pitches.get(0), length);
     }
-    Item item = note(pitches, length, ctx.mark());
+    Item item = note(pitches, length, reader.emptyChord.with(ctx.mark()));
     item.marks.start = Optional.of(ctx.start);
     addShown(item.event.get().marks.shownAccidentals, 0, ctx.shown());
     return item;
@@ -98,7 +98,8 @@ final class NoteReader {
           ctx.shown(0), "a rest has no accidental, so leave out this " + ctx.shown(0).getText());
     }
     MarkTokenGroup tokens =
-        MarkTokenReader.marksAfterRest(ctx.mark().subList(1, ctx.mark().size()));
+        MarkTokenReader.marksAfterRest(
+            reader.emptyChord.with(ctx.mark().subList(1, ctx.mark().size())));
     tokens.start = Optional.of(ctx.start);
     return Item.event(new Rest(length, Optional.of(pitch), MarkReader.marks(tokens)), tokens);
   }
@@ -234,10 +235,11 @@ final class NoteReader {
         DrumReader.checkChordNote(note, pitches);
       }
     }
-    refuseNoteMarks(ctx.mark());
+    List<LunaParser.MarkContext> marks = reader.emptyChord.with(ctx.mark());
+    refuseNoteMarks(marks);
     Length length =
         reader.pitchReader.length(ctx.noteLength(), ctx, "<" + String.join(" ", written) + ">");
-    Item item = note(pitches, length, ctx.mark());
+    Item item = note(pitches, length, marks);
     item.isChord = true;
     item.marks.start = Optional.of(ctx.start);
     reader.lastChordMarks = item.event.get().marks;
@@ -249,6 +251,7 @@ final class NoteReader {
     item.event.get().marks.harmonics.addAll(harmonics);
     item.event.get().marks.tiedNotes.addAll(tied);
     item.marks.noteTies.addAll(ties);
+    addTieSide(item);
     item.event.get().marks.noteFingers.addAll(fingers);
     item.event.get().marks.noteStrings.addAll(strings);
     item.event.get().marks.notePlucks.addAll(plucks);
@@ -283,6 +286,23 @@ final class NoteReader {
     if (before.isPresent()) {
       item.event.get().marks.openNotesBefore.add(note);
       item.marks.noteOpenTiesBefore.add(before.get());
+    }
+  }
+
+  /** In <c^~ e^~> both ties are over the notes; one side counts for all ties of a chord */
+  private static void addTieSide(Item item) {
+    List<Token> ties = new ArrayList<Token>(item.marks.noteTies);
+    if (item.marks.tie.isPresent()) {
+      ties.add(item.marks.tie.get());
+    }
+    for (Token tie : ties) {
+      if (!MarkReader.isAbove(tie).equals(MarkReader.isAbove(ties.get(0)))) {
+        throw CompileError.at(
+            tie, "the ties of a chord are on one side: write the same ^ or _ before each ~");
+      }
+    }
+    if (!ties.isEmpty() && !item.marks.tie.isPresent()) {
+      MarkReader.addSide(item.event.get().marks.sides, "Tie", MarkReader.isAbove(ties.get(0)));
     }
   }
 
@@ -322,11 +342,12 @@ final class NoteReader {
               + inRetrograde());
     }
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.getText());
+    List<LunaParser.MarkContext> marks = reader.emptyChord.with(ctx.mark());
     if (reader.lastNotes.get().size() > 1) {
-      refuseNoteMarks(ctx.mark());
+      refuseNoteMarks(marks);
     }
     boolean isChord = reader.lastNotes.get().size() > 1;
-    Item item = note(new ArrayList<Pitch>(reader.lastNotes.get()), length, ctx.mark());
+    Item item = note(new ArrayList<Pitch>(reader.lastNotes.get()), length, marks);
     if (isChord) {
       addLastHeads(item, reader.lastNotesMarks);
     }
@@ -344,8 +365,9 @@ final class NoteReader {
               + inRetrograde());
     }
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.SAME_CHORD().getText());
-    refuseNoteMarks(ctx.mark());
-    Item item = note(new ArrayList<Pitch>(reader.lastChord.get()), length, ctx.mark());
+    List<LunaParser.MarkContext> marks = reader.emptyChord.with(ctx.mark());
+    refuseNoteMarks(marks);
+    Item item = note(new ArrayList<Pitch>(reader.lastChord.get()), length, marks);
     addLastHeads(item, reader.lastChordMarks);
     item.event.get().marks.namedNotes = reader.lastChordMarks.namedNotes;
     item.event.get().marks.namedBass = reader.lastChordMarks.namedBass;
@@ -384,6 +406,9 @@ final class NoteReader {
     if (Tree.has(mark.text()) || Tree.has(mark.tremolo()) || Tree.has(mark.slurSign())) {
       return true;
     }
+    if (Tree.has(mark.BEAM_START()) && MarkReader.isAbove(mark.start).isPresent()) {
+      return false;
+    }
     return isForGraceNotes(!Tree.has(mark.sided()) ? mark.start : mark.sided().stop);
   }
 
@@ -415,6 +440,7 @@ final class NoteReader {
       case LunaLexer.HAIRPIN_END:
       case LunaLexer.TECHNIQUE:
       case LunaLexer.ARPEGGIO:
+      case LunaLexer.TRILL_END:
         return true;
       default:
         return false;
@@ -433,7 +459,7 @@ final class NoteReader {
   /** r4 -> a quarter rest; r4\p -> the same, and what follows it is soft */
   Item rest(LunaParser.RestContext ctx) {
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.REST().getText());
-    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(ctx.mark());
+    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()));
     tokens.start = Optional.of(ctx.start);
     return Item.event(new Rest(length, Optional.<Pitch>empty(), MarkReader.marks(tokens)), tokens);
   }
@@ -444,9 +470,14 @@ final class NoteReader {
     if (Tree.has(ctx.factor)) {
       reader.isMultiplied = true;
     }
-    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(ctx.mark());
+    return skips(length, ctx.factor, skipMarks(ctx.mark()), ctx.start);
+  }
+
+  /** Those of an s, after the ones of a <> before it */
+  private MarkTokenGroup skipMarks(List<LunaParser.MarkContext> ctx) {
+    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx));
     marks.areTextsItalic = reader.staff.isPresent() && StaffReader.isDynamics(reader.staff.get());
-    return skips(length, ctx.factor, marks, ctx.start);
+    return marks;
   }
 
   /**
@@ -486,9 +517,10 @@ final class NoteReader {
    * follows as those of any note do, and only a q does not repeat a chord in it
    */
   List<Item> skipLength(LunaParser.SkipLengthContext ctx) {
+    MarkTokenGroup waiting = skipMarks(new ArrayList<LunaParser.MarkContext>());
     if (Tree.has(ctx.length())) {
       Length length = SymbolReader.written(ctx.length());
-      return skips(length, ctx.factor, new MarkTokenGroup(), ctx.start);
+      return skips(length, ctx.factor, waiting, ctx.start);
     }
     List<Item> items = new ArrayList<Item>();
     List<LunaParser.MarkContext> marks;
@@ -521,9 +553,10 @@ final class NoteReader {
     refuseSigns(marks);
     List<Item> skips = new ArrayList<Item>();
     for (Item item : items) {
-      MarkTokenGroup tokens = new MarkTokenGroup();
+      MarkTokenGroup tokens = skips.isEmpty() ? waiting : new MarkTokenGroup();
       tokens.start = Optional.of(ctx.start);
-      skips.add(Item.event(new Skip(item.event.get().length, new MarkGroup()), tokens));
+      Skip skip = new Skip(item.event.get().length, MarkReader.marks(tokens));
+      skips.add(Item.event(skip, tokens));
     }
     return skips;
   }
@@ -560,7 +593,7 @@ final class NoteReader {
       }
       reader.isMultiplied = true;
     }
-    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(ctx.mark());
+    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()));
     tokens.barRest = Optional.of(rest);
     return Item.event(new BarRest(ticks, reader.isCompressed, MarkReader.marks(tokens)), tokens);
   }

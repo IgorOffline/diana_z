@@ -58,7 +58,6 @@ public class InstrumentTest : MusicTest
             PlayedChannelsOfScore(staves), Is.EqualTo(string.Join(", ", channels)));
     }
 
-    // With too many staves, bent channels are shared only with each other
     [Test]
     public void ManyStavesWithQuarterTonesShareBentChannels()
     {
@@ -132,7 +131,6 @@ public class InstrumentTest : MusicTest
     // Small notes too, and notes tied to others stay as they are
     [TestCase(@"c'4 \transposition bes \grace d'8 c'4", "1: 60 60 58")]
     [TestCase(@"c'4~ \transposition bes c' c'", "1: 60 58")]
-    // It is for all voices
     [TestCase(@"<< { c''4 d'' } \\ { e'4 \transposition bes f' } >>", "1: 72 72 64 63")]
     // A quarter tone needs the bent channel
     [TestCase(@"\transposition beh c'4", "16: 58")]

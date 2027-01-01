@@ -75,6 +75,9 @@ final class RepeatReader {
     if (parts.isEmpty()) {
       return parts;
     }
+    if (parts.size() == 1) {
+      throw onlyForFine(parts.get(0));
+    }
     int passes = passes(ctx);
     LunaParser.InPassesContext fine = parts.get(0);
     if (fine.passes.size() != 1 || number(fine.passes.get(0)) != passes) {
@@ -260,7 +263,6 @@ final class RepeatReader {
     return Optional.of(parent.children.get(index));
   }
 
-  /** The passes of each ending in the \alternative of this \repeat; none without one */
   static List<Ending> endingPasses(LunaParser.RepeatContext repeat) {
     Optional<LunaParser.EndingsContext> found = endings(repeat);
     if (!found.isPresent()) {
@@ -411,30 +413,36 @@ final class RepeatReader {
 
   /**
    * The staves go back together, so each one that is still playing has the same repeats: a repeat
-   * sign is drawn on every staff, so every staff that is still playing must have it. Only a \new
-   * Dynamics may go without, as it is not played, unless it has a \tempo, which is; so may a staff
-   * for a part of the music, which is played with the others
+   * sign is drawn on every staff, so every staff that is still playing must have it. One without
+   * any has those of another staff already
    */
   static void checkSameRepeats(List<List<Item>> music, List<LunaParser.StaffContext> staves) {
     for (List<Item> staff : music) {
       for (Volta volta : voltas(staff)) {
         for (int other = 0; other < music.size(); other++) {
-          boolean isPlayed =
-              !StaffReader.isDynamics(staves.get(other)) || hasTempo(music.get(other));
-          if (isPlayed
-              && !PassingStaff.isOne(staves.get(other))
+          if (needsRepeats(music.get(other), staves.get(other))
               && Item.ticks(music.get(other)) > volta.start
               && !hasAsMany(music.get(other), staff, volta)) {
             throw CompileError.at(
                 volta.ctx,
                 "staff "
                     + (other + 1)
-                    + " has no such \\repeat volta at the same time: all staves of a score need the"
-                    + " same ones");
+                    + " has no such \\repeat volta at the same time: write the same ones in every"
+                    + " staff, or in only one of them, which is enough");
           }
         }
       }
     }
+  }
+
+  /**
+   * Whether a staff has the repeats of the others: only a \new Dynamics may go without, as it is
+   * not played, unless it has a \tempo, which is; so may a staff for a part of the music, which is
+   * played with the others
+   */
+  static boolean needsRepeats(List<Item> items, LunaParser.StaffContext staff) {
+    boolean isPlayed = !StaffReader.isDynamics(staff) || hasTempo(items);
+    return isPlayed && !PassingStaff.isOne(staff);
   }
 
   private static boolean hasTempo(List<Item> items) {

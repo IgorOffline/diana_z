@@ -5,7 +5,7 @@ use diana_music::{BeamPlace, Duration, HeadShape, Omission, TremoloPlace};
 
 use crate::staff::beam::{
     BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, draw_stem, extra_stem,
-    own_stem_length, tremolo_from_end,
+    own_stem_length, stem_scale, tremolo_from_end,
 };
 use crate::staff::canvas::Canvas;
 use crate::staff::event_box::is_across;
@@ -43,6 +43,7 @@ impl Engraver {
             && duration != Duration::Longa
             && scale == 1.0
             && is_whole
+            && stem_scale(event) == 1.0
             && layout.heads[0].ink == Ink::PLAIN;
         if is_one_glyph && layout.placed.beam.is_none() && tremolo_lines == 0 {
             // A single glyph has the head, the stem and the flag; a tremolo may need a longer stem
@@ -106,7 +107,8 @@ impl Engraver {
         stem: BeamedNote,
     ) -> Option<f32> {
         let middle = at.staff + lines.height() / 2.0;
-        let length = own_stem_length(stem.beams, stem.tremolo_lines) * lines.space;
+        let usual = own_stem_length(stem.beams, stem.tremolo_lines);
+        let length = stem.stem_scale * usual * lines.space;
         let end = if layout.stem_up {
             (stem.stem_y + length).max(middle)
         } else {
@@ -288,6 +290,7 @@ pub(super) fn stem(
             stem_ink,
             is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
+            stem_scale: stem_scale(event),
             place,
             event_box,
         }
@@ -308,6 +311,7 @@ pub(super) fn stem(
             stem_ink,
             is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
+            stem_scale: stem_scale(event),
             place,
             event_box,
         }

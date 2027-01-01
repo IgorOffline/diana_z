@@ -23,7 +23,6 @@ final class ChordStep {
     this.change = change;
   }
 
-  /** Names each value as it is given, so that two of one type cannot trade places */
   static final class Builder {
     private Optional<Integer> number = Optional.empty();
     private Optional<Integer> change = Optional.empty();
@@ -78,13 +77,11 @@ final class ChordStep {
     }
   }
 
-  /** How far it is above the root */
   Interval interval() {
     int steps = number - 1;
     return Interval.ofSemitones(steps, semitones(steps) + change);
   }
 
-  /** The step with this number, if any */
   static Optional<ChordStep> find(List<ChordStep> steps, int number) {
     for (ChordStep step : steps) {
       if (step.number == number) {

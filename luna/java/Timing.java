@@ -32,7 +32,6 @@ public final class Timing {
       this.isPart = isPart;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<Integer> notes = Optional.empty();
       private Optional<Integer> normal = Optional.empty();
@@ -92,7 +91,6 @@ public final class Timing {
     }
   }
 
-  /** A note value with its dots */
   public static class Length {
     /** A diana_music Duration such as Quarter */
     public final String duration;
@@ -104,7 +102,6 @@ public final class Timing {
 
     public final int parts;
 
-    /** The tuplet that it is in, if any */
     public final Optional<Tuplet> tuplet;
 
     /** The tuplet inside that one that it is in too, if any */
@@ -134,7 +131,6 @@ public final class Timing {
       this.exactTicks = exactTicks;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     static final class Builder {
       private Optional<String> duration = Optional.empty();
       private Optional<Integer> dots = Optional.empty();
@@ -337,7 +333,6 @@ public final class Timing {
       this.fastest = fastest;
     }
 
-    /** Names each value as it is given, so that two of one type cannot trade places */
     public static final class Builder {
       private Optional<List<TextPart>> words = Optional.empty();
       private Optional<Length> beat = Optional.empty();

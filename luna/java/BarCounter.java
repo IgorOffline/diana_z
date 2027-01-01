@@ -30,8 +30,12 @@ final class BarCounter {
   /** Where the music starts: 0, or later in the first bar when it has a pickup */
   final int start;
 
+  /** A pickup is not counted as a bar */
+  private final int firstNumber;
+
   BarCounter(Time first, Optional<Length> pickup) {
     times.put(0, first);
+    firstNumber = pickup.isPresent() ? 0 : 1;
     start = pickup.isPresent() ? first.barTicks() - pickup.get().ticks() : 0;
   }
 
@@ -77,11 +81,38 @@ final class BarCounter {
     return (counted - start) % time(position).barTicks();
   }
 
+  /** The number of the bar that this position is in, where the first whole one is 1 */
+  int number(int position) {
+    int counted = counted(position);
+    int number = firstNumber;
+    int last = times.firstKey();
+    for (int next : times.headMap(counted, true).tailMap(last, false).keySet()) {
+      number += barsBetween(last, next);
+      last = next;
+    }
+    number += wholeBars(last, counted);
+    return firstNumber == 0 ? Math.max(number, 1) : number;
+  }
+
+  /** How many bars there are from where one starts to where another one does */
+  private int barsBetween(int from, int to) {
+    int whole = wholeBars(from, to);
+    // The bar of a \partial ends with it, however long it is
+    return partials.subMap(from, to).isEmpty() ? whole : whole + 1;
+  }
+
+  /** How many bars are over between the start of one and this place, without that of a \partial */
+  private int wholeBars(int from, int to) {
+    Optional<Integer> partial = Optional.ofNullable(partials.ceilingKey(from));
+    boolean isBefore = partial.isPresent() && partial.get() < to;
+    int end = isBefore ? partial.get() : to;
+    return (end - from) / times.get(from).barTicks();
+  }
+
   boolean isSameBar(int position, int other) {
     return counted(position) - intoBar(position) == counted(other) - intoBar(other);
   }
 
-  /** Whether some of a cadenza is right before this position */
   boolean isAfterCadenza(int position) {
     Optional<Integer> from = Optional.ofNullable(cadenzas.lowerKey(position));
     return from.isPresent() && cadenzas.get(from.get()) >= position;

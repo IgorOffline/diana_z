@@ -24,19 +24,16 @@ pub(super) struct ColumnFront {
     /// Where its clefs, keys and time signatures start
     pub(super) signs: f32,
     pub(super) barline: Option<Edge>,
-    /// Where its notes are
     pub(super) notes: f32,
 }
 
 impl System {
-    /// Whether this staff has lines from this tick on
     pub(super) fn has_lines_from(&self, staff: usize, tick: u32) -> bool {
         !self.lines_of(staff).is_row()
             && self.looks.is_there(staff, tick)
             && self.looks.at(staff, StaffSign::Lines, tick) == Look::Shown
     }
 
-    /// The same up to this tick
     pub(super) fn has_lines_until(&self, staff: usize, tick: u32) -> bool {
         tick > 0 && self.has_lines_from(staff, tick - 1)
     }

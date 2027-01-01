@@ -42,7 +42,6 @@ impl Ending {
         false
     }
 
-    /// Whether it is the one that is written first
     pub fn is_first(&self) -> bool {
         self.plays(1)
     }
@@ -52,7 +51,6 @@ impl Ending {
         self.ranges[0].0 < self.passes
     }
 
-    /// In how many passes it is played
     pub(crate) fn count(&self) -> u32 {
         let mut count = 0;
         for &(first, last) in &self.ranges {

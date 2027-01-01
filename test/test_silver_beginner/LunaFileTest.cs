@@ -4,7 +4,6 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaFileTest : LunaTranslatorTest
 {
-    // Whole files
     [TestCase(
         "music loop { d1 }",
         """
@@ -22,7 +21,7 @@ public class LunaFileTest : LunaTranslatorTest
         "% a {\nmusic a %{ b %} { d }\nmusic a { d } %", "3:1: 'a' already defined on line 2")]
     [TestCase("%{ music a { d }", "1:1: this %{ comment never ends: close it with %}")]
     [TestCase("music a { d }\nmusic a { d }", "2:1: 'a' already defined on line 1")]
-    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score', LANGUAGE, STORE_SHAPE}")]
+    [TestCase("main", "1:1: extraneous input 'main' expecting {<EOF>, 'music', 'score', LANGUAGE, STORE_SHAPE, VARIABLE}")]
     [TestCase(
         @"score s << \new Staff { d4 r } >>",
         """
@@ -196,7 +195,10 @@ public class LunaFileTest : LunaTranslatorTest
             + @" uses \mel)")]
     [TestCase(
         @"music mel { << { c1 } \\ { e1 } >> } music x { << \mel \\ { c1 } >> }",
-        @"1:13: voices inside one of several voices are not supported (where 'x' uses \mel)")]
+        @"1:13: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
+            + @" staff: write the voices of the staff as \new Voice, and that one with"
+            + @" \voiceFour (where 'x' uses"
+            + @" \mel)")]
     [TestCase(
         "music mel { c1 }\nscore s << \\new Staff { \\mel \\time 3/4 d2 | } >>",
         "2:43: bar check failed: this | comes 2/4 into a 3/4 bar")]
@@ -268,14 +270,14 @@ public class LunaFileTest : LunaTranslatorTest
         @"music x { \tuplet 3/2 { \partial 4 c8 d e } }",
         @"1:25: a \partial goes before the \tuplet")]
     [TestCase(
-        @"music x { << { \partial 4 c4 } \\ { c4 } >> }",
-        @"1:16: a \partial goes before the << of the voices")]
+        @"music x { << { c4 \partial 4 c4 } \\ { c2 } >> }",
+        @"1:19: a \partial goes before the << of the voices, or right at their start"
+        + @" or at that of a \repeat volta 2 { } in them")]
     public void PartialBeforeTheFirstNote(string file, string expected)
     {
         Assert.That(TranslateLastBlock(file), Is.EqualTo(expected));
     }
 
-    // The modules in luna/module mean exactly what they should
     [TestCase(
         "d_major",
         "D3 Quarter, E3 Quarter, F#3 Quarter, G3 Quarter, A3 Quarter, B3 Quarter, C#4 Quarter")]

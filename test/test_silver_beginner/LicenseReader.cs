@@ -25,8 +25,6 @@ class LicenseReader
         }
     }
 
-    /// <summary>Names each value as it is given, so that two of one type cannot trade
-    /// places</summary>
     public class Builder
     {
         string? license;
@@ -132,7 +130,6 @@ class LicenseReader
         }
     }
 
-    /// <summary>Takes the next word when it is this one</summary>
     bool Next(string word)
     {
         if (words.Count == 0 || words.Peek() != word) return false;

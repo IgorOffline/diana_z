@@ -67,7 +67,6 @@ struct Timed<'a> {
     event: &'a Event,
 }
 
-/// The velocities of each event, when these instruments play them
 pub(crate) fn velocities(events: &[Event], instruments: &[InstrumentChange]) -> Vec<Struck> {
     let mut timed: Vec<Timed> = Vec::new();
     let mut of_staff: Vec<Timed> = Vec::new();
@@ -417,7 +416,6 @@ fn runs(spans: &[Span]) -> Vec<&[Span]> {
     runs
 }
 
-/// Whether the hairpin goes from `start` toward `target`
 fn leads_to(hairpin: Hairpin, start: f64, target: f64) -> bool {
     match hairpin {
         Hairpin::Crescendo => target > start,
@@ -436,7 +434,7 @@ fn turning_point(hairpin: Hairpin, start: f64, end: f64) -> f64 {
     turn.clamp(SOFTEST, LOUDEST)
 }
 
-/// From `start` to `end` over all of these hairpins: the longer one is, the more of it it gets
+/// From `start` to `end` over all of these hairpins: the longer one is, the larger its share
 fn spread(spans: &[Span], start: f64, end: f64) -> Vec<Ramp> {
     let mut total = 0;
     for span in spans {

@@ -38,7 +38,6 @@ impl TrillHead {
     }
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// The one after this event, which ends at `heads_end` with all that belongs to it; `glyph` is
     /// its accidental, if it has one; `scale` is how large its note is
@@ -79,7 +78,7 @@ impl Engraver {
         for note in notes.iter() {
             let dots_end = self.dots_end(lines, &note.placed.event, note.dots_left);
             let end = note.heads_end.max(dots_end.unwrap_or(0.0));
-            heads_end = heads_end.max(note.x + end.max(note.plucks.end));
+            heads_end = heads_end.max(note.x + end.max(note.after.end));
         }
         // The position of each one, and where it ends
         let mut placed: Vec<(i32, f32)> = Vec::new();

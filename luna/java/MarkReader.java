@@ -118,6 +118,12 @@ final class MarkReader {
       marks.slurs.add(slur.point);
     }
     marks.startsBeam = tokens.beamStart.isPresent();
+    if (tokens.beamStart.isPresent()) {
+      marks.isBeamAbove = isAbove(tokens.beamStart.get());
+    }
+    if (tokens.tie.isPresent()) {
+      addSide(marks.sides, "Tie", isAbove(tokens.tie.get()));
+    }
     marks.endsBeam = tokens.beamEnd.isPresent();
     marks.hasNoBeam = tokens.noBeam.isPresent();
     marks.startsMelisma = tokens.melismaStart.isPresent();

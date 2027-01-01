@@ -13,7 +13,6 @@ pub struct FretDiagram {
     pub fingers: DiagramFingers,
     pub dots: Vec<DiagramDot>,
     pub open: Vec<u8>,
-    /// The strings that are not played
     pub muted: Vec<u8>,
     pub barres: Vec<Barre>,
 }

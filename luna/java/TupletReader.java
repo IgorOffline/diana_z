@@ -36,7 +36,6 @@ final class TupletReader {
     this.span = written.isPresent() ? SymbolReader.written(written.get()).ticks() : total;
   }
 
-  /** Names each value as it is given, so that two of one type cannot trade places */
   static final class Builder {
     private Optional<LunaParser.TupletContext> ctx = Optional.empty();
     private Optional<Integer> notes = Optional.empty();

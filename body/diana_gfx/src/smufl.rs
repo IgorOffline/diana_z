@@ -404,7 +404,8 @@ pub const fn staff_note(duration: Duration, stem_up: bool) -> char {
 /// diamonds or shape notes at all
 pub const fn shaped_notehead(duration: Duration, shape: HeadShape) -> Option<char> {
     let glyph = match shape {
-        HeadShape::Normal => notehead(duration),
+        HeadShape::Square if matches!(duration, Duration::DoubleWhole) => NOTEHEAD_LONGA,
+        HeadShape::Normal | HeadShape::Square => notehead(duration),
         HeadShape::Cross => NOTEHEAD_CROSS,
         HeadShape::Diamond => match duration {
             Duration::Longa | Duration::DoubleWhole => NOTEHEAD_DIAMOND_DOUBLE_WHOLE,

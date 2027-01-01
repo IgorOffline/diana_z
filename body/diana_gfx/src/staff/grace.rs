@@ -5,20 +5,23 @@ mod column;
 mod note;
 
 use super::ink::Ink;
-use diana_music::{BeamGroup, BeamPlace, Event, Length, Pitch, Side, Technique};
+use diana_music::{BeamGroup, BeamPlace, Event, HeadSide, Length, Pitch, Side, Technique};
 
 use super::System;
 use super::accidental::AccidentalMemory;
-use super::arpeggio::{arpeggio, arpeggio_room, front_gaps, schleifer_heads, schleifer_room};
+use super::arpeggio::{
+    ArpeggioPlace, Front, arpeggio, front_gaps, join_arpeggios, schleifer_heads, schleifer_room,
+};
+use super::beside::{BesideGroup, place_shared_before};
 use super::canvas::Canvas;
-use super::dynamic::HairpinStyle;
 use super::event_box::{ChangeBox, SmallNote, SmallSign};
-use super::layout::{Head, Layout, Sign};
+use super::hairpin_style::HairpinStyle;
+use super::layout::{Head, HeadGroup, Layout, Sign};
 use super::line::{LineGroup, Reading};
 use super::note::{DOT_ADVANCE, DOT_GAP, Spot};
+use super::outer_mark::OuterMark;
 use super::parentheses::Parentheses;
 use super::placed::{PlacedEvent, with_signs_on};
-use super::pluck::PluckGroup;
 use super::slide::{SLIDE_ROOM, SlideEnd};
 use super::tie::TieStart;
 use crate::{Engraver, smufl};
@@ -77,7 +80,10 @@ struct GraceNote {
     /// As large as those of other notes, and so are the places of the heads and signs
     heads: Vec<Head>,
     signs: Vec<Sign>,
-    plucks: PluckGroup,
+    outside: Vec<OuterMark>,
+    /// The fingers, strings and letters in front of its accidentals, and those after its dots
+    before: BesideGroup,
+    after: BesideGroup,
     head_width: f32,
     /// How far its widest mark reaches beyond a head on each side; 0 without one
     marks_reach: f32,
@@ -85,6 +91,7 @@ struct GraceNote {
     line_end: f32,
     /// How far the heads and signs reach to the left of its column, with those of the other voices
     reach: f32,
+    arpeggio: Option<ArpeggioPlace>,
     /// How much farther to the left its arpeggio is than right in front of these
     front_gap: f32,
     /// How far all of it reaches to the left of its column
@@ -102,16 +109,27 @@ fn make_front_room(lines: LineGroup, voices: &mut [Option<GraceLayout>], column:
             notes.push(&mut voice.notes[*note]);
         }
     }
-    let mut fronts: Vec<(&[Head], &Event)> = Vec::new();
+    let mut fronts: Vec<Front> = Vec::new();
     for note in &notes {
-        fronts.push((&note.heads, &note.event));
+        fronts.push(Front {
+            heads: &note.heads,
+            event: &note.event,
+            arpeggio: ArpeggioPlace::of(&note.event, &note.heads, SCALE),
+        });
     }
+    join_arpeggios(&mut fronts);
     let gaps = front_gaps(&fronts);
-    for (note, gap) in notes.into_iter().zip(gaps) {
+    let mut arpeggios: Vec<Option<ArpeggioPlace>> = Vec::new();
+    for front in fronts {
+        arpeggios.push(front.arpeggio);
+    }
+    for ((note, gap), arpeggio) in notes.into_iter().zip(gaps).zip(arpeggios) {
+        note.arpeggio = arpeggio;
         note.front_gap = gap * lines.space;
         let mut front = schleifer_room(&note.event);
-        if let Some(shape) = note.event.arpeggio() {
-            front += arpeggio_room(shape);
+        if let Some(place) = arpeggio {
+            // In spaces as small as these notes
+            front += place.room() / SCALE;
         }
         note.room = note.reach.max(note.marks_reach);
         if front > 0.0 {
@@ -134,6 +152,7 @@ impl GraceLayout {
                 right: left + SCALE * note.head_width,
                 dynamic: note.event.dynamic(),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
+                dynamic_padding: None,
                 dynamic_ink: Ink::PLAIN,
                 hairpin: HairpinStyle::of(&note.event),
                 hairpin_ink: Ink::PLAIN,
@@ -156,7 +175,6 @@ pub(super) struct GraceRoom {
     pub(super) slide: Option<SlideEnd>,
 }
 
-/// Each of these gives None when the font has no such glyph
 impl Engraver {
     /// The heads and accidentals of these grace notes, which are all at one tick; those of voices
     /// that are as long before it share a column; [`Engraver::place_graces`] says where they go
@@ -219,17 +237,23 @@ impl Engraver {
                 };
                 let mut own = before.clone();
                 let stem_up = grace.stem_up;
-                let (heads, signs, room) =
-                    self.heads_and_signs(lines, event, reading, stem_up, &tied_in, &mut own)?;
+                let HeadGroup {
+                    heads,
+                    signs,
+                    outside,
+                    room,
+                } = self.heads_and_signs(lines, event, reading, stem_up, &tied_in, &mut own)?;
                 written.add_voice(&own, event.pitches(), &pitches);
                 pitches.extend(event.pitches());
                 let event = match sides[index] {
                     Some(side) => &with_signs_on(event, side),
                     None => event,
                 };
-                let plucks = self.grace_plucks(lines, grace, note, (event, &heads, &signs))?;
+                let after = self.grace_after(lines, grace, note, (event, &heads, &signs))?;
+                let before = self.beside(lines, event, &heads, HeadSide::Left, room)?;
+                let room = room.max(before.end);
                 let head_width = self.head_width(event)?;
-                let marks_width = self.small_marks_width(lines, event, grace.stem_up)?;
+                let marks_width = self.small_marks_width(lines, event, grace.stem_up, &outside)?;
                 let marks_reach = ((marks_width - head_width) / 2.0).max(0.0);
                 let main = match place {
                     GracePlace::InFront => placed[index].map(|placed| &placed.event),
@@ -256,14 +280,17 @@ impl Engraver {
                 }
                 grace.notes.push(GraceNote {
                     event: event.clone(),
-                    plucks,
+                    before,
+                    after,
                     length: event.length(),
                     heads,
                     signs,
+                    outside,
                     head_width,
                     marks_reach,
                     line_end,
                     reach: room,
+                    arpeggio: None,
                     front_gap: 0.0,
                     room: 0.0,
                     x: 0.0,
@@ -297,11 +324,13 @@ impl Engraver {
             front.x = left;
             reach = Some((low - SCALE * lines.space, top));
         }
-        if let Some(shape) = note.event.arpeggio() {
-            let (_, top) = arpeggio(canvas, lines, &note.heads, front, shape, SCALE);
-            let high = lines.y(at.staff, note.heads[note.heads.len() - 1].position);
+        if let Some(place) = note.arpeggio
+            && place.is_drawn
+        {
+            let (_, top) = arpeggio(canvas, lines, place, front);
+            let high = lines.y(at.staff, place.high);
             // It goes as far past the lowest head as past the highest one
-            reach = Some((low - (top - high), top));
+            reach = Some((lines.y(at.staff, place.low) - (top - high), top));
         }
         Some(reach)
     }
@@ -331,11 +360,14 @@ impl Engraver {
             signs.push(std::mem::take(&mut note.signs));
         }
         let room = self.share_signs(lines, &mut signs, left)?;
+        let mut groups: Vec<(&mut BesideGroup, &mut f32)> = Vec::new();
         for (note, signs) in notes.into_iter().zip(signs) {
             note.signs = signs;
             let around = self.parentheses_reach(lines, &note.event, &note.heads, &note.signs)?;
             note.reach = room.max(around);
+            groups.push((&mut note.before, &mut note.reach));
         }
+        place_shared_before(lines, groups);
         Some(())
     }
 
@@ -369,15 +401,15 @@ impl Engraver {
         Some(())
     }
 
-    /// The letters after the heads of the grace note at `index`, which start after its dots,
-    /// parentheses and flag
-    fn grace_plucks(
+    /// The fingers, strings and letters after the heads of the grace note at `index`, which
+    /// start after its dots, parentheses and flag
+    fn grace_after(
         &self,
         lines: LineGroup,
         grace: &GraceLayout,
         index: usize,
         (event, heads, signs): (&Event, &[Head], &[Sign]),
-    ) -> Option<PluckGroup> {
+    ) -> Option<BesideGroup> {
         let head_width = self.head_width(event)?;
         let mut end = 0.0_f32;
         for head in heads {
@@ -394,7 +426,7 @@ impl Engraver {
         {
             end = end.max(head_width + self.width(flag)?);
         }
-        self.plucks(lines, event, heads, end)
+        self.beside(lines, event, heads, HeadSide::Right, end)
     }
 
     fn grace_parentheses(&self, lines: LineGroup, note: &GraceNote) -> Option<Vec<Parentheses>> {
@@ -432,14 +464,14 @@ impl Engraver {
         if note.event.slides() {
             width = width.max(self.slide_start(lines, grace, index)? + SLIDE_ROOM * lines.space);
         }
-        Some(width.max(SCALE * note.plucks.end).max(note.line_end))
+        Some(width.max(SCALE * note.after.end).max(note.line_end))
     }
 
     /// How far after the left of its head a slide of the grace note at `index` may start: after its
     /// dots, its letters and a flag that hangs down
     fn slide_start(&self, lines: LineGroup, grace: &GraceLayout, index: usize) -> Option<f32> {
         let note = &grace.notes[index];
-        let mut end = dots_right(lines, note).max(note.plucks.end);
+        let mut end = dots_right(lines, note).max(note.after.end);
         if grace.stem_up
             && !grace.is_beamed(index)
             && let Some(flag) = smufl::flag(note.length.duration, true)
@@ -481,7 +513,22 @@ impl Engraver {
             .event
             .side(diana_music::Sign::Slur)
             .unwrap_or(usual);
-        let reach = if side == stems {
+        let is_double = grace.notes[0]
+            .event
+            .has_double_slur(diana_music::Sign::Slur);
+        let reach = if is_double {
+            let heads = match stems {
+                Side::Above => Side::Below,
+                Side::Below => Side::Above,
+            };
+            let near = self.grace_slur(canvas, lines, layout, &room.notes, at, heads)?;
+            room.around.include(near);
+            for note in &mut room.notes {
+                note.room.include(near);
+            }
+            self.grace_marks(canvas, lines, grace, at, &mut room)?;
+            self.grace_slur_at_stems(canvas, lines, layout, at, stems, room.around)?
+        } else if side == stems {
             self.grace_marks(canvas, lines, grace, at, &mut room)?;
             self.grace_slur_at_stems(canvas, lines, layout, at, side, room.around)?
         } else {
@@ -513,7 +560,7 @@ impl Engraver {
     ) -> Option<()> {
         for (note, small_note) in grace.notes.iter().zip(&mut room.notes) {
             let own = &mut small_note.room;
-            let marks = (&note.event, grace.stem_up);
+            let marks = (&note.event, grace.stem_up, &note.outside[..]);
             self.small_marks(canvas, lines, at.staff, own, marks, SCALE)?;
             room.around.include(own.low);
             room.around.include(own.high);

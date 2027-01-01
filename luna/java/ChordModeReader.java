@@ -139,6 +139,7 @@ final class ChordModeReader {
             || Tree.has(event.chordMode());
     boolean isAround =
         Tree.has(event.repeat())
+            || Tree.has(event.block())
             || Tree.has(event.relative())
             || Tree.has(event.fixed())
             || Tree.has(event.transpose())

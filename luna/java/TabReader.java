@@ -37,7 +37,6 @@ final class TabReader {
 
   private final TreeMap<Integer, Boolean> noOpenStrings = new TreeMap<Integer, Boolean>();
 
-  /** Whether there is a \tabFullNotation */
   private boolean isFull;
 
   private TabReader(Tuning tuning) {

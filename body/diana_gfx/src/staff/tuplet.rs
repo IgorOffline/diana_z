@@ -1,7 +1,7 @@
 //! The number of a tuplet, such as the 3 of a triplet, in a bracket unless a beam already
 //! shows which notes belong together
 
-use diana_music::{Side, Tuplet};
+use diana_music::{Side, Tuplet, TupletBracket};
 
 use super::System;
 use super::canvas::Canvas;
@@ -75,7 +75,7 @@ impl Engraver {
         }
         let is_across = is_across(notes);
         let has_number = !notes[0].omits_tuplet_number;
-        let has_bracket = !notes[0].omits_tuplet_bracket && !has_own_beam(notes);
+        let has_bracket = !notes[0].omits_tuplet_bracket && is_in_bracket(notes);
         if !has_number && !has_bracket {
             return Some(());
         }
@@ -221,6 +221,25 @@ fn beam_end(note: &EventBox) -> f32 {
     } else {
         note.high
     }
+}
+
+fn is_in_bracket(notes: &[EventBox]) -> bool {
+    match notes[0].tuplet_bracket {
+        TupletBracket::Usual => !has_own_beam(notes),
+        TupletBracket::Never => false,
+        TupletBracket::Always => true,
+        TupletBracket::WithoutBeam => !are_under_one_beam(notes),
+    }
+}
+
+fn are_under_one_beam(notes: &[EventBox]) -> bool {
+    for (index, note) in notes.iter().enumerate() {
+        match note.beam {
+            Some(role) if index == 0 || !role.first => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 fn has_own_beam(notes: &[EventBox]) -> bool {
