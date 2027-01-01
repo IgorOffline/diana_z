@@ -107,10 +107,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         @"<< { c4 } \\ { e4~ } >> e4",
         "1:28: this ~ ties to nothing: a note of the same pitch must follow")]
     [TestCase(
-        @"<< { << { c4 } \\ { e4 } >> } \\ { e4 } >>",
-        @"1:16: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
-            + @" staff: write the voices of the staff as \new Voice, and that one with \voiceFour")]
-    [TestCase(
         @"<< { \partial 2 c2 } \\ { \partial 4 e2 } >>",
         @"1:37: another voice has another \partial, on line 1: it is for all of them, so one is"
             + @" enough")]
@@ -373,7 +369,7 @@ public class LunaVoiceTest : LunaTranslatorTest
         @"1:38: another \clef starts at the same time, on line 1: a staff has one at a time")]
     [TestCase(
         @"<< { c'2 \clef alto } \\ { e \clef tenor } >> r2",
-        @"1:40: another \clef starts at the same time, on line 1: a staff has one at a time")]
+        "C4 Half with {E3 Half}, - Half in Tenor")]
     [TestCase(
         @"<< { c'2 } \\ { e \clef tenor } >>",
         @"1:29: nothing is played after this \clef: a note or rest must follow")]
@@ -517,17 +513,17 @@ public class LunaVoiceTest : LunaTranslatorTest
         "1:29: this beam never ends: a later note needs a ], like d8[ e]")]
     [TestCase(
         @"<< { c'4 } \\ { e8 f] } >> r2.",
-        "1:31: this ] ends no beam: an earlier note needs a [, like d8[ e]")]
+        "C4 Quarter with {E3 Eighth, F3 Eighth}, - Half.")]
     [TestCase(
         @"<< { c'4 } \\ { e8[ f\noBeam] } >> r2.",
         @"1:32: a note under a beam cannot have a \noBeam")]
     [TestCase(
         @"c'8[ << { d'8] } \\ { e } >> r2.",
         "1:14: a beam cannot go into or out of the voices of a << >>")]
-    // The second voice goes by the bars of the staff
+    // A beam may go on over a barline
     [TestCase(
         @"r2.. << { c'8 d' } \\ { e[ f] } >> r2..",
-        "1:36: this beam crosses a barline: it must stay within one 4/4 bar")]
+        "- Half.., C4 Eighth with {E3 Eighth [, F3 Eighth ]}, D4 Eighth, - Half..")]
     public void BeamsSetByHandInSeveralVoices(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

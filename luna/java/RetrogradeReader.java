@@ -56,7 +56,7 @@ final class RetrogradeReader {
     checkNoneTwice(events, ctx);
     // Before they are turned around, so that an error is about what is written
     SpanCheck.checkLines(events);
-    SpanCheck.checkBeams(events, Optional.<BarCounter>empty(), 0);
+    SpanCheck.checkBeams(events);
     LineCheck.checkSlurs(events);
     checkPedal(events, "\\sustainOn", "\\sustainOff");
     checkPedal(events, "\\sostenutoOn", "\\sostenutoOff");

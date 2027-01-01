@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -68,21 +69,23 @@ final class VoiceReader {
   }
 
   /**
-   * Each \oneVoice is right after voices of which the first one goes on, and they all have one; a |
-   * may be between. Outside of several voices it may also end a \voiceTwo
+   * Each \oneVoice is right after voices of which the first one goes on, and some of them need one;
+   * a | may be between. Outside of several voices it may also end a \voiceTwo
    *
    * @param isInVoices whether these events are in one of several voices
+   * @param needOneVoice those that cannot be without one, as ItemReader.java says
    */
-  static void checkOneVoice(List<LunaParser.EventContext> events, boolean isInVoices) {
+  static void checkOneVoice(
+      List<LunaParser.EventContext> events,
+      boolean isInVoices,
+      Set<LunaParser.VoicesContext> needOneVoice) {
     Optional<LunaParser.EventContext> open = Optional.empty();
     for (LunaParser.EventContext event : events) {
       if (Tree.has(event.barCheck())) {
         continue;
       }
       if (!Tree.has(event.oneVoice())) {
-        if (open.isPresent()) {
-          throw noOneVoice(open.get());
-        }
+        checkIsOver(open, needOneVoice);
       } else if (!open.isPresent() && isInVoices) {
         throw CompileError.at(
             event,
@@ -91,8 +94,13 @@ final class VoiceReader {
       }
       open = isSameVoice(event) ? Optional.of(event) : Optional.<LunaParser.EventContext>empty();
     }
-    if (open.isPresent()) {
-      throw noOneVoice(open.get());
+    checkIsOver(open, needOneVoice);
+  }
+
+  private static void checkIsOver(
+      Optional<LunaParser.EventContext> voices, Set<LunaParser.VoicesContext> needOneVoice) {
+    if (voices.isPresent() && needOneVoice.contains(voices.get().voices())) {
+      throw noOneVoice(voices.get());
     }
   }
 

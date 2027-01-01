@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import luna.Music.BarRest;
 import luna.Music.Event;
 import luna.Music.Grace;
 import org.antlr.v4.runtime.CommonToken;
@@ -24,6 +25,8 @@ final class SignLook {
   static final String OFFSET = "extra-offset";
   static final String ALIGNMENT = "self-alignment-X";
   static final String SYMBOLS = "break-align-symbols";
+  static final String VISIBILITY = "break-visibility";
+  static final String DIRECTION = "direction";
 
   private static final String STYLE = "style";
   private static final String WORDS_LINE = "TextSpanner.style";
@@ -36,6 +39,8 @@ final class SignLook {
   private static final String FINGER_PADDING = "Fingering.padding";
   private static final String SCRIPT_PRIORITY = "Script.script-priority";
   private static final String STEM_LENGTH = "Stem.length-fraction";
+  private static final String TUPLET_TEXT = "TupletNumber.text";
+  private static final String BAR_REST_LINE = "MultiMeasureRest.staff-position";
 
   /** In front of those that can be for all voices of a staff */
   private static final String STAFF = "Staff.";
@@ -66,6 +71,16 @@ final class SignLook {
   /** #2.5, in spaces between staff lines */
   private static final Pattern DISTANCE = Pattern.compile("#" + NUMBER);
 
+  /** Whether a mark is at the end of a line, in the middle of it, and at the start of it */
+  private static final Pattern LAST_LINE =
+      Pattern.compile("#begin-of-line-invisible|##\\(\\s*#t\\s+#t\\s+#f\\s*\\)");
+
+  private static final Pattern BOTH_LINES =
+      Pattern.compile("#all-visible|##\\(\\s*#t\\s+#t\\s+#t\\s*\\)");
+
+  private static final Pattern NEXT_LINE =
+      Pattern.compile("#end-of-line-invisible|##\\(\\s*#f\\s+#t\\s+#t\\s*\\)");
+
   /** Farther than any page is wide */
   private static final double MOST = 1000;
 
@@ -88,6 +103,8 @@ final class SignLook {
         || isOther
         || canBeForStaff
         || name.equals(STEM_LENGTH)
+        || name.equals(TUPLET_TEXT)
+        || name.equals(BAR_REST_LINE)
         || property.equals(OFFSET) && MOVED.contains(sign);
   }
 
@@ -114,9 +131,8 @@ final class SignLook {
   }
 
   static boolean isForMark(String sign, String property) {
-    boolean isPlace =
-        property.equals(OFFSET) || property.equals(ALIGNMENT) || property.equals(SYMBOLS);
-    return sign.equals(MARK) && isPlace;
+    return sign.equals(MARK)
+        && Arrays.asList(OFFSET, ALIGNMENT, SYMBOLS, VISIBILITY, DIRECTION).contains(property);
   }
 
   void takeAll(SignLook other) {
@@ -194,6 +210,12 @@ final class SignLook {
         if (DirectionRule.canHave(event, "Stem")) {
           event.stemLength = padding(direction);
         }
+      } else if (one.getKey().equals(TUPLET_TEXT)) {
+        addTupletText(event, direction);
+      } else if (one.getKey().equals(BAR_REST_LINE)) {
+        if (event instanceof BarRest) {
+          event.restPlace = Optional.of(Integer.valueOf(restLine(direction)));
+        }
       } else if (one.getKey().endsWith(FINGER_PADDING)) {
         if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Fingering")) {
           event.fingerPadding = Optional.of(padding(direction));
@@ -222,6 +244,34 @@ final class SignLook {
         }
       }
     }
+  }
+
+  /** Without any words a tuplet has no number, and its own number is the same as without them */
+  private static void addTupletText(Event event, Token direction) {
+    if (!event.length.tuplet.isPresent()) {
+      return;
+    }
+    String words = words(direction);
+    String number = Integer.toString(event.length.tuplet.get().notes);
+    if (words.isEmpty() && !event.omissions.contains("TupletNumber")) {
+      event.omissions.add("TupletNumber");
+    }
+    if (!words.isEmpty() && !words.equals(number)) {
+      throw CompileError.at(
+          direction,
+          "the text of a tuplet can only be its own number, which is "
+              + number
+              + " here, or \"\" for none");
+    }
+  }
+
+  private static String words(Token direction) {
+    String value = DirectionRule.value(direction).replaceFirst("^#", "");
+    return value.substring(1, value.length() - 1);
+  }
+
+  private static String restLine(Token direction) {
+    return DirectionRule.value(direction).replaceFirst("^#\\+?", "");
   }
 
   private static boolean isStemLength(long length) {
@@ -276,6 +326,25 @@ final class SignLook {
           "this padding is how far words are from the staff at least, in spaces between staff"
               + " lines, as in \\override TextScript.padding = #2, and at most 100 of them");
     }
+    if (name.equals(TUPLET_TEXT) && !value.matches("#?\"[^\"]*\"")) {
+      throw CompileError.at(
+          token,
+          "the text of a tuplet is between quotes, as in \\override TupletNumber.text = \"\" for"
+              + " no number");
+    }
+    if (name.equals(BAR_REST_LINE) && !value.matches("#[-+]?[0-9]{1,2}")) {
+      throw CompileError.at(
+          token,
+          "the staff-position of an R counts lines and the spaces between them from the middle of"
+              + " the staff up, as in \\override MultiMeasureRest.staff-position = #4, and at most"
+              + " 99 of them");
+    }
+    if (name.equals(MARK + "." + DIRECTION) && !value.matches("#UP|#DOWN|#1|#-1")) {
+      throw CompileError.at(
+          token,
+          "a mark is over the staves with #UP, or under them with #DOWN, as in \\once \\override"
+              + " Score.RehearsalMark.direction = #DOWN");
+    }
     if (name.equals(STEM_LENGTH) && (!isDistance(value) || !isStemLength(padding(token)))) {
       throw CompileError.at(
           token,
@@ -327,6 +396,15 @@ final class SignLook {
               + name
               + " = #'(time-signature): other signs are not supported yet");
     }
+    if (name.endsWith("." + VISIBILITY) && !isLine(value)) {
+      throw CompileError.at(
+          token,
+          "a rehearsal mark between two lines is at the start of the second one with"
+              + " #end-of-line-invisible, at the end of the first one with"
+              + " #begin-of-line-invisible, or at both with #all-visible, as in \\override "
+              + name
+              + " = #begin-of-line-invisible");
+    }
     if (name.endsWith("." + ALIGNMENT) && !isAlignment(value)) {
       throw CompileError.at(
           token,
@@ -360,8 +438,14 @@ final class SignLook {
     return value.equals("#'dashed-line") || value.equals("#'line") || value.equals("#'none");
   }
 
-  private static boolean isAlignment(String value) {
+  static boolean isAlignment(String value) {
     return isStart(value) || isEnd(value) || isMiddle(value);
+  }
+
+  private static boolean isLine(String value) {
+    return LAST_LINE.matcher(value).matches()
+        || BOTH_LINES.matcher(value).matches()
+        || NEXT_LINE.matcher(value).matches();
   }
 
   private static boolean isStart(String value) {
@@ -389,12 +473,21 @@ final class SignLook {
   }
 
   /** On which side of its barline a mark is; empty over the middle of it */
-  static Optional<String> side(Token direction) {
+  static String side(Token direction) {
     String value = DirectionRule.value(direction);
     if (isMiddle(value)) {
-      return Optional.empty();
+      return "Middle";
     }
-    return Optional.of(isStart(value) ? "Right" : "Left");
+    return isStart(value) ? "Right" : "Left";
+  }
+
+  /** The MarkLine of diana_music for a mark with this visibility; empty for the usual one */
+  static Optional<String> line(Token direction) {
+    String value = DirectionRule.value(direction);
+    if (LAST_LINE.matcher(value).matches()) {
+      return Optional.of("Last");
+    }
+    return BOTH_LINES.matcher(value).matches() ? Optional.of("Both") : Optional.<String>empty();
   }
 
   /** The TimeMark of diana_music for this \override of its alignment, if any */

@@ -120,8 +120,13 @@ final class LyricsReader {
     // Whether the last one was a skip or a |, which no line comes after
     boolean isAfterSkip = false;
     Optional<LunaParser.VerseNumberContext> number = Optional.empty();
+    SyllablePlace side = new SyllablePlace();
     SyllableList syllables = new SyllableList(line.syllable());
     for (LunaParser.SyllableContext syllable : syllables.all) {
+      if (Tree.has(syllable.SYLLABLE_PLACE())) {
+        side.change(syllable.start);
+        continue;
+      }
       if (Tree.has(syllable.verseNumber())) {
         number = Optional.ofNullable(syllable.verseNumber());
         continue;
@@ -167,10 +172,12 @@ final class LyricsReader {
       lineAfter = Optional.empty();
       if (!isAfterSkip) {
         Syllable sung = new Syllable(verse, parts(syllable));
+        side.addTo(sung);
         event.syllables.add(sung);
         last = Optional.of(sung);
         hyphen = Optional.empty();
       }
+      side.endOnce(syllable);
       Length lasts =
           Tree.has(syllable.SYLLABLE_SKIP())
               ? SyllableList.length(syllable, Optional.<Length>empty())
@@ -309,7 +316,12 @@ final class LyricsReader {
     Optional<Token> lastLine = Optional.empty();
     Optional<Token> hyphen = Optional.empty();
     Optional<LunaParser.VerseNumberContext> number = Optional.empty();
+    SyllablePlace side = new SyllablePlace();
     for (LunaParser.SyllableContext syllable : new SyllableList(written).all) {
+      if (Tree.has(syllable.SYLLABLE_PLACE())) {
+        side.change(syllable.start);
+        continue;
+      }
       Token token = syllable.start;
       if (Tree.has(syllable.verseNumber())) {
         number = Optional.ofNullable(syllable.verseNumber());
@@ -350,11 +362,14 @@ final class LyricsReader {
       lastLine = Optional.empty();
       isAfterSkip = SyllableList.isSkip(syllable);
       if (isAfterSkip) {
+        side.endOnce(syllable);
         syllables.add(Optional.<Syllable>empty());
         continue;
       }
       hyphen = Optional.empty();
       last = Optional.of(new Syllable(verse, parts(syllable)));
+      side.addTo(last.get());
+      side.endOnce(syllable);
       syllables.add(last);
     }
     checkEnd(number, hyphen);
@@ -365,25 +380,23 @@ final class LyricsReader {
       Syllable syllable = syllables.get(i).get();
       int place = places.get(i);
       singer.shownAt.get(place).syllables.add(syllable);
-      if ("Extender".equals(syllable.end) && !hold(verse, singer, place, sung, places, syllables)) {
-        // As nothing holds it on, there is no line to draw
-        syllable.end = "Plain";
+      if ("Extender".equals(syllable.end)) {
+        hold(verse, singer, place, sung, places, syllables);
       }
     }
   }
 
   /**
    * Marks the notes after the one at `place` that its syllable is held over: those that are sung to
-   * no syllable of their own, or to a _; returns whether there is one
+   * no syllable of their own, or to a _; without any the line after it is only short
    */
-  private static boolean hold(
+  private static void hold(
       int verse,
       Singer singer,
       int place,
       List<Integer> sung,
       List<Integer> places,
       List<Optional<Syllable>> syllables) {
-    boolean isHeld = false;
     // The rests since the last note that holds it on: the line goes on under them to a later one
     List<Event> rests = new ArrayList<Event>();
     for (int i = place + 1; i < singer.events.size(); i++) {
@@ -407,9 +420,7 @@ final class LyricsReader {
         held.heldVerses.add(verse);
       }
       rests.clear();
-      isHeld = true;
     }
-    return isHeld;
   }
 
   /** "a_b" is a b, quotes keep what is between them, and a \markup may have styles */

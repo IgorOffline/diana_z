@@ -9,14 +9,16 @@ use diana_music::{
     Clef, Event, Key, Meter, Omission, Pitch, Side, Sign, beam_groups_from, beam_places,
 };
 
-use super::beam::BeamRole;
+use super::beam::{BeamRole, beams_between};
 use super::line::{PlaceOnLines, Reading, staff_position};
 use super::place::STAFF_DISTANCE;
 use super::slur::{OpenSlur, SlurName, ends_at_one_of};
+use super::stem_side::has_stems_up;
 
-/// The beams of a group on two staves are between them when its nearest notes there are at least
-/// this many staff positions apart
+/// The beams of a group are between its high notes and its low ones when these are at least this
+/// many staff positions apart, and this many more for each beam after the first
 const LEAST_GAP: i32 = 14;
+const GAP_PER_BEAM: i32 = 2;
 
 /// A part's events by the tick they start on, where 0 is the start of the first bar,
 /// even when only the end of that bar is there, as a pickup
@@ -142,6 +144,10 @@ impl Placed {
             events: BTreeMap::new(),
             end: meter.start(),
         };
+        // Beams may be open at the end of the music, which is the end of this voice
+        if let Some(last) = run.events.pop() {
+            run.events.push(last.with_voice_end());
+        }
         placed.add(&run, meter, barlines, middle);
         placed
     }
@@ -256,10 +262,13 @@ impl Placed {
 /// that voice, unless the music says where they are; so are the fingers of a chord, which would be
 /// on both sides of it otherwise, in the way of the other voices
 pub(super) fn with_signs_on(event: &Event, side: Side) -> Event {
-    let mut signs = vec![Sign::Slur, Sign::Tie, Sign::Fermata, Sign::Bow];
+    let mut signs = vec![Sign::Slur, Sign::Fermata, Sign::Bow];
     signs.extend([Sign::Phrase, Sign::TrillLine, Sign::Accidental]);
     if !event.has_free_stem() {
         signs.push(Sign::Stem);
+    }
+    if !event.has_free_ties() {
+        signs.push(Sign::Tie);
     }
     signs.extend(event.slur_starts());
     for &articulation in event.articulations() {
@@ -414,21 +423,33 @@ fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Op
     for (group, places) in groups.iter().zip(places) {
         roles.resize(group.start, None);
         let notes = group.start..group.end;
-        let most_go_up = has_stems_up(&part[notes.clone()], &run.readings[notes.clone()], middle);
-        let gap = gap_between_staves(run, notes);
+        let stems_up = stems_of_group(run, notes, middle);
         for index in group.start..group.end {
-            let stem_up = match (part[index].side(Sign::Stem), gap) {
-                (Some(side), _) => side == Side::Above,
-                (None, Some(gap)) => run.reach(index, middle).0 < gap,
-                (None, None) => most_go_up,
-            };
+            let stem_up = stems_up[index - group.start];
             let first = index == group.start;
             let last = index == group.end - 1;
+            let place = places[index - group.start];
+            let mut beams_before = 0;
+            if !first {
+                let place_before = places[index - group.start - 1];
+                beams_before = beams_between(&part[index - 1], &part[index], place_before);
+            }
+            let mut beams_after = 0;
+            if !last {
+                beams_after = beams_between(&part[index], &part[index + 1], place);
+            }
             roles.push(Some(BeamRole {
                 stem_up,
                 first,
                 last,
-                place: places[index - group.start],
+                beams_before,
+                beams_after,
+                place,
+                turns_after: stem_up
+                    && !last
+                    && !stems_up[index + 1 - group.start]
+                    && !part[index].is_rest()
+                    && !part[index + 1].is_rest(),
             }));
         }
     }
@@ -436,23 +457,36 @@ fn beam_roles(run: &Run, meter: &Meter, barlines: &[u32], middle: i32) -> Vec<Op
     roles
 }
 
+/// For each event of a beamed group, whether its stem goes up
+fn stems_of_group(run: &Run, group: Range<usize>, middle: i32) -> Vec<bool> {
+    let events = &run.events[group.clone()];
+    let most_go_up = has_stems_up(events, &run.readings[group.clone()], middle);
+    let gap = gap_for_beams(run, group.clone());
+    let mut stems_up: Vec<bool> = Vec::new();
+    for (index, event) in group.zip(events) {
+        stems_up.push(match (event.side(Sign::Stem), gap) {
+            (Some(side), _) => side == Side::Above,
+            (None, Some(gap)) => run.reach(index, middle).0 < gap,
+            (None, None) => most_go_up,
+        });
+    }
+    stems_up
+}
+
 /// The middle of the gap that the beams of this group go into, in staff positions of the top
-/// staff; None when all of it is on one staff, when its notes are too near to each other, or when
-/// the music itself has a stem that goes away from the gap
-fn gap_between_staves(run: &Run, group: Range<usize>) -> Option<i32> {
-    let mut is_across = false;
+/// staff; None when its notes are too near to each other, or when the music itself has a stem that
+/// goes away from the gap
+fn gap_for_beams(run: &Run, group: Range<usize>) -> Option<i32> {
+    let mut beams = 1;
     let mut reaches: Vec<(i32, i32)> = Vec::new();
     for index in group.clone() {
-        is_across |= run.staves[index] != run.staves[group.start];
+        beams = beams.max(run.events[index].length().duration.beams() as i32);
         if !run.events[index].is_rest() {
             reaches.push(run.reach(index, 0));
         }
     }
-    if !is_across {
-        return None;
-    }
     reaches.sort();
-    let mut widest = LEAST_GAP - 1;
+    let mut widest = LEAST_GAP + (beams - 1) * GAP_PER_BEAM - 1;
     let mut middle: Option<i32> = None;
     let mut high = reaches[0].1;
     for (next_low, next_high) in reaches {
@@ -544,65 +578,4 @@ fn slur_sides(run: &Run, roles: &[Option<BeamRole>], middle: i32, sign: Sign) ->
         }
     }
     sides
-}
-
-/// Whether the stems of a beamed group, or of one note or chord, go up: the note farthest from the
-/// middle line decides, so that the stems stay on the staff
-///
-/// When it is as far above as another one is below, most stems go where they would without a beam;
-/// a rest under the beam counts as one that goes down. When that is equal too, the side whose
-/// notes are farther away in all decides, and at last they go down, as for a note on the middle
-/// line; `readings` says how the notes of each event are written
-///
-/// When the music says where some of the stems go, only the last three count, for the others
-///
-/// Where only the rhythm counts all notes are on the middle, and there the stems go up
-pub(super) fn has_stems_up(events: &[Event], readings: &[Reading], middle: i32) -> bool {
-    let mut up = StemSide::default();
-    let mut down = StemSide::default();
-    let mut is_set = false;
-    let mut is_rhythmic = false;
-    for (event, &reading) in events.iter().zip(readings) {
-        if event.is_skip() {
-            continue;
-        }
-        let mut below = 0;
-        let mut above = 0;
-        is_rhythmic |= reading.is_rhythmic();
-        for &pitch in event.pitches() {
-            let step = staff_position(reading, pitch) - middle;
-            below = below.max(-step);
-            above = above.max(step);
-        }
-        up.farthest = up.farthest.max(below);
-        down.farthest = down.farthest.max(above);
-        let goes_up = match event.side(Sign::Stem) {
-            Some(side) => side == Side::Above,
-            None => below > above || reading.is_rhythmic(),
-        };
-        is_set |= event.side(Sign::Stem).is_some();
-        if goes_up {
-            up.stems += 1;
-            up.distance += below;
-        } else {
-            down.stems += 1;
-            down.distance += above;
-        }
-    }
-    if is_set {
-        up.farthest = 0;
-        down.farthest = 0;
-    }
-    up > down || is_rhythmic && up == down
-}
-
-/// What speaks for stems up or for stems down, the most important first
-#[derive(Default, PartialEq, PartialOrd)]
-struct StemSide {
-    /// How far the farthest note is on the other side of the middle line
-    farthest: i32,
-    /// How many notes and chords would have such a stem without a beam
-    stems: i32,
-    /// How far the farthest notes of those are from the middle line, together
-    distance: i32,
 }

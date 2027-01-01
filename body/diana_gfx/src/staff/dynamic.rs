@@ -9,6 +9,7 @@ use super::System;
 use super::canvas::{Canvas, Wedge};
 use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
 use super::hairpin_room::HAIRPIN_GAP;
+use super::hairpin_room::WORD_SCALE;
 use super::hairpin_style::HairpinStyle;
 use super::line::LineGroup;
 use super::text::text;
@@ -490,7 +491,8 @@ impl Engraver {
             let mut x = dashed.from_x;
             if let Some(word) = dashed.word {
                 let font = self.fonts.italic_text.as_ref();
-                text(canvas, font, word.text(), x, y, dashed.scale * space)?;
+                let letters = dashed.scale * WORD_SCALE * space;
+                text(canvas, font, word.text(), x, y, letters)?;
                 x = dashed.word_end + DASH_GAP * space;
             }
             let middle = y + HAIRPIN_MIDDLE * space;

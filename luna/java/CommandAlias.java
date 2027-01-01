@@ -22,7 +22,7 @@ final class CommandAlias {
   private static final Pattern OVERRIDE =
       Pattern.compile(
           "(\\\\once\\s+)?\\\\(override|revert)\\s+([a-zA-Z.]+)(?:\\.|\\s+#')([a-zA-Z\\-]+)"
-              + "(?:\\s*=\\s*(#[\\s\\S]*))?");
+              + "(?:\\s*=\\s*((?:#|\")[\\s\\S]*))?");
 
   private static final Pattern SWITCH =
       Pattern.compile("\\\\set\\s+(?:([a-zA-Z]+)\\s*\\.\\s*)?([a-zA-Z]+)\\s*=\\s*##([tf])");
@@ -74,7 +74,7 @@ final class CommandAlias {
       if (token.getType() == LunaLexer.HASH_STRING) {
         CommonToken string = (CommonToken) token;
         string.setType(LunaLexer.STRING);
-        string.setText(token.getText().substring(1));
+        string.setText(token.getText().substring(token.getText().indexOf('"')));
       } else if (token.getType() == LunaLexer.SET_SWITCH) {
         replaceSwitch((CommonToken) token);
       } else if (token.getType() == LunaLexer.OVERRIDE) {
@@ -194,16 +194,6 @@ final class CommandAlias {
     Optional<String> command = command(sign, property, value);
     if (!command.isPresent()) {
       return;
-    }
-    if (isOnce && property.equals("direction")) {
-      String name = SIDES.get(sign);
-      throw CompileError.at(
-          token,
-          "a \\once is not supported for a side: write "
-              + command.get()
-              + " before the note and "
-              + name
-              + "Neutral after it");
     }
     String text = (isOnce ? "\\once " : "") + command.get();
     token.setType(VariableTable.typeInMusic(text));

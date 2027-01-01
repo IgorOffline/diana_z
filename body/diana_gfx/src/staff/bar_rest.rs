@@ -1,5 +1,7 @@
 //! Rests for whole bars, and those for many bars in one, with their number over it
 
+use std::collections::BTreeMap;
+
 use diana_music::{Bar, Duration, Event};
 
 use super::canvas::Canvas;
@@ -24,6 +26,10 @@ const LINE_TO_BARLINE: f32 = 1.0;
 const LINE_THICKNESS: f32 = 0.66;
 const END_THICKNESS: f32 = 0.2;
 const END_HEIGHT: f32 = 2.0;
+/// The room of a bar without notes for each of the shortest notes that it could have
+const ROOM_PER_SHORTEST: f32 = 0.97;
+/// How much of that the rest itself has, with what is around it
+const REST_ROOM: f32 = 2.5;
 
 /// Makes one bar of all bars of a rest, where the music asks for that and every staff rests in the
 /// same way: whatever a staff has at the start of a bar, or a barline, keeps it apart
@@ -89,6 +95,64 @@ fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
         }
     }
     is_compressed
+}
+
+/// How much room a bar without notes has after its rest, in staff spaces: as much as if it had the
+/// short notes that are `shortest` in most of the other bars, when they are shorter than eighths
+pub(super) fn empty_bar_gap(bar: Bar, shortest: u32) -> f32 {
+    if shortest >= Duration::Eighth.ticks() {
+        return 0.0;
+    }
+    (bar.end - bar.start) as f32 / shortest as f32 * ROOM_PER_SHORTEST - REST_ROOM
+}
+
+/// Whether there is nothing but rests for the whole bar in this one
+pub(super) fn is_only_rests(parts: &[Part], bar: Bar) -> bool {
+    let mut has_rest = false;
+    for part in parts {
+        for voice in &part.voices {
+            for placed in voice.placed.events.range(bar.start..bar.end) {
+                let event = &placed.1.event;
+                if !event.fills_bar() || event.bar_count() > 1 {
+                    return false;
+                }
+                has_rest = true;
+            }
+        }
+    }
+    has_rest
+}
+
+/// The length in ticks that is the shortest note or rest in the most bars; that of a quarter when
+/// there are none
+pub(super) fn usual_shortest(parts: &[Part], bars: &[Bar]) -> u32 {
+    let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
+    for bar in bars {
+        let mut shortest: Option<u32> = None;
+        for part in parts {
+            for voice in &part.voices {
+                for placed in voice.placed.events.range(bar.start..bar.end) {
+                    let event = &placed.1.event;
+                    if !event.fills_bar() {
+                        let ticks = event.ticks().max(1);
+                        shortest = Some(shortest.map_or(ticks, |other| other.min(ticks)));
+                    }
+                }
+            }
+        }
+        if let Some(shortest) = shortest {
+            *counts.entry(shortest).or_insert(0) += 1;
+        }
+    }
+    let mut usual = Duration::Quarter.ticks();
+    let mut most = 0;
+    for (ticks, count) in counts {
+        if count > most {
+            most = count;
+            usual = ticks;
+        }
+    }
+    usual
 }
 
 impl Engraver {

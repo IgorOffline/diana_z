@@ -56,14 +56,8 @@ public partial class LunaSignTest
             + " before them")]
     [TestCase(
         @"\once c4",
-        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
-            + @" \once \tiny c4 or \once"
-            + @" \omit Stem c4")]
-    [TestCase(
-        @"\once \stemUp c4",
-        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
-            + @" \once \tiny c4 or \once"
-            + @" \omit Stem c4")]
+        @"1:11: a \once is only for a size, a color, a side, an \omit or a \hide, as in"
+            + @" \once \tiny c4, \once \stemUp c4 or \once \omit Stem c4")]
     public void SizesOfNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

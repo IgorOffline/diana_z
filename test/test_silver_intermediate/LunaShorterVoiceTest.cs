@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 
 namespace Diana.Test;
@@ -50,6 +51,11 @@ public class LunaShorterVoiceTest : LunaTranslatorTest
     private void CheckSame(string one, string other)
     {
         string[] both = TranslateTwo(one, other);
+        // Where each voice ends is not the same: a beam does not go on into the silence after it
+        for (int i = 0; i < both.Length; i++)
+        {
+            both[i] = Regex.Replace(both[i], @"\s*\.with_voice_end\(\)", "");
+        }
         Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("Event::"));
     }
 

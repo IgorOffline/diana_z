@@ -127,6 +127,7 @@ final class SyllableList {
     return Tree.has(syllable.HYPHEN())
         || Tree.has(syllable.EXTENDER())
         || Tree.has(syllable.verseNumber())
+        || Tree.has(syllable.SYLLABLE_PLACE())
         || Tree.has(syllable.LYRICS_BAR_CHECK())
         || Tree.has(syllable.SYLLABLE_SKIP());
   }

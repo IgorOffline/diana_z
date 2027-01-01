@@ -90,9 +90,12 @@ public partial class LunaSignTest
 
     private const string OtherCommands =
         @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight,"
-        + @" \normal-text, \upright, \smallCaps, \tiny, \small, \normalsize, \large, \huge, \smaller, \larger,"
+        + @" \normal-text, \upright, \smallCaps, \teeny, \tiny, \small, \normalsize,"
+        + @" \large, \huge, \smaller, \larger,"
         + @" \fontsize #3, \super, \sub, \underline, \with-color ""red"", \box, \rounded-box,"
-        + @" \circle, \parenthesize, \center-align, \line, \concat, \column, \left-column, \center-column or"
+        + @" \circle, \parenthesize, \left-align, \center-align, \right-align, \halign #-1,"
+        + @" \hspace #3, \raise #1, \lower #1, \translate #'(1 . 2), \line, \concat, \column,"
+        + @" \left-column, \center-column or"
         + @" \right-column, or signs such as \sharp, \flat, \note { 4. } #1 and"
         + @" \musicglyph ""scripts.segno""";
 

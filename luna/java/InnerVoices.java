@@ -12,7 +12,8 @@ import org.antlr.v4.runtime.Token;
 /**
  * A << { } \\ { } >> inside one of two voices: its own two are \voiceOne and \voiceTwo, so the
  * voices around them become \voiceThree and \voiceFour, which look the same where they are alone.
- * Each of the four is silent where it has nothing to play
+ * Each of the four is silent where it has nothing to play. Where the other outer voice has the same
+ * number as one of those inside, it stays at its place, and may cover that one
  */
 final class InnerVoices {
   private static final int OUTER_VOICES = 2;
@@ -129,10 +130,16 @@ final class InnerVoices {
     if (start < filled) {
       throw CompileError.at(at, "the other voice has voices inside it here already");
     }
-    checkOther(outer.get(1 - place), 1 - place, start, start + ticks, at);
+    placeOther(outer.get(1 - place), start, start + ticks);
+    // One with the same number is the voice around them itself, and stays there
+    boolean isAround = edge.sideAround == place + 1;
     for (int i = 0; i < OUTER_VOICES; i++) {
-      EventReader.checkLines(inside.get(i));
       List<Item> voice = voices.get(i);
+      if (isAround && i == place) {
+        voice.addAll(silence(start + ticks - filled, Optional.of(at)));
+        continue;
+      }
+      EventReader.checkLines(inside.get(i));
       if (start > filled) {
         voice.addAll(silence(start - filled, Optional.of(at)));
       } else if (!voice.isEmpty()) {
@@ -143,26 +150,28 @@ final class InnerVoices {
     filled = start + ticks;
     List<Item> rests = around.subList(first, last + 1);
     rests.clear();
-    rests.addAll(silence(ticks, Optional.of(at)));
+    if (!isAround) {
+      rests.addAll(silence(ticks, Optional.of(at)));
+      return;
+    }
+    for (Item item : inside.get(place)) {
+      item.keepsPlace = true;
+    }
+    rests.addAll(inside.get(place));
   }
 
-  /** What is in the other voice at the same time needs another number than those inside */
-  private static void checkOther(List<Item> other, int place, int start, int end, Token at) {
-    boolean isFree = VoiceNumber.isHigh(other);
+  /**
+   * What is in the other voice at the same time keeps its place next to those inside, where one of
+   * them has the same number; a \voiceThree or \voiceFour stands aside as usual
+   */
+  private static void placeOther(List<Item> other, int start, int end) {
+    if (VoiceNumber.isHigh(other)) {
+      return;
+    }
     int position = 0;
     for (Item item : other) {
-      boolean isThere = position < end && position + item.ticks() > start;
-      if (isThere && !item.isSkip() && !isFree) {
-        String number = VoiceNumber.name(place);
-        String higher = VoiceNumber.name(place + OUTER_VOICES);
-        throw CompileError.at(
-            at,
-            "one of these voices is another "
-                + number
-                + " at the same time as the "
-                + number
-                + " of the staff: write the voices of the staff as \\new Voice, and that one with "
-                + higher);
+      if (position < end && position + item.ticks() > start) {
+        item.keepsPlace = true;
       }
       position += item.ticks();
     }
@@ -192,14 +201,18 @@ final class InnerVoices {
   /**
    * Skips that are as long together
    *
-   * @param start where a mistake in them is
+   * @param start where a later mistake in them is
    */
   static List<Item> silence(int ticks, Optional<Token> start) {
-    if (ticks % SymbolReader.TICKS_PER_256TH != 0) {
-      throw CompileError.at(start.get(), "one of several voices cannot start or end in a tuplet");
+    List<Length> lengths = new ArrayList<Length>();
+    if (ticks % SymbolReader.TICKS_PER_256TH == 0) {
+      lengths.addAll(SymbolReader.lengths(ticks));
+    } else {
+      // Voices that start or end inside a tuplet; as nothing is drawn, any other length is as good
+      lengths.add(SymbolReader.lengths(SymbolReader.TICKS_PER_QUARTER).get(0).lasting(ticks));
     }
     List<Item> silence = new ArrayList<Item>();
-    for (Length length : SymbolReader.lengths(ticks)) {
+    for (Length length : lengths) {
       MarkTokenGroup tokens = new MarkTokenGroup();
       tokens.start = start;
       silence.add(Item.event(new Skip(length, new MarkGroup()), tokens));

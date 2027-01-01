@@ -86,15 +86,15 @@ public class BeamDrawingTest : DrawingTest
     }
 
     [Test]
-    public void NoteThatIsCutStaysUnderItsBeam_Count()
+    public void NoteOverTheMiddleOfABarStaysWholeUnderItsBeam()
     {
         Assert.That(
-            Count("2 beam, 4 head", CMajor, "4/4", "r4. d16[ d8 d16] r4."),
-            Is.EqualTo("2 beam, 4 head"));
+            Count("3 beam, 3 head", CMajor, "4/4", "r4. d16[ d8 d16] r4."),
+            Is.EqualTo("3 beam, 3 head"));
     }
 
     [Test]
-    public void NoteThatIsCutStaysUnderItsBeam_AfterARest()
+    public void RestUnderABeam_AfterARest()
     {
         Assert.That(
             Draw(new ShortBeamReader(), CMajor, "4/4", "d8[ r16 d] r4 r2"),
@@ -102,7 +102,7 @@ public class BeamDrawingTest : DrawingTest
     }
 
     [Test]
-    public void NoteThatIsCutStaysUnderItsBeam_BeamOverARest()
+    public void RestUnderABeam_BeamOverARest()
     {
         Assert.That(
             Draw(new BeamReader(), CMajor, "4/4", "g8[ r g] r r2"),
@@ -114,7 +114,7 @@ public class BeamDrawingTest : DrawingTest
         "e,16[ r e, e,] r4 r2",
         "clear of the rest",
         Description = "beam over a rest between low notes")]
-    public void NoteThatIsCutStaysUnderItsBeam_RestBeam(string notes, string expected)
+    public void RestUnderABeam_RestBeam(string notes, string expected)
     {
         Assert.That(Draw(new RestBeamReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
@@ -394,20 +394,12 @@ public class BeamDrawingTest : DrawingTest
             Draw(new TremoloBeamReader(head), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void BothPiecesOfANoteThatIsCutHaveTheirTremolo_Count()
-    {
-        Assert.That(
-            Count("2 tremolo 1", CMajor, "4/4", "d4. d4:16 d4."),
-            Is.EqualTo("2 tremolo 1"));
-    }
-
     [TestCase("a,4:16 r r2", "above", Description = "a tremolo, stem up")]
     [TestCase("f4:16 r r2", "below", Description = "a tremolo, stem down")]
     [TestCase("a,8:32 a, r4 r2", "above", Description = "a tremolo, beam up")]
     [TestCase("a,1:16", "above", Description = "a whole tremolo")]
     [TestCase("f1:16", "below", Description = "a high whole tremolo")]
-    public void BothPiecesOfANoteThatIsCutHaveTheirTremolo_Tremolo(string notes, string expected)
+    public void TremoloIsAtTheStem(string notes, string expected)
     {
         Assert.That(Draw(new TremoloReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
@@ -462,7 +454,7 @@ public class BeamDrawingTest : DrawingTest
         "up down down",
         Description = "fewer rests")]
     [TestCase(
-        @"\stemUp << { \stemDown f8 g } \\ { c8 b, } >> f8 g r2",
+        @"\stemUp << { \stemDown f8[ g] } \\ { c8[ b,] } >> f8 g r2",
         "down down down down up up",
         Description = "after two voices")]
     public void StemsOfABeamByHand(string notes, string expected)
@@ -470,10 +462,43 @@ public class BeamDrawingTest : DrawingTest
         Assert.That(Draw(new HandStemReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // The bracket of a tuplet goes up or down with its notes
+    [TestCase("c,4 e, g, } r2", "up")]
+    [TestCase("g,4 e, c, } r2", "down")]
+    [TestCase("c,4 g, c, } r2", "flat")]
+    public void BracketOfATupletIsTilted(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new TiltReader(), CMajor, "4/4", Triplet + notes),
+            Is.EqualTo(expected));
+    }
+
+    // A beam goes between notes that are 14 steps apart, or more with more beams
+    [TestCase("c,8 c' c, c, r2", "up down up up")]
+    [TestCase("c,8 b c, c, r2", "up up up up")]
+    [TestCase("c,16 c' c, c' r4 r2", "up up up up")]
+    [TestCase("c,16 e' c, e' r4 r2", "up down up down")]
+    public void BeamBetweenFarNotes(string notes, string expected)
+    {
+        Assert.That(Draw(new HandStemReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Where stems of near notes go both ways the beam is so steep that those at its ends are longer
+    // than when all are on one side
+    [TestCase(@"\stemDown e8[ f \stemUp e f] r2", "4.66 spaces")]
+    [TestCase(@"e8 f \stemUp e f r2", "4.66 spaces", Description = "automatic")]
+    [TestCase(@"\stemUp e8[ f \stemDown e f] r2", "5.5 spaces", Description = "falling")]
+    [TestCase(@"\stemDown e8[ f e f] r2", "4.17 spaces", Description = "all on one side")]
+    public void SteepBeamThroughNearNotes(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new LongestStemReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // A beamed group turns its stems by its farthest note: b, is two steps below the middle line,
     // e one above it and g three
-    [TestCase("b,8 e8", "above 2 heads", Description = "beam of b, and e")]
-    [TestCase("b,8 g8", "below 2 heads", Description = "beam of b, and g")]
+    [TestCase("b,8 e8 r4 r2", "above 2 heads", Description = "beam of b, and e")]
+    [TestCase("b,8 g8 r4 r2", "below 2 heads", Description = "beam of b, and g")]
     public void BeamedGroupTurnsItsStemsByItsFarthestNote(string notes, string expected)
     {
         Assert.That(Draw(new BeamReader(), CMajor, "4/4", notes), Is.EqualTo(expected));

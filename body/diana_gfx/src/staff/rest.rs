@@ -98,6 +98,15 @@ pub(super) fn rest_position(lines: LineGroup, placed: &PlacedEvent) -> i32 {
     if placed.event.again_sign().is_some() {
         return 0;
     }
+    if let Some(place) = placed.event.rest_place() {
+        // The signs for several bars stand there, and the whole one among them hangs from the line
+        // over that, as the one for a single bar does
+        return if placed.event.bar_count() > 1 {
+            place
+        } else {
+            place + 2
+        };
+    }
     let mut shape = RestShape::of(rest_glyph(&placed.event));
     if placed.event.bar_count() > 1 {
         if placed.side.is_none() && placed.event.bar_count() <= MOST_BARS_IN_SIGNS {

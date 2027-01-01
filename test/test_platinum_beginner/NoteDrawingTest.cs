@@ -77,11 +77,56 @@ public partial class NoteDrawingTest : DrawingTest
     }
 
     [Test]
-    public void NoteAcrossTheBarlineIsDrawnAsTwoTiedNotes()
+    public void NoteThatGoesOnOverABarlineIsDrawnOnce()
     {
         Assert.That(
-            Count("2 half stem down, 0 whole, 1 tie", CMajor, "4/4", "r2 f1 r2"),
-            Is.EqualTo("2 half stem down, 0 whole, 1 tie"));
+            Count("1 whole, 1 dot, 0 tie, 4 barline", CMajor, "2/4", "r4 f1. r4"),
+            Is.EqualTo("1 whole, 1 dot, 0 tie, 4 barline"));
+    }
+
+    // Bars where nothing starts are as wide as others with a note as long
+    [Test]
+    public void BarWithoutANoteOfItsOwnHasRoom()
+    {
+        Assert.That(
+            Draw(new BarWidthReader(), CMajor, "2/4", "r4 f1. r4"),
+            Is.EqualTo("2.9 and 2.9 spaces"));
+    }
+
+    // A beam is one over the barline too, and a tuplet has one number; when a line ends there each
+    // line has its own part of them
+    [TestCase("r2.. d8[ d d] r4 r2", "1 beam")]
+    [TestCase("r2.. d8 d d r4 r2", "1 beam")]
+    [TestCase("r2. d8. d8 d16 d8 r2.", "3 beam")]
+    [TestCase(@"r2. \repeat tremolo 4 { d16 f } r2.", "2 beam")]
+    [TestCase(@"r2. \tuplet 3/2 { d4 d d } r2.", "1 triplet")]
+    [TestCase(@"r2. \tuplet 3/2 { d2 d d } r4", "1 triplet")]
+    [TestCase(@"r2.. d8[ \break d d] r4 r2", "2 beam, 2 F clef")]
+    [TestCase(@"r2.. d8[ \break d16 d] r2..", "3 beam, 2 F clef")]
+    [TestCase(@"r2.. r16 d16[ \break d16 d8.] r2.", "4 beam, 2 F clef")]
+    [TestCase(
+        @"<< { r2. \repeat tremolo 4 { d16 f } r2. } \\ { s1 \break s1 } >>",
+        "4 beam, 2 F clef")]
+    [TestCase(@"r2. \tuplet 3/2 { d4 d \bar """" \break d } r2.", "2 triplet, 2 F clef")]
+    [TestCase(@"r2. \omit TupletNumber \tuplet 3/2 { d4 d \bar """" \break d } r2.", "0 triplet")]
+    public void BeamsAndTupletsGoOnOverABarline(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A line has four bars, but it does not end under a note or rest; one for a whole bar fills it,
+    // and the music may ask for the end of a line anyway
+    [TestCase("r1 r1 r1 r2. d2 r2.", "1 F clef")]
+    [TestCase("r1 r1 r1 r2. r2 d2.", "1 F clef")]
+    [TestCase("r1 r1 r1 r2. s2 d2.", "2 F clef")]
+    [TestCase("r1 r1 r1 R1 R1", "2 F clef")]
+    [TestCase("r1 r1 r1 r2.. d8[ d] r2..", "1 F clef")]
+    [TestCase("r1 r1 r1 r2.. d8 d r2..", "2 F clef")]
+    [TestCase(@"r1 r1 r1 r2. \tuplet 3/2 { d4 r8 r8 d4 } r2.", "2 F clef")]
+    [TestCase(@"<< { r1 r2. d2 r2. } \\ { s1 s1 \break s1 } >>", "2 F clef")]
+    public void LineDoesNotEndUnderANoteOrBeam(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     // With a ! or ? an accidental is drawn in any case, and it holds for the rest of the bar
@@ -162,11 +207,11 @@ public partial class NoteDrawingTest : DrawingTest
         Assert.That(Count(expected, key, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A double whole note has no stem, and one that is longer than its bar is cut like others
+    // A double whole note has no stem, and one may be longer than its bar
     [TestCase("4/2", @"d\breve r\breve", "1 double whole, 1 double whole rest")]
     [TestCase("4/2", @"<d f>\breve", "2 double whole head")]
     [TestCase(
-        "4/4", @"d\breve r\breve", "2 whole, 0 double whole, 0 double whole rest, 2 whole rest")]
+        "4/4", @"d\breve r\breve", "0 whole, 1 double whole, 1 double whole rest, 0 whole rest")]
     public void DoubleWholeNoteHasNoStem_Count(string meter, string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
@@ -175,7 +220,7 @@ public partial class NoteDrawingTest : DrawingTest
     // A longa has a stem at its square head, and 256ths have six beams or flags
     [TestCase("4/1", @"d\longa r\longa", "1 longa head, 1 longa rest, 0 dot")]
     [TestCase("6/1", @"<d f>\longa.", "2 longa head, 2 dot")]
-    [TestCase("4/4", @"\time 4/2 d\longa", "2 double whole, 0 longa head, 1 tie")]
+    [TestCase("4/4", @"\time 4/2 d\longa", "0 double whole, 1 longa head, 0 tie")]
     [TestCase(
         "4/4",
         "g,256 r e r <e g>",
@@ -183,7 +228,7 @@ public partial class NoteDrawingTest : DrawingTest
     [TestCase("4/4", "e256[ e e]", "6 beam, 3 head")]
     // Written as they are without a *
     [TestCase("4/4", "d4*2/3 d d r8*2 d4", "4 quarter stem down, 1 eighth rest")]
-    [TestCase("4/4", "d8*2/3 d d d2.", "1 beam, 0 triplet, 1 tie")]
+    [TestCase("4/4", "d8*2/3 d d d2.", "1 beam, 0 triplet, 0 tie")]
     public void LongestShortestAndMultipliedNotes(string meter, string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, meter, notes), Is.EqualTo(expected));
@@ -218,7 +263,7 @@ public partial class NoteDrawingTest : DrawingTest
     [TestCase(DMajor, "<bes f a>1", "1 flat, 1 natural, 2 sharp")]
     [TestCase(CMajor, "<c e>2~ <c e>2", "2 tie")]
     [TestCase(CMajor, "<c e>2~ <c g>2", "1 tie")]
-    [TestCase(CMajor, "r2. <c e>1 r4", "2 tie, 2 head, 2 half head")]
+    [TestCase(CMajor, "r2. <c e>1 r4", "0 tie, 2 whole head")]
     public void EachNoteHasItsOwnAccidentalAndItsOwnTie_Count(
         string key, string notes, string expected)
     {
@@ -311,7 +356,7 @@ public partial class NoteDrawingTest : DrawingTest
 
     // Where an s is there is no rest, only what else is at it; a cut one has none either
     [TestCase("d'4 s8 s8 d'4 s4 s1", "0 whole rest, 0 eighth rest, 2 quarter stem down")]
-    [TestCase(@"s1\p", "0 whole rest, 2 barline")]
+    [TestCase(@"s1\p", "0 whole rest, 1 barline")]
     [TestCase(@"s4\fermata s4^""a"" s2", "1 fermata, 1 letter a, 0 quarter rest")]
     [TestCase("s4 s1 s2.", "0 quarter rest, 0 whole rest")]
     [TestCase("d8[ s d] s8 s2", "1 beam")]

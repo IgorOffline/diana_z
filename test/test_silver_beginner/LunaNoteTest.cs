@@ -144,7 +144,7 @@ public partial class LunaNoteTest : LunaTranslatorTest
     [TestCase(
         @"<c-1~ e>4 <c~\harmonic e> <c e>",
         "<C3~ E3> Quarter finger 1 for note 0, <C3~ E3> Quarter harmonic 0, <C3 E3> Quarter")]
-    [TestCase(@"\tieUp <c~ e>4 <c f>", "<C3~ E3> Quarter tie (above), <C3 F3> Quarter tie (above)")]
+    [TestCase(@"\tieUp <c~ e>4 <c f>", "<C3~ E3> Quarter tie (above), <C3 F3> Quarter")]
     // q and a length alone repeat the notes, but not their ties
     [TestCase("<c~ e>4 q q", "<C3~ E3> Quarter, <C3 E3> Quarter, <C3 E3> Quarter")]
     [TestCase("<c~ e>4 8 8", "<C3~ E3> Quarter, <C3 E3> Eighth, <C3 E3> Eighth")]

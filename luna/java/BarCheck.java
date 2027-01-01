@@ -4,7 +4,6 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
 import luna.Music.BarRest;
@@ -70,7 +69,7 @@ final class BarCheck {
       MarkTokenGroup tokens = isFirst ? item.marks : new MarkTokenGroup();
       MarkGroup marks = isFirst ? item.event.get().marks : new MarkGroup();
       Item bar = Item.event(rest.ofBar(time, isFirst, marks), tokens);
-      bar.withoutNumber = item.withoutNumber;
+      bar.hasNoNumber = item.hasNoNumber;
       rests.add(bar);
       position = next;
     }
@@ -92,9 +91,8 @@ final class BarCheck {
   }
 
   /**
-   * Every |, \break and \pageBreak must come where a bar starts, and every tuplet must end in the
-   * bar it starts in; the first bar starts after the pickup, if any. A \break may also be inside a
-   * bar where it has its own barline, such as \bar ""
+   * Every |, \break and \pageBreak must come where a bar starts; the first bar starts after the
+   * pickup, if any. A \break may also be inside a bar where it has its own barline, such as \bar ""
    *
    * @param start the position of the first item
    */
@@ -108,49 +106,8 @@ final class BarCheck {
       }
     }
     int position = start;
-    int tupletStart = -1;
     for (Item item : items) {
-      Optional<Token> tremolo = item.marks.tremoloRepeat;
-      if (tremolo.isPresent() && !bars.isSameBar(position, position + 2 * item.ticks() - 1)) {
-        throw CompileError.at(
-            tremolo.get(),
-            "this \\repeat tremolo crosses a barline: it must stay within one "
-                + bars.time(position)
-                + " bar");
-      }
-      boolean staysInBar =
-          item.ticks() == 0 || bars.isSameBar(position, position + item.ticks() - 1);
-      if (!staysInBar && item.event.get().length.isMultiplied()) {
-        throw CompileError.at(
-            item.marks.start.get(),
-            "this lasts longer or shorter than written and crosses a barline: it must stay within"
-                + " one "
-                + bars.time(position)
-                + " bar");
-      }
-      // It is cut at the barline, and each part lasts some number of 256ths
-      boolean isUneven = position % SymbolReader.TICKS_PER_256TH != 0;
-      if (!staysInBar && isUneven && !item.tuplet.isPresent() && item.marks.start.isPresent()) {
-        throw CompileError.at(
-            item.marks.start.get(),
-            "this crosses a barline, but starts where no note could be as long as its first part:"
-                + " end it there, and go on in the next bar");
-      }
-      if (item.tuplet.isPresent() && tupletStart < 0) {
-        tupletStart = position;
-      }
       position += item.ticks();
-      if (item.tuplet.isPresent() && item.event.get().length.tuplet.get().isLast) {
-        int last = position - 1;
-        if (!bars.isSameBar(tupletStart, last)) {
-          throw CompileError.at(
-              item.tuplet.get(),
-              "this tuplet crosses a barline: it must stay within one "
-                  + bars.time(tupletStart)
-                  + " bar");
-        }
-        tupletStart = -1;
-      }
       int intoBar = bars.intoBar(position);
       Time time = bars.time(position);
       boolean isAfterCadenza = bars.isAfterCadenza(position);
@@ -158,7 +115,7 @@ final class BarCheck {
         checkBar(item.barCheck.get(), position, bars);
       }
       if (item.jump.isPresent()) {
-        checkJump(item.jump.get().start, position, bars, barlines, tupletStart >= 0);
+        checkJump(item.jump.get().start, position, bars, barlines);
       }
       if (item.lineBreak.isPresent() && position == bars.start) {
         throw CompileError.at(
@@ -168,11 +125,6 @@ final class BarCheck {
                 + " comes after a bar of music, not at the start");
       }
       boolean isAtOwnBarline = intoBar != 0 && barlines.contains(position);
-      if (item.lineBreak.isPresent() && (isAfterCadenza || isAtOwnBarline) && tupletStart >= 0) {
-        throw CompileError.at(
-            item.lineBreak.get(),
-            "a " + item.lineBreak.get().getText() + " cannot be inside a tuplet");
-      }
       if (item.lineBreak.isPresent() && intoBar != 0 && !isAfterCadenza && !isAtOwnBarline) {
         throw CompileError.at(
             item.lineBreak.get(),
@@ -219,14 +171,13 @@ final class BarCheck {
   }
 
   /** The words of a \jump end at a barline, which can also be one of its own, as in a cadenza */
-  private static void checkJump(
-      Token jump, int position, BarCounter bars, Set<Integer> barlines, boolean isInTuplet) {
+  private static void checkJump(Token jump, int position, BarCounter bars, Set<Integer> barlines) {
     if (position == bars.start) {
       throw CompileError.at(jump, "a \\jump comes after a bar of music, not at the start");
     }
     int intoBar = bars.intoBar(position);
     boolean isAtBarline = intoBar == 0 && !bars.isAfterCadenza(position);
-    if (isAtBarline || !isInTuplet && barlines.contains(position)) {
+    if (isAtBarline || barlines.contains(position)) {
       return;
     }
     Time time = bars.time(position);

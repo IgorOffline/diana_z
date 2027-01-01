@@ -20,6 +20,7 @@ use super::part::{Part, note_barlines, room_of_staves};
 use super::place::outline;
 use super::repeat::RepeatSign;
 use super::sign_look::{Look, LookMap};
+use super::signature::AFTER_KEYS;
 use super::{PlaceMap, THIN_BARLINE};
 
 #[derive(Clone)]
@@ -70,6 +71,8 @@ pub(super) struct System {
     pub(super) is_trial: bool,
     /// The hairpins of the whole score that have a length of their own
     pub(super) hairpin_spans: Vec<HairpinSpan>,
+    /// See [`usual_shortest`](super::bar_rest::usual_shortest)
+    pub(super) usual_shortest: u32,
     /// How many times as much room as usual its notes have after them, to fill a page
     pub(super) stretch: f32,
 }
@@ -299,8 +302,17 @@ impl Engraver {
         let mut x = self.clefs(canvas, system, parts, 0.5 * space)?;
         let clefs_end = x;
         x = self.key_signatures(canvas, system, parts, x)?;
+        // Without the room after them, which is not there when there are no such signs
+        let signs_end = if x > clefs_end {
+            x - AFTER_KEYS * space
+        } else {
+            (clefs_end - space).max(0.0)
+        };
         let mut places = PlaceMap {
-            start_reach: self.start_reach(system, &parts[top_staff])?,
+            start_reach: self.start_reach(system, &parts[top_staff], true)?,
+            key_reach: self.start_reach(system, &parts[top_staff], false)?,
+            start: signs_end,
+            start_barline: None,
             times: BTreeMap::new(),
             edges: BTreeMap::new(),
             after_barlines: Vec::new(),
@@ -318,7 +330,10 @@ impl Engraver {
         {
             let looks = system.looks(StaffSign::BarLine, system.start);
             if system.has_barlines(&looks) {
-                x = self.repeat_sign(canvas, system, start, &looks, x)? + 0.5 * space;
+                let left = x;
+                let right = self.repeat_sign(canvas, system, start, &looks, left)?;
+                places.start_barline = Some(Edge { left, right });
+                x = right + 0.5 * space;
             }
         }
         x += 0.5 * space;
@@ -434,6 +449,7 @@ impl Engraver {
             )?;
             self.chord_names(canvas, lines, y, &parts[staff], room, end)?;
         }
+        self.marks_under(canvas, system, parts, &places, &mut room[system.bottom()])?;
         for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
             let y = system.staves[staff];
             let (low, high) = clef_reaches[staff];

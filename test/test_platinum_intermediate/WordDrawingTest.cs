@@ -113,6 +113,33 @@ public partial class WordDrawingTest : DrawingTest
             Is.EqualTo("same place"));
     }
 
+    [TestCase(@"\halign #-1 A", "same place")]
+    [TestCase(@"\halign #1 A", "farther left")]
+    [TestCase(@"\translate #'(2 . 0) A", "farther right")]
+    [TestCase(@"\translate #'(-2 . 0) A", "farther left")]
+    public void MovedWords_Side(string markup, string expected)
+    {
+        Assert.That(
+            Draw(new LeftReader.Builder()
+                .Name("letter A")
+                .Other("quarter stem up")
+                .Build(), CMajor, "4/4", @"c,4^\markup " + markup + " r r2"),
+            Is.EqualTo(expected));
+    }
+
+    [TestCase(@"{ \raise #1 A b }", "over")]
+    [TestCase(@"{ \lower #1 A b }", "under")]
+    [TestCase(@"{ A \hspace #4 b }", "same height")]
+    public void MovedWords_Height(string markup, string expected)
+    {
+        Assert.That(
+            Draw(new HeightReader.Builder()
+                .Name("letter A")
+                .Other("letter b")
+                .Build(), CMajor, "4/4", @"c4^\markup " + markup + " r r2"),
+            Is.EqualTo(expected));
+    }
+
     // The first ones are the nearest, and those that would touch are at different heights
     [TestCase(@"c4^""A""^""b"" r r2", "under", Description = "two words over a note")]
     [TestCase(@"c4_""A""_""b"" r r2", "over", Description = "two words under a note")]
@@ -213,7 +240,7 @@ public partial class WordDrawingTest : DrawingTest
                 new StackReader(),
                 CMajor,
                 "4/4",
-                @"\tempo 16.. = 999 c16 \tempo 1 = 20 d e f \tempo 1 = 30 g4 r2"),
+                @"\tempo ""aaa"" 16.. = 999 c16 \tempo 1 = 20 d e f \tempo 1 = 30 g4 r2"),
             Is.EqualTo("3 heights"));
     }
 

@@ -142,6 +142,18 @@ impl Event {
         self.starts_voice
     }
 
+    /// Whether it is still in the voice of the event before it, although others start beside it: a
+    /// beam goes on to it then
+    pub fn goes_on_in_voices(&self) -> bool {
+        self.goes_on_in_voices
+    }
+
+    /// Whether its voice ends with it, whatever comes after it in the same row: a beam that would
+    /// still go on is not drawn then
+    pub fn ends_voice(&self) -> bool {
+        self.ends_voice
+    }
+
     /// Whether it looks like the only voice of its staff, although it is in one of several
     pub fn is_alone(&self) -> bool {
         self.is_alone

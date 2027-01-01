@@ -9,12 +9,18 @@ pub struct BeamGroup {
 }
 
 /// Which events are beamed together: two or more notes or chords in a row that are
-/// eighths or shorter, grouped by the time signature, or the two of a tremolo
+/// eighths or shorter, grouped by the time signature, or the two of a tremolo; a group that could
+/// still go on where its voice or the music ends is none, so its notes have flags
 pub fn beam_groups(events: &[Event], meter: &Meter, barlines: &[u32]) -> Vec<BeamGroup> {
-    beam_groups_from(events, meter.start(), meter, barlines)
+    let mut events = events.to_vec();
+    if let Some(last) = events.pop() {
+        events.push(last.with_voice_end());
+    }
+    beam_groups_from(&events, meter.start(), meter, barlines)
 }
 
-/// The same for events that start at `start`, such as those of another voice
+/// The same for events that start at `start`, such as those of another voice, which only ends where
+/// one of them says so
 pub fn beam_groups_from(
     events: &[Event],
     start: u32,
@@ -33,6 +39,7 @@ pub fn beam_groups_from(
         if is_after_barline
             || event.repeat_starts() > 0
             || meter.starts_bar(position)
+            || meter.bar_at(last_position) != meter.bar_at(position)
             || event.starts_beam()
             || event.starts_voice()
             || event.has_no_beam()
@@ -50,7 +57,7 @@ pub fn beam_groups_from(
             voices_end = position + event.other_voices_ticks();
         }
         let is_in_voices = position < voices_end;
-        if is_in_voices != was_in_voices {
+        if is_in_voices && !was_in_voices && !event.goes_on_in_voices() {
             open.close(&mut groups);
         }
         was_in_voices = is_in_voices;
@@ -82,6 +89,11 @@ pub fn beam_groups_from(
         }
         last_position = position;
         position += event.ticks();
+        if event.ends_voice() {
+            let is_over = has_barline(barlines, last_position, position)
+                || meter.bar_at(last_position) != meter.bar_at(position);
+            open.end_voice(meter.bar_at(last_position).time, is_over, &mut groups);
+        }
     }
     open.close(&mut groups);
     groups
@@ -137,6 +149,21 @@ impl OpenGroup {
             });
         }
         self.notes.clear();
+    }
+
+    /// Ends the group with its voice, when a beam ends there anyway or `is_over` says so; otherwise
+    /// it is none
+    fn end_voice(&mut self, time: Time, is_over: bool, groups: &mut Vec<BeamGroup>) {
+        if let Some(&last) = self.notes.last() {
+            let next = BeamedNote {
+                place: last.place + last.ticks,
+                ..last
+            };
+            if !is_over && !starts_stretch(next, time, self.shortest()) {
+                self.notes.clear();
+            }
+        }
+        self.close(groups);
     }
 
     /// A shorter note may make shorter stretches, which the notes before it are cut into as well

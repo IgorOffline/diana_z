@@ -129,7 +129,7 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("letter e"), CMajor, "4/4", @"c4\unaCorda r r d\treCorde"),
-            Is.EqualTo("barlines after it: 2"));
+            Is.EqualTo("barlines after it: 1"));
     }
 
     // The bracket for the middle pedal ends where the note starts at which the pedal goes up, and
@@ -425,7 +425,7 @@ public class DynamicDrawingTest : DrawingTest
         @"<< { \after 4 \! d'2\< d' } \\ { d4 d d d } >>",
         "note, hairpin +0 to +1.2, note, note, note")]
     [TestCase(@"<< { \after 4 \! d'2\< d' } \\ { d2 d } >>", "note, hairpin +0 to +3.2, note")]
-    [TestCase(@"d4 \after 4 \f d2.", "note, note, note, f +0")]
+    [TestCase(@"d4 \after 4 \f d2.", "note, note, f +4.2")]
     [TestCase(@"d2. \after 8 \f d4 d1\p", "note, note, f +1.95, note, p +0")]
     [TestCase(@"\tiny \after 4 \f d2 d", "note, f +2.58, note")]
     public void DynamicWhileANoteGoesOn(string notes, string expected)

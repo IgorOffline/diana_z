@@ -12,13 +12,13 @@ public class PartCombineDrawingTest : DrawingTest
     // On one stem, which goes down for high notes, or each on its own
     [TestCase(
         @"\partCombine { c''4 r2. } { a'4 r2. }",
-        "2 head, 1 half rest, 1 quarter rest, 1 stem")]
+        "2 head, 1 dot, 1 half rest, 1 stem")]
     [TestCase(
         @"\partCombine { e''4 r2. } { c'4 r2. }",
-        "1 quarter stem up, 1 quarter stem down, 1 half rest, 1 quarter rest, 1 ledger line")]
+        "1 quarter stem up, 1 quarter stem down, 1 dot, 1 half rest, 1 ledger line")]
     [TestCase(
         @"\partCombine { c''4 r2. } { c''4 r2. }",
-        "1 quarter stem down, 1 half rest, 1 quarter rest")]
+        "1 quarter stem down, 1 dot, 1 half rest")]
     // The rests of the second part are not drawn during a solo
     [TestCase(@"\partCombine { c''4 d'' e'' f'' } { R1 }", "4 quarter stem down")]
     // One note has a stem like that of the only voice, also while the next one is in two

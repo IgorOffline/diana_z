@@ -102,8 +102,8 @@ public partial class SignDrawingTest : DrawingTest
             Is.EqualTo("farther left"));
     }
 
-    [TestCase(@"r1 \breathe r1", "barlines after it: 3", Description = "breath and barline")]
-    [TestCase(@"r1 r2 \breathe", "barlines after it: 2", Description = "breath at the end")]
+    [TestCase(@"r1 \breathe r1", "barlines after it: 2", Description = "breath and barline")]
+    [TestCase(@"r1 r2 \breathe", "barlines after it: 0", Description = "breath at the end")]
     public void BreathMarkIsBetweenItsNoteAndWhatComesNext_BarlineBreath(
         string notes, string expected)
     {
@@ -131,10 +131,10 @@ public partial class SignDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", upper, lower), Is.EqualTo(expected));
     }
 
-    // A note that is cut has one, after its last piece, and one at the end of a line stays there
-    [TestCase(@"r2 d1 \breathe r2", "1 breath, 1 tie")]
+    // Also after a note that goes on over a barline; one at the end of a line stays there
+    [TestCase(@"r2 d1 \breathe r2", "1 breath, 0 tie")]
     [TestCase(@"r1 r1 r1 r1 \breathe r1", "1 breath, 2 F clef")]
-    public void NoteThatIsCutHasOneBreathMark(string notes, string expected)
+    public void BreathMarkAtTheEndOfABar(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
@@ -156,7 +156,7 @@ public partial class SignDrawingTest : DrawingTest
     }
 
     [TestCase(@"d8 d \caesura d d r2", "1 beam, 1 caesura, 0 breath")]
-    [TestCase(@"r2 d1 \caesura r2", "1 caesura, 1 tie")]
+    [TestCase(@"r2 d1 \caesura r2", "1 caesura, 0 tie")]
     public void TwoStrokesOfACaesuraAreInTheSamePlaces_Count(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -178,7 +178,7 @@ public partial class SignDrawingTest : DrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("caesura"), CMajor, "4/4", @"r1 \caesura r1"),
-            Is.EqualTo("barlines after it: 3"));
+            Is.EqualTo("barlines after it: 2"));
     }
 
     [Test]
@@ -244,8 +244,6 @@ public partial class SignDrawingTest : DrawingTest
     [TestCase(@"\arpeggioArrowUp <c e>4\arpeggio r2.", "1 arpeggio, 1 arrow")]
     [TestCase(@"\arpeggioBracket <c e>4\arpeggio r2.", "0 arpeggio, 1 bracket")]
     [TestCase(@"\arpeggioParenthesis <c e>4\arpeggio r2.", "0 arpeggio, 1 parenthesis")]
-    // Only the first of two tied notes has one
-    [TestCase(@"\arpeggioArrowUp r2 c1\arpeggio r2", "1 arpeggio, 1 arrow, 1 tie")]
     public void ShapesOfArpeggios_Count(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -276,14 +274,6 @@ public partial class SignDrawingTest : DrawingTest
         Assert.That(
             Draw(new ArpeggioReader(), CMajor, "4/4", @"r2. c16 d e\glissando <d f>\arpeggio"),
             Is.EqualTo("2 high, 2 waves, clear"));
-    }
-
-    [Test]
-    public void SlideEndsBeforeAnArpeggio_Count()
-    {
-        Assert.That(
-            Count("1 arpeggio, 1 tie", CMajor, "4/4", @"r2 c1\arpeggio r2"),
-            Is.EqualTo("1 arpeggio, 1 tie"));
     }
 
     [Test]
@@ -334,7 +324,7 @@ public partial class SignDrawingTest : DrawingTest
     [TestCase("<e,-. g,>4 r r2", "1 staccato below")]
     [TestCase(@"\grace <c-. e>8 d4 r r2", "1 staccato below")]
     [TestCase(@"<< { <c'-. e'>4 } \\ { <c-. e>4 } >> r2.", "1 staccato above, 1 staccato below")]
-    [TestCase("r2. <c-. e>2 r2.", "1 staccato above, 2 tie")]
+    [TestCase("r2. <c-. e>2 r2.", "1 staccato above, 0 tie")]
     public void ArticulationsInsideAChord_Count(string notes, string expected)
     {
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));

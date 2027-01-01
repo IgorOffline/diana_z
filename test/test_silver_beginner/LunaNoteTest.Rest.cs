@@ -187,10 +187,6 @@ public partial class LunaNoteTest
         @"a \rest makes one note a rest at its height, so it comes right after that note and its"
         + @" length, like c4\rest or c4\rest\p";
 
-    private const string NoFirstPart =
-        "this crosses a barline, but starts where no note could be as long as its first part: end"
-        + " it there, and go on in the next bar";
-
     // s: time in which no rest is drawn
     [TestCase(
         @"c4 s s8. s16\p s4^""a""\< | s1\! d",
@@ -205,7 +201,7 @@ public partial class LunaNoteTest
         @"1:16: 'c' needs a length, like c4: the one before it has a *, which is not repeated")]
     [TestCase(@"s4~ c", @"1:13: a rest cannot have a ~, only a note can")]
     [TestCase(@"c4~ s c", @"1:13: this ~ ties to a rest: a note of the same pitch must follow")]
-    [TestCase(@"s1*0 c1", @"1:14: a length can be multiplied by 1 to 9999, not 0")]
+    [TestCase(@"s1*0 c1", "C3 Whole")]
     // As few of them as possible, from the longest to the shortest
     [TestCase(
         @"s1*3/4\p c4 s4*1/16 s4.*2/3 s1*9/8 c2 s8 s32. s64",
@@ -213,7 +209,7 @@ public partial class LunaNoteTest
             + " s Eighth, s ThirtySecond., s SixtyFourth")]
     [TestCase(
         @"s4*2/3 c1",
-        "1:18: " + NoFirstPart)]
+        "s Quarter*2/3, C3 Whole")]
     [TestCase(@"s1*3/0 c1", @"1:14: a length can be multiplied by 1 to 9999, not 3/0")]
     public void SIsTimeWithoutARest(string music, string expected)
     {
@@ -301,9 +297,11 @@ public partial class LunaNoteTest
     [TestCase("c4*2/3:16", "1:17: a note with a * cannot have a tremolo")]
     [TestCase(
         "r2 c1*2/3",
-        "1:14: this lasts longer or shorter than written and crosses a barline: it must stay within"
-            + " one 4/4 bar")]
-    [TestCase("c4*2/3 d1", "1:18: " + NoFirstPart)]
+        "- Half, C3 Whole*2/3")]
+    [TestCase("c4*2/3 d1", "C3 Quarter*2/3, D3 Whole")]
+    [TestCase(
+        "c2. r2*2 c4",
+        "C3 Half., - Half*2/1, C3 Quarter")]
     public void LengthsWithAFactor(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));

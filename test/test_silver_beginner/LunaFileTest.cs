@@ -194,11 +194,8 @@ public class LunaFileTest : LunaTranslatorTest
         @"1:13: this \tuplet is inside two others: only one around it is supported (where 'x'"
             + @" uses \mel)")]
     [TestCase(
-        @"music mel { << { c1 } \\ { e1 } >> } music x { << \mel \\ { c1 } >> }",
-        @"1:13: one of these voices is another \voiceTwo at the same time as the \voiceTwo of the"
-            + @" staff: write the voices of the staff as \new Voice, and that one with"
-            + @" \voiceFour (where 'x' uses"
-            + @" \mel)")]
+        @"music mel { << { c1 } \\ { e1 } \\ { g1 } >> } music x { << \mel \\ { c1 } >> }",
+        @"1:13: only two voices can be inside another one, not 3 (where 'x' uses \mel)")]
     [TestCase(
         "music mel { c1 }\nscore s << \\new Staff { \\mel \\time 3/4 d2 | } >>",
         "2:43: bar check failed: this | comes 2/4 into a 3/4 bar")]

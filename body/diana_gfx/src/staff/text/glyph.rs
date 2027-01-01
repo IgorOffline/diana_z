@@ -76,6 +76,9 @@ impl Engraver {
         let thickness = FRAME_THICKNESS * space;
         let edge = gap * space + thickness;
         let size = self.parts_from(canvas, &part.parts, x + edge, base, measure)?;
+        if !size.has_ink() {
+            return Some(size);
+        }
         let outer = TextBox {
             left: size.left - edge,
             right: size.right + edge,
@@ -109,6 +112,9 @@ impl Engraver {
         let space = measure.space;
         let thickness = FRAME_THICKNESS * space;
         let size = self.parts_from(&mut Canvas::new(), &part.parts, 0.0, 0.0, measure)?;
+        if !size.has_ink() {
+            return Some(size);
+        }
         let width = size.right - size.left;
         let radius = width.max(size.high - size.low) / 2.0 + gap * space + thickness;
         let middle = (x + size.left + radius, base + (size.low + size.high) / 2.0);
@@ -238,6 +244,9 @@ pub(super) const fn is_on_middle(sign: TextSign) -> bool {
 
 /// Draws parentheses around words of this size, and returns the size with them
 pub(super) fn parenthesized(canvas: &mut Canvas, words: TextBox, space: f32) -> TextBox {
+    if !words.has_ink() {
+        return words;
+    }
     let low = words.low - PARENTHESIS_OVER * space;
     let high = words.high + PARENTHESIS_OVER * space;
     let room = PARENTHESIS_ROOM * space;

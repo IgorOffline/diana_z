@@ -27,6 +27,9 @@ public final class Marking {
     /** Plain, Hyphen to the next syllable, or Extender: a line under the notes it is held for */
     public String end = "Plain";
 
+    /** Which part of it is at its note: -100 is its start, 0 its middle and 100 its end */
+    public int place;
+
     Syllable(int verse, List<TextPart> parts) {
       this.verse = verse;
       this.parts = parts;
@@ -536,6 +539,15 @@ public final class Marking {
       return part;
     }
 
+    /** A \hspace, by its TextKind */
+    static TextPart space(String kind) {
+      return new TextPart(kind, new ArrayList<TextPart>(), 0);
+    }
+
+    boolean isSpace() {
+      return kind.startsWith("Space");
+    }
+
     boolean isWords() {
       return kind.equals("Words");
     }
@@ -652,6 +664,11 @@ public final class Marking {
 
     /** Has a short tie from nothing before it */
     public boolean hasOpenTieBefore;
+
+    /** The same as {@link #hasTie}, or a short one to or from nothing */
+    public boolean hasAnyTie() {
+      return hasTie() || hasOpenTieAfter || hasOpenTieBefore;
+    }
 
     /** Which of its notes have open ties of their own, by their places in the chord */
     public final List<Integer> openNotesAfter = new ArrayList<Integer>();

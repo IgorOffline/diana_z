@@ -21,7 +21,8 @@ final class VoiceContext {
           LunaLexer.STAFF_GROUP,
           LunaLexer.CHOIR_STAFF);
 
-  private final List<Token> all;
+  /** The words of the whole file */
+  final List<Token> all;
 
   private VoiceContext(List<Token> tokens) {
     all = new ArrayList<Token>(tokens);
@@ -29,6 +30,8 @@ final class VoiceContext {
 
   static List<Token> place(List<Token> tokens) {
     VoiceContext words = new VoiceContext(tokens);
+    new VoiceLyrics(words).place();
+    new ContextAgain(words).place();
     // From the outside in: \relative c' \context Voice is \context Voice \relative c' for the rest
     for (int i = 0; i < words.all.size(); i++) {
       words.putFirst(i);
@@ -52,7 +55,7 @@ final class VoiceContext {
   }
 
   /** The place after each \relative c', \fixed c' and \transpose c d from this one on */
-  private int afterTurns(int start) {
+  int afterTurns(int start) {
     int place = start;
     while (place < all.size()) {
       int type = all.get(place).getType();
@@ -74,7 +77,7 @@ final class VoiceContext {
   }
 
   /** Whether a \new Voice or \context Voice is here */
-  private boolean isVoice(int place) {
+  boolean isVoice(int place) {
     if (place < 0 || place + 2 >= all.size()) {
       return false;
     }
@@ -83,12 +86,12 @@ final class VoiceContext {
         && VOICES.contains(all.get(place + 1).getType());
   }
 
-  private boolean isContext(int place) {
+  boolean isContext(int place) {
     return isVoice(place) && all.get(place).getType() == LunaLexer.CONTEXT;
   }
 
   /** The place after a name that is here, or this one without a name */
-  private int afterName(int place) {
+  int afterName(int place) {
     if (all.get(place).getType() == LunaLexer.BARE_NAME) {
       return place + 1;
     }
@@ -96,16 +99,21 @@ final class VoiceContext {
   }
 
   /** The alto of \new Voice = "alto", with or without quotes; an empty text without a name */
-  private String name(int voice) {
+  String name(int voice) {
+    return nameText(voice).replaceAll("\\s", "");
+  }
+
+  /** The same with the spaces in it */
+  String nameText(int voice) {
     int end = afterName(voice + 2);
     if (end == voice + 2 || end > all.size()) {
       return "";
     }
-    return all.get(end - 1).getText().replaceAll("[=\"\\s]", "");
+    return all.get(end - 1).getText().replaceAll("[=\"]", "").trim();
   }
 
   /** The place after the braces of music that starts here, with the \relative before them */
-  private int afterMusic(int start) {
+  int afterMusic(int start) {
     int place = afterTurns(start);
     if (place >= all.size() || TokenCheck.depthChange(all.get(place)) <= 0) {
       return place;
@@ -227,10 +235,14 @@ final class VoiceContext {
     return true;
   }
 
-  /** << \new Voice { c4 } >> in a score or a piano -> << \new Staff \new Voice { c4 } >> */
+  /**
+   * << \new Voice { c4 } { e4 } >> in a score or a piano -> << \new Staff \new Voice { c4 } \new
+   * Staff { e4 } >>
+   */
   private void addStaves() {
     List<Boolean> areGroups = new ArrayList<Boolean>();
     boolean isInScore = false;
+    BarePart parts = new BarePart(this);
     for (int i = 0; i < all.size(); i++) {
       Token token = all.get(i);
       if (areGroups.isEmpty()) {
@@ -239,7 +251,8 @@ final class VoiceContext {
       }
       boolean isInGroup = !areGroups.isEmpty() && areGroups.get(areGroups.size() - 1);
       boolean hasStaff = i > 0 && all.get(i - 1).getType() == LunaLexer.STAFF;
-      if (isInGroup && !hasStaff && isVoice(i) && isUsual(i) && !isAfterStaff(i)) {
+      boolean isNewVoice = !hasStaff && isVoice(i) && isUsual(i) && !isAfterStaff(i);
+      if (isInGroup && (isNewVoice || parts.isAt(i))) {
         all.add(i, as(token, LunaLexer.STAFF, "Staff"));
         all.add(i, as(token, LunaLexer.NEW, "\\new"));
         i += 2;
@@ -270,7 +283,7 @@ final class VoiceContext {
   }
 
   /** The Staff of the \new Staff = "one" \with { } that ends right before this place, or 0 */
-  private int kindBefore(int place) {
+  int kindBefore(int place) {
     int last = place - 1;
     if (last >= 0 && all.get(last).getType() == LunaLexer.RBRACE) {
       int depth = 0;
@@ -299,7 +312,7 @@ final class VoiceContext {
   }
 
   /** A token with this type and text in the place of another */
-  private static Token as(Token place, int type, String text) {
+  static Token as(Token place, int type, String text) {
     CommonToken token = new CommonToken(place);
     token.setType(type);
     token.setText(text);

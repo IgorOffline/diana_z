@@ -70,7 +70,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("small G clef"), CMajor, "4/4", @"r1 \clef treble r1"),
-            Is.EqualTo("barlines after it: 3"));
+            Is.EqualTo("barlines after it: 2"));
     }
 
     [Test]
@@ -78,7 +78,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("sharp"), CMajor, "4/4", @"r1 \clef treble \key g \major r1"),
-            Is.EqualTo("barlines after it: 2"));
+            Is.EqualTo("barlines after it: 1"));
     }
 
     [Test]
@@ -272,21 +272,21 @@ public partial class SignatureDrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // The bars are as long as it says, so the note across the barline is cut there
+    // The bars are as long as it says, also under a note that goes on over one
     [Test]
     public void BarsAreAsLongAsTheNewTimeSays_Count()
     {
         Assert.That(
-            Count("1 tie, 4 barline", CMajor, "4/4", @"r1 \time 2/4 r4 d2 r4"),
-            Is.EqualTo("1 tie, 4 barline"));
+            Count("0 tie, 3 barline", CMajor, "4/4", @"r1 \time 2/4 r4 d2 r4"),
+            Is.EqualTo("0 tie, 3 barline"));
     }
 
     [Test]
     public void BarsAreAsLongAsTheNewTimeSays_CountInTwoStaves()
     {
         Assert.That(
-            Count("1 tie, 9 barline", CMajor, "4/4", "r1 r4 d2 r4", @"r1 \time 2/4 r1"),
-            Is.EqualTo("1 tie, 9 barline"));
+            Count("0 tie, 7 barline", CMajor, "4/4", "r1 r4 d2 r4", @"r1 \time 2/4 r1"),
+            Is.EqualTo("0 tie, 7 barline"));
     }
 
     [Test]
@@ -294,7 +294,7 @@ public partial class SignatureDrawingTest
     {
         Assert.That(
             Draw(new BarlineReader("digit 2"), CMajor, "4/4", @"r1 \time 2/4 r2"),
-            Is.EqualTo("barlines after it: 2"));
+            Is.EqualTo("barlines after it: 1"));
     }
 
     [Test]

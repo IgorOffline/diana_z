@@ -168,6 +168,35 @@ final class SharedReader {
             + " here, and grace notes come after one of them: write it only once, in one staff");
   }
 
+  /** A \mark after the last one of these events, if any, belongs to it */
+  void addEndMark(
+      Optional<RehearsalMark> mark, Optional<Token> start, int position, List<Event> events) {
+    if (!mark.isPresent()) {
+      return;
+    }
+    if (events.isEmpty()) {
+      throw noteMustFollow(start.get());
+    }
+    events.get(events.size() - 1).changes.endMark = mark;
+    musicReader.endMarks.put(position, start.get());
+  }
+
+  /** They can only be where the whole music ends */
+  private void checkEndMarks() {
+    for (Map.Entry<Integer, Token> mark : musicReader.endMarks.entrySet()) {
+      if (mark.getKey() < musicReader.musicEnd) {
+        throw noteMustFollow(mark.getValue());
+      }
+    }
+  }
+
+  private static CompileError noteMustFollow(Token mark) {
+    return CompileError.at(
+        mark,
+        "nothing is played at this \\mark, and the music goes on: a note or rest must follow it, as"
+            + " in s1");
+  }
+
   /** The words of a \textEndMark belong to the last one of these events */
   void addEndWords(LunaParser.EndWordsContext ctx, int position, List<Event> events) {
     if (events.isEmpty()) {
@@ -296,6 +325,7 @@ final class SharedReader {
    * whichever staff that is
    */
   void numberMarks() {
+    checkEndMarks();
     musicReader.markLook.addTo(musicReader.rehearsalMarks);
     int last = 0;
     for (SharedMark shared : musicReader.rehearsalMarks.values()) {

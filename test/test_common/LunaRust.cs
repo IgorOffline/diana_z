@@ -419,10 +419,11 @@ public static partial class LunaRust
         return "/" + (fraction == "3:2" ? "3" : fraction);
     }
 
-    // ! is at the end of a tuplet, and !part where a voice ends that has only a part of one
+    // ! is at the end of a tuplet, and part is for a voice inside of it, which has no number
     static string TupletEnd(string call)
     {
         if (call.StartsWith("ends_part_of_")) return "!part";
+        if (call.StartsWith("in_part_of_")) return "part";
         return call.StartsWith("ends_") ? "!" : "";
     }
 

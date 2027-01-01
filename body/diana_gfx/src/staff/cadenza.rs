@@ -9,8 +9,8 @@ use super::Part;
 use super::part::all_events;
 
 /// The bars, with those that have a cadenza cut where the cadenza has a barline or a line break,
-/// but not under a beam or inside a tuplet, and any bar where a line breaks at its own barline, as
-/// after \bar ""; the last one ends with the music when it has one
+/// but at a barline not under a beam or inside a tuplet, and any bar where a line breaks at its own
+/// barline, as after \bar ""; the last one ends with the music when it has one
 pub(super) fn bar_parts(
     meter: &Meter,
     parts: &[Part],
@@ -22,7 +22,8 @@ pub(super) fn bar_parts(
     for &tick in barlines.keys().chain(line_breaks) {
         for cadenza in &meter.cadenzas {
             let is_inside = tick > cadenza.start && tick <= cadenza.end;
-            if is_inside && tick < music_end && !is_joined(parts, tick) {
+            let can_cut = line_breaks.contains(&tick) || !is_joined(parts, tick);
+            if is_inside && tick < music_end && can_cut {
                 cuts.insert(tick);
             }
         }

@@ -52,7 +52,7 @@ pitchedTrill : PITCHED_TRILL ( parenthesized | headLook | note | sameNote | chor
                trillNote? ;
 trillNote : note | chord ;
 // A missing length repeats the one before it, so a staff or music block starts with a length
-note      : pitch shown* noteLength? mark* ;
+note      : pitch octaveEquals? shown* noteLength? mark* ;
 sameNote  : noteLength mark* ;  // c4 8. 16: the last note or chord again, with this length
 chord     : CHORD_START chordNote+ CHORD_END noteLength? mark* ;  // <c e g>4
 // <>\p c4: its signs are for what comes next; with a length it gets a clear error
@@ -63,7 +63,7 @@ sameChord : SAME_CHORD noteLength? mark* ;  // The notes of the last <...>, with
 // a \laissezVibrer or \repeatTie for only that note,
 // signs for only that note, as in <c-. e\trill>4, and a \parenthesize, an \xNote and a \hide in
 // front of it, in any order; two of the same get a clear error
-chordNote : ( PARENTHESIZE | CROSS | HIDE_HEAD | TWEAK_COLOR )* pitch shown*
+chordNote : ( PARENTHESIZE | CROSS | HIDE_HEAD | TWEAK_COLOR )* pitch octaveEquals? shown*
             ( finger | STRING_NUMBER | PLUCK | HARMONIC | TIE | OPEN_TIE_AFTER | OPEN_TIE_BEFORE
             | slurSign | noteSign | chordSign )* ;
 // -. or ^\staccato; a \fermata or \downbow is for the whole chord also when it is after one note,
@@ -81,6 +81,7 @@ length    : duration=( NUMBER | BREVE | LONGA ) DOT* ;  // 4, 4., 4.., \breve or
 // c4*2/3 is written as a quarter, but lasts two thirds of one
 noteLength : length ( MULTIPLY factor=( NUMBER | FRACTION ) )? ;
 octave    : OCTAVE_UP | OCTAVE_DOWN ;
+octaveEquals : EQUALS octave* ;  // cis='' says that this cis is C#5, which it must be
 // r4\p; slurs, ties and the other signs for notes get a clear error
 rest      : REST noteLength? mark* ;
 // s4\p, s1*4 for four of them in a row, or s1*3/4; not even the rest is drawn
@@ -115,7 +116,7 @@ markupCommand : MARKUP_COMMAND | MARKUP_NUMBER ;
 // \sharp, \musicglyph "scripts.segno", \note { 4. } #1 and \fret-diagram "6-x;5-3;" are signs,
 // which stand like words
 markupPart : markupCommand* ( STRING | MARKUP_WORD | MARKUP_SIGN | MARKUP_GLYPH | MARKUP_NOTE
-           | MARKUP_DIAGRAM | MARKUP_LBRACE markupPart* RBRACE ) ;
+           | MARKUP_SPACE | MARKUP_DIAGRAM | MARKUP_LBRACE markupPart* RBRACE ) ;
 // c4^\p has its dynamic over the notes, and c4_\fermata the sign under it
 sided     : side=( OVER | UNDER ) ( FERMATA | DOWN_BOW | UP_BOW | TECHNIQUE
           | articulation | TRILL_START | wordsWithLine | DYNAMIC | CRESCENDO
@@ -159,7 +160,8 @@ unfolded  : UNFOLD_REPEATS kind=( VOLTA | PERCENT | TREMOLO_REPEAT )?
 // \melody plays music melody { ... }; a mark after it gets a clear error
 named     : MUSIC_NAME mark* ;
 // Staves played at the same time; a \language may be between them
-score     : SCORE name=ID header? SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ SIM_END ;
+// A \bar "|." after the staves comes at the start of the music, where no barline is drawn
+score     : SCORE name=ID header? SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ barline? SIM_END ;
 // \header { title = "Little Waltz" composer = "Anna Example" }
 header    : HEADER ( field | looks+=FIELD_LOOK )* RBRACE ;
 // Without words between quotes it gets a clear error; only the names of a \with may have a \markup
@@ -242,7 +244,7 @@ lyricsLine : kind=( NEW | CONTEXT ) LYRICS ( EQUALS name=STRING | name=BARE_NAME
 // \addlyrics { Twin -- kle twin -- kle }: one for each verse, under the one before
 lyrics    : ADD_LYRICS syllable* RBRACE ;
 syllable  : ( SYLLABLE | STRING | markup | LYRICS_SKIP | SYLLABLE_SKIP ) SYLLABLE_LENGTH?
-          | HYPHEN | EXTENDER | verseNumber | LYRICS_BAR_CHECK
+          | HYPHEN | EXTENDER | verseNumber | SYLLABLE_PLACE | LYRICS_BAR_CHECK
           | LYRICS_REPEAT syllable
           | LYRICS_LBRACE syllable* RBRACE ;
 verseNumber : VERSE_NUMBER STRING ;
@@ -379,4 +381,5 @@ afterGrace : AFTER_GRACE FRACTION?
             ( after | crossed | headLook | parenthesized | pitchedTrill | note | sameNote | chord
             | sameChord | rest | skipRest | barRest ) graceNotes ;
 graceNotes : crossed | headLook | parenthesized | pitchedTrill | note | sameNote | chord | sameChord
+           | skipRest
            | MUSIC_LBRACE event* RBRACE | named ;

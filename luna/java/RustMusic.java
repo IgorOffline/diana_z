@@ -483,6 +483,9 @@ public class RustMusic {
               + changes.sign.get().number
               + "))";
     }
+    if (changes.endMark.isPresent()) {
+      rust += rustMark.endMark(changes.endMark.get());
+    }
     if (changes.endWords.isPresent()) {
       rust += rustMark.wordsAt("after", changes.endWords.get());
     }
@@ -576,11 +579,8 @@ public class RustMusic {
       return "";
     }
     Tuplet tuplet = optional.get();
-    String call = ".in_" + name;
-    if (tuplet.isLast) {
-      call = (tuplet.isPart ? ".ends_part_of_" : ".ends_") + name;
-    }
-    return call + "(" + tuplet.notes + ", " + tuplet.normal + ")";
+    String call = (tuplet.isLast ? ".ends_" : ".in_") + (tuplet.isPart ? "part_of_" : "");
+    return call + name + "(" + tuplet.notes + ", " + tuplet.normal + ")";
   }
 
   /** Clef::BASS, or Clef::TREBLE.with_octaves(-1) with an 8 under it */

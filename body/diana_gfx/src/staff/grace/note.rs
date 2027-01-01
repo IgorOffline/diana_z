@@ -8,7 +8,7 @@ use crate::staff::System;
 use crate::staff::arpeggio::schleifer_room;
 use crate::staff::articulation::{ArticulationRow, HEAD_EDGE, articulations_on, is_small};
 use crate::staff::beam::{
-    BeamedNote, STEM_THICKNESS, beam_group, draw_stem, extra_stem, own_stem_length,
+    BeamCutPair, BeamedNote, STEM_THICKNESS, beam_group, draw_stem, extra_stem, own_stem_length,
 };
 use crate::staff::canvas::{Canvas, Curve};
 use crate::staff::event_box::{ChangeBox, SlurHeads, SmallNote};
@@ -158,7 +158,7 @@ impl Engraver {
             } else {
                 f32::INFINITY
             };
-            let ends = beam_group(canvas, small, middle, beamed);
+            let ends = beam_group(canvas, small, middle, beamed, BeamCutPair::NONE);
             for (stem, &end) in beamed.iter().zip(&ends) {
                 self.tremolo_on_stem(canvas, lines, stem, (end, true), SCALE)?;
             }

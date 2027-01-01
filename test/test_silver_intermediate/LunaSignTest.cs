@@ -77,7 +77,7 @@ public partial class LunaSignTest : LunaTranslatorTest
     [TestCase(@"\repeat tremolo 1 c16", @"1:27: \repeat tremolo needs 2 to 9999 passes, not 1")]
     [TestCase(
         @"c2. \repeat tremolo 4 { c16 d }",
-        @"1:15: this \repeat tremolo crosses a barline: it must stay within one 4/4 bar")]
+        "C3 Half., C3 Half by Sixteenth to, D3 Half by Sixteenth and fro")]
     [TestCase(
         @"\repeat tremolo 4 { c16[ d] }",
         @"1:11: a \repeat tremolo has beams of its own: leave out the [, ] or \noBeam")]
@@ -324,9 +324,8 @@ public partial class LunaSignTest : LunaTranslatorTest
     [TestCase(@"<\xNote \xNote c e>4", @"1:19: a note in a chord has at most one \xNote")]
     [TestCase(
         @"\once \hide c4",
-        @"1:11: a \once is only for a size, a color, an \omit or a \hide, as in"
-            + @" \once \tiny c4 or \once"
-            + @" \omit Stem c4")]
+        @"1:11: a \once is only for a size, a color, a side, an \omit or a \hide, as in"
+            + @" \once \tiny c4, \once \stemUp c4 or \once \omit Stem c4")]
     [TestCase(
         @"\undo \hide c4",
         @"1:11: an \undo is only for an \omit or a \hide, as in \undo \omit Stem")]

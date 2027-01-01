@@ -45,7 +45,7 @@ impl Engraver {
             let left = match places.edges.get(&tick) {
                 Some(edge) if ends => (edge.right - at_zero.right).max(0.0),
                 Some(edge) if tick > system.start => edge.left,
-                _ => 0.0,
+                _ => places.start,
             };
             let right = left + at_zero.right;
             let low = free_height(system, &parts[top], places, tick, left, right);
@@ -215,7 +215,7 @@ fn jump_words(parts: &[Part], system: &System) -> Vec<(u32, String)> {
 }
 
 /// How low what is drawn already reaches between `left` and `right`, in every voice
-fn lowest_of_all(parts: &[Part], room: &[ChangeBox], left: f32, right: f32) -> f32 {
+pub(super) fn lowest_of_all(parts: &[Part], room: &[ChangeBox], left: f32, right: f32) -> f32 {
     let mut low = lowest(&[], room, left, right);
     for part in parts {
         for voice in &part.voices {

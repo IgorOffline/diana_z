@@ -292,6 +292,7 @@ impl Engraver {
         };
         let in_chord = layout.heads.len() > 1;
         let mut ends: Vec<TieEnd> = Vec::new();
+        let stem_up = has_tie_stem_up(lines, layout, at.staff);
         for each in &layout.heads {
             ends.push(TieEnd {
                 pitch: each.pitch,
@@ -301,7 +302,7 @@ impl Engraver {
                 before_signs_x,
                 y: lines.y(at.staff, each.position),
                 taller: beyond_head(each.shape),
-                stem_up: layout.stem_up,
+                stem_up,
                 in_chord,
             });
         }
@@ -319,7 +320,7 @@ impl Engraver {
                 past_stem_x: None,
                 y: lines.y(at.staff, each.position),
                 taller: beyond_head(each.shape),
-                stem_up: layout.stem_up,
+                stem_up,
                 is_high: is_high(lines, at.staff, each.position),
                 in_chord,
                 side: layout.placed.event.side(diana_music::Sign::Tie),
@@ -391,6 +392,21 @@ pub(super) fn ledger_lines(
             canvas.line(x - beyond, x + head + beyond, y, lines.thickness);
         }
     }
+}
+
+/// Whether the ties of this note curve as with a stem that goes up; those of a note without one go
+/// by its height where they are free, and not by the side of its voice
+fn has_tie_stem_up(lines: LineGroup, layout: &Layout, staff: f32) -> bool {
+    let event = &layout.placed.event;
+    if !event.has_free_ties() || event.length().duration.has_stem() {
+        return layout.stem_up;
+    }
+    let middle = staff + lines.height() / 2.0;
+    let mut sum = 0.0;
+    for head in &layout.heads {
+        sum += lines.y(staff, head.position) - middle;
+    }
+    sum < -lines.space / 4.0
 }
 
 /// Whether the stem of the event is on this side of its head, or the tremolo of a note without

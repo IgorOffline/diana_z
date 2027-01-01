@@ -3,9 +3,9 @@
 
 use super::Event;
 use crate::{
-    AccidentalStyle, Barline, BreathMark, Clef, Ending, Grace, Instrument, JumpSign, Key, Length,
-    LookSpan, Mark, MergeChange, MergeKind, Pitch, SignLook, StaffSign, StaffSignChange, Tempo,
-    TextPart, Time, TimeStyle,
+    AccidentalStyle, Barline, BreathMark, Clef, EndMark, Ending, Grace, Instrument, JumpSign, Key,
+    Length, LookSpan, Mark, MergeChange, MergeKind, Pitch, SignLook, StaffSign, StaffSignChange,
+    Tempo, TextPart, Time, TimeStyle,
 };
 
 impl Event {
@@ -52,6 +52,12 @@ impl Event {
 
     pub fn with_styled_mark_words(mut self, parts: Vec<TextPart>) -> Event {
         self.mark = Some(Mark::Words(parts));
+        self
+    }
+
+    /// The same, with this mark at the end of the music, right after it
+    pub fn with_end_mark(mut self, mark: EndMark) -> Event {
+        self.end_mark = Some(mark);
         self
     }
 
@@ -104,8 +110,8 @@ impl Event {
         self
     }
 
-    /// The same, where different notes of the voices of its staff start to share one place, or with
-    /// false stop to
+    /// The same, where different notes of the voices of its staff start to share one place, or,
+    /// with false, stop doing so
     pub fn with_merge(mut self, kind: MergeKind, is_on: bool) -> Event {
         self.merges.push(MergeChange {
             kind,

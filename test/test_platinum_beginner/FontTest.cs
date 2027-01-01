@@ -60,12 +60,12 @@ public partial class FontTest : BatchedTest
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
     }
 
-    [TestCase(@"\tempo 1 = 123 c4", "noteQuarterUp metNoteWhole tuplet1 tuplet2 tuplet3")]
-    [TestCase(@"\tempo 2 = 123 c4", "noteQuarterUp metNoteHalfUp tuplet1 tuplet2 tuplet3")]
-    [TestCase(@"\tempo 4 = 123 c4", "noteQuarterUp metNoteQuarterUp tuplet1 tuplet2 tuplet3")]
-    [TestCase(@"\tempo 8 = 123 c4", "noteQuarterUp metNote8thUp tuplet1 tuplet2 tuplet3")]
-    [TestCase(@"\tempo 16 = 123 c4", "noteQuarterUp metNote16thUp tuplet1 tuplet2 tuplet3")]
-    [TestCase(@"\tempo 32 = 123 c4", "noteQuarterUp metNote32ndUp tuplet1 tuplet2 tuplet3")]
+    [TestCase(@"\tempo 1 = 123 c4", "noteQuarterUp metNoteWhole one two three")]
+    [TestCase(@"\tempo 2 = 123 c4", "noteQuarterUp metNoteHalfUp one two three")]
+    [TestCase(@"\tempo 4 = 123 c4", "noteQuarterUp metNoteQuarterUp one two three")]
+    [TestCase(@"\tempo 8 = 123 c4", "noteQuarterUp metNote8thUp one two three")]
+    [TestCase(@"\tempo 16 = 123 c4", "noteQuarterUp metNote16thUp one two three")]
+    [TestCase(@"\tempo 32 = 123 c4", "noteQuarterUp metNote32ndUp one two three")]
     public void EveryBeatOfATempoMarkThatLunaAccepts(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
@@ -79,10 +79,10 @@ public partial class FontTest : BatchedTest
     }
 
     [TestCase(
-        @"\tempo \breve = 123 c4", "noteQuarterUp metNoteDoubleWhole tuplet1 tuplet2 tuplet3")]
+        @"\tempo \breve = 123 c4", "noteQuarterUp metNoteDoubleWhole one two three")]
     [TestCase("c4. r8", "noteQuarterUp augmentationDot rest8th")]
-    [TestCase(@"\tuplet 3/2 { c4 d e }", "noteQuarterUp noteQuarterDown tuplet3")]
-    [TestCase(@"\tuplet 5/4 { c4 d e c d }", "noteQuarterUp noteQuarterDown tuplet5")]
+    [TestCase(@"\tuplet 3/2 { c4 d e }", "noteQuarterUp noteQuarterDown three")]
+    [TestCase(@"\tuplet 5/4 { c4 d e c d }", "noteQuarterUp noteQuarterDown five")]
     public void DoubleWholeOneNeedsALongerBar_Glyphs(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
@@ -90,10 +90,10 @@ public partial class FontTest : BatchedTest
 
     [TestCase(
         @"\tempo 4. = 456 c4",
-        "noteQuarterUp metNoteQuarterUp metAugmentationDot tuplet4 tuplet5 tuplet6")]
+        "noteQuarterUp metNoteQuarterUp metAugmentationDot four five six")]
     [TestCase(
         @"\tempo 4 = 789 c4 \tempo 4 = 100 c",
-        "noteQuarterUp metNoteQuarterUp tuplet7 tuplet8 tuplet9 tuplet1 tuplet0")]
+        "noteQuarterUp metNoteQuarterUp seven eight nine one zero")]
     public void OtherDigitsOfTempoMarks(string notes, string expected)
     {
         Assert.That(GlyphsOf(notes), Is.EqualTo(expected));
@@ -125,7 +125,7 @@ public partial class FontTest : BatchedTest
     // The words of a tempo mark, and the parentheses around what is after them
     [TestCase(
         @"\tempo ""Più 2"" 4 = 100 c4",
-        "noteQuarterUp P i ugrave two parenleft metNoteQuarterUp tuplet1 tuplet0 parenright")]
+        "noteQuarterUp P i ugrave two parenleft metNoteQuarterUp one zero parenright")]
     [TestCase(@"\mark 5 c4", "noteQuarterUp E")]
     [TestCase(@"\mark ""Più"" c4", "noteQuarterUp P i ugrave")]
     [TestCase(@"c4^""Più""", "noteQuarterUp P i ugrave")]
@@ -203,7 +203,7 @@ public partial class FontTest : BatchedTest
     }
 
     [TestCase(@"\xNotesOn c4", "noteheadXBlack")]
-    [TestCase(@"\harmonicsOn c4 r2. d1", "noteheadDiamondHalf restQuarter restHalf"
+    [TestCase(@"\harmonicsOn c4 r2. d1", "noteheadDiamondHalf restHalf augmentationDot"
         + " noteheadDiamondWhole")]
     [TestCase(@"\time 4/2 \harmonicsOn e\breve", "fClef timeSig4 timeSig2"
         + " noteheadDiamondDoubleWhole")]

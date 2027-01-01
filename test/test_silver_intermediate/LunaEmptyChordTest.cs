@@ -12,6 +12,9 @@ public class LunaEmptyChordTest : LunaTranslatorTest
     [TestCase(@"<>^""a"" c4^""b""", @"c4^""a""^""b""")]
     [TestCase(@"<>\p <>^""a"" c4", @"c4\p^""a""")]
     [TestCase(@"<>( c4 d <>) e", "c4( d e)")]
+    // An s1*0 lasts no time either
+    [TestCase(@"c4 s1*0^""a"" d4^""b""", @"c4 d^""a""^""b""")]
+    [TestCase(@"s1*0\p r4 c", @"r4\p c")]
     [TestCase(@"c4\< d <>\! e", @"c4\< d e\!")]
     [TestCase(@"<>\p <c e>4 <>\f q <>-. 8", @"<c e>4\p q\f 8-.")]
     [TestCase(@"<>\p r4 <>\f s", @"r4\p s\f")]
@@ -55,6 +58,9 @@ public class LunaEmptyChordTest : LunaTranslatorTest
 
     [TestCase(@"c4 <>4\p d",
         @"1:16: a <> lasts no time, so leave out this length, as in <>\p c4 d")]
+    [TestCase(@"c4 s1*0\p",
+        "1:18: the signs of an s1*0 are for the note, chord or rest after it, but nothing comes"
+            + " after this one")]
     [TestCase(@"c4 <>\p",
         "1:16: the signs of a <> are for the note, chord or rest after it, but nothing comes after"
             + " this one")]

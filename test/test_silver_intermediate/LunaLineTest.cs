@@ -426,8 +426,11 @@ public partial class LunaLineTest : LunaTranslatorTest
                 + " - Half"),
         new TestCaseData(
             @"<< { c'2 } \\ { c2 \tieNeutral } >> r2",
-            @"1:30: a \tieNeutral in one of several voices is not supported yet: write \tieUp or"
-                + @" \tieDown"),
+            "C4 Half with {C3 Half}, - Half"),
+        new TestCaseData(
+            @"<< { c'2 } \\ { \tieNeutral c2 } >> r2",
+            "C4 Half with {C3 Half free ties}, - Half"),
+        new TestCaseData(@"\voiceTwo \tieNeutral c1", "C3 Whole voice (below) free ties"),
         new TestCaseData(
             @"<< { \tupletNeutral c'2 } \\ { c2 } >> r2",
             @"1:16: a \tupletNeutral in one of several voices is not supported yet: write"

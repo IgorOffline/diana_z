@@ -21,6 +21,13 @@ final class MarkupCommand {
 
   /** The diana_music TextKind that it makes of what is after it; empty when it is only a style */
   Optional<String> kind() {
+    if (MarkupMove.isCommand(text)) {
+      return Optional.of(MarkupMove.kind(text, token));
+    }
+    return wordKind();
+  }
+
+  private Optional<String> wordKind() {
     switch (text) {
       case "\\line":
         return Optional.of("Line");
@@ -44,6 +51,10 @@ final class MarkupCommand {
         return Optional.of("Parentheses");
       case "\\center-align":
         return Optional.of("Centered");
+      case "\\left-align":
+        return Optional.of("Aligned(-100)");
+      case "\\right-align":
+        return Optional.of("Aligned(100)");
       case "\\underline":
         return Optional.of("Underline");
       case "\\super":

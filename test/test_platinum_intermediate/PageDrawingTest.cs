@@ -152,7 +152,7 @@ public class PageDrawingTest : DrawingTest
         Description = "no bar number for the first bar")]
     [TestCase(
         @"\new Staff { \repeat volta 2 { c'1 } \alternative { { c'2 } { c'1 \break } } c'1 }",
-        "3 at -5.78",
+        "1. somewhere, 2. somewhere, 3 at -5.78",
         Description = "bar numbers after endings")]
     public void EveryLineButTheFirstHasTheNumberOfItsFirstBar(string staves, string expected)
     {
@@ -198,7 +198,7 @@ public class PageDrawingTest : DrawingTest
     // On pages every line but the last one goes from margin to margin, with as many bars as fit;
     // the paper of these tests has room for two systems of one staff
     [TestCase(0, TwelveBars, "2 lines, 0 from the margin", Description = "the first page")]
-    [TestCase(1, TwelveBars, "1 lines, -8 from the margin", Description = "the last page")]
+    [TestCase(1, TwelveBars, "1 lines, -9 from the margin", Description = "the last page")]
     [TestCase(9, TwelveBars, "no page", Description = "no more pages")]
     [TestCase(
         0,
@@ -267,7 +267,7 @@ public class PageDrawingTest : DrawingTest
     {
         Assert.That(
             DrawPage(new PageReader(), 0, @"\new Staff { \repeat unfold 32 { d32 } d1 }"),
-            Is.EqualTo("2 lines, -49 and 0 from the margin"));
+            Is.EqualTo("2 lines, -50 and 0 from the margin"));
     }
 
     private const string Header = @"\header { title = ""Sonata"" composer = ""Nobody"" }";
@@ -322,9 +322,9 @@ public class PageDrawingTest : DrawingTest
     private const string TwoLines = @"\new Staff { \clef bass d1 \break d1 }";
 
     // Under four lines of words, there is only room for both lines of music without them
-    [TestCase(0, "", "2 lines, -49 and 0 from the margin")]
+    [TestCase(0, "", "2 lines, -50 and 0 from the margin")]
     [TestCase(0, @"tagline = ""End""", "1 lines, 0 from the margin")]
-    [TestCase(1, @"tagline = ""End""", "1 lines, -49 from the margin")]
+    [TestCase(1, @"tagline = ""End""", "1 lines, -50 from the margin")]
     [TestCase(0, @"copyright = ""Me""", "1 lines, 0 from the margin")]
     public void WordsAtTheFootNeedRoom(int page, string foot, string expected)
     {
@@ -342,7 +342,7 @@ public class PageDrawingTest : DrawingTest
                 1,
                 @"\new Staff { d1 \break d1 } \new Staff { d1 d1 } \new Staff { d1 d1 } \new"
                     + @" Staff { d1 d1 }"),
-            Is.EqualTo("4 lines, -49 from the margin"));
+            Is.EqualTo("4 lines, -50 from the margin"));
     }
 
     // In a window, music that fits is one drawing of its own size, and any other has pages that are

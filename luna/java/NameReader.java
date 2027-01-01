@@ -26,10 +26,14 @@ final class NameReader {
     /** In ticks after the start of the music */
     final int at;
 
-    Change(LunaParser.NameChangeContext ctx, InstrumentName name, int at) {
+    /** Whether nothing is played after it in its voice */
+    final boolean isAtEnd;
+
+    Change(LunaParser.NameChangeContext ctx, InstrumentName name, int at, boolean isAtEnd) {
       this.ctx = ctx;
       this.name = name;
       this.at = at;
+      this.isAtEnd = isAtEnd;
     }
 
     boolean isShort() {
@@ -62,7 +66,7 @@ final class NameReader {
 
   /** \set PianoStaff.instrumentName = "Piano" right in its << >>, before its staves */
   static void addAtStart(InstrumentName name, LunaParser.NameChangeContext ctx) {
-    Change change = new Change(ctx, name, 0);
+    Change change = new Change(ctx, name, 0, false);
     if (change.isShort()) {
       name.shortened = change.words();
     } else {
@@ -103,28 +107,37 @@ final class NameReader {
     }
   }
 
-  private void find(List<Item> items, int staff, int position) {
+  /** The first voice comes before the others at the same time, as it is written first */
+  private void find(List<Item> items, int staff, int start) {
+    int end = start + Item.ticks(items);
+    int position = start;
+    for (Item item : items) {
+      if (item.nameChange.isPresent()) {
+        InstrumentName name = nameOf(item.nameChange.get(), staff);
+        add(new Change(item.nameChange.get(), name, position, position == end));
+      }
+      position += item.ticks();
+    }
+    position = start;
     for (Item item : items) {
       for (List<Item> voice : item.otherVoices) {
         find(voice, staff, position);
-      }
-      if (item.nameChange.isPresent()) {
-        add(new Change(item.nameChange.get(), nameOf(item.nameChange.get(), staff), position));
       }
       position += item.ticks();
     }
   }
 
+  /** The last one counts of those at the same time */
   private void add(Change change) {
-    int place = changes.size();
-    while (place > 0 && changes.get(place - 1).at > change.at) {
-      place--;
-    }
-    for (Change other : changes) {
+    for (Change other : new ArrayList<Change>(changes)) {
       boolean isSame = other.name == change.name && other.isShort() == change.isShort();
-      if (isSame && other.at == change.at && !hasSameWords(other, change)) {
-        // The other voices are read before the first one, so the one found last may come first
-        boolean isLater = change.ctx.start.getTokenIndex() > other.ctx.start.getTokenIndex();
+      if (!isSame || other.at != change.at) {
+        continue;
+      }
+      boolean isLater = change.ctx.start.getTokenIndex() > other.ctx.start.getTokenIndex();
+      // Voices may be in another order than they are written in, and one may end where others go on
+      boolean isClear = isLater && !change.isAtEnd && !other.isAtEnd;
+      if (!isClear && !hasSameWords(other, change)) {
         Token later = isLater ? change.ctx.start : other.ctx.start;
         Token first = isLater ? other.ctx.start : change.ctx.start;
         throw CompileError.at(
@@ -133,8 +146,13 @@ final class NameReader {
                 + later.getText()
                 + " is at the same time, on line "
                 + first.getLine()
-                + ": there is one name at a time");
+                + ", and it is not clear which one counts: leave one out");
       }
+      changes.remove(other);
+    }
+    int place = changes.size();
+    while (place > 0 && changes.get(place - 1).at > change.at) {
+      place--;
     }
     changes.add(place, change);
   }

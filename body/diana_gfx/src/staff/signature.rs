@@ -117,6 +117,8 @@ const CLEF_NUMBER_FROM_STAFF: f32 = 0.3;
 const KEY_ACCIDENTAL_GAP: f32 = 0.15;
 /// Extra room between a key signature that has accidentals and the first note
 const AFTER_KEY_SIGNATURE: f32 = 0.85;
+/// Between the last accidental of a key and what comes next
+pub(super) const AFTER_KEYS: f32 = KEY_ACCIDENTAL_GAP + AFTER_KEY_SIGNATURE;
 const AFTER_TIME_SIGNATURE: f32 = 1.0;
 const AFTER_NATURALS: f32 = 0.5;
 /// Between a small clef and the barline, key signature or note after it
@@ -346,14 +348,15 @@ impl Engraver {
         Some(end)
     }
 
-    pub(super) fn start_reach(&self, system: &System, top: &Part) -> Option<f32> {
+    /// How high the clef, if it counts, and the key at the start of the top staff reach
+    pub(super) fn start_reach(&self, system: &System, top: &Part, has_clef: bool) -> Option<f32> {
         let index = system.top();
         if top.is_rhythmic() {
             return Some(system.barline_top(index));
         }
         let staff = system.staves[index];
         let mut reach = system.top_line(index);
-        if system.look(index, StaffSign::Clef, system.start) != Look::Omitted {
+        if has_clef && system.look(index, StaffSign::Clef, system.start) != Look::Omitted {
             reach = self.clef_reach(system, top.reading(), false, index)?.1;
         }
         let look = system.look(index, StaffSign::KeySignature, system.start);

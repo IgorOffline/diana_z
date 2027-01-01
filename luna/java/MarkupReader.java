@@ -75,7 +75,7 @@ final class MarkupReader {
   /** Whether there is more than spaces */
   private static boolean hasInk(List<TextPart> parts) {
     for (TextPart part : parts) {
-      boolean isInk = part.parts.isEmpty() && !part.kind.equals("Words");
+      boolean isInk = part.parts.isEmpty() && !part.isWords() && !part.isSpace();
       if (isInk || !part.words.trim().isEmpty() || hasInk(part.parts)) {
         return true;
       }
@@ -223,6 +223,8 @@ final class MarkupReader {
       parts.add(TextPart.sign(glyph(token), style.size).colored(style.color));
     } else if (Tree.has(part.MARKUP_DIAGRAM())) {
       parts.add(TextPart.diagram(DiagramReader.read(token)).colored(style.color));
+    } else if (Tree.has(part.MARKUP_SPACE())) {
+      parts.add(TextPart.space(MarkupMove.kind(token.getText(), token)));
     } else if (Tree.has(part.MARKUP_NOTE())) {
       parts.add(note(token, style).colored(style.color));
     } else {

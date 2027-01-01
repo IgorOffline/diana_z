@@ -44,7 +44,7 @@ public partial class VoiceDrawingTest : DrawingTest
     public void OfTwoVoicesOnOneStaffTheFirstOneHasStemsUp_BeamsOfTwoVoices()
     {
         Assert.That(
-            Draw(new BeamsReader(), CMajor, "4/4", @"<< { b8 a } \\ { d c } >> r4 r2"),
+            Draw(new BeamsReader(), CMajor, "4/4", @"<< { b8[ a] } \\ { d[ c] } >> r4 r2"),
             Is.EqualTo("2 beams, 1 over all heads"));
     }
 
@@ -139,9 +139,35 @@ public partial class VoiceDrawingTest : DrawingTest
     [TestCase(@"<< { f4 } \\ { \shiftOn e } >> r4 r2", "0: 6, 1: 5")]
     [TestCase(@"<< { f4 } \\ { e } >> r4 r2", "0: 6, 1: 5")]
     [TestCase(@"\shiftOn a4 r r2", "0: 8")]
+    [TestCase(@"<< { a1 } \\ { c, } \\ { f } >>", "0: -4 6 8", Description = "without stems")]
+    [TestCase(@"<< { f1 } \\ { c, } \\ { a } >>", "0: -4 6, 0.5: 8")]
     public void ShiftedVoices(string notes, string expected)
     {
         Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // Without a \voiceOne the stems go by the notes, and those on one side stand side by side
+    [TestCase("{ f4 }", "{ d }", "0: 4, 1: 6")]
+    [TestCase("{ d4 }", "{ f }", "0: 6, 0.5: 4")]
+    [TestCase("{ c4 }", "{ a, }", "0: 3, 0.5: 1")]
+    [TestCase("{ c4 }", "{ f }", "0: 6, 0.3: 3")]
+    [TestCase("{ f4 }", @"{ \shiftOff d }", "0: 4 6")]
+    public void ShiftedVoicesWithoutANumber(string one, string other, string expected)
+    {
+        string notes = "<< " + one + @" \new Voice " + other + @" >> \oneVoice r4 r2";
+        Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // A rest without a side goes down, away from the head and the stem
+    [TestCase("c4", "quarter rest: -2")]
+    [TestCase("e4", "quarter rest: -6")]
+    [TestCase("e'4", "quarter rest: 0")]
+    [TestCase("r4", "quarter rest: 4 4")]
+    public void RestsWithoutANumber(string note, string expected)
+    {
+        string notes = "<< { " + note + @" } \new Voice { r4 } >> \oneVoice d'2.";
+        Assert.That(
+            Draw(new StepReader("quarter rest"), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
     [Test]
@@ -160,17 +186,8 @@ public partial class VoiceDrawingTest : DrawingTest
             Is.EqualTo("1 slur"));
     }
 
-    // A bar of two voices is cut, and a whole one can be a rest
     [Test]
-    public void BarOfTwoVoicesIsCut_Count()
-    {
-        Assert.That(
-            Count("2 tie", CMajor, "4/4", @"r2 << { a1 } \\ { c } >> r2"),
-            Is.EqualTo("2 tie"));
-    }
-
-    [Test]
-    public void BarOfTwoVoicesIsCut_StepWholeRest()
+    public void OneOfTwoVoicesMayRestForABar()
     {
         Assert.That(
             Draw(new StepReader("whole rest"), CMajor, "4/4", @"<< { a1 } \\ { R1 } >>"),
@@ -178,7 +195,7 @@ public partial class VoiceDrawingTest : DrawingTest
     }
 
     [Test]
-    public void BarOfTwoVoicesIsCut_CountInTwoStaves()
+    public void OneOfTwoVoicesMayRestForABar_CountInTwoStaves()
     {
         Assert.That(
             Count(
@@ -382,8 +399,8 @@ public partial class VoiceDrawingTest : DrawingTest
             Is.EqualTo("0: 5, 0.5: -4 8"));
     }
 
-    [TestCase(@"<< { r4 } \\ { c, } \\ { f } >> r4 r2", "quarter rest: 14 4")]
-    [TestCase(@"<< { a4 } \\ { r } \\ { f } \\ { c } >> r4 r2", "quarter rest: -7 4")]
+    [TestCase(@"<< { r4 } \\ { c, } \\ { f } >> r4 r2", "quarter rest: 15 4")]
+    [TestCase(@"<< { a4 } \\ { r } \\ { f } \\ { c } >> r4 r2", "quarter rest: -8 4")]
     [TestCase(@"<< { r4 } \\ { r } \\ { r } >> r4 r2", "quarter rest: 10 0 8 4")]
     [TestCase(@"<< { r4 } \\ { r } \\ { r } \\ { r } >> r4 r2", "quarter rest: 10 -2 8 0 4")]
     public void RestsAreBeyondTheStemsThatPointToThem_StepQuarterRest(string notes, string expected)
@@ -435,7 +452,7 @@ public partial class VoiceDrawingTest : DrawingTest
                 new BeamsReader(),
                 CMajor,
                 "4/4",
-                @"<< { c'8 b } \\ { c, d, } \\ { c'8 b } \\ { c, d, } >> r4 r2"),
+                @"<< { c'8[ b] } \\ { c,[ d,] } \\ { c'8[ b] } \\ { c,[ d,] } >> r4 r2"),
             Is.EqualTo("4 beams, 2 over all heads"));
     }
 

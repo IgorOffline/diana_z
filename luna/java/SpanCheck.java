@@ -125,30 +125,26 @@ final class SpanCheck {
   }
 
   /**
-   * Every [ needs a ] on a later note of the same bar, before the next [, and what is between them
-   * must be short enough for a beam
-   *
-   * @param bars empty for grace notes, which are in no bar
-   * @param from where the first of the items starts
+   * Every [ needs a ] on a later note, before the next [, and what is between them must be short
+   * enough for a beam
    */
-  static void checkBeams(List<Item> items, Optional<BarCounter> bars, int from) {
+  static void checkBeams(List<Item> items) {
     Optional<Token> open = Optional.empty();
-    int start = from;
-    int position = from;
     for (Item item : items) {
-      if (open.isPresent() && (item.isOuterEdge() || item.isSameVoice && !item.isCut)) {
+      if (open.isPresent() && item.isOuterEdge()) {
         throw CompileError.at(open.get(), "a beam cannot go into or out of the voices of a << >>");
-      }
-      if (open.isPresent() && item.lineBreak.isPresent()) {
-        throw CompileError.at(
-            item.lineBreak.get(),
-            "a " + item.lineBreak.get().getText() + " cannot be under a beam");
       }
       Optional<Token> end = item.marks.beamEnd;
       Optional<Token> next = item.marks.beamStart;
       if (end.isPresent() && !open.isPresent()) {
-        throw CompileError.at(
-            end.get(), "this ] ends no beam: an earlier note needs a [, like d8[ e]");
+        if (next.isPresent()) {
+          throw CompileError.at(
+              end.get(), "a beam joins at least two notes: write this ] after a later one");
+        }
+        // One that no [ is open for does nothing
+        item.marks.beamEnd = Optional.empty();
+        item.event.get().marks.endsBeam = false;
+        end = Optional.empty();
       }
       if (next.isPresent() && open.isPresent()) {
         throw CompileError.at(
@@ -159,7 +155,6 @@ final class SpanCheck {
       }
       if (next.isPresent()) {
         open = next;
-        start = position;
       }
       if (open.isPresent() && item.event.isPresent() && !isShort(item.event.get())) {
         throw CompileError.at(
@@ -170,16 +165,7 @@ final class SpanCheck {
         throw CompileError.at(
             item.marks.noBeam.get(), "a note under a beam cannot have a \\noBeam");
       }
-      position += item.ticks();
       if (end.isPresent()) {
-        int last = position - 1;
-        if (bars.isPresent() && !bars.get().isSameBar(start, last)) {
-          throw CompileError.at(
-              open.get(),
-              "this beam crosses a barline: it must stay within one "
-                  + bars.get().time(start)
-                  + " bar");
-        }
         open = Optional.empty();
       }
     }

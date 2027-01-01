@@ -1,27 +1,27 @@
 //! Where the signs of an event are drawn and how its lines look, when that is not as usual
 
 use super::Event;
-use crate::{HeadSide, LineStyle, Omission, Sign, SignOffset, TimeMark};
+use crate::{LineStyle, MarkLine, MarkLook, MarkSide, Omission, Sign, SignOffset, TimeMark};
 
 const USUAL_STEM: u32 = 100;
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(super) struct Look {
     offsets: Vec<(Omission, SignOffset)>,
-    mark_offset: SignOffset,
-    mark_side: Option<HeadSide>,
-    time_mark: Option<TimeMark>,
+    mark: MarkLook,
     words_line: LineStyle,
     hairpin_line: LineStyle,
     has_hairpin_over_barline: bool,
     joins_arpeggio: bool,
     has_double_slurs: bool,
     has_free_stem: bool,
+    has_free_ties: bool,
     has_accidentals_outside: bool,
     words_padding: u32,
     dynamic_padding: Option<u32>,
     hairpin_length: u32,
     stem_length: Option<u32>,
+    rest_place: Option<i32>,
     finger_padding: Option<u32>,
     has_scripts_first: bool,
 }
@@ -95,6 +95,17 @@ impl Event {
         self.look.hairpin_length
     }
 
+    /// The same rest for a whole bar, whose lower edge is near this line or space, counted from the
+    /// middle of the staff up: it hangs from the line over that
+    pub fn with_rest_place(mut self, place: i32) -> Event {
+        self.look.rest_place = Some(place);
+        self
+    }
+
+    pub fn rest_place(&self) -> Option<i32> {
+        self.look.rest_place
+    }
+
     /// The same with a longer or shorter stem, in hundredths of the usual length
     pub fn with_stem_length(mut self, length: u32) -> Event {
         self.look.stem_length = Some(length);
@@ -130,33 +141,38 @@ impl Event {
 
     /// The same as [`Event::with_offset`] for its rehearsal mark
     pub fn with_mark_offset(mut self, offset: SignOffset) -> Event {
-        self.look.mark_offset = offset;
+        self.look.mark.offset = offset;
         self
     }
 
-    pub fn mark_offset(&self) -> SignOffset {
-        self.look.mark_offset
-    }
-
-    /// The same, with its rehearsal mark on this side of the barline instead of over its middle
-    pub fn with_mark_beside(mut self, side: HeadSide) -> Event {
-        self.look.mark_side = Some(side);
+    /// The same, with this part of its rehearsal mark at the barline
+    pub fn with_mark_side(mut self, side: MarkSide) -> Event {
+        self.look.mark.side = Some(side);
         self
-    }
-
-    pub fn mark_side(&self) -> Option<HeadSide> {
-        self.look.mark_side
     }
 
     /// The same, with its rehearsal mark at the time signature in front of it, if there is one;
     /// otherwise it is at its barline
     pub fn with_mark_at_time_signature(mut self, place: TimeMark) -> Event {
-        self.look.time_mark = Some(place);
+        self.look.mark.at_time = Some(place);
         self
     }
 
-    pub fn time_mark(&self) -> Option<TimeMark> {
-        self.look.time_mark
+    /// The same, with its rehearsal mark here when a new line starts at it; one at the very start
+    /// of the music is always there
+    pub fn with_mark_line(mut self, line: MarkLine) -> Event {
+        self.look.mark.line = line;
+        self
+    }
+
+    /// The same, with its rehearsal mark under all staves
+    pub fn with_mark_under(mut self) -> Event {
+        self.look.mark.is_under = true;
+        self
+    }
+
+    pub fn mark_look(&self) -> MarkLook {
+        self.look.mark
     }
 
     /// The same, with this line after the words of [`Event::words_line_start`]
@@ -219,6 +235,16 @@ impl Event {
     pub fn with_free_stem(mut self) -> Event {
         self.look.has_free_stem = true;
         self
+    }
+
+    /// The same for its ties, which then go by its stem
+    pub fn with_free_ties(mut self) -> Event {
+        self.look.has_free_ties = true;
+        self
+    }
+
+    pub fn has_free_ties(&self) -> bool {
+        self.look.has_free_ties
     }
 
     pub fn has_free_stem(&self) -> bool {

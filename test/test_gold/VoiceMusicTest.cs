@@ -4,27 +4,14 @@ using NUnit.Framework;
 [TestFixture]
 public class VoiceMusicTest : MusicTest
 {
-    // Two voices are cut at the same barlines, each into notes of its own; with ( ) is the second
-    // one
-    [TestCase(@"r2 << { c'1 } \\ { e4 f2. } >> r2", "r2 c'2~ with (e4 f4~ f2) c'2 r2")]
-    [TestCase(@"r2 << { c'4 d' e'2 } \\ { e1 } >> r2", "r2 c'4 with (e2~ e2) d'4 e'2 r2")]
-    [TestCase(
-        @"r2 << { c'1 } \\ { e4 f2. } \\ { g2 a } \\ { b2. c'4 } >> r2",
-        "r2 c'2~ with (e4 f4~ f2) with (g2 a2) with (b2~ b4 c'4) c'2 r2")]
-    public void TwoVoicesAreCutAtTheSameBarlines(string notes, string expected)
-    {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
-    }
-
     // What only changes how the notes look is not heard
     [TestCase(@"\voiceTwo c4 \shiftOn d \dotsUp e4. \oneVoice f8", "c4 d4 e4. f8")]
     [TestCase(@"\hide Stem c4 \textLengthOn d e2", "c4 d4 e2")]
     public void SmallDirectionsAreNotHeard(string notes, string expected)
     {
-        Assert.That(Split("4/4", notes), Is.EqualTo(expected));
+        Assert.That(Written(notes), Is.EqualTo(expected));
     }
 
-    // Nor is what is sung to one syllable
     // A staff for a part of the music waits for it, also when what is before it is repeated
     [Test]
     public void StaffThatComesLater()
@@ -35,11 +22,11 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo(new[] { "c1 c1 d1 g1 on 0", "r1 r1 e2 f2 on 1" }));
     }
 
+    // Nor is what is sung to one syllable
     [Test]
     public void MelismaIsNotHeard()
     {
-        Assert.That(
-            Split("4/4", @"c4\melisma d\melismaEnd e2"), Is.EqualTo("c4 d4 e2"));
+        Assert.That(Written(@"c4\melisma d\melismaEnd e2"), Is.EqualTo("c4 d4 e2"));
     }
 
     // Each of them has beams, but none goes from one voice to two, or back

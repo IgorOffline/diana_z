@@ -23,7 +23,7 @@ pub struct Tuplet {
     pub normal: u32,
     /// Whether the tuplet ends with this one, or the voice does that has only a part of it
     pub is_last: bool,
-    /// Whether the voice that ends has only a part of it: the first voice shows its number then
+    /// Whether it is written around the voice of this one: its number is only for other notes then
     pub is_part: bool,
 }
 
@@ -37,7 +37,7 @@ impl Tuplet {
         }
     }
 
-    /// The same at the end of a voice that has only a part of it
+    /// The same for a voice inside of it
     const fn part(self) -> Tuplet {
         Tuplet {
             is_part: true,
@@ -97,6 +97,14 @@ impl Length {
         }
     }
 
+    /// The same in a voice that the tuplet is written around, which does not show its number
+    pub const fn in_part_of_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            tuplet: Some(Tuplet::new(notes, normal, false).part()),
+            ..self
+        }
+    }
+
     pub const fn ends_part_of_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             tuplet: Some(Tuplet::new(notes, normal, true).part()),
@@ -115,6 +123,13 @@ impl Length {
     pub const fn ends_inner_tuplet(self, notes: u32, normal: u32) -> Length {
         Length {
             inner_tuplet: Some(Tuplet::new(notes, normal, true)),
+            ..self
+        }
+    }
+
+    pub const fn in_part_of_inner_tuplet(self, notes: u32, normal: u32) -> Length {
+        Length {
+            inner_tuplet: Some(Tuplet::new(notes, normal, false).part()),
             ..self
         }
     }

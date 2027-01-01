@@ -236,13 +236,14 @@ OTTAVA      : '\\ottava' ;  // \ottava 1 writes the notes after it an octave low
 // \stemUp, \slurDown, \tieNeutral: where the stems, slurs or ties are from here on; \dynamicUp has
 // p, \< and so on over the staff, as in songs with their words under it, and \tupletUp the numbers
 // and brackets of the tuplets that start after it over their notes; \dotsDown has the dots of notes
-// on lines in the spaces under these
-DIRECTION   : '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner'
-              | 'dynamic' | 'tuplet' | 'dots' )
+// on lines in the spaces under these; after a \once only the next note or rest goes by it
+DIRECTION   : ( '\\once' [ \t\r\n]* )?
+              '\\' ( 'stem' | 'slur' | 'tie' | 'phrasingSlur' | 'textSpanner' | 'dynamic'
+              | 'tuplet' | 'dots' )
               ( 'Up' | 'Down' | 'Neutral' ) ;
 // How far aside the notes of a voice stand when other voices have their stems on the same side:
 // those with \shiftOff are nearest to where all notes are, and those with \shiftOnnn farthest away
-SHIFT       : '\\shift' ( 'Off' | 'On' | 'Onn' | 'Onnn' ) ;
+SHIFT       : ( '\\once' [ \t\r\n]* )? '\\shift' ( 'Off' | 'On' | 'Onn' | 'Onnn' ) ;
 // Two voices share one head where they have the same note: from \mergeDifferentlyHeadedOn on also
 // when one of them has a half note, but not when the other has a quarter note, and from
 // \mergeDifferentlyDottedOn on also when only one of them has a dot
@@ -251,8 +252,9 @@ HEAD_MERGE  : ( '\\once' [ \t\r\n]* )?
 // From \textLengthOn on what comes after the start of words such as c4^"pizz." waits for their end
 TEXT_LENGTH : '\\textLength' ( 'On' | 'Off' ) ;
 // How the slurs, ties or phrasing slurs that start from here on are drawn: \slurHalfDashed has the
-// first half in dashes, and \slurHalfSolid the second one
-CURVE_STYLE : '\\' ( 'slur' | 'tie' | 'phrasingSlur' )
+// first half in dashes, and \slurHalfSolid the second one; after a \once only those that start at
+// the next note
+CURVE_STYLE : ( '\\once' [ \t\r\n]* )? '\\' ( 'slur' | 'tie' | 'phrasingSlur' )
               ( 'Solid' | 'Dashed' | 'Dotted' | 'HalfDashed' | 'HalfSolid' ) ;
 // Whether each \< from here on is drawn as a wedge or written as cresc., and each \> as one of its
 // words; a \cresc, \decresc or \dim is always written
@@ -264,7 +266,7 @@ AUTO_BEAM   : '\\autoBeam' ( 'Off' | 'On' ) ;
 ARPEGGIO_SHAPE : '\\arpeggio' ( 'ArrowUp' | 'ArrowDown' | 'Bracket' | 'Parenthesis' | 'Normal' ) ;
 // From \xNotesOn on the heads of notes are an x, as for words that are spoken, and from
 // \harmonicsOn on they are diamonds; \deadNotesOn is the same as \xNotesOn, for muted strings;
-// from \improvisationOn on they are slashes without accidentals, for a rhythm to improvise on
+// from \improvisationOn on they are slashes without accidentals, for a rhythm to improvise on;
 // after \aikenHeads or \sacredHarpHeads they show the places of the notes in the scale of the key,
 // up to an \unset shapeNoteStyles
 HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' )
@@ -298,8 +300,9 @@ COLOR       : ( '\\once' [ \t\r\n]* )? '\\override' [ \t\r\n]+ [a-zA-Z.]+ '.colo
 // Any other one gets a clear error
 OVERRIDE    : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' )
               ( [ \t\r\n]+ [a-zA-Z.\-]+ ( [ \t\r\n]+ '#\'' [a-zA-Z\-]+ )?
-                ( [ \t\r\n]* '=' [ \t\r\n]* '#'
-                  ( ~[ \t\r\n"{}]* | [#']? '(' ~[(){}"]* ')' ) )? )? ;
+                ( [ \t\r\n]* '=' [ \t\r\n]*
+                  ( '#' ( ~[ \t\r\n"{}]* | [#']? '(' ~[(){}"]* ')' )
+                  | '#'? '"' ~["\\\r\n]* '"' ) )? )? ;
 // \tweak color "red" c4 has only the head of one note in a color, or all heads of a chord, and
 // <\tweak color "red" c e>4 that of one of its notes
 TWEAK_COLOR : '\\tweak' [ \t\r\n]+ 'color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
@@ -354,8 +357,8 @@ BARE_NAME   : '=' [ \t\r\n]* PLAIN_NAME ;
 fragment PLAIN_NAME : [a-zA-Z]+ ( [_-] [a-zA-Z]+ )* ;
 // "Allegro", on one line; SymbolReader.java refuses what cannot be drawn, such as a backslash
 STRING          : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
-// #"violin" is the same as "violin"; CommandAlias.java makes it a STRING
-HASH_STRING     : '#"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
+// #"violin" and #'"violin" are the same as "violin"; CommandAlias.java makes it a STRING
+HASH_STRING     : '#' '\''? '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' ;
 UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* ;  // LunaError.java refuses it
 NOTE_NAME   : NAME_OF_NOTE ;
 // Each name in any language that NoteName.java has, which says if it is one in the language there
@@ -573,6 +576,11 @@ LYRICS_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
 LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // \set stanza = "1.": the number of a verse, in front of the syllable after it
 VERSE_NUMBER    : '\\set' [ \t\r\n]+ 'stanza' [ \t\r\n]* '=' ;
+// \once \override LyricText.self-alignment-X = #LEFT: this syllable starts where its note does
+SYLLABLE_PLACE  : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' ) [ \t\r\n]+
+                  ( 'Lyrics' [ \t\r\n]* '.' [ \t\r\n]* )? 'LyricText'
+                  ( [ \t\r\n]* '.' [ \t\r\n]* | [ \t\r\n]+ '#\'' ) 'self-alignment-X'
+                  ( [ \t\r\n]* '=' [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]+ )? ;
 LYRICS_MARKUP   : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 // la4 | lo4: a bar must start here; la| is a syllable
 LYRICS_BAR_CHECK : '|' ;
@@ -600,6 +608,7 @@ HEAD_LBRACE     : [{] -> type(MARKUP_LBRACE), mode(MARKUP_MODE) ;
 HEAD_SIGN       : MARKUP_SIGN -> type(MARKUP_SIGN), popMode ;
 HEAD_GLYPH      : MARKUP_GLYPH -> type(MARKUP_GLYPH), popMode ;
 HEAD_DIAGRAM    : MARKUP_DIAGRAM -> type(MARKUP_DIAGRAM), popMode ;
+HEAD_SPACE      : MARKUP_SPACE -> type(MARKUP_SPACE), popMode ;
 HEAD_NOTE       : MARKUP_NOTE -> type(MARKUP_NOTE), popMode ;
 HEAD_COMMAND    : MARKUP_COMMAND -> type(MARKUP_COMMAND) ;
 HEAD_NUMBER     : MARKUP_NUMBER -> type(MARKUP_NUMBER) ;
@@ -628,7 +637,13 @@ MARKUP_GLYPH    : '\\musicglyph' [ \t\r\n]* '#'? '"' ( ~["\\\r\n] | '\\' ~[\r\n]
 MARKUP_DIAGRAM  : '\\fret-diagram' '-terse'? [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 // \note { 4. } #1 is a dotted quarter with its stem up; MarkupReader.java reads what is in it
 MARKUP_NOTE     : '\\note' [ \t\r\n]* '{' ~["{}%]* '}' ( [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]* )? ;
-MARKUP_COMMAND  : '\\' [a-zA-Z\-]* | '\\with-color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
+// \hspace #3 is only some room, and \raise #1, \lower #1, \halign #-1 and \translate #'(1 . 2) move
+// what is after them; MarkupMove.java reads the numbers
+MARKUP_SPACE    : '\\hspace' [ \t\r\n]* MARKUP_NUMBER ;
+MARKUP_COMMAND  : '\\' [a-zA-Z\-]*
+                | '\\' ( 'raise' | 'lower' | 'halign' ) [ \t\r\n]* MARKUP_NUMBER
+                | '\\translate' [ \t\r\n]* '#' '\''? '(' ~[(){}"%\\]* ')'
+                | '\\with-color' [ \t\r\n]* '#'? '"' ~["\\\r\n]* '"' ;
 MARKUP_STRING   : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"' -> type(STRING) ;
 MARKUP_HASH_STRING : HASH_STRING -> type(HASH_STRING) ;
 MARKUP_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;

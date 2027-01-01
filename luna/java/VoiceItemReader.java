@@ -54,12 +54,17 @@ final class VoiceItemReader {
   /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
   private List<Item> newVoices(List<LunaParser.VoiceContext> written) {
     List<List<Item>> voices = new ArrayList<List<Item>>();
+    int sideBefore = reader.sideAround;
+    reader.sideAround = 0;
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     for (LunaParser.VoiceContext ctx : written) {
       reader.tupletSpan = Optional.empty();
       checkCount(ctx, voices);
       voices.add(numbered(ctx));
+      noteOtherVoice(voices.get(voices.size() - 1));
+      noteEnd(voices.get(voices.size() - 1));
     }
+    reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
     voices = VoiceNumber.takeAll(voices, new ArrayList<ParserRuleContext>(written));
     checkPlayed(written.get(0), voices);
@@ -92,7 +97,7 @@ final class VoiceItemReader {
     voices.add(nextVoice(music));
   }
 
-  private static void checkCount(ParserRuleContext ctx, List<List<Item>> voices) {
+  static void checkCount(ParserRuleContext ctx, List<List<Item>> voices) {
     if (voices.size() == ItemReader.MAX_VOICES) {
       throw CompileError.at(ctx, "a staff can have only four voices at the same time");
     }
@@ -121,12 +126,27 @@ final class VoiceItemReader {
       return all;
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
-    addNumbered(ctx.body(), ctx.body(), voices);
+    List<Item> first = numbered(ctx.body());
+    // At the start of a staff the notes after these have a voice of their own
+    boolean isNew = !reader.notesTogether.isInVoice(ctx);
+    if (isNew) {
+      noteOtherVoice(first);
+    }
+    if (isNew && !reader.staffPartReader.isLast(ctx) || VoiceNumber.isAtEnd(first)) {
+      reader.needOneVoice.add(ctx);
+    }
+    VoiceNumber.take(first, ctx.body(), 0);
+    voices.add(first);
     Optional<LunaParser.LengthContext> spanOfFirst = reader.tupletSpan;
+    int sideBefore = reader.sideAround;
+    reader.sideAround = 0;
     for (LunaParser.VoiceContext voice : ctx.voice()) {
       reader.tupletSpan = Optional.empty();
       addNumbered(voice, voice, voices);
+      noteOtherVoice(voices.get(voices.size() - 1));
+      noteEnd(voices.get(voices.size() - 1));
     }
+    reader.sideAround = sideBefore;
     reader.tupletSpan = spanOfFirst;
     checkPlayed(ctx, voices);
     InnerVoices.refuse(voices);
@@ -214,27 +234,56 @@ final class VoiceItemReader {
     }
     List<List<Item>> voices = new ArrayList<List<Item>>();
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
+    int sideBefore = reader.sideAround;
     for (List<LunaParser.VoicePartContext> side : sides) {
       reader.tupletSpan = Optional.empty();
+      reader.sideAround = voices.size() + 1;
       if (side.size() == 1) {
         voices.add(nextVoice(music(side.get(0))));
       } else if (side.isEmpty()) {
         voices.add(new ArrayList<Item>());
+      } else if (hasDirectionsFirst(side)) {
+        List<Item> voice = new ArrayList<Item>();
+        for (LunaParser.VoicePartContext part : side.subList(0, side.size() - 1)) {
+          voice.add(Item.direction(part.event().direction().start));
+        }
+        voice.addAll(nextVoice(music(side.get(side.size() - 1))));
+        voices.add(voice);
       } else {
         List<Item> chord = new ArrayList<Item>();
         chord.add(reader.notesTogether.chord(events(side)));
         voices.add(chord);
       }
+      // The first voice inside the first one of others is that one again, and so on
+      if (voices.size() != sideBefore) {
+        noteOtherVoice(voices.get(voices.size() - 1));
+      }
+      // Inside of others, one of those has its number and goes on
+      if (sideBefore == 0) {
+        noteEnd(voices.get(voices.size() - 1));
+      }
     }
+    reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
     checkPlayed(ctx, voices);
     List<Item> items = together(voices);
     for (Item item : items) {
       if (item.isVoicesEdge) {
         item.voicesToken = Optional.of(ctx.start);
+        item.sideAround = sideBefore;
       }
     }
     return items;
+  }
+
+  /** Whether it is \stemUp { c''4 } or the like, where the \stemUp is for what is beside it */
+  private static boolean hasDirectionsFirst(List<LunaParser.VoicePartContext> side) {
+    for (LunaParser.VoicePartContext part : side.subList(0, side.size() - 1)) {
+      if (!PartSetting.isAlone(part)) {
+        return false;
+      }
+    }
+    return !PartSetting.isAlone(side.get(side.size() - 1));
   }
 
   /** What is on each side of a \\\\ */
@@ -304,14 +353,68 @@ final class VoiceItemReader {
     Optional<LunaParser.StaffContext> staffBefore = reader.staff;
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     boolean wasInDrumMode = reader.isInDrumMode;
+    int sideBefore = reader.sideAround;
+    reader.sideAround = 0;
     reader.staff = Optional.of(ctx);
     reader.tupletSpan = Optional.empty();
     reader.isInDrumMode = false;
     List<Item> items = reader.itemsOf(ctx);
     reader.staff = staffBefore;
+    reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
     reader.isInDrumMode = wasInDrumMode;
     return items;
+  }
+
+  /** Notes that this voice is another one than that around its << >> */
+  private static void noteOtherVoice(List<Item> voice) {
+    for (Item item : voice) {
+      item.isInOtherVoice = true;
+      for (List<Item> inside : item.otherVoices) {
+        noteOtherVoice(inside);
+      }
+    }
+  }
+
+  static void noteEnd(List<Item> voice) {
+    Optional<Item> last = lastEvent(voice);
+    if (last.isPresent()) {
+      last.get().endsVoice = true;
+    }
+  }
+
+  private static Optional<Item> lastEvent(List<Item> voice) {
+    for (int i = voice.size() - 1; i >= 0; i--) {
+      if (voice.get(i).event.isPresent()) {
+        return Optional.of(voice.get(i));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /** << { } \\ { } >> right after another one goes on with the same voices, so these do not end */
+  static void joinNext(List<Item> items) {
+    Optional<Item> start = Optional.empty();
+    Optional<Item> last = Optional.empty();
+    boolean isNext = false;
+    for (Item item : items) {
+      if (item.event.isPresent()) {
+        last = Optional.of(item);
+        isNext = false;
+      } else if (item.otherVoices.isEmpty()) {
+        isNext |= item.isVoicesEdge;
+      } else {
+        boolean isSame = isNext && item.voicesToken.isPresent();
+        if (isSame && start.get().voicesToken.isPresent()) {
+          last.get().endsVoice = false;
+          int count = Math.min(start.get().otherVoices.size(), item.otherVoices.size());
+          for (List<Item> voice : start.get().otherVoices.subList(0, count)) {
+            lastEvent(voice).get().endsVoice = false;
+          }
+        }
+        start = Optional.of(item);
+      }
+    }
   }
 
   private List<Item> nextVoice(ParserRuleContext music) {
@@ -332,7 +435,11 @@ final class VoiceItemReader {
     for (List<Item> voice : voices) {
       int left = longest - Item.ticks(voice);
       if (left > 0) {
-        voice.addAll(InnerVoices.silence(left, startIn(voices)));
+        List<Item> silence = InnerVoices.silence(left, startIn(voices));
+        if (voice.isEmpty() || voice.get(0).isInOtherVoice) {
+          noteOtherVoice(silence);
+        }
+        voice.addAll(silence);
       }
     }
   }
@@ -409,7 +516,7 @@ final class VoiceItemReader {
   static List<Item> together(List<List<Item>> voices) {
     List<Item> pickup = takePickup(voices, VoiceReader.voiceWithRepeats(voices) >= 0);
     fill(voices);
-    VoiceNumber.check(voices);
+    VoiceNumber.checkHigh(voices);
     boolean hasInner = InnerVoices.areIn(voices);
     List<List<Item>> all = hasInner ? InnerVoices.spread(voices) : voices;
     int repeated = VoiceReader.voiceWithRepeats(all);

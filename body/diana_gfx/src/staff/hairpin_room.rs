@@ -13,6 +13,8 @@ use crate::Engraver;
 pub(super) const HAIRPIN_GAP: f32 = 0.4;
 const MIN_HAIRPIN: f32 = 1.8;
 const MIN_SMALL_HAIRPIN: f32 = 1.2;
+/// Words such as cresc. are this much larger than others
+pub(super) const WORD_SCALE: f32 = 1.12;
 
 impl Engraver {
     /// The room that the shortest one needs; `scale` is how large its word is
@@ -92,7 +94,7 @@ impl Engraver {
         scale: f32,
     ) -> Option<TextBox> {
         let font = self.fonts.italic_text.as_ref();
-        let space = scale * lines.space;
+        let space = scale * WORD_SCALE * lines.space;
         text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, space)
     }
 }

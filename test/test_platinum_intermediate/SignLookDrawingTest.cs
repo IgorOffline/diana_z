@@ -39,6 +39,30 @@ public class SignLookDrawingTest : DrawingTest
         Assert.That(Draw(new MovedReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // Two positions are a staff space; the usual place is that of a 0
+    [TestCase(0, 0)]
+    [TestCase(4, 2)]
+    [TestCase(-3, -1.5)]
+    public void RestForABarAtItsOwnPlace(int place, double spaces)
+    {
+        Assert.That(
+            Draw(new RestHeightReader(), CMajor, "4/4",
+                "R1 \\override MultiMeasureRest.staff-position = #" + place + " R1"),
+            Is.EqualTo(spaces.ToString(CultureInfo.InvariantCulture) + " higher"));
+    }
+
+    [TestCase("UP", "over")]
+    [TestCase("DOWN", "under")]
+    public void MarkOverOrUnderTheStaves(string side, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new HeightReader.Builder().Name("letter a").Other("letter b").Build(),
+                @"\new Staff { c'1 \once \override Score.RehearsalMark.direction = #" + side
+                    + @" \mark ""a"" d'1 } \addlyrics { b }"),
+            Is.EqualTo(expected));
+    }
+
     // Words are that far from the staff, but still beyond a high note, where 1 makes no difference
     [TestCase(@"\override TextScript.padding = #2 d2^""a"" r \override TextScript.padding = #5"
         + @" d2^""b"" r", "3 up, 1 as large")]
@@ -98,6 +122,32 @@ public class SignLookDrawingTest : DrawingTest
         Assert.That(Draw(new MarkSideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // At the start of a line a mark starts after the clef, and after the key if there is one; the
+    // time signature comes later
+    [TestCase(CMajor, "F clef", "farther right")]
+    [TestCase(CMajor, "common time", "farther left")]
+    [TestCase(@"d \major", "sharp", "farther right")]
+    [TestCase(@"d \major", "common time", "farther left")]
+    public void MarksAtTheStartOfALine(string key, string other, string expected)
+    {
+        LeftReader reader = new LeftReader.Builder().Name("letter a").Other(other).Build();
+        Assert.That(Draw(reader, key, "4/4", @"\mark ""a"" r1"), Is.EqualTo(expected));
+    }
+
+    // Three marks, one between two lines
+    [TestCase("", "1, 3")]
+    [TestCase(Visibility + "#end-of-line-invisible ", "1, 3")]
+    [TestCase(Visibility + "#begin-of-line-invisible ", "2, 2")]
+    [TestCase(Visibility + "#all-visible ", "2, 3")]
+    public void MarksBetweenLines(string change, string expected)
+    {
+        string notes = change
+            + @"\mark ""a"" r1 \break \mark ""a"" r1 \mark ""a"" r1 \mark ""a""";
+        Assert.That(Draw(new MarkLineReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    const string Visibility = @"\override Score.RehearsalMark.break-visibility = ";
+
     // By the start of a new time signature; without one, in the middle of the barline
     [TestCase("", @"\time 3/4 ", "to")]
     [TestCase(@"\override Score.RehearsalMark.self-alignment-X = #LEFT ", @"\time 3/4 ", "from")]
@@ -136,6 +186,22 @@ public class SignLookDrawingTest : DrawingTest
     public void LinesAfterWords(string notes, string expected)
     {
         Assert.That(Draw(new LineLookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+}
+
+/// <summary>How many letters a are over the first line, and how many over the second one</summary>
+class MarkLineReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        int first = 0;
+        List<Glyph> letters = drawing.Glyphs("letter a");
+        double middle = (drawing.Glyphs("F clef")[0].Y + drawing.Glyphs("F clef")[1].Y) / 2;
+        foreach (Glyph letter in letters)
+        {
+            if (letter.Y > middle) first++;
+        }
+        return first + ", " + (letters.Count - first);
     }
 }
 
@@ -214,5 +280,16 @@ class RaisedHairpinReader : IDrawingReader
     {
         double up = drawing.Hairpins[1].Y - drawing.Hairpins[0].Y;
         return Math.Round(up / Drawing.StaffSpace, 2).ToString(CultureInfo.InvariantCulture);
+    }
+}
+
+/// <summary>How much higher the second whole rest is than the first one, in staff spaces</summary>
+class RestHeightReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        List<Glyph> rests = drawing.Glyphs("whole rest");
+        double spaces = Math.Round((rests[1].Y - rests[0].Y) / Drawing.StaffSpace, 2);
+        return spaces.ToString(CultureInfo.InvariantCulture) + " higher";
     }
 }

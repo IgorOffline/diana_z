@@ -30,8 +30,16 @@ final class PitchReader {
    * moved by the \transpose around it; or sn -> the snare, which nothing around it moves
    */
   Pitch pitch(LunaParser.PitchContext ctx) {
+    return pitch(ctx, Optional.<LunaParser.OctaveEqualsContext>empty());
+  }
+
+  /** The same for a cis='', which is in the octave after the = or else a mistake */
+  Pitch pitch(LunaParser.PitchContext ctx, Optional<LunaParser.OctaveEqualsContext> check) {
     checkName(ctx);
     if (DrumReader.isDrum(ctx)) {
+      if (check.isPresent()) {
+        throw CompileError.at(check.get(), "a drum has no octaves: leave out this =");
+      }
       return DrumReader.drum(ctx, reader.staff);
     }
     int octave;
@@ -47,7 +55,29 @@ final class PitchReader {
       reader.previous = Optional.of(nearest);
       octave = Math.floorDiv(nearest, 7);
     }
+    if (check.isPresent()) {
+      checkOctave(ctx, check.get(), octave);
+    }
     return transposed(SymbolReader.pitch(ctx, octave), ctx.NOTE_NAME().getSymbol());
+  }
+
+  private static void checkOctave(
+      LunaParser.PitchContext ctx, LunaParser.OctaveEqualsContext check, int octave) {
+    int expected = SymbolReader.OCTAVE_WITHOUT_MARKS + SymbolReader.marks(check.octave());
+    int away = Math.abs(octave - expected);
+    if (away > 0) {
+      throw CompileError.at(
+          check,
+          "this "
+              + ctx.NOTE_NAME().getText()
+              + " is "
+              + away
+              + (away == 1 ? " octave" : " octaves")
+              + (octave < expected ? " lower" : " higher")
+              + " than the "
+              + check.getText()
+              + " after it says");
+    }
   }
 
   /** \octaveCheck c' in a \relative: a c without marks must be this one here; it moves nothing */

@@ -6,6 +6,15 @@ using NUnit.Framework;
 /// </summary>
 public partial class NoteDrawingTest
 {
+    // An empty bar is wider in music with sixteenths
+    [TestCase("c4 c c c R1", "4.88")]
+    [TestCase("c8 c c4 c c R1", "4.88")]
+    [TestCase("c16 c c c c4 c c R1", "14.9")]
+    public void EmptyBarIsWiderNearSixteenths(string notes, string expected)
+    {
+        Assert.That(Draw(new LastBarReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     // Many bars in one, with their number: up to ten in signs that add up to it
     [TestCase("R1*2 c1 R1", "W | W | - | W")]
     [TestCase(@"\compressMMRests { R1 R1*2 R1*3 R1*4 }", "W | 2D | 3DW | 4L")]
@@ -114,7 +123,7 @@ public partial class NoteDrawingTest
         "1 cross, 1 hollow cross, 1 quarter stem down, 1 half head")]
     [TestCase(@"<\xNote c g>4 q <c g> r", "2 cross, 4 head")]
     // The head of each piece of a note that is cut at a barline is the same
-    [TestCase(@"\xNotesOn r2. c2", "2 cross, 1 tie")]
+    [TestCase(@"\xNotesOn r2. c4", "1 cross")]
     [TestCase(@"\xNotesOn \grace d8 c4 r2.", "2 cross, 1 eighth flag up")]
     public void HeadsOfOtherShapes(string notes, string expected)
     {
@@ -141,7 +150,7 @@ public partial class NoteDrawingTest
     [TestCase(@"\hideNotes d4\p d\fermata d2~ d1", "1 p, 1 fermata, 1 tie, 0 half stem down")]
     [TestCase(@"\hideNotes \grace e8 d4 r2.", "0 eighth flag up, 0 head")]
     // Each piece of a note that is cut at a barline is hidden, but not the tie
-    [TestCase(@"r2. \hideNotes d2 \unHideNotes r2.", "1 tie, 0 quarter stem down")]
+    [TestCase(@"r2. \hideNotes d2 \unHideNotes r2.", "0 tie, 0 half stem down")]
     // A rest for a whole bar is still there
     [TestCase(@"\hideNotes R1", "1 whole rest")]
     // The beam stays while one of its notes can be seen
@@ -170,12 +179,12 @@ public partial class NoteDrawingTest
     [TestCase(@"<\hide c g>4 q r2", "2 head, 1 half rest, 2 stem")]
     [TestCase(
         @"\hide c,4 d2.",
-        "1 half stem down, 1 quarter stem down, 1 stem, 2 ledger line, 1 tie")]
+        "1 half stem down, 1 dot, 1 stem, 2 ledger line")]
     [TestCase(@"\hide c8[ d] r4 r2", "1 head, 1 half rest, 1 quarter rest, 2 stem, 1 beam")]
     [TestCase(@"\hide d4-. \hide d\p \hide d2~ d1", "1 p, 1 staccato above, 3 stem, 1 tie")]
     [TestCase(
         @"\grace \hide d8 c4 r2.",
-        "1 quarter stem up, 1 eighth flag up at 70%, 1 half rest, 1 quarter rest")]
+        "1 quarter stem up, 1 dot, 1 eighth flag up at 70%, 1 half rest")]
     public void HiddenHeadsLeaveTheRest(string notes, string expected)
     {
         Assert.That(Draw(new LookReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -199,18 +208,20 @@ public partial class NoteDrawingTest
         "1 head at 71%, 1 head at 89%, 1 head at 112%, 1 head at 126%, 4 stem")]
     [TestCase(
         @"\once \tiny d4 d2.",
-        "1 head at 79%, 1 half stem down, 1 quarter stem down, 1 stem, 1 tie")]
+        "1 head at 79%, 1 half stem down, 1 dot, 1 stem")]
     [TestCase(
         @"\tiny d8 e r4 r2",
         "2 head at 79%, 1 half rest at 79%, 1 quarter rest at 79%, 2 stem, 1 beam")]
     [TestCase(
         @"\tiny \tuplet 3/2 { d4 e f } r2",
-        "3 head at 79%, 1 half rest at 79%, 1 triplet at 79%, 5 stem")]
+        "3 head at 79%, 1 half rest at 79%, 1 triplet at 35%, 5 stem")]
     [TestCase(
         @"\tiny d4-. d\p d2\fermata",
         "2 head at 79%, 1 half head at 79%, 1 p at 79%, 1 staccato above at 79%, 1"
             + " fermata at 79%, 3 stem")]
-    [TestCase(@"\tiny <d f>4\arpeggio c,2.", "3 head at 79%, 1 half head at 79%, 3 stem, 1 tie")]
+    [TestCase(
+        @"\tiny <d f>4\arpeggio c,2.",
+        "2 head at 79%, 1 half head at 79%, 1 dot at 79%, 2 stem")]
     [TestCase(@"\tiny R1", "1 whole rest at 79%")]
     [TestCase(
         @"<< { \tiny b4 c' } \\ { g,4 a, } >> r2",
@@ -224,7 +235,7 @@ public partial class NoteDrawingTest
     [TestCase(@"\omit Stem d4 d8 r d2", "2 head, 1 half head, 1 eighth flag down, 1 eighth rest")]
     [TestCase(@"\omit Stem d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest, 1 beam")]
     [TestCase(@"\omit Flag d8 r d16 r8. r2", "2 head, 1 dot, 1 half rest, 2 eighth rest, 2 stem")]
-    [TestCase(@"\omit Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest, 1 eighth rest")]
+    [TestCase(@"\omit Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest")]
     [TestCase(
         @"\omit Accidental cis4 dis! eis? r",
         "1 quarter stem up, 2 quarter stem down, 1 sharp, 1 quarter rest")]
@@ -233,13 +244,13 @@ public partial class NoteDrawingTest
         "3 quarter stem down, 1 half rest, 2 stem")]
     [TestCase(
         @"\omit TupletBracket \tuplet 3/2 { d4 e f } r2",
-        "3 quarter stem down, 1 half rest, 1 triplet")]
+        "3 quarter stem down, 1 half rest, 1 triplet at 44%")]
     [TestCase(
         @"\omit TupletBracket \omit TupletNumber \tuplet 3/2 { d4 e f } r2",
         "3 quarter stem down, 1 half rest")]
     [TestCase(
         @"\once \omit TupletNumber \tuplet 3/2 { d8 e f } \tuplet 3/2 { d e f } r2",
-        "6 head, 1 half rest, 1 triplet, 6 stem, 2 beam")]
+        "6 head, 1 half rest, 1 triplet at 44%, 6 stem, 2 beam")]
     [TestCase(@"\omit NoteHead d4. e8 c,2", "1 dot, 1 eighth flag down, 3 stem")]
     [TestCase(@"\omit Rest r4 d d r", "2 quarter stem down")]
     [TestCase(
@@ -263,7 +274,7 @@ public partial class NoteDrawingTest
         @"d8 \once \hide Stem e r4 r2",
         "2 head, 1 half rest, 1 quarter rest, 1 stem, 1 beam")]
     [TestCase(@"\hide Flag d8 r d16 r8. r2", "2 head, 1 dot, 1 half rest, 2 eighth rest, 2 stem")]
-    [TestCase(@"\hide Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest, 1 eighth rest")]
+    [TestCase(@"\hide Dots d4. r4. r4", "1 quarter stem down, 2 quarter rest")]
     [TestCase(
         @"\hide Accidental cis4 dis r2",
         "1 quarter stem up, 1 quarter stem down, 1 half rest")]
@@ -272,7 +283,7 @@ public partial class NoteDrawingTest
         "3 quarter stem down, 1 half rest, 2 stem")]
     [TestCase(
         @"\hide TupletBracket \tuplet 3/2 { d4 e f } r2",
-        "3 quarter stem down, 1 half rest, 1 triplet")]
+        "3 quarter stem down, 1 half rest, 1 triplet at 44%")]
     [TestCase(@"\hide NoteHead d4. e8 d2", "1 dot, 1 eighth flag down, 3 stem")]
     [TestCase(@"\hide Rest r4 d d r", "2 quarter stem down")]
     [TestCase(@"\hide Beam d8 e r4 r2", "2 head, 1 half rest, 1 quarter rest, 2 stem")]
@@ -299,7 +310,7 @@ public partial class NoteDrawingTest
     [TestCase(@"\improvisationOn d4 d8 r d2", "2 slash head, 1 hollow slash head, 0 head, 0 dot")]
     [TestCase(@"\improvisationOn cis1", "1 hollow slash head, 0 whole, 0 sharp")]
     [TestCase(@"\improvisationOn <d fis>4 d8 d r2", "4 slash head, 1 beam, 0 sharp")]
-    [TestCase(@"\improvisationOn r2. d2", "2 slash head, 1 tie")]
+    [TestCase(@"\improvisationOn r2. d4", "1 slash head")]
     [TestCase(@"\improvisationOn \grace d8 d4 r2.", "2 slash head, 1 eighth flag up")]
     // The next note has its own accidental, as nobody saw that of the slash
     [TestCase(@"\improvisationOn cis4 \improvisationOff cis cis r", "1 slash head, 1 sharp")]

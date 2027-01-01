@@ -57,6 +57,18 @@ public class LunaNameTest : LunaTranslatorTest
         Assert.That(Names(staves), Is.EqualTo(expected));
     }
 
+    // The last one counts of those at the same time
+    [TestCase(
+        @"\new Staff { \set Staff.instrumentName = ""A"" \set Staff.instrumentName = ""B"" c1 }",
+        "[B]; -; -")]
+    [TestCase(
+        @"\new Staff << { \set Staff.instrumentName = ""A"" c'1 } \\"
+            + @" { \set Staff.instrumentName = #'""B"" e1 } >>",
+        "[B]; -; -")]
+    [TestCase(
+        @"\new Staff { c4 \set Staff.shortInstrumentName = ""A"""
+            + @" \set Staff.shortInstrumentName = ""B"" d2. }",
+        "-; -; [{ at: Q, short: [B] }]")]
     // The ticks of a name are those of the music before it, in whichever voice it is
     [TestCase(
         @"\new Staff { c4 \set Staff.shortInstrumentName = ""B"" d2. }",
@@ -103,10 +115,12 @@ public class LunaNameTest : LunaTranslatorTest
     [TestCase(
         @"\new ChoirStaff << \new Staff { \set StaffGroup.instrumentName = ""A"" c1 } >>",
         @"1:44: this music is not in a \new StaffGroup, so there is no name to change with this")]
+    // Here the second voice is written first
     [TestCase(
-        @"\new Staff { \set Staff.instrumentName = ""A"" \set Staff.instrumentName = ""B"" c1 }",
-        @"1:57: another \set Staff.instrumentName is at the same time, on line 1: there is one"
-            + " name at a time")]
+        @"\new Staff << \new Voice { \voiceTwo \set Staff.instrumentName = ""A"" c1 }"
+            + @" \new Voice { \voiceOne \set Staff.instrumentName = ""B"" e1 } >>",
+        @"1:109: another \set Staff.instrumentName is at the same time, on line 1, and it is not"
+            + " clear which one counts: leave one out")]
     [TestCase(
         @"\new Staff = ""a"" { c1 } \new Staff { c2 \change Staff = ""a"""
             + @" \set Staff.instrumentName = ""A"" c }",

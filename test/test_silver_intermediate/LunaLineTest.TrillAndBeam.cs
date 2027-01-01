@@ -115,10 +115,10 @@ public partial class LunaLineTest
         @"C3 Quarter\(, D3 Quarter, E3 Quarter, F3 Quarter\)")]
     [TestCase(
         @"\tieDashed c4~ c \tieSolid c~ c",
-        "C3 Quarter~ tie Dashed, C3 Quarter tie Dashed, C3 Quarter~, C3 Quarter")]
+        "C3 Quarter~ tie Dashed, C3 Quarter, C3 Quarter~, C3 Quarter")]
     [TestCase(
         @"\tieDotted <c~ e>4 <c e> r2",
-        "<C3~ E3> Quarter tie Dotted, <C3 E3> Quarter tie Dotted, - Half")]
+        "<C3~ E3> Quarter tie Dotted, <C3 E3> Quarter, - Half")]
     // The side is another thing, and stays as it was
     [TestCase(
         @"\slurUp \slurDashed c4( d) \slurNeutral c( d)",
@@ -133,7 +133,7 @@ public partial class LunaLineTest
         "{( C3 Sixteenth slur Dashed, D3 Sixteenth} E3 Quarter, - Half.")]
     [TestCase(
         @"\tieDotted \grace { c16~ c d } e4 r2.",
-        "{C3 Sixteenth~ tie Dotted, C3 Sixteenth, D3 Sixteenth} E3 Quarter tie Dotted, - Half.")]
+        "{C3 Sixteenth~ tie Dotted, C3 Sixteenth, D3 Sixteenth} E3 Quarter, - Half.")]
     // Several voices start with solid ones, but one that goes on keeps its style
     [TestCase(
         @"\slurDashed << { e'4( f') } \\ { c4( d) } >> e( f)",
@@ -435,8 +435,10 @@ public partial class LunaLineTest
     [TestCase(@"c8-.[ d]\p e\noBeam", "C3 Eighth [ Staccato, D3 Eighth ] p, E3 Eighth no beam")]
     [TestCase(
         @"\tuplet 3/2 { c8[ d e } f]", "C3 Eighth/3 [, D3 Eighth/3, E3 Eighth/3!, F3 Eighth ]")]
-    [TestCase("c8 d]", "1:15: this ] ends no beam: an earlier note needs a [, like d8[ e]")]
-    [TestCase("c8[]", "1:14: this ] ends no beam: an earlier note needs a [, like d8[ e]")]
+    [TestCase("c8 d]", "C3 Eighth, D3 Eighth")]
+    [TestCase("c8[ d] e]", "C3 Eighth [, D3 Eighth ], E3 Eighth")]
+    [TestCase(@"\grace { c16 d] } e4]", "{C3 Sixteenth, D3 Sixteenth} E3 Quarter")]
+    [TestCase("c8[]", "1:14: a beam joins at least two notes: write this ] after a later one")]
     [TestCase("c8[ d", "1:13: this beam never ends: a later note needs a ], like d8[ e]")]
     [TestCase(
         "c8[ d[ e]",
@@ -454,7 +456,7 @@ public partial class LunaLineTest
         "1:13: a beam joins only eighths and shorter notes: something under this one is longer")]
     [TestCase("r8[ d]", "1:13: a rest cannot have a [, only a note can")]
     [TestCase(
-        "d2. c8 d[ e f]", "1:19: this beam crosses a barline: it must stay within one 4/4 bar")]
+        "d2. c8 d[ e f]", "D3 Half., C3 Eighth, D3 Eighth [, E3 Eighth, F3 Eighth ]")]
     [TestCase(@"c8[ d\noBeam e]", @"1:16: a note under a beam cannot have a \noBeam")]
     [TestCase("c8[[ d]", "1:14: a note has at most one [")]
     public void BeamsSetByHand(string music, string expected)

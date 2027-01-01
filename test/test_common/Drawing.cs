@@ -55,6 +55,7 @@ public class Drawing
         @"<path fill=""none"" [^>]*d=""M (\S+) (\S+) L \S+ (\S+) L (\S+) [^"" ]+""/>");
     static readonly Regex ringPath = new Regex(
         @"<path fill-rule=""evenodd"" d=""M (\S+) (\S+) A \S+ \S+ 0 1 0 (\S+) ");
+    static readonly Regex tiltedPath = new Regex(@"<path d=""M \S+ \S+ l \S+ (\S+) v ");
     static readonly Regex beamPath = new Regex(@"<path d=""M (\S+) (\S+) L (\S+) ");
 
     static readonly Regex box = new Regex(@"<rect x=""(\S+)"" [^>]*width=""(\S+)"" height=""(\S+)""");
@@ -142,6 +143,9 @@ public class Drawing
 
     /// <summary>Where the brackets over the endings of a repeat have a hook</summary>
     public readonly List<double> Hooks = new List<double>();
+
+    /// <summary>How much higher each part of a tilted tuplet bracket ends than it starts</summary>
+    public readonly List<double> Tilts = new List<double>();
 
     /// <summary>The height each beam starts at</summary>
     public readonly List<double> Beams = new List<double>();
@@ -308,6 +312,7 @@ public class Drawing
             (match.Groups[5].Success ? HollowSlashes : Slashes).Add(slash);
         }
         foreach (Match match in crossPath.Matches(svg)) HollowCrosses.Add(Number(match, 1));
+        foreach (Match match in tiltedPath.Matches(svg)) Tilts.Add(Number(match, 1));
         foreach (Match match in bracketPath.Matches(svg))
         {
             Brackets.Add(new ArpeggioShape.Builder()
@@ -454,7 +459,10 @@ public class Drawing
     public static string Code(string name)
     {
         if (name.StartsWith("time ")) return "E08" + name[5];
-        if (name.StartsWith("small ") && name.Length == 7) return "E88" + name[6];
+        if (name == "triplet") return Code("letter 3");
+        // The digits of tuplets, tempo marks and endings are those of the text fonts
+        if (name.StartsWith("tuplet ")) return Code("letter " + name[7]);
+        if (name.StartsWith("small ") && name.Length == 7) return Code("letter " + name[6]);
         if (name.StartsWith("rest sign ")) return "E4E" + name[10];
         if (name.StartsWith("letter ")) return ((int)name[7]).ToString("X");
         return NamedCode(name);
@@ -549,15 +557,10 @@ public class Drawing
             case "256th rest": return "E4EB";
             case "longa rest": return "E4E1";
             case "double whole rest": return "E4E2";
-            case "triplet": return "E883";
             case "tremolo 1": return "E220";
             case "tremolo 2": return "E221";
             case "tremolo 3": return "E222";
             case "tremolo 4": return "E223";
-            case "tuplet 0": return "E880";
-            case "tuplet 1": return "E881";
-            case "tuplet 5": return "E885";
-            case "tuplet 7": return "E887";
             case "tempo quarter": return "ECA5";
             case "tempo whole": return "ECA2";
             case "tempo sixteenth": return "ECA9";

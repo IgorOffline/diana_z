@@ -26,7 +26,8 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Staff { c'4 d' e' f' } \addlyrics { Twin -- kle twin -- kle }",
         InC + "C4 Quarter sings 'Twin' --, D4 Quarter sings 'kle', E4 Quarter sings 'twin' --,"
             + " F4 Quarter sings 'kle'")]
-    // A slur or tie holds a syllable on, and __ draws a line under the notes it is held for
+    // A slur or tie holds a syllable on, and __ draws a line under the notes it is held for, or a
+    // short one after a syllable that is held for none
     [TestCase(
         @"\new Staff { c4( d) e~ e f } \addlyrics { a __ b c }",
         InC + "C3 Quarter( sings 'a' __, D3 Quarter) holds, E3 Quarter~ sings 'b', E3 Quarter,"
@@ -38,7 +39,7 @@ public class LunaLyricsTest : LunaTranslatorTest
             + " A3 Quarter sings 'c'")]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { a __ b c d }",
-        InC + "C3 Quarter sings 'a', D3 Quarter sings 'b', E3 Quarter sings 'c',"
+        InC + "C3 Quarter sings 'a' __, D3 Quarter sings 'b', E3 Quarter sings 'c',"
             + " F3 Quarter sings 'd'")]
     [TestCase(
         @"\new Staff { c4( d) e f } \addlyrics { x __ _ y }",
@@ -172,8 +173,8 @@ public class LunaLyricsTest : LunaTranslatorTest
     // A \markup is one syllable
     [TestCase(
         @"{ \markup \italic a -- b \markup { \bold c d } __ \markup b }",
-        "C3 Quarter sings 'a.italic' --, D3 Quarter sings 'b', E3 Quarter sings 'c.bold | d',"
-            + " F3 Quarter sings 'b'")]
+        "C3 Quarter sings 'a.italic' --, D3 Quarter sings 'b', E3 Quarter sings 'c.bold | d'"
+            + " __, F3 Quarter sings 'b'")]
     [TestCase(
         @"{ \repeat volta 2 { a } }", "1:49: " + OnlySyllables)]
     [TestCase(@"{ \repeat unfold 0 a }", "1:49: a \\repeat unfold needs a count of 1 or more")]
@@ -413,8 +414,7 @@ public class LunaLyricsTest : LunaTranslatorTest
             + @" \voiceOne c'4 }")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { c1 } >>",
-        @"1:54: this is voice 2 of its staff: start it with \voiceTwo, as in \new Voice {"
-            + @" \voiceTwo c'4 }")]
+        InC + "C3 Whole with {C3 Whole}")]
     [TestCase(
         @"\new Staff << \new Voice { \voiceOne c2 \voiceTwo c2 } \new Voice { \voiceTwo c1 } >>",
         @"1:52: the voices of a staff keep their order, so each has only one number: write a \new"
@@ -486,14 +486,14 @@ public class LunaLyricsTest : LunaTranslatorTest
         InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter, G3 Whole")]
     [TestCase(
         @"\new Staff { c2 << { e4 f }" + Second + " }",
-        @"1:31: this is voice 1 of its staff: start it with \voiceOne, as in { \voiceOne c'4 }")]
+        InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter")]
     [TestCase(
         @"\new Staff { c2 << { \voiceOne e4 f } \new Voice = ""x"" { \voiceTwo c c } >>"
             + @" \oneVoice }",
         InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter")]
     [TestCase(
         @"\new Staff { c8[ << { \voiceOne e8] e4. }" + Second + " }",
-        "1:27: a beam cannot go into or out of the voices of a << >>")]
+        InC + "C3 Eighth [, E3 Eighth ] with {C3 Quarter, C3 Quarter}, E3 Quarter.")]
     public void PassingVoices(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));

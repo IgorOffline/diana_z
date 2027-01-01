@@ -23,7 +23,10 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(@"c2 \break \bar ""|"" c", "C3 Half // then Single, C3 Half")]
     [TestCase(
         @"\tuplet 3/2 { c4 \bar """" \break d e } f2",
-        @"1:36: a \break cannot be inside a tuplet")]
+        "C3 Quarter/3 // then Hidden, D3 Quarter/3, E3 Quarter/3!, F3 Half")]
+    [TestCase(
+        @"\tuplet 3/2 { c4 d \bar ""||"" \jump ""Fine"" e } f2",
+        "C3 Quarter/3, D3 Quarter/3 jump 'Fine' then Double, E3 Quarter/3!, F3 Half")]
     public void Break(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -67,10 +70,12 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"c2 \pageBreak c",
         @"1:14: a \pageBreak must be at the end of a bar, or at a barline such as \bar """" inside"
             + " it: this one comes 2/4 into a 4/4 bar")]
-    [TestCase(@"\cadenzaOn c8[ d \pageBreak e]", @"1:28: a \pageBreak cannot be under a beam")]
+    [TestCase(
+        @"\cadenzaOn c8[ d \pageBreak e]",
+        "free: C3 Eighth [, D3 Eighth // page, E3 Eighth ]")]
     [TestCase(
         @"\cadenzaOn \tuplet 3/2 { c8 \pageBreak d e }",
-        @"1:39: a \pageBreak cannot be inside a tuplet")]
+        "free: C3 Eighth/3 // page, D3 Eighth/3, E3 Eighth/3!")]
     [TestCase(@"c1 \pagebreak", @"1:14: '\pagebreak'" + NotInMusic)]
     public void PageBreak(string music, string expected)
     {
@@ -112,7 +117,7 @@ public partial class LunaBarTest : LunaTranslatorTest
         "1:25: an R rests for whole bars, like R1 in 4/4: write r for any other rest")]
     [TestCase(
         @"c1 \partial 4 d8 e8[ f]",
-        "1:30: this beam crosses a barline: it must stay within one 4/4 bar")]
+        "C3 Whole, D3 Eighth up to Quarter, E3 Eighth [, F3 Eighth ]")]
     [TestCase(
         @"c1 \partial 1 d1", @"1:14: a \partial must be shorter than a bar, which is 4/4 here")]
     [TestCase(
@@ -188,10 +193,12 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"c2 \cadenzaOn d4 \time 3/4 e \cadenzaOff f2",
         @"1:28: a \time must come at the start of a bar: this one comes 2/4 into a 4/4 bar")]
-    [TestCase(@"\cadenzaOn c8[ d \break e] \cadenzaOff", @"1:28: a \break cannot be under a beam")]
+    [TestCase(
+        @"\cadenzaOn c8[ d \break e] \cadenzaOff",
+        "free: C3 Eighth [, D3 Eighth //, E3 Eighth ] end")]
     [TestCase(
         @"\cadenzaOn \tuplet 3/2 { c8 \break d e } \cadenzaOff",
-        @"1:39: a \break cannot be inside a tuplet")]
+        "free: C3 Eighth/3 //, D3 Eighth/3, E3 Eighth/3! end")]
     [TestCase(
         @"\cadenzaOff c1", @"1:11: this \cadenzaOff ends nothing: a \cadenzaOn must be before it")]
     [TestCase(

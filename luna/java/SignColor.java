@@ -183,7 +183,7 @@ final class SignColor {
             + " \\override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
             + " DynamicLineSpanner.padding, Hairpin.minimum-length, Stem.length-fraction,"
             + " Fingering.padding, Script.script-priority,"
-            + " Score.RehearsalMark.self-alignment-X, or"
+            + " Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility, or"
             + " Score.RehearsalMark.break-align-symbols");
   }
 }

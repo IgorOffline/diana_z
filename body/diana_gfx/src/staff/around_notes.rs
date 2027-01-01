@@ -11,8 +11,9 @@ use super::system::System;
 use crate::Engraver;
 
 impl Engraver {
-    /// Draws what is next to the notes of all staves: the articulations at the stems, the numbers
-    /// of tuplets, and the slurs; `end` is where the system ends
+    /// Draws what is next to the notes of all staves: the beams that go on in the next system, the
+    /// articulations at the stems, the numbers of tuplets, and the slurs; `end` is where the system
+    /// ends
     pub(super) fn marks_at_notes(
         &self,
         canvas: &mut Canvas,
@@ -20,12 +21,23 @@ impl Engraver {
         parts: &mut [Part],
         end: f32,
     ) -> Option<()> {
+        let mut unseen = Canvas::new();
+        for (index, part) in parts.iter_mut().enumerate() {
+            for voice in &mut part.voices {
+                let is_left_out = voice.is_left_out(system, index);
+                let canvas = if is_left_out {
+                    &mut unseen
+                } else {
+                    &mut *canvas
+                };
+                self.beams(canvas, system, voice, Some(end))?;
+            }
+        }
         let mut graces: Vec<Vec<ChangeBox>> = Vec::new();
         for part in parts.iter() {
             graces.push(part.graces.clone());
         }
         let mut around = graces.clone();
-        let mut unseen = Canvas::new();
         for (index, part) in parts.iter_mut().enumerate() {
             for voice in &mut part.voices {
                 self.voice_marks(canvas, system, voice, &graces, MarkChoice::AtStem)?;
@@ -36,7 +48,7 @@ impl Engraver {
                 let is_row = voice.is_on_rows(system, index);
                 let canvas = if is_row { &mut unseen } else { &mut *canvas };
                 let boxes = &mut voice.boxes;
-                self.tuplets(canvas, system, boxes)?;
+                voice.tuplets = self.tuplets(canvas, system, boxes, voice.tuplets, end)?;
                 let mut open: Vec<OpenSlur> = Vec::new();
                 for is_phrase in [false, true] {
                     let slurs = SlurGroup {

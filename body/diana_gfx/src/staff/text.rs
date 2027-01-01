@@ -68,11 +68,20 @@ pub(super) struct TextBox {
     pub(super) high: f32,
 }
 
+impl TextBox {
+    /// Whether there is anything to see, and not only some room
+    fn has_ink(&self) -> bool {
+        self.low <= self.high
+    }
+}
+
 /// The staff space that words are measured in, and how many of those are between the lines of a
 /// column
 #[derive(Clone, Copy)]
 pub(super) struct TextSpace {
     pub(super) space: f32,
+    /// That of the staff, which is how far words are moved by 1, whatever their size
+    pub(super) staff_space: f32,
     pub(super) line_skip: f32,
 }
 
@@ -80,6 +89,7 @@ impl TextSpace {
     pub(super) fn new(space: f32) -> TextSpace {
         TextSpace {
             space,
+            staff_space: space,
             line_skip: LINE_SKIP,
         }
     }
@@ -142,17 +152,31 @@ impl Engraver {
         Some(size.right + AFTER_WORDS * lines.space)
     }
 
+    /// Where words that start at 0 can be seen, and how far they are all moved up
+    fn room(&self, parts: &[TextPart], measure: TextSpace) -> Option<(TextBox, f32)> {
+        let mut canvas = Canvas::new();
+        let mut size = self.parts_from(&mut canvas, parts, 0.0, 0.0, measure)?;
+        if has_space(parts) && canvas.right() > canvas.left() {
+            size.left = canvas.left();
+            size.right = canvas.right();
+        }
+        Some((size, lift(parts) * measure.staff_space))
+    }
+
     /// The room that words need, with a gap at both ends, as if the staff were at height 0
     fn place(&self, lines: LineGroup, words: &SpotWords, side: Side) -> Option<Place> {
         let space = words.scale * lines.space;
-        let measure = TextSpace::new(space);
-        let size = self.parts_from(&mut Canvas::new(), words.parts, 0.0, 0.0, measure)?;
+        let measure = words.measure(lines);
+        let (size, lift) = self.room(words.parts, measure)?;
         let left = match words.spot {
             WordSpot::Start(x) => x + size.left,
-            WordSpot::Middle(x) => x - (size.right - size.left) / 2.0,
+            WordSpot::Middle(x) => {
+                let all = self.parts_from(&mut Canvas::new(), words.parts, 0.0, 0.0, measure)?;
+                x - (all.left + all.right) / 2.0 + size.left
+            }
         };
-        let ascent = size.high.max(ASCENT * space);
-        let descent = (-size.low).max(DESCENT * space);
+        let ascent = (size.high - lift).max(ASCENT * space);
+        let descent = (lift - size.low).max(DESCENT * space);
         Some(Place {
             side,
             left: left - GAP * space,
@@ -173,11 +197,12 @@ impl Engraver {
     ) -> Option<()> {
         let space = words.scale * lines.space;
         let place = free_place(drawn, lines, wanted);
-        let measure = TextSpace::new(space);
-        let size = self.parts_from(&mut Canvas::new(), words.parts, 0.0, 0.0, measure)?;
+        let measure = words.measure(lines);
+        let (size, lift) = self.room(words.parts, measure)?;
+        // Words that are all moved up are as far from the staff as others
         let base = match place.side {
-            Side::Above => place.near + (-size.low).max(DESCENT * space),
-            Side::Below => -place.near - size.high.max(ASCENT * space),
+            Side::Above => place.near + (lift - size.low).max(DESCENT * space) - lift,
+            Side::Below => -place.near - (size.high - lift).max(ASCENT * space) - lift,
         };
         canvas.dip(words.ink);
         let x = place.left + GAP * space - size.left;
@@ -233,7 +258,11 @@ impl Engraver {
         for (index, part) in parts.iter().enumerate() {
             let mut start = x;
             if index > 0 {
-                start = all.right + gap - self.left_edge(part, measure)?;
+                start = all.right - self.left_edge(part, measure)?;
+                // There is no gap next to what is only some room
+                if all.has_ink() && self.has_ink(part, measure)? {
+                    start += gap;
+                }
             }
             let drawn = self.part(canvas, part, start, base, measure)?;
             if index == 0 {
@@ -246,13 +275,21 @@ impl Engraver {
         Some(all)
     }
 
+    fn has_ink(&self, part: &TextPart, measure: TextSpace) -> Option<bool> {
+        if !has_space(std::slice::from_ref(part)) {
+            return Some(true);
+        }
+        let size = self.part(&mut Canvas::new(), part, 0.0, 0.0, measure)?;
+        Some(size.has_ink())
+    }
+
     /// How far a part reaches to the left of where it starts, below 0; that is 0 for most
     fn left_edge(&self, part: &TextPart, measure: TextSpace) -> Option<f32> {
         if !can_reach_left(part) {
             return Some(0.0);
         }
         let size = self.part(&mut Canvas::new(), part, 0.0, 0.0, measure)?;
-        Some(size.left)
+        Some(size.left.min(0.0))
     }
 
     fn part(
@@ -315,11 +352,19 @@ impl Engraver {
                 self.framed(canvas, part, x, base, measure, ROUNDED_GAP * larger)
             }
             TextKind::Circle => self.circled(canvas, part, x, base, measure, FRAME_GAP * larger),
-            TextKind::Centered => {
-                let size = self.parts_from(&mut Canvas::new(), parts, 0.0, 0.0, measure)?;
-                let start = x - (size.left + size.right) / 2.0;
-                self.parts_from(canvas, parts, start, base, measure)
+            TextKind::Centered => self.aligned(canvas, part, x, base, measure, 0),
+            TextKind::Aligned(place) => self.aligned(canvas, part, x, base, measure, place),
+            TextKind::Moved { right, up } => {
+                let hundredth = measure.staff_space / 100.0;
+                let moved = (x + right as f32 * hundredth, base + up as f32 * hundredth);
+                self.parts_from(canvas, parts, moved.0, moved.1, measure)
             }
+            TextKind::Space(width) => Some(TextBox {
+                left: x,
+                right: x + width as f32 / 100.0 * measure.staff_space,
+                low: f32::INFINITY,
+                high: f32::NEG_INFINITY,
+            }),
             TextKind::Parentheses => {
                 let size = self.parts_from(canvas, parts, x, base, measure)?;
                 Some(parenthesized(canvas, size, space * larger))
@@ -335,6 +380,22 @@ impl Engraver {
                 self.note_in_words(canvas, note, x, base, space * larger)
             }
         }
+    }
+
+    /// Words with this place in them at `x`: -100 is their start, 0 their middle and 100 their end
+    fn aligned(
+        &self,
+        canvas: &mut Canvas,
+        part: &TextPart,
+        x: f32,
+        base: f32,
+        measure: TextSpace,
+        place: i32,
+    ) -> Option<TextBox> {
+        let size = self.parts_from(&mut Canvas::new(), &part.parts, 0.0, 0.0, measure)?;
+        let middle = (size.left + size.right) / 2.0;
+        let start = x - middle - place as f32 / 100.0 * (size.right - size.left) / 2.0;
+        self.parts_from(canvas, &part.parts, start, base, measure)
     }
 
     /// Words of one style, where `space` is larger for larger letters
@@ -367,7 +428,11 @@ impl Engraver {
 /// Whether this part, or one inside of it, can reach to the left of where it starts
 fn can_reach_left(part: &TextPart) -> bool {
     match part.kind {
-        TextKind::Centered | TextKind::Parentheses | TextKind::Diagram => return true,
+        TextKind::Centered
+        | TextKind::Aligned(_)
+        | TextKind::Moved { .. }
+        | TextKind::Parentheses
+        | TextKind::Diagram => return true,
         TextKind::Sign(sign) => return is_centered(sign),
         TextKind::LeftColumn => return false,
         _ => {}
@@ -378,6 +443,31 @@ fn can_reach_left(part: &TextPart) -> bool {
         }
     }
     false
+}
+
+/// Whether some of these, or of what is inside of them, is a [`TextKind::Space`]
+fn has_space(parts: &[TextPart]) -> bool {
+    for part in parts {
+        if matches!(part.kind, TextKind::Space(_)) || has_space(&part.parts) {
+            return true;
+        }
+    }
+    false
+}
+
+/// How far all of these are moved up, in staff spaces: as far as the lowest of them
+fn lift(parts: &[TextPart]) -> f32 {
+    let mut least = f32::INFINITY;
+    for part in parts {
+        match part.kind {
+            TextKind::Space(_) => {}
+            TextKind::Moved { up, .. } => {
+                least = least.min(up as f32 / 100.0 + lift(&part.parts));
+            }
+            _ => least = least.min(0.0),
+        }
+    }
+    if least.is_finite() { least } else { 0.0 }
 }
 
 #[derive(Clone, Copy)]
@@ -394,6 +484,15 @@ struct SpotWords<'a> {
     ink: Ink,
     /// The least room between them and the staff
     padding: f32,
+}
+
+impl SpotWords<'_> {
+    fn measure(&self, lines: LineGroup) -> TextSpace {
+        TextSpace {
+            staff_space: lines.space,
+            ..TextSpace::new(self.scale * lines.space)
+        }
+    }
 }
 
 /// The words on one side of an event and of the small notes before and after it, from left to

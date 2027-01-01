@@ -200,7 +200,7 @@ impl Engraver {
     }
 }
 
-/// A thin line and a thick one, as at the end of the music; returns where they end
+/// A thin line and a thick one, as the music may ask for at its end; returns where they end
 pub(super) fn final_barline(canvas: &mut Canvas, system: &System, looks: &[Look], x: f32) -> f32 {
     let end = system.barline(canvas, looks, x, THIN_BARLINE);
     let thick = end + THIN_THICK_SEPARATION * system.lines.space;

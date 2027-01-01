@@ -37,6 +37,13 @@ public class LunaGraceTest : LunaTranslatorTest
         @"\grace d8 r4",
         "1:11: a note or chord must be right after this \\grace: write a \\clef, for example,"
             + " before it, and all its notes in one { }")]
+    [TestCase(@"c4 \grace s8 \grace { s16 s } d4", "C3 Quarter, D3 Quarter")]
+    [TestCase(@"\grace { s16 d } c4", "{D3 Sixteenth} C3 Quarter")]
+    [TestCase(
+        @"\grace { d16 s } c4", "1:11: \\grace can only have plain notes and chords in its { }")]
+    [TestCase(
+        @"\grace s8\p c4",
+        "1:20: an s among grace notes cannot have signs: write them at a note")]
     [TestCase(@"\grace { } c4", "1:11: this \\grace has no notes in its { }")]
     [TestCase(
         @"\grace { c8 r } c4", "1:11: \\grace can only have plain notes and chords in its { }")]
