@@ -11,7 +11,7 @@ pub(super) const STEM_THICKNESS: f32 = 0.12;
 /// at the head's right edge going up and its left edge going down
 pub(super) const STEM_FROM_HEAD: f32 = 0.17;
 /// How long a stem is with up to two beams or flags, see [`stem_length`]
-const STEM_LENGTH: f32 = 3.5;
+pub(super) const STEM_LENGTH: f32 = 3.5;
 /// From one of two stems to the other
 const DOUBLE_STEM: f32 = 0.5;
 const BEAM_THICKNESS: f32 = 0.5;
@@ -92,6 +92,7 @@ pub(super) fn tremolo_from_end(beams: u32) -> f32 {
 /// a second beam joins neighboring sixteenths, a third one thirty-seconds and so on,
 /// and a note whose neighbors have fewer gets short ones, on the side that its role says;
 /// at a cut the beams that go on there reach up to it;
+/// `fixed` is where the middle of the first beam is at its two ends, when the music says so;
 /// returns the height each stem ends at
 pub(super) fn beam_group(
     canvas: &mut Canvas,
@@ -99,6 +100,7 @@ pub(super) fn beam_group(
     middle: f32,
     notes: &[BeamedNote],
     cuts: BeamCutPair,
+    fixed: Option<(f32, f32)>,
 ) -> Vec<f32> {
     let mut ends: Vec<f32> = Vec::new();
     if notes.is_empty() {
@@ -109,9 +111,14 @@ pub(super) fn beam_group(
     let stem = STEM_THICKNESS * space;
     let mut goes_both_ways = false;
     for note in notes.iter().filter(|note| !note.is_rest) {
-        goes_both_ways |= note.stem_up != first.stem_up;
+        goes_both_ways |= note.stem_up != played_ends(notes).0.stem_up;
     }
-    let beam = if goes_both_ways {
+    let from = cuts.before.map_or(first.stem_x, |cut| cut.x);
+    let to = cuts.after.map_or(last.stem_x + stem, |cut| cut.x);
+    let beam = if let Some(ends) = fixed {
+        let goes_up = goes_both_ways || played_ends(notes).0.stem_up;
+        Beam::fixed(goes_up, space, (from, to), ends)
+    } else if goes_both_ways {
         Beam::between(notes, space)
     } else {
         Beam::over(notes, space, middle)
@@ -132,15 +139,14 @@ pub(super) fn beam_group(
         Some(note) => note.stem_ink.is_hidden && !note.is_hidden,
         None => false,
     };
-    let hides_all = notes.iter().all(|note| note.is_hidden || note.is_rest);
+    let hides_all = notes.iter().any(|note| note.is_hidden)
+        && notes.iter().all(|note| note.is_hidden || note.is_rest);
     canvas.dip(first.beam_ink.hidden_if(hides_first || hides_all));
     if first.joined_beams < first.beams {
         tremolo_beams(canvas, &beam, first, last, cuts);
         canvas.hide(false);
         return ends;
     }
-    let from = cuts.before.map_or(first.stem_x, |cut| cut.x);
-    let to = cuts.after.map_or(last.stem_x + stem, |cut| cut.x);
     beam.draw(canvas, from, to, 0);
 
     for level in 1..Duration::TwoHundredFiftySixth.beams() {
@@ -189,7 +195,8 @@ fn tremolo_beams(
 
 /// The beams of one level, see [`Beam::draw`]: each run of notes with more beams than `level`
 /// shares one, unless fewer go on inside of it, and a run of a single note gets a short one;
-/// rests as short as that are part of a run, but not at its ends
+/// rests as short as that are part of a run, but at its ends only when it goes on to the end of the
+/// group with them
 fn inner_beams(
     canvas: &mut Canvas,
     beam: &Beam,
@@ -222,10 +229,13 @@ fn inner_beams(
         let after = cuts
             .after
             .filter(|cut| run_end == notes.len() && cut.beams > level);
-        while index < run_end && notes[index].is_rest && before.is_none() {
+        let is_only_rests = notes[index..run_end].iter().all(|note| note.is_rest);
+        let keeps_first = before.is_some() || index == 0 && !is_only_rests;
+        let keeps_last = after.is_some() || run_end == notes.len() && !is_only_rests;
+        while index < run_end && notes[index].is_rest && !keeps_first {
             index += 1;
         }
-        while index < run_end && notes[run_end - 1].is_rest && after.is_none() {
+        while index < run_end && notes[run_end - 1].is_rest && !keeps_last {
             run_end -= 1;
         }
         if index == run_end {
@@ -245,6 +255,16 @@ fn inner_beams(
     }
 }
 
+/// The first and the last note, which say how the beam goes; rests only when there are no others
+fn played_ends(notes: &[BeamedNote]) -> (BeamedNote, BeamedNote) {
+    let first = notes.iter().find(|note| !note.is_rest);
+    let last = notes.iter().rfind(|note| !note.is_rest);
+    (
+        *first.unwrap_or(&notes[0]),
+        *last.unwrap_or(&notes[notes.len() - 1]),
+    )
+}
+
 /// The slanting line that the stems of a group end on, which is the outer edge of its first beam
 struct Beam {
     /// 1 when the stems go up, and -1 when they go down
@@ -253,15 +273,29 @@ struct Beam {
     start_x: f32,
     start_y: f32,
     lift: f32,
-    /// How much it rises or falls over `run`, from the first stem to the last
+    /// How much it rises or falls over `run`, from the first stem to the last; it goes on like that
+    /// to a rest before or after them
     slant: f32,
     run: f32,
 }
 
 impl Beam {
+    /// One that goes from one of these places to the other, whatever its notes are
+    fn fixed(goes_up: bool, space: f32, (from, to): (f32, f32), (left, right): (f32, f32)) -> Beam {
+        let toward = if goes_up { 1.0 } else { -1.0 };
+        Beam {
+            toward,
+            space,
+            start_x: from,
+            start_y: left + toward * BEAM_THICKNESS / 2.0 * space,
+            lift: 0.0,
+            slant: right - left,
+            run: (to - from).max(f32::EPSILON),
+        }
+    }
+
     fn over(notes: &[BeamedNote], space: f32, middle: f32) -> Beam {
-        let first = notes[0];
-        let last = notes[notes.len() - 1];
+        let (first, last) = played_ends(notes);
         let toward = if first.stem_up { 1.0 } else { -1.0 };
         let rise = last.stem_y - first.stem_y;
         let mut beam = Beam {
@@ -288,8 +322,7 @@ impl Beam {
     /// One with stems from both sides: about as far from its notes as other beams are, if there is
     /// room for all of their stems, and otherwise through its notes
     fn between(notes: &[BeamedNote], space: f32) -> Beam {
-        let first = notes[0];
-        let last = notes[notes.len() - 1];
+        let (first, last) = played_ends(notes);
         let most = MAX_SLANT_BETWEEN_STAVES * space;
         let mut beam = Beam {
             toward: 1.0,
@@ -474,7 +507,7 @@ impl BeamRole {
 }
 
 /// Where the stem of a beamed note or chord begins, waiting for the others of its group;
-/// a rest between them has none, but the beam must not touch one in its usual place
+/// a rest under it has none, but the beam must not touch one in its usual place
 #[derive(Clone, Copy)]
 pub(super) struct BeamedNote {
     pub(super) stem_x: f32,

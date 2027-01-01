@@ -10,8 +10,37 @@ use crate::staff::outer_mark::fermata_reach;
 
 use super::{BESIDE_STEM, CLEARANCE, FROM_BEFORE, FROM_HEAD, SlurNote, Span};
 
+/// How much farther from its note than usual a slur can start or end when the music says so, in
+/// staff spaces
+const MOST_FARTHER: f32 = 4.0;
+
 /// Where this slur starts and ends; `notes` are all in the system
 pub(super) fn slur_ends(
+    system: &System,
+    events: &[EventBox],
+    notes: &[SlurNote],
+    span: &Span,
+    end_x: f32,
+) -> (SlurEnd, SlurEnd) {
+    let (start, end) = usual_ends(system, events, notes, span, end_x);
+    let Some((left, right)) = span.slur.ink.ends else {
+        return (start, end);
+    };
+    let staff = notes[span.start.unwrap_or(0)].staff;
+    let middle = system.staves[staff] + system.lines_of(staff).height() / 2.0;
+    let space = system.lines.space;
+    let toward = match span.slur.side {
+        Side::Above => 1.0,
+        Side::Below => -1.0,
+    };
+    (
+        start.moved_to(middle + left as f32 / 100.0 * space, toward, space),
+        end.moved_to(middle + right as f32 / 100.0 * space, toward, space),
+    )
+}
+
+/// The same for a slur whose notes say where it is
+fn usual_ends(
     system: &System,
     events: &[EventBox],
     notes: &[SlurNote],
@@ -90,6 +119,16 @@ impl SlurEnd {
             CLEARANCE
         };
         self.edge + toward * away * space
+    }
+
+    /// As near to this height as it can be: not nearer to its note than usual, and not much farther
+    /// away
+    fn moved_to(self, y: f32, toward: f32, space: f32) -> SlurEnd {
+        let farther = toward * (y - self.y(toward, space));
+        SlurEnd {
+            edge: self.edge + toward * farther.clamp(0.0, MOST_FARTHER * space),
+            ..self
+        }
     }
 }
 

@@ -21,6 +21,8 @@ const MIN_HEIGHT_AT_HEAD: f32 = 0.3;
 const HEIGHT_PER_SPACE: f32 = 0.06;
 const MAX_HEIGHT: f32 = 2.0;
 const MAX_HEIGHT_OVER_NOTES: f32 = 3.0;
+/// The limit of a usual slur, in staff spaces, next to which another one makes it higher or lower
+const USUAL_LIMIT: f32 = 2.0;
 const BESIDE_STEM: f32 = 0.2;
 /// How long each part of it is whose room is measured
 const ROOM_STEP: f32 = 0.5;
@@ -311,7 +313,10 @@ pub(super) fn slurs(
     let mut open: Vec<OpenSlur> = Vec::new();
     for span in &left {
         if span.end.is_none() {
-            open.push(span.slur);
+            open.push(OpenSlur {
+                ink: span.slur.ink.without_shape(),
+                ..span.slur
+            });
         }
     }
     if events.is_empty() {
@@ -458,6 +463,12 @@ fn is_around_another(index: usize, spans: &[Span], count: usize) -> bool {
     false
 }
 
+/// How high a slur of this length is, all in staff spaces: short ones are the same for every limit,
+/// and the longer they are, the nearer they get to it
+fn limited(length: f32, limit: f32) -> f32 {
+    limit * length / (length + 4.0 * limit)
+}
+
 /// One slur, from the first of these events to the last: higher in the middle when that clears
 /// the events between them, and farther away from all of them when that is not enough; but one at
 /// a head inside a chord stays there
@@ -514,27 +525,32 @@ fn slur(
     } else {
         (MIN_HEIGHT, MAX_HEIGHT_OVER_NOTES)
     };
-    let mut height = (min_height * space + HEIGHT_PER_SPACE * run).min(MAX_HEIGHT * space);
+    let higher = match open_slur.ink.limit {
+        Some(limit) => {
+            limited(run / space, limit as f32 / 100.0) / limited(run / space, USUAL_LIMIT)
+        }
+        None => 1.0,
+    };
+    let max_height = higher * max_height;
+    let mut height = higher * (min_height * space + HEIGHT_PER_SPACE * run).min(MAX_HEIGHT * space);
     for &(above_line, part) in &obstacles {
         if part > 0.0 {
             height = height.max((above_line / part).min(max_height * space));
         }
     }
     let mut lift = 0.0_f32;
-    if !is_at_head {
+    if !is_at_head && open_slur.ink.ends.is_none() {
         for &(above_line, part) in &obstacles {
             lift = lift.max(above_line - part * height);
         }
     }
     let away = toward * lift;
-    let mut curve = Curve {
-        from_x,
-        from_y: from_y + away,
-        to_x,
-        to_y: to_y + away,
-        height: toward * height,
-    };
+    let (from, to) = ((from_x, from_y + away), (to_x, to_y + away));
+    let mut curve = Curve::between(from, to, toward * height);
     curve.height *= curve.steepness();
+    if let Some(shape) = open_slur.ink.shape {
+        curve = curve.shaped(shape, space);
+    }
     canvas.dip(open_slur.ink);
     canvas.slur(&curve, space, open_slur.style);
     canvas.hide(false);

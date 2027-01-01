@@ -1,13 +1,17 @@
 //! Where the signs of an event are drawn and how its lines look, when that is not as usual
 
 use super::Event;
-use crate::{LineStyle, MarkLine, MarkLook, MarkSide, Omission, Sign, SignOffset, TimeMark};
+use crate::{
+    CurveShape, LineStyle, MarkLine, MarkLook, MarkSide, Omission, PedalStyle, Sign, SignOffset,
+    TimeMark,
+};
 
 const USUAL_STEM: u32 = 100;
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(super) struct Look {
     offsets: Vec<(Omission, SignOffset)>,
+    curve_shapes: Vec<(Omission, CurveShape)>,
     mark: MarkLook,
     words_line: LineStyle,
     hairpin_line: LineStyle,
@@ -19,8 +23,17 @@ pub(super) struct Look {
     has_accidentals_outside: bool,
     words_padding: u32,
     dynamic_padding: Option<u32>,
+    dynamic_start: Option<i32>,
+    script_padding: Option<u32>,
+    pub(super) pedal_style: PedalStyle,
+    ottava_padding: Option<u32>,
     hairpin_length: u32,
     stem_length: Option<u32>,
+    curve_limits: Vec<(Omission, u32)>,
+    /// The left and the right end of each
+    curve_ends: Vec<(Omission, i32, i32)>,
+    beam_ends: Option<(i32, i32)>,
+    trill_padding: i32,
     rest_place: Option<i32>,
     finger_padding: Option<u32>,
     has_scripts_first: bool,
@@ -39,6 +52,7 @@ impl Look {
         self.hairpin_line = other.hairpin_line;
         self.has_hairpin_over_barline = other.has_hairpin_over_barline;
         self.dynamic_padding = other.dynamic_padding;
+        self.dynamic_start = other.dynamic_start;
         self.hairpin_length = other.hairpin_length;
     }
 }
@@ -58,6 +72,81 @@ impl Event {
             }
         }
         SignOffset::default()
+    }
+
+    /// The same, where the slur, phrasing slur or tie that starts here has another shape; it may
+    /// be given for each of them
+    pub fn with_curve_shape(mut self, sign: Omission, shape: CurveShape) -> Event {
+        self.look.curve_shapes.push((sign, shape));
+        self
+    }
+
+    /// None when it is as usual
+    pub fn curve_shape(&self, sign: Omission) -> Option<CurveShape> {
+        for &(each, shape) in &self.look.curve_shapes {
+            if each == sign {
+                return Some(shape);
+            }
+        }
+        None
+    }
+
+    /// The same, where the slur or phrasing slur that starts here gets at most so high, in
+    /// hundredths of the space between two staff lines; it may be given for each of them
+    pub fn with_curve_limit(mut self, sign: Omission, limit: u32) -> Event {
+        self.look.curve_limits.push((sign, limit));
+        self
+    }
+
+    /// None when it is as usual
+    pub fn curve_limit(&self, sign: Omission) -> Option<u32> {
+        for &(each, limit) in &self.look.curve_limits {
+            if each == sign {
+                return Some(limit);
+            }
+        }
+        None
+    }
+
+    /// The same, where the slur or phrasing slur that starts here has its left and its right end
+    /// about so far over the middle line of the staff, in hundredths of the space between two staff
+    /// lines; it may be given for each of them
+    pub fn with_curve_ends(mut self, sign: Omission, left: i32, right: i32) -> Event {
+        self.look.curve_ends.push((sign, left, right));
+        self
+    }
+
+    /// None when its notes say where it is, as usual
+    pub fn curve_ends(&self, sign: Omission) -> Option<(i32, i32)> {
+        for &(each, left, right) in &self.look.curve_ends {
+            if each == sign {
+                return Some((left, right));
+            }
+        }
+        None
+    }
+
+    /// The same, where a beam that starts here has its left and its right end so far over the
+    /// middle line of the staff, in hundredths of the space between two staff lines
+    pub fn with_beam_ends(mut self, left: i32, right: i32) -> Event {
+        self.look.beam_ends = Some((left, right));
+        self
+    }
+
+    /// None when its notes say where it is, as usual
+    pub fn beam_ends(&self) -> Option<(i32, i32)> {
+        self.look.beam_ends
+    }
+
+    /// The same, where the line of the trill that starts here ends so much earlier, or later below
+    /// 0, in hundredths of the space between two staff lines
+    pub fn with_trill_padding(mut self, padding: i32) -> Event {
+        self.look.trill_padding = padding;
+        self
+    }
+
+    pub fn trill_padding(&self) -> i32 {
+        self.look.trill_padding
     }
 
     /// The same, with its words at least this far from the staff, in hundredths of the space
@@ -83,6 +172,18 @@ impl Event {
         self.look.dynamic_padding
     }
 
+    /// The same, where the bracket of the octaves that starts here is this far from the staff and
+    /// its notes, in hundredths of the space between two staff lines
+    pub fn with_ottava_padding(mut self, padding: u32) -> Event {
+        self.look.ottava_padding = Some(padding);
+        self
+    }
+
+    /// None when it is as far away as usual
+    pub fn ottava_padding(&self) -> Option<u32> {
+        self.look.ottava_padding
+    }
+
     /// The same, where the hairpin that starts here goes on for at least so long, in hundredths of
     /// the space between two staff lines: its notes move apart for it
     pub fn with_hairpin_length(mut self, length: u32) -> Event {
@@ -95,8 +196,8 @@ impl Event {
         self.look.hairpin_length
     }
 
-    /// The same rest for a whole bar, whose lower edge is near this line or space, counted from the
-    /// middle of the staff up: it hangs from the line over that
+    /// The same rest at this line or space, counted from the middle of the staff up; a whole one,
+    /// or one for a whole bar, hangs from the line over that
     pub fn with_rest_place(mut self, place: i32) -> Event {
         self.look.rest_place = Some(place);
         self
@@ -114,6 +215,40 @@ impl Event {
 
     pub fn stem_length(&self) -> u32 {
         self.look.stem_length.unwrap_or(USUAL_STEM)
+    }
+
+    /// The same, where its articulations, fermata and the like are this far from the note and from
+    /// each other, in hundredths of the space between two staff lines
+    pub fn with_script_padding(mut self, padding: u32) -> Event {
+        self.look.script_padding = Some(padding);
+        self
+    }
+
+    /// None when they are as far away as usual
+    pub fn script_padding(&self) -> Option<u32> {
+        self.look.script_padding
+    }
+
+    /// The same, where the letters of its dynamic start this far to the right of its heads' left
+    /// end, in hundredths of the space between two staff lines
+    pub fn with_dynamic_start(mut self, start: i32) -> Event {
+        self.look.dynamic_start = Some(start);
+        self
+    }
+
+    /// None when their middle is at that of the heads, as usual
+    pub fn dynamic_start(&self) -> Option<i32> {
+        self.look.dynamic_start
+    }
+
+    /// The same, where what the right pedal does here is written in this way
+    pub fn with_pedal_style(mut self, style: PedalStyle) -> Event {
+        self.look.pedal_style = style;
+        self
+    }
+
+    pub fn pedal_style(&self) -> PedalStyle {
+        self.look.pedal_style
     }
 
     /// The same, where the fingers over and under it are this far from the staff and its notes, in

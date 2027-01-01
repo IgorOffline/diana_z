@@ -9,6 +9,10 @@ use super::placed::PlacedEvent;
 use super::{Part, System};
 use crate::Engraver;
 
+/// Room in front of the small notes, and after them, in staff spaces, next to what they need
+const BEFORE: f32 = 0.4;
+const AFTER: f32 = 0.5;
+
 impl Engraver {
     /// Draws the small notes of all events that end at this tick, from `x`; `written` has the
     /// accidentals of every staff
@@ -54,9 +58,14 @@ impl Engraver {
                 }
             }
         }
+        if drawn.is_empty() {
+            return Some(x);
+        }
+        let space = system.lines.space;
+        let end = x + BEFORE * space + room;
         for each in drawn {
             let at = Spot {
-                x: x + room,
+                x: end,
                 staff: system.staves[each.staff],
             };
             let slide = parts[each.part].voices[each.voice].slide.take();
@@ -71,7 +80,7 @@ impl Engraver {
             parts[each.staff].graces.push(room.around);
             let signs = each.grace.small_signs(at.x);
             if let Some(word_end) = self.small_word_end(system.lines, &signs)? {
-                parts[each.staff].word_end = word_end;
+                parts[each.staff].hairpin_end = word_end;
             }
             let voice = &mut parts[each.part].voices[each.voice];
             voice.ties.extend(room.ties);
@@ -82,7 +91,7 @@ impl Engraver {
                 event.signs_after = signs;
             }
         }
-        Some(x + room)
+        Some(end + AFTER * space)
     }
 }
 

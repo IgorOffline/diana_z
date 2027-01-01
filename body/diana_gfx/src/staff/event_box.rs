@@ -16,7 +16,7 @@ use super::line::LineGroup;
 use super::note::Spot;
 use super::other_pedal::PedalMove;
 use super::outer_mark::{OuterMark, outer_marks, stem_marks};
-use super::pedal::pedal_glyphs;
+use super::pedal::{pedal_glyphs, sustain_line};
 use super::size::scale_of;
 use super::slur::OpenSlur;
 use super::tuplet::TupletLook;
@@ -142,6 +142,9 @@ pub(super) struct SmallSign {
     pub(super) right: f32,
     pub(super) dynamic: Option<Dynamic>,
     pub(super) dynamic_side: Option<Side>,
+    /// Where the music says that it starts, from the left end of the heads, in hundredths of a
+    /// staff space
+    pub(super) dynamic_start: Option<i32>,
     /// How far the row of its dynamics is from what is there, when the music says so, in hundredths
     /// of a staff space
     pub(super) dynamic_padding: Option<u32>,
@@ -198,8 +201,12 @@ pub(super) struct EventBox {
     /// None for a rest
     pub(super) stem_up: Option<bool>,
     pub(super) beam: Option<BeamRole>,
+    pub(super) is_skip: bool,
     /// Its side in one of several voices; None in a single one
     pub(super) side: Option<Side>,
+    /// Where the two ends of a beam that starts here are, when the music says so, in hundredths of
+    /// a staff space over the middle line
+    pub(super) beam_ends: Option<(i32, i32)>,
     pub(super) tuplet: Option<Tuplet>,
     pub(super) inner_tuplet: Option<Tuplet>,
     /// That of a tuplet that starts here
@@ -209,16 +216,23 @@ pub(super) struct EventBox {
     pub(super) slur_heads: SlurHeads,
     /// The side of the trill with a wavy line that starts here; None when none does
     pub(super) trill_line: Option<Side>,
+    /// How much earlier its line ends than usual, in hundredths of a staff space
+    pub(super) trill_padding: i32,
     pub(super) ends_trill_line: bool,
     /// The words with a dashed line that start here
     pub(super) words_line: Option<WordsLine>,
     pub(super) ends_words_line: bool,
     /// How many octaves lower than it sounds it is written; below 0 it is written higher
     pub(super) octaves: i32,
+    /// How far their bracket is from the notes, when the music says so, in hundredths of a staff
+    /// space
+    pub(super) octaves_padding: Option<u32>,
     /// Whether that starts here, with a bracket of its own
     pub(super) starts_octaves: bool,
     /// None when it is as loud as what comes before it
     pub(super) dynamic: Option<Dynamic>,
+    /// Where the music says that it starts, from `start`, in hundredths of a staff space
+    pub(super) dynamic_start: Option<i32>,
     /// Where the music says that it is, if it does
     pub(super) dynamic_side: Option<Side>,
     /// How far the row of its dynamics is from what is there, when the music says so, in hundredths
@@ -231,6 +245,8 @@ pub(super) struct EventBox {
     /// The glyphs of the right pedal, from left to right; none where it does not move
     pub(super) pedal: Vec<char>,
     /// What the middle pedal and the left one do
+    /// What the right pedal does, where it is written as a line, and whether that has a Ped.
+    pub(super) sustain_line: Option<(PedalMove, bool)>,
     pub(super) sostenuto_pedal: Option<PedalMove>,
     pub(super) soft_pedal: Option<PedalMove>,
     /// The articulations at the end of its stem, from the nearest to the farthest
@@ -247,6 +263,8 @@ pub(super) struct EventBox {
     /// How far its fingers are from what is there, when the music says so, in hundredths of a staff
     /// space
     pub(super) finger_padding: Option<u32>,
+    /// The same for its articulations, fermata and so on
+    pub(super) script_padding: Option<u32>,
     pub(super) text_ink: Ink,
     /// The least room between its words and the staff
     pub(super) text_padding: f32,
@@ -318,11 +336,13 @@ impl EventBox {
             heads_high: highest + half_height * lines.space,
             tempo: event.tempo(),
             tempo_words: event.tempo_words().map(<[TextPart]>::to_vec),
+            is_skip: event.is_skip(),
             stem_up: (!event.is_rest()).then_some(layout.stem_up),
             beam: layout.placed.beam,
             side: layout.placed.side,
             tuplet: event.length().tuplet,
             inner_tuplet: event.length().inner_tuplet,
+            beam_ends: event.beam_ends(),
             tuplet_look: TupletLook::of(event, scale),
             slur_starts: layout.placed.slur_starts.clone(),
             slur_ends: event.slur_ends(),
@@ -330,12 +350,15 @@ impl EventBox {
             trill_line: event
                 .starts_trill_line()
                 .then_some(event.side(Sign::TrillLine).unwrap_or(Side::Above)),
+            trill_padding: event.trill_padding(),
             ends_trill_line: event.ends_trill_line(),
             words_line: WordsLine::of(event),
             ends_words_line: event.ends_words_line(),
             octaves: layout.placed.reading.octaves,
+            octaves_padding: layout.placed.reading.octaves_padding,
             starts_octaves: event.ottava().is_some(),
             dynamic: event.dynamic(),
+            dynamic_start: event.dynamic_start(),
             dynamic_side: event.side(Sign::Dynamic),
             dynamic_padding: event.dynamic_padding(),
             hairpin: HairpinStyle::of(event),
@@ -343,6 +366,7 @@ impl EventBox {
             ends_hairpin: event.ends_hairpin(),
             fermata: event.fermata(),
             pedal: pedal_glyphs(event),
+            sustain_line: sustain_line(event),
             sostenuto_pedal: PedalMove::of(event, Pedal::Sostenuto),
             soft_pedal: PedalMove::of(event, Pedal::Soft),
             stem_marks: stem_marks(event, layout.stem_up),
@@ -353,6 +377,7 @@ impl EventBox {
             script_ink: Ink::of(event, Omission::Script),
             finger_ink: Ink::of(event, Omission::Fingering),
             finger_padding: event.finger_padding(),
+            script_padding: event.script_padding(),
             text_ink: Ink::of(event, Omission::TextScript),
             text_padding: event.words_padding() as f32 / 100.0 * lines.space,
             dynamic_ink: Ink::of(event, Omission::DynamicText),

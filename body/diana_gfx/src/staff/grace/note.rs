@@ -124,6 +124,7 @@ impl Engraver {
                     head_edge: HEAD_EDGE,
                     x: x + SCALE * note.head_width / 2.0,
                     scale: SCALE,
+                    padding: note.event.script_padding(),
                 };
                 if let Some(reach) = self.articulation_row(canvas, lines, at.staff, &row, side)? {
                     around.include(reach);
@@ -158,7 +159,7 @@ impl Engraver {
             } else {
                 f32::INFINITY
             };
-            let ends = beam_group(canvas, small, middle, beamed, BeamCutPair::NONE);
+            let ends = beam_group(canvas, small, middle, beamed, BeamCutPair::NONE, None);
             for (stem, &end) in beamed.iter().zip(&ends) {
                 self.tremolo_on_stem(canvas, lines, stem, (end, true), SCALE)?;
             }
@@ -367,13 +368,8 @@ impl Engraver {
         for (note, small_note) in grace.notes.iter().zip(notes).skip(1) {
             go_past(at.x + note.x + head_middle, edge(small_note));
         }
-        let curve = Curve {
-            from_x,
-            from_y: toward * from_y,
-            to_x,
-            to_y: toward * to_y,
-            height: toward * height,
-        };
+        let (from, to) = ((from_x, toward * from_y), (to_x, toward * to_y));
+        let curve = Curve::between(from, to, toward * height);
         canvas.slur(
             &curve,
             space,
@@ -421,13 +417,8 @@ impl Engraver {
         to_y = to_y.max(from_y - steepest);
         from_y = from_y.max(to_y - steepest);
         let height = SLUR_HEIGHT * space + SLUR_HEIGHT_PER_SPACE * run;
-        let curve = Curve {
-            from_x,
-            from_y: toward * from_y,
-            to_x,
-            to_y: toward * to_y,
-            height: toward * height,
-        };
+        let (from, to) = ((from_x, toward * from_y), (to_x, toward * to_y));
+        let curve = Curve::between(from, to, toward * height);
         canvas.slur(
             &curve,
             space,

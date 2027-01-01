@@ -42,6 +42,7 @@ impl Engraver {
             head_edge: if has_tie { TIED_EDGE } else { HEAD_EDGE },
             x: at.x + head / 2.0,
             scale: scale_of(event),
+            padding: event.script_padding(),
         };
         self.articulation_row(canvas, lines, at.staff, &row, side)
     }
@@ -75,6 +76,10 @@ impl Engraver {
             row.scale * (row.head_edge + 2.0 * beyond_head(row.heads[outer].shape)) / lines.spread;
         let half_staff = middle as f32;
         let clearance = row.scale * CLEARANCE / lines.spread;
+        let padding = match row.padding {
+            Some(padding) => 2.0 * padding as f32 / 100.0 / lines.spread,
+            None => clearance,
+        };
         // Between two strings there is only room for numbers
         let has_spaces = lines.spread == 1.0;
 
@@ -82,8 +87,11 @@ impl Engraver {
             let glyph = smufl::articulation(articulation, above);
             let bounds = self.outline(glyph)?.bounds;
             let height = row.scale * 2.0 * (bounds.y_max - bounds.y_min) / line_distance;
-            let mut center = edge + clearance + height / 2.0;
-            let in_space = row.scale * IN_SPACE;
+            let mut center = edge + padding + height / 2.0;
+            let in_space = match row.padding {
+                Some(_) => padding + height / 2.0,
+                None => row.scale * IN_SPACE,
+            };
             if has_spaces && is_small(articulation) && edge + in_space < half_staff {
                 center = space_from(edge + in_space, middle);
             } else {
@@ -116,6 +124,9 @@ pub(super) struct ArticulationRow<'a> {
     pub(super) x: f32,
     /// Smaller than 1 for grace notes and other small ones
     pub(super) scale: f32,
+    /// How far each is from what is before it, when the music says so, in hundredths of a staff
+    /// space
+    pub(super) padding: Option<u32>,
 }
 
 /// The first middle of a space at `position` or farther from the middle of the staff: with a line

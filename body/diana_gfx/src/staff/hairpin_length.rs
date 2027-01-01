@@ -2,10 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use super::gap;
 use super::hairpin_style::HairpinStyle;
 use super::part::{Part, Voice};
+use super::spacing::Spacing;
 use diana_music::Event;
+
+/// About as wide as a notehead, in staff spaces
+const HEAD: f32 = 1.3;
 
 /// From the tick where a hairpin starts to the one where it ends, and how far apart they are at
 /// least
@@ -21,7 +24,7 @@ pub(super) struct HairpinSpan {
 
 impl HairpinSpan {
     /// Those of all voices that have a length of their own
-    pub(super) fn all_of(parts: &[Part]) -> Vec<HairpinSpan> {
+    pub(super) fn all_of(parts: &[Part], spacing: Spacing) -> Vec<HairpinSpan> {
         let mut spans: Vec<HairpinSpan> = Vec::new();
         for part in parts {
             for voice in &part.voices {
@@ -29,19 +32,24 @@ impl HairpinSpan {
             }
         }
         for span in &mut spans {
-            span.gaps = gaps(parts, span.from, span.to);
+            span.gaps = gaps(parts, (span.from, span.to), spacing);
         }
         spans
     }
 
     /// The room that a column at `tick` has at least up to the one at `next`, in staff spaces: its
     /// share of the length, as large as its share of the usual room
-    pub(super) fn share(&self, tick: u32, next: u32) -> f32 {
+    pub(super) fn share(&self, tick: u32, next: u32, spacing: Spacing) -> f32 {
         if tick < self.from || tick >= self.to {
             return 0.0;
         }
-        self.length * gap(next - tick) / self.gaps
+        self.length * gap_share(next - tick, spacing) / self.gaps
     }
+}
+
+/// What a note has with its head, up to the next one
+fn gap_share(ticks: u32, spacing: Spacing) -> f32 {
+    HEAD + spacing.gap(ticks, ticks)
 }
 
 fn add_spans(voice: &Voice, spans: &mut Vec<HairpinSpan>) {
@@ -88,7 +96,7 @@ fn end_at(open: &mut Option<HairpinSpan>, tick: u32, spans: &mut Vec<HairpinSpan
     }
 }
 
-fn gaps(parts: &[Part], from: u32, to: u32) -> f32 {
+fn gaps(parts: &[Part], (from, to): (u32, u32), spacing: Spacing) -> f32 {
     let mut ticks: BTreeSet<u32> = BTreeSet::from([from, to]);
     for part in parts {
         for voice in &part.voices {
@@ -103,7 +111,7 @@ fn gaps(parts: &[Part], from: u32, to: u32) -> f32 {
     let ticks = Vec::from_iter(ticks);
     let mut sum = 0.0;
     for pair in ticks.windows(2) {
-        sum += gap(pair[1] - pair[0]);
+        sum += gap_share(pair[1] - pair[0], spacing);
     }
     sum
 }

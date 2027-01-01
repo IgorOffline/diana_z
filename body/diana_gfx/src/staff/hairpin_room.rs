@@ -11,24 +11,38 @@ use crate::Engraver;
 
 /// All in staff spaces: between a hairpin and what is beside it
 pub(super) const HAIRPIN_GAP: f32 = 0.4;
+/// Between a wedge and the letters beside it, where there is room for that
+const LETTER_GAP: f32 = 0.95;
 const MIN_HAIRPIN: f32 = 1.8;
 const MIN_SMALL_HAIRPIN: f32 = 1.2;
 /// Words such as cresc. are this much larger than others
 pub(super) const WORD_SCALE: f32 = 1.12;
 
+/// How much farther than the least a wedge of this length, which has letters at so many of its
+/// ends, can be from each of them
+pub(super) fn gap_to_letters(length: f32, ends: u32, space: f32) -> f32 {
+    if ends == 0 {
+        return 0.0;
+    }
+    let spare = (length - MIN_HAIRPIN * space) / ends as f32;
+    spare.clamp(0.0, (LETTER_GAP - HAIRPIN_GAP) * space)
+}
+
 impl Engraver {
-    /// The room that the shortest one needs; `scale` is how large its word is
+    /// The room that the shortest one needs up to what ends it; `scale` is how large its word is
     pub(super) fn hairpin_room(
         &self,
         lines: LineGroup,
         hairpin: HairpinStyle,
         scale: f32,
+        is_after_letters: bool,
     ) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge { .. } => MIN_HAIRPIN * lines.space,
             HairpinStyle::Word { word, .. } => self.hairpin_word(lines, word, scale)?.right,
         };
-        Some(length + 2.0 * HAIRPIN_GAP * lines.space)
+        let gaps = if is_after_letters { 2.0 } else { 1.0 };
+        Some(length + gaps * HAIRPIN_GAP * lines.space)
     }
 
     /// How far the hairpin that starts at a grace note reaches from the left of its head, which is

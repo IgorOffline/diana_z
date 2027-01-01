@@ -4,8 +4,8 @@
 use super::Event;
 use crate::{
     AccidentalStyle, Barline, BreathMark, Clef, EndMark, Ending, Grace, Instrument, JumpSign, Key,
-    Length, LookSpan, Mark, MergeChange, MergeKind, Pitch, SignLook, StaffSign, StaffSignChange,
-    Tempo, TextPart, Time, TimeStyle,
+    Length, LookSpan, Mark, MarkFormat, MergeChange, MergeKind, Pitch, SignLook, StaffSign,
+    StaffSignChange, Tempo, TextPart, Time, TimeStyle,
 };
 
 impl Event {
@@ -42,6 +42,12 @@ impl Event {
     /// The same, with the rehearsal mark of this number at its start: 1 is A
     pub fn with_mark(mut self, number: u32) -> Event {
         self.mark = Some(Mark::Number(number));
+        self
+    }
+
+    /// The same, with a rehearsal mark that is written in this way
+    pub fn with_formatted_mark(mut self, format: MarkFormat, number: u32) -> Event {
+        self.mark = Some(Mark::Formatted(format, number));
         self
     }
 

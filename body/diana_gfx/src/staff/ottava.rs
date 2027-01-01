@@ -10,6 +10,8 @@ use crate::{Engraver, smufl};
 /// everything stays away from the notes and the staff
 const HOOK: f32 = 0.8;
 const CLEARANCE: f32 = 0.5;
+/// How far its line is from that of the staff at least
+const STAFF_CLEARANCE: f32 = 2.0;
 const NUMBER_GAP: f32 = 0.3;
 const DASH: f32 = 0.6;
 const DASH_GAP: f32 = 0.4;
@@ -17,6 +19,8 @@ const THICKNESS: f32 = 0.12;
 
 struct Bracket {
     octaves: i32,
+    /// From the staff and its notes, in staff spaces
+    clearance: f32,
     left: f32,
     right: f32,
     has_hook: bool,
@@ -45,13 +49,15 @@ impl Engraver {
             let right = bracket.right.max(first_dash + DASH * space);
 
             let half_height = (height / 2.0).max(HOOK * space);
-            let away = CLEARANCE * space + half_height;
+            let away = bracket.clearance * space + half_height;
             let above = bracket.octaves > 0;
             let y = if above {
                 let top = staff + lines.height();
-                highest(events, changes, bracket.left, right).max(top) + away
+                let highest = highest(events, changes, bracket.left, right).max(top);
+                (highest + away).max(top + STAFF_CLEARANCE * space)
             } else {
-                lowest(events, changes, bracket.left, right).min(staff) - away
+                let lowest = lowest(events, changes, bracket.left, right).min(staff);
+                (lowest - away).min(staff - STAFF_CLEARANCE * space)
             };
             let number_y = y - (bounds.y_min + bounds.y_max) / 2.0;
             canvas.glyph(self, number, bracket.left - bounds.x_min, number_y)?;
@@ -102,6 +108,10 @@ fn brackets(events: &[EventBox], open_end: Option<f32>) -> Vec<Bracket> {
         } else {
             brackets.push(Bracket {
                 octaves,
+                clearance: match column[0].octaves_padding {
+                    Some(padding) => padding as f32 / 100.0,
+                    None => CLEARANCE,
+                },
                 left,
                 right,
                 has_hook: true,

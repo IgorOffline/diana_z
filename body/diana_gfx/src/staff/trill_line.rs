@@ -19,6 +19,15 @@ pub(super) struct OpenTrill {
     staff: usize,
     /// How large its sign and its line are
     scale: f32,
+    /// How much earlier the line ends than usual, in hundredths of a staff space
+    padding: i32,
+}
+
+impl OpenTrill {
+    /// Where its line ends that would end at `x`
+    fn end(&self, x: f32, space: f32) -> f32 {
+        x - self.padding as f32 / 100.0 * space
+    }
 }
 
 struct Part {
@@ -60,7 +69,7 @@ impl Engraver {
                 parts.push(Part {
                     trill,
                     center,
-                    right: small.room.left - BEFORE_NOTE * space,
+                    right: trill.end(small.room.left - BEFORE_NOTE * space, space),
                 });
             }
             if event.ends_trill_line
@@ -74,7 +83,7 @@ impl Engraver {
                 parts.push(Part {
                     trill,
                     center,
-                    right,
+                    right: trill.end(right, space),
                 });
             }
             if let Some(side) = event.trill_line {
@@ -82,6 +91,7 @@ impl Engraver {
                     side,
                     staff: event.staff,
                     scale: event.scale,
+                    padding: event.trill_padding,
                 });
                 center = event.center();
             }
@@ -91,7 +101,7 @@ impl Engraver {
                 parts.push(Part {
                     trill,
                     center,
-                    right: small.room.left - BEFORE_NOTE * space,
+                    right: trill.end(small.room.left - BEFORE_NOTE * space, space),
                 });
             }
         }

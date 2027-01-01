@@ -28,8 +28,9 @@ const END_THICKNESS: f32 = 0.2;
 const END_HEIGHT: f32 = 2.0;
 /// The room of a bar without notes for each of the shortest notes that it could have
 const ROOM_PER_SHORTEST: f32 = 0.97;
-/// How much of that the rest itself has, with what is around it
-const REST_ROOM: f32 = 2.5;
+/// The room that a whole note's bar of rest has at least; one more for each time that it is twice
+/// as long
+const WHOLE_REST_ROOM: f32 = 7.7;
 
 /// Makes one bar of all bars of a rest, where the music asks for that and every staff rests in the
 /// same way: whatever a staff has at the start of a bar, or a barline, keeps it apart
@@ -97,13 +98,12 @@ fn goes_on(parts: &[Part], start: u32, bar: Bar) -> bool {
     is_compressed
 }
 
-/// How much room a bar without notes has after its rest, in staff spaces: as much as if it had the
-/// short notes that are `shortest` in most of the other bars, when they are shorter than eighths
-pub(super) fn empty_bar_gap(bar: Bar, shortest: u32) -> f32 {
-    if shortest >= Duration::Eighth.ticks() {
-        return 0.0;
-    }
-    (bar.end - bar.start) as f32 / shortest as f32 * ROOM_PER_SHORTEST - REST_ROOM
+/// How wide a bar without notes is, in staff spaces: as if it had the short notes that are
+/// `shortest` in most of the other bars, when it is not wider anyway
+pub(super) fn empty_bar_width(bar: Bar, shortest: u32) -> f32 {
+    let ticks = (bar.end - bar.start) as f32;
+    let least = WHOLE_REST_ROOM + (ticks / Duration::Whole.ticks() as f32).log2();
+    least.max(ticks / shortest as f32 * ROOM_PER_SHORTEST)
 }
 
 /// Whether there is nothing but rests for the whole bar in this one

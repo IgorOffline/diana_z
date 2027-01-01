@@ -4,7 +4,7 @@ use crate::{BeamRule, BreathMark, Duration, Event, Meter, Time, TremoloPlace};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BeamGroup {
     pub start: usize,
-    /// One past the last note
+    /// One past the last of them
     pub end: usize,
 }
 
@@ -66,10 +66,7 @@ pub fn beam_groups_from(
         }
         if let Some(start) = own_start {
             if event.ends_beam() {
-                groups.push(BeamGroup {
-                    start,
-                    end: index + 1,
-                });
+                groups.push(without_skips(events, start, index + 1));
                 own_start = None;
             }
         } else if has_beams(event) && !event.has_no_beam() && !meter.is_free(position) {
@@ -97,6 +94,17 @@ pub fn beam_groups_from(
     }
     open.close(&mut groups);
     groups
+}
+
+/// A beam from `start` to `end` that only goes as far as there is something to see
+fn without_skips(events: &[Event], mut start: usize, mut end: usize) -> BeamGroup {
+    while start + 1 < end && events[start].is_skip() {
+        start += 1;
+    }
+    while start + 1 < end && events[end - 1].is_skip() {
+        end -= 1;
+    }
+    BeamGroup { start, end }
 }
 
 /// Whether one of them is after `start`, and at `end` or before it
@@ -193,7 +201,7 @@ impl OpenGroup {
 fn starts_stretch(note: BeamedNote, time: Time, shortest: u32) -> bool {
     let is_shared = !note.rule.is_only_by_beat && shares_beam(time, shortest);
     let beats = beats(time, note.rule);
-    let place = place_in_beats(note.place, time, beats);
+    let place = place_in_beats(note.place, beats);
     if is_shared {
         return place.is_multiple_of(stretch_ticks(time, shortest));
     }
@@ -204,36 +212,49 @@ fn starts_stretch(note: BeamedNote, time: Time, shortest: u32) -> bool {
 /// 6/8, or go by the groups of the time signature or by this rule
 pub(crate) fn starts_beat(place: u32, time: Time, rule: BeamRule) -> bool {
     let beats = beats(time, rule);
-    place == time.bar_ticks() || starts_group(place_in_beats(place, time, beats), time, beats)
+    place == time.bar_ticks() || starts_group(place_in_beats(place, beats), time, beats)
 }
 
-/// Empty for the usual ones
-fn beats(time: Time, rule: BeamRule) -> &'static [u32] {
+/// How many beats each beam goes over, and how long a beat is
+#[derive(Clone, Copy)]
+struct Beats {
+    /// Empty for the usual ones
+    counts: &'static [u32],
+    ticks: u32,
+}
+
+fn beats(time: Time, rule: BeamRule) -> Beats {
     if rule.beats.is_empty() {
-        time.groups
+        Beats {
+            counts: time.groups,
+            ticks: time.beat.ticks(),
+        }
     } else {
-        rule.beats
+        Beats {
+            counts: rule.beats,
+            ticks: rule.beat.unwrap_or(time.beat).ticks(),
+        }
     }
 }
 
 /// The beats start again after the last one, also inside a bar
-fn place_in_beats(place: u32, time: Time, beats: &[u32]) -> u32 {
-    match beats.iter().sum::<u32>() {
+fn place_in_beats(place: u32, beats: Beats) -> u32 {
+    match beats.counts.iter().sum::<u32>() {
         0 => place,
-        all => place % (all * time.beat.ticks()),
+        all => place % (all * beats.ticks),
     }
 }
 
-fn starts_group(place: u32, time: Time, beats: &[u32]) -> bool {
-    if beats.is_empty() {
+fn starts_group(place: u32, time: Time, beats: Beats) -> bool {
+    if beats.counts.is_empty() {
         return place.is_multiple_of(stretch_ticks(time, u32::MAX));
     }
     let mut start = 0;
-    for &beats in beats {
+    for &count in beats.counts {
         if place == start {
             return true;
         }
-        start += beats * time.beat.ticks();
+        start += count * beats.ticks;
     }
     place == start
 }

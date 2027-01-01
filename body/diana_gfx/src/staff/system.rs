@@ -20,14 +20,23 @@ use super::part::{Part, note_barlines, room_of_staves};
 use super::place::outline;
 use super::repeat::RepeatSign;
 use super::sign_look::{Look, LookMap};
-use super::signature::AFTER_KEYS;
+use super::spacing::{Before, Cursor, Spacing};
 use super::{PlaceMap, THIN_BARLINE};
+
+/// All in staff spaces: from the start of the staff to its clef
+const CLEF_LEFT: f32 = 0.8;
+/// From the signs at the start of a line to a repeat sign after them
+const BEFORE_REPEAT: f32 = 1.0;
+/// How far the staff goes on after the new key or time at the end of a line
+const AFTER_LAST_SIGN: f32 = 0.8;
 
 #[derive(Clone)]
 pub(super) struct System {
     pub(super) index: usize,
     /// The one of its first bar: 1 for the first bar of the music that is not a pickup
     pub(super) bar_number: usize,
+    /// For all systems, see [`numbers_after`](super::bar_number::numbers_after)
+    pub(super) bar_numbers: BTreeMap<u32, usize>,
     /// Those of the staves that do not have a number of lines of their own; all have the same space
     pub(super) lines: LineGroup,
     pub(super) staff_lines: Vec<LineGroup>,
@@ -71,8 +80,7 @@ pub(super) struct System {
     pub(super) is_trial: bool,
     /// The hairpins of the whole score that have a length of their own
     pub(super) hairpin_spans: Vec<HairpinSpan>,
-    /// See [`usual_shortest`](super::bar_rest::usual_shortest)
-    pub(super) usual_shortest: u32,
+    pub(super) spacing: Spacing,
     /// How many times as much room as usual its notes have after them, to fill a page
     pub(super) stretch: f32,
 }
@@ -282,10 +290,11 @@ impl Engraver {
         for part in parts.iter_mut() {
             part.clef = part.clef_at(system.start);
             part.key = part.key_at(system.start).unwrap_or(part.key);
-            part.word_end = 0.0;
+            part.hairpin_end = 0.0;
             part.pedal_end = 0.0;
             part.lyrics_end = 0.0;
             part.label_ends.clear();
+            part.syllable_ends.clear();
         }
         // How far the clef of each staff reaches over and under it; taken now, as the clefs may
         // change in this system before the over and under of the parts are set
@@ -299,19 +308,21 @@ impl Engraver {
             });
         }
         let top_staff = system.top();
-        let mut x = self.clefs(canvas, system, parts, 0.5 * space)?;
-        let clefs_end = x;
-        x = self.key_signatures(canvas, system, parts, x)?;
-        // Without the room after them, which is not there when there are no such signs
-        let signs_end = if x > clefs_end {
-            x - AFTER_KEYS * space
-        } else {
-            (clefs_end - space).max(0.0)
-        };
+        let mut x = self.clefs(canvas, system, parts, CLEF_LEFT * space)?;
+        let mut front = Cursor::after(Before::Nothing, 0.0, space);
+        if x > CLEF_LEFT * space {
+            front = Cursor::after(Before::Clef, x, space);
+        }
+        let clefs_end = front.right;
+        x = front.for_key();
+        let keys_end = self.key_signatures(canvas, system, parts, x)?;
+        if keys_end > x {
+            front = Cursor::after(Before::Key, keys_end, space);
+        }
         let mut places = PlaceMap {
             start_reach: self.start_reach(system, &parts[top_staff], true)?,
             key_reach: self.start_reach(system, &parts[top_staff], false)?,
-            start: signs_end,
+            start: front.right,
             start_barline: None,
             times: BTreeMap::new(),
             edges: BTreeMap::new(),
@@ -319,10 +330,11 @@ impl Engraver {
             line_turns: Vec::new(),
         };
         if let Some(time) = system.time_with_passing_at(system.start) {
-            let left = x;
-            x = self.time_signature(canvas, system, time, system.start, left)?;
-            if x > left {
+            let left = front.for_time();
+            let end = self.time_signature(canvas, system, time, system.start, left)?;
+            if end > left {
                 places.times.insert(system.start, left);
+                front = Cursor::after(Before::Time, end, space);
             }
         }
         if let Some(sign) = system.repeat_signs.get(&system.start)
@@ -330,19 +342,18 @@ impl Engraver {
         {
             let looks = system.looks(StaffSign::BarLine, system.start);
             if system.has_barlines(&looks) {
-                let left = x;
+                let left = front.right + BEFORE_REPEAT * space;
                 let right = self.repeat_sign(canvas, system, start, &looks, left)?;
                 places.start_barline = Some(Edge { left, right });
-                x = right + 0.5 * space;
+                front = Cursor::after(Before::Barline, right, space);
             }
         }
-        x += 0.5 * space;
 
-        let music_left = x;
-        let mut end = x;
-        let mut last_barline = x;
+        let music_left = front.usual;
+        let mut end = music_left;
+        let mut last_barline = music_left;
         for (index, &bar) in system.bars.iter().enumerate() {
-            x = self.bar(canvas, system, parts, bar, x, &mut places)?;
+            x = self.bar(canvas, system, parts, bar, front, &mut places)?;
             end = self.barline(canvas, system, bar, index == system.bars.len() - 1, x)?;
             self.two_bar_signs(canvas, system, parts, bar, (x + end) / 2.0)?;
             let edge = Edge {
@@ -355,13 +366,25 @@ impl Engraver {
             last_barline = edge.left;
             // The music may end before its last bar does
             places.edges.entry(system.music_end).or_insert(edge);
-            x = end + space;
+            front = Cursor::after(Before::Barline, end, space);
         }
-        let mut changes_end = self.key_changes(canvas, system, parts, system.end, x)?;
+        x = front.for_key();
+        let keys_end = self.key_changes(canvas, system, parts, system.end, x)?;
+        if keys_end > x {
+            front = Cursor::after(Before::Key, keys_end, space);
+        }
         if let Some(time) = system.time_at(system.end) {
-            changes_end = self.time_signature(canvas, system, time, system.end, changes_end)?;
+            x = front.for_time();
+            let times_end = self.time_signature(canvas, system, time, system.end, x)?;
+            if times_end > x {
+                front = Cursor::after(Before::Time, times_end, space);
+            }
         }
-        let lines_end = if changes_end > x { changes_end } else { end };
+        let lines_end = if front.right > end {
+            front.right + AFTER_LAST_SIGN * space
+        } else {
+            end
+        };
 
         // The tuplets' numbers go around the articulations, the slurs around both, and the fingers,
         // fermatas and other signs, and the dynamics, around all of these; words are around all of
@@ -393,6 +416,7 @@ impl Engraver {
                 voice.add_to(&mut room);
             }
         }
+        self.inner_bar_numbers(canvas, system, &places, &mut room[top_staff])?;
         for (index, part) in parts.iter_mut().enumerate() {
             for voice in &mut part.voices {
                 let canvas = if voice.is_left_out(system, index) {

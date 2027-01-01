@@ -3,8 +3,8 @@ use crate::passage::passages;
 use crate::tempo_change::tempo_changes;
 use crate::unfolded::unfolded;
 use crate::{
-    ChordLabel, Event, FigureLine, Heading, InstrumentName, Meter, Passage, Staff, StaffKind,
-    TempoChange,
+    ChordLabel, Event, FigureLine, Heading, InstrumentName, Meter, NoteSpacing, Passage, Staff,
+    StaffKind, TempoChange,
 };
 
 /// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
@@ -69,6 +69,7 @@ pub struct Score {
     pub chord_lines: Vec<ChordLine>,
     /// From the top down, those of each staff too
     pub figure_lines: Vec<FigureLine>,
+    pub spacing: NoteSpacing,
 }
 
 impl Score {

@@ -5,6 +5,7 @@ mod around_notes;
 mod arpeggio;
 mod articulation;
 mod bar;
+mod bar_number;
 mod bar_rest;
 mod barline;
 mod beam;
@@ -14,6 +15,7 @@ mod breath;
 mod cadenza;
 mod canvas;
 mod chord_name;
+mod clef_change;
 mod drawn_sign;
 mod dynamic;
 mod empty_staff;
@@ -55,6 +57,7 @@ mod signature;
 mod size;
 mod slide;
 mod slur;
+mod spacing;
 mod staff_lines;
 mod stem_side;
 mod system;
@@ -69,10 +72,11 @@ mod words_line;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use diana_music::{Duration, Event, Score, StaffKind, TimeChange, drawn_events};
+use diana_music::{Event, Score, StaffKind, TimeChange, drawn_events};
 use diana_rastral_spi::Rastral;
 
 use crate::Engraver;
+use bar_number::{count_bars, numbers_after};
 use bar_rest::{join_rests, usual_shortest};
 use barline::own_barlines;
 use cadenza::bar_parts;
@@ -83,7 +87,7 @@ use ending::{Edge, endings};
 use figure::figure_rows;
 use group::GroupMap;
 use hairpin_length::HairpinSpan;
-use heading::{NameColumn, count_bars, foot_words};
+use heading::{NameColumn, foot_words};
 use line::{LineGroup, PlaceOnLines};
 use merge::MergeMap;
 pub use page::Paper;
@@ -96,6 +100,7 @@ use place::LastStaff;
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
 use sign_look::LookMap;
+use spacing::Spacing;
 use staff_lines::LineTurn;
 use system::System;
 
@@ -105,11 +110,7 @@ const THIN_THICK_SEPARATION: f32 = 0.37;
 /// At most; the music may ask for a new system earlier
 const BARS_PER_SYSTEM: usize = 4;
 
-/// Room after a column whose next column is a quarter later, in staff spaces;
-/// twice as long until the next column adds half of this, and half as long takes half away
-const QUARTER_GAP: f32 = 1.5;
-/// The least room after a column, so sixteenths and shorter ones (where the halving
-/// reaches nothing) stay apart
+/// The least room between a note and what comes after it, in staff spaces
 const MIN_GAP: f32 = 0.6;
 
 /// A drawn score, or one page of it, and the size it should be shown at on the screen
@@ -119,12 +120,6 @@ pub struct Staff {
     pub height_px: f32,
     /// Where its music starts, in ticks after the first note: more than 0 only on later pages
     pub start: u32,
-}
-
-/// Room after a column, in staff spaces, for `ticks` until the next one
-fn gap(ticks: u32) -> f32 {
-    let quarters = ticks.max(1) as f32 / Duration::Quarter.ticks() as f32;
-    (QUARTER_GAP * (1.0 + 0.5 * quarters.log2())).max(MIN_GAP)
 }
 
 /// Where some things of the system that is being drawn are, for what goes over them
@@ -272,16 +267,17 @@ impl Engraver {
                 graces: Vec::new(),
                 written: None,
                 clef_change: None,
-                word_end: 0.0,
+                hairpin_end: 0.0,
                 pedal_end: 0.0,
                 lyrics_end: 0.0,
                 label_ends: BTreeMap::new(),
+                syllable_ends: BTreeMap::new(),
                 chord_lines: chord_rows[index].clone(),
                 figure_rows: figure_rows(score, index, meter.start()),
                 figure_columns: Vec::new(),
                 verses_over: staff.verses_over,
                 sung: Vec::new(),
-                is_sostenuto_down: false,
+                pedals_down: Vec::new(),
                 over: 0.0,
                 under: 0.0,
                 outline: Vec::new(),
@@ -298,12 +294,14 @@ impl Engraver {
         let bars = join_rests(&mut parts, bars);
         no_breaks.extend(ends_under_music(&parts, &bars));
         let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
-        let hairpin_spans = HairpinSpan::all_of(&parts);
+        let spacing = Spacing::new(usual_shortest(&parts, &bars), score.spacing);
+        let hairpin_spans = HairpinSpan::all_of(&parts, spacing);
         for bar in &bars {
             if meter.bar_at(bar.start).start != bar.start {
                 bars_go_on.insert(bar.start);
             }
         }
+        let bar_numbers = numbers_after(&whole_bars, &meter);
         let mut new_times = vec![TimeChange {
             position: meter.start(),
             time: meter.time,
@@ -337,7 +335,6 @@ impl Engraver {
         let mut sheets: Vec<Staff> = Vec::new();
         let mut canvas = Canvas::with_space(space);
         let mut last_staff: Option<LastStaff> = None;
-        let usual_shortest = usual_shortest(&parts, &bars);
         let mut page_start = 0;
         let mut first_bar = 0;
         let mut last_count = BARS_PER_SYSTEM;
@@ -361,7 +358,7 @@ impl Engraver {
                 });
             }
             let mut end_bar = first_bar + BARS_PER_SYSTEM;
-            if index == 0 && meter.start() > 0 {
+            if index == 0 && meter.pickup.is_some() {
                 end_bar += 1;
             }
             if page.is_some() {
@@ -381,6 +378,7 @@ impl Engraver {
             let mut system = System {
                 index,
                 bar_number: 1 + count_bars(&whole_bars[..bars_before], &meter),
+                bar_numbers: bar_numbers.clone(),
                 lines,
                 staff_lines: staff_lines.clone(),
                 roles: all_roles.clone(),
@@ -406,7 +404,7 @@ impl Engraver {
                 is_last: end_bar == bars.len(),
                 is_trial: true,
                 hairpin_spans: hairpin_spans.clone(),
-                usual_shortest,
+                spacing,
                 stretch: 1.0,
             };
             system.set_roles(all_roles.clone());

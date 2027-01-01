@@ -152,6 +152,7 @@ impl GraceLayout {
                 right: left + SCALE * note.head_width,
                 dynamic: note.event.dynamic(),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
+                dynamic_start: note.event.dynamic_start(),
                 dynamic_padding: None,
                 dynamic_ink: Ink::PLAIN,
                 hairpin: HairpinStyle::of(&note.event),

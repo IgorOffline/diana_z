@@ -17,7 +17,9 @@ use super::line::LineGroup;
 use super::rest::{rest_glyph, rest_y};
 use super::size::{rest_scale, scale_of};
 use super::slide::{SlideEnd, slides};
-use super::tie::{CHORD_TIE_GAP, OPEN_TIE, TieEnd, TieStart, draw_ties, is_high, open_ties};
+use super::tie::{
+    CHORD_TIE_GAP, OPEN_TIE, TieEnd, TieHead, TieStart, draw_ties, is_high, open_ties,
+};
 use super::{System, Voice};
 use crate::Engraver;
 use crate::smufl::AUGMENTATION_DOT;
@@ -27,6 +29,8 @@ pub(super) const DOT_GAP: f32 = 0.3;
 pub(super) const DOT_ADVANCE: f32 = 0.5;
 /// How far a ledger line reaches out on both sides of its head, in staff spaces
 pub(super) const LEDGER_BEYOND_HEAD: f32 = 0.4;
+/// How much thicker one is than the lines of the staff, in staff spaces
+const LEDGER_THICKER: f32 = 0.1;
 
 #[derive(Clone, Copy)]
 pub(super) struct Spot {
@@ -83,7 +87,7 @@ impl Engraver {
                     is_rest: true,
                     is_hidden: event.is_hidden(),
                     beam_ink: Ink::of(event, Omission::Beam).hidden_if(event.omits(Omission::Beam)),
-                    is_placed: event.rest_pitch().is_some(),
+                    is_placed: event.rest_pitch().is_some() || event.rest_place().is_some(),
                     from_y: y + near,
                     stem_y: y + near,
                     beams: event.length().duration.beams(),
@@ -97,6 +101,9 @@ impl Engraver {
                     place: role.place,
                     event_box: voice.boxes.len() - 1,
                 });
+                if role.last {
+                    self.beams(canvas, system, voice, None)?;
+                }
             }
             return Some(width);
         }
@@ -293,7 +300,7 @@ impl Engraver {
         let in_chord = layout.heads.len() > 1;
         let mut ends: Vec<TieEnd> = Vec::new();
         let stem_up = has_tie_stem_up(lines, layout, at.staff);
-        for each in &layout.heads {
+        for (index, each) in layout.heads.iter().enumerate() {
             ends.push(TieEnd {
                 pitch: each.pitch,
                 position: each.position,
@@ -304,11 +311,18 @@ impl Engraver {
                 taller: beyond_head(each.shape),
                 stem_up,
                 in_chord,
+                head: Some(TieHead::of(layout, index, at, head, lines)),
             });
         }
         draw_ties(canvas, system, &voice.ties, &ends);
         voice.ties.clear();
-        for each in &layout.heads {
+        // A shape of its own is only for the first one of a chord, in the order it is written in
+        let first_tie = event
+            .pitches()
+            .iter()
+            .copied()
+            .find(|&pitch| event.ties(pitch));
+        for (index, each) in layout.heads.iter().enumerate() {
             if !event.ties(each.pitch) || event.omits(Omission::Tie) {
                 continue;
             }
@@ -323,9 +337,14 @@ impl Engraver {
                 stem_up,
                 is_high: is_high(lines, at.staff, each.position),
                 in_chord,
+                head: Some(TieHead::of(layout, index, at, head, lines)),
                 side: layout.placed.event.side(diana_music::Sign::Tie),
                 style: layout.placed.event.curve_style(diana_music::Sign::Tie),
-                ink: Ink::of(event, Omission::Tie),
+                ink: if first_tie == Some(each.pitch) {
+                    Ink::of(event, Omission::Tie)
+                } else {
+                    Ink::of(event, Omission::Tie).without_shape()
+                },
                 system: system.index,
             });
         }
@@ -371,6 +390,11 @@ pub(super) fn dot_positions(heads: &[Head]) -> Vec<i32> {
     positions
 }
 
+/// That of the short lines over and under a staff
+pub(super) fn ledger_thickness(lines: LineGroup) -> f32 {
+    lines.thickness + LEDGER_THICKER * lines.space
+}
+
 /// The short lines that lead to a head at `x` above or below the staff; `head` is how wide it is,
 /// and `scale` how large it is: they reach out as much less on both sides
 pub(super) fn ledger_lines(
@@ -389,7 +413,7 @@ pub(super) fn ledger_lines(
     for ledger in above.chain(below) {
         if ledger % 2 == 0 {
             let y = lines.y(staff, ledger);
-            canvas.line(x - beyond, x + head + beyond, y, lines.thickness);
+            canvas.line(x - beyond, x + head + beyond, y, ledger_thickness(lines));
         }
     }
 }

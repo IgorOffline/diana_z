@@ -4,7 +4,7 @@ use diana_app::show_and_play;
 use diana_env_logger::EnvLogger;
 use diana_music::{
     Accidental, Clef, Duration, Event, Heading, Instrument, InstrumentName, Key, Letter, Mode,
-    Score, Staff, StaffKind, Time, WhenEmpty,
+    NoteSpacing, Score, Staff, StaffKind, Time, WhenEmpty,
 };
 use luna_generated::rhythm::dotted_and_tied;
 
@@ -17,6 +17,7 @@ fn main() -> Result<(), String> {
         groups: Vec::new(),
         chord_lines: Vec::new(),
         figure_lines: Vec::new(),
+        spacing: NoteSpacing::USUAL,
     };
     show_and_play(&score, &["rhythm"])
 }

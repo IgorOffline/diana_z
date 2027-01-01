@@ -18,6 +18,7 @@ use super::chord_name::LabelReach;
 use super::grace::GraceLayout;
 use super::hairpin_style::HairpinStyle;
 use super::line::{LineGroup, Reading, staff_position};
+use super::lyrics::SyllableReach;
 use super::note::{Spot, dot_positions};
 use super::other_pedal::{PedalMove, PedalReach};
 use super::outer_mark::OuterMark;
@@ -93,18 +94,19 @@ pub(super) struct Layout {
     pub(super) front: f32,
     /// The same with its grace notes, and with what is under it
     pub(super) room: f32,
-    /// How far its dynamic, the shortest hairpin after it, its techniques, its tremolo, its
-    /// slide, its fermata and the signs of the right pedal reach to the right of its column; 0
-    /// without them
+    /// How far its dynamic, its techniques, its tremolo, its slide, its fermata and the signs of
+    /// the right pedal reach to the right of its column; 0 without them
     pub(super) marks_end: f32,
-    /// How far a word in place of a hairpin reaches that way; None without one
-    pub(super) word_end: Option<f32>,
+    /// How far the shortest hairpin after it reaches that way, or the word in place of one; None
+    /// without any
+    pub(super) hairpin_end: Option<f32>,
     /// The room of the sign of the middle pedal; None without one
     pub(super) sostenuto: Option<PedalReach>,
     /// How far the numbers of verses reach to the left; None without any
     pub(super) verse_numbers: Option<f32>,
     /// How far its syllables reach to the right, with those it holds on
     pub(super) lyrics_right: f32,
+    pub(super) syllables: Vec<SyllableReach>,
     pub(super) labels: Vec<LabelReach>,
 }
 
@@ -204,13 +206,11 @@ impl Engraver {
             room = room.max((width - over) / 2.0);
             marks_end = (width + over) / 2.0;
         }
-        let mut word_end: Option<f32> = None;
+        let mut hairpin_end: Option<f32> = None;
         if let Some(hairpin) = HairpinStyle::of(&placed.event) {
-            let end = marks_end + self.hairpin_room(lines, hairpin, scale)?;
-            match hairpin {
-                HairpinStyle::Wedge { .. } => marks_end = end,
-                HairpinStyle::Word { .. } => word_end = Some(end),
-            }
+            let is_after_letters = placed.event.dynamic().is_some();
+            let length = self.hairpin_room(lines, hairpin, scale, is_after_letters)?;
+            hairpin_end = Some(marks_end + length);
         }
         let pedal = pedal_glyphs(&placed.event);
         if !pedal.is_empty() {
@@ -300,14 +300,14 @@ impl Engraver {
             marks_end = marks_end.max(2.0 * scale * fermata_reach(fermata) * lines.space);
         }
         let mut lyrics_right = 0.0_f32;
+        let mut syllable_reaches: Vec<SyllableReach> = Vec::new();
         if !placed.event.held_verses().is_empty() {
             lyrics_right = over;
         }
-        // The syllables of lyrics are centered under it, with room for a hyphen after them
+        // The syllables of lyrics are centered under it
         if let Some(syllables) = self.syllable_room(lines, &placed.event, over)? {
-            room = room.max(syllables.room);
-            marks_end = marks_end.max(syllables.marks_end);
             lyrics_right = lyrics_right.max(syllables.right);
+            syllable_reaches = syllables.reaches;
         }
         let verse_numbers = self.verse_numbers_reach(lines, &placed.event, over)?;
         if placed.event.has_room_for_words() {
@@ -352,10 +352,11 @@ impl Engraver {
             front,
             room,
             marks_end,
-            word_end,
+            hairpin_end,
             sostenuto,
             verse_numbers,
             lyrics_right,
+            syllables: syllable_reaches,
             labels,
         })
     }
@@ -577,6 +578,7 @@ fn heads(
                 is_hidden: event.hides_head(pitch) || event.omits(Omission::NoteHead),
                 color: event.head_color(pitch),
                 offset: event.offset(Omission::NoteHead),
+                ..Ink::PLAIN
             },
             position: staff_position(reading, pitch),
             x: 0.0,

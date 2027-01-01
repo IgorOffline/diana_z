@@ -17,7 +17,7 @@ use super::event_box::{ChangeBox, EventBox, highest, lowest};
 use super::figure::{FigureColumn, FigureRows};
 use super::group::{GroupMap, StaffRange};
 use super::line::{LineGroup, Reading};
-use super::lyrics::SungBox;
+use super::lyrics::{SungBox, SyllableReach};
 use super::other_pedal::PedalMove;
 use super::placed::{Placed, PlacedEvent, ReadingGroup};
 use super::slide::SlideEnd;
@@ -40,6 +40,8 @@ pub(super) struct Voice {
     /// Where a slide starts that waits for the note it goes to
     pub(super) slide: Option<SlideEnd>,
     pub(super) beam: Vec<BeamedNote>,
+    /// Where the last beam has its ends, when the music says so, as it may go on in the next system
+    pub(super) beam_ends: Option<(i32, i32)>,
     /// The room each event of the system takes, for its tuplets and slurs
     pub(super) boxes: Vec<EventBox>,
     /// The inner tuplet that goes on in the next system, and the outer one
@@ -59,6 +61,7 @@ impl Voice {
             ties: Vec::new(),
             slide: None,
             beam: Vec::new(),
+            beam_ends: None,
             boxes: Vec::new(),
             tuplets: [None; 2],
             slurs: Vec::new(),
@@ -131,13 +134,16 @@ pub(super) struct Part {
     pub(super) clef_change: Option<ClefChange>,
     /// What the bar has so far, for one that goes on
     pub(super) written: Option<AccidentalMemory>,
-    /// How far the last word in place of a hairpin reaches in this system; 0 without one
-    pub(super) word_end: f32,
+    /// How far the last hairpin reaches at least in this system, or the word in place of it; 0
+    /// without one
+    pub(super) hairpin_end: f32,
     pub(super) pedal_end: f32,
     /// Where the syllables end, for the number of a verse after them
     pub(super) lyrics_end: f32,
     /// Where the last name or grid of each line of chords ends, by the place of the line
     pub(super) label_ends: BTreeMap<usize, f32>,
+    /// Where the last syllable of each verse ends, with the gap after it
+    pub(super) syllable_ends: BTreeMap<usize, f32>,
     /// From the top down
     pub(super) chord_lines: Vec<ChordRow>,
     /// The same for figured bass, and where each of its stacks is in this system
@@ -146,8 +152,8 @@ pub(super) struct Part {
     pub(super) verses_over: usize,
     /// The syllables of the system that come while a note goes on, or at a rest for a whole bar
     pub(super) sung: Vec<SungBox>,
-    /// Whether the middle pedal is down where the next system starts
-    pub(super) is_sostenuto_down: bool,
+    /// Those with a line that are down where the next system starts
+    pub(super) pedals_down: Vec<Pedal>,
     /// How far the system that was drawn last reaches over the top line and under the bottom one
     pub(super) over: f32,
     pub(super) under: f32,
@@ -244,12 +250,12 @@ impl Part {
         false
     }
 
-    /// What the middle pedal does next, from this tick on; None when it does nothing
-    pub(super) fn sostenuto_from(&self, tick: u32) -> Option<PedalMove> {
+    /// What this pedal does next, from this tick on; None when it does nothing
+    pub(super) fn pedal_from(&self, pedal: Pedal, tick: u32) -> Option<PedalMove> {
         let mut next: Option<(u32, PedalMove)> = None;
         for voice in &self.voices {
             for (&start, placed) in voice.placed.events.range(tick..) {
-                if let Some(moves) = PedalMove::of(&placed.event, Pedal::Sostenuto) {
+                if let Some(moves) = PedalMove::of(&placed.event, pedal) {
                     if next.is_none_or(|(before, _)| start < before) {
                         next = Some((start, moves));
                     }
@@ -285,6 +291,28 @@ impl Part {
             }
         }
         breaths
+    }
+
+    /// How far to the right these syllables need the column where they are, in which their note is
+    /// at `note_x`; they may be under other notes, but not under those of the same verse
+    pub(super) fn column_after_syllables(&self, syllables: &[SyllableReach], note_x: f32) -> f32 {
+        let mut column = 0.0_f32;
+        for syllable in syllables {
+            let end = self
+                .syllable_ends
+                .get(&syllable.verse)
+                .map_or(0.0, |&end| end);
+            column = column.max(end + syllable.left - note_x);
+        }
+        column
+    }
+
+    /// Keeps these, whose note is at `x`
+    pub(super) fn sing(&mut self, syllables: &[SyllableReach], x: f32) {
+        for syllable in syllables {
+            self.syllable_ends
+                .insert(syllable.verse, x + syllable.right);
+        }
     }
 
     pub(super) fn clef_at(&self, tick: u32) -> Clef {

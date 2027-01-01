@@ -4,8 +4,8 @@ use crate::staff::ink::Ink;
 use diana_music::{BeamPlace, Duration, HeadShape, Omission, TremoloPlace};
 
 use crate::staff::beam::{
-    BeamCut, BeamCutPair, BeamedNote, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group, draw_stem,
-    extra_stem, own_stem_length, stem_scale, tremolo_from_end,
+    BeamCut, BeamCutPair, BeamedNote, STEM_LENGTH, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group,
+    draw_stem, extra_stem, own_stem_length, stem_scale, tremolo_from_end,
 };
 use crate::staff::canvas::Canvas;
 use crate::staff::event_box::is_across;
@@ -45,7 +45,8 @@ impl Engraver {
             && scale == 1.0
             && is_whole
             && stem_scale(event) == 1.0
-            && layout.heads[0].ink == Ink::PLAIN;
+            && layout.heads[0].ink == Ink::PLAIN
+            && (!duration.has_stem() || reaches_middle(lines, layout));
         if is_one_glyph && layout.placed.beam.is_none() && tremolo_lines == 0 {
             // A single glyph has the head, the stem and the flag; a tremolo may need a longer stem
             let note = smufl::staff_note(duration, layout.stem_up);
@@ -109,12 +110,25 @@ impl Engraver {
         let is_across = is_across(&voice.boxes[voice.beam[0].event_box..]);
         let middle = if !is_across {
             system.staves[last.staff] + lines.height() / 2.0
-        } else if voice.beam[voice.beam.len() - 1].stem_up {
+        } else if voice.beam.iter().rfind(|note| !note.is_rest)?.stem_up {
             f32::NEG_INFINITY
         } else {
             f32::INFINITY
         };
-        let ends = beam_group(canvas, lines.space, middle, &voice.beam, cuts);
+        if cuts.before.is_none() {
+            voice.beam_ends = first.beam_ends;
+        }
+        // From the middle line of the staff that the beam starts on
+        let first_lines = system.lines_of(first.staff);
+        let first_middle = system.staves[first.staff] + first_lines.height() / 2.0;
+        let fixed = voice.beam_ends.map(|(left, right)| {
+            let hundredth = lines.space / 100.0;
+            (
+                first_middle + left as f32 * hundredth,
+                first_middle + right as f32 * hundredth,
+            )
+        });
+        let ends = beam_group(canvas, lines.space, middle, &voice.beam, cuts, fixed);
         for (note, end) in voice.beam.iter().zip(ends) {
             if !(is_across && system.is_trial) {
                 voice.boxes[note.event_box].include(end);
@@ -347,4 +361,17 @@ pub(super) fn stem(
             event_box,
         }
     }
+}
+
+/// Whether the usual stem of this single note is long enough, as it goes at least to the middle
+/// line of its staff
+fn reaches_middle(lines: LineGroup, layout: &Layout) -> bool {
+    let over_middle = layout.heads[0].position - lines.middle_position();
+    let to_middle = if layout.stem_up {
+        -over_middle
+    } else {
+        over_middle
+    };
+    // Two steps are one space
+    to_middle as f32 / 2.0 <= STEM_LENGTH
 }
