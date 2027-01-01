@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import luna.Marking.TextPart;
+import org.antlr.v4.runtime.Token;
 
 /**
  * How long music lasts and how fast it goes: lengths, tuplets, rules for beams and tempos; a part
@@ -75,6 +76,9 @@ public final class Timing {
     /** How many beats each beam may go over */
     Optional<List<Integer>> beats = Optional.empty();
 
+    /** The #1/8 for the length of those beats, when they are not those of the time signature */
+    Optional<Token> beatBase = Optional.empty();
+
     /** Whether eighths too go by these beats, or by those of the time signature */
     Optional<Boolean> isOnlyByBeat = Optional.empty();
 
@@ -85,6 +89,7 @@ public final class Timing {
     BeamRule within(BeamRule around) {
       BeamRule rule = new BeamRule();
       rule.beats = beats.isPresent() ? beats : around.beats;
+      rule.beatBase = beatBase.isPresent() ? beatBase : around.beatBase;
       rule.isOnlyByBeat = isOnlyByBeat.isPresent() ? isOnlyByBeat : around.isOnlyByBeat;
       rule.isDivided = isDivided.isPresent() ? isDivided : around.isDivided;
       return rule;

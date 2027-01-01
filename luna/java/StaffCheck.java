@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import luna.Music.Event;
+import luna.Music.Skip;
 import luna.Sheet.Clef;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
@@ -129,6 +131,17 @@ final class StaffCheck {
             "a \\new Dynamics cannot have a "
                 + sign.get().getText()
                 + ": write it in the music of a staff");
+      }
+    }
+  }
+
+  /** A rest in a \new Dynamics is not drawn, so an r4\p there is the same as an s4\p */
+  static void hideRests(List<Item> items) {
+    for (int i = 0; i < items.size(); i++) {
+      Item item = items.get(i);
+      if (item.isRest()) {
+        Event rest = item.event.get();
+        items.set(i, Item.event(new Skip(rest.length, rest.marks), item.marks));
       }
     }
   }

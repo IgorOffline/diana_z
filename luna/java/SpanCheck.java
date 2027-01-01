@@ -8,7 +8,9 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import luna.Music.Event;
+import luna.Music.Note;
 import luna.Music.Pitch;
+import luna.Music.Rest;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -126,10 +128,12 @@ final class SpanCheck {
 
   /**
    * Every [ needs a ] on a later note, before the next [, and what is between them must be short
-   * enough for a beam
+   * enough for a beam; one of them at least must be a note, and the others may be rests
    */
   static void checkBeams(List<Item> items) {
     Optional<Token> open = Optional.empty();
+    int notes = 0;
+    int rests = 0;
     for (Item item : items) {
       if (open.isPresent() && item.isOuterEdge()) {
         throw CompileError.at(open.get(), "a beam cannot go into or out of the voices of a << >>");
@@ -155,6 +159,12 @@ final class SpanCheck {
       }
       if (next.isPresent()) {
         open = next;
+        notes = 0;
+        rests = 0;
+      }
+      if (item.event.isPresent()) {
+        notes += item.event.get() instanceof Note ? 1 : 0;
+        rests += item.event.get() instanceof Rest ? 1 : 0;
       }
       if (open.isPresent() && item.event.isPresent() && !isShort(item.event.get())) {
         throw CompileError.at(
@@ -166,6 +176,15 @@ final class SpanCheck {
             item.marks.noBeam.get(), "a note under a beam cannot have a \\noBeam");
       }
       if (end.isPresent()) {
+        if (notes == 0) {
+          throw CompileError.at(
+              open.get(), "a beam joins notes, and there are only rests under this one");
+        }
+        if (notes + rests < 2) {
+          throw CompileError.at(
+              open.get(),
+              "a beam joins a note and at least one more note or r: an s cannot be seen");
+        }
         open = Optional.empty();
       }
     }

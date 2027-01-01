@@ -157,6 +157,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
     boolean isAfterHide = false;
     for (Token token : tokens.getTokens()) {
       TokenCheck.checkBeamChange(beforeThat, before, token);
+      TokenCheck.checkRepeat(beforeThat, before, token);
       boolean isScale = (is(before, LunaLexer.SCALED) || is(before, LunaLexer.FEATHERED));
       boolean isFactor =
           token.getType() == LunaLexer.NUMBER || token.getType() == LunaLexer.FRACTION;
@@ -196,6 +197,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
       SignColor.check(token);
       if (token.getType() == LunaLexer.SIGN_LOOK || token.getType() == LunaLexer.MARK_LOOK) {
         SignLook.check(token);
+        NoteSpacing.check(token);
       }
       TokenCheck.checkBarNumber(before, token);
       HashValue.check(before, token);
@@ -233,6 +235,12 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + " >4");
       }
       isAfterVerseNumber = token.getType() == LunaLexer.VERSE_NUMBER;
+      if (token.getType() == LunaLexer.SET_OLD_BEAT_BASE) {
+        throw CompileError.at(
+            token,
+            "this has another name now: write \\set Timing.beatBase = #1/8, and a \\set"
+                + " Timing.beatStructure too");
+      }
       if (token.getText().equals("\\bendAfter")) {
         throw CompileError.at(
             token,
@@ -266,6 +274,12 @@ public final class LunaError implements CompileError.LexerErrorWording {
                 + " bes for a clarinet in B flat");
       }
       TokenCheck.checkTag(before, token);
+      if (is(before, LunaLexer.DYNAMIC_START) && token.getType() != LunaLexer.DYNAMIC) {
+        throw CompileError.at(
+            before.get(),
+            "a \\tweak X-offset is only supported right in front of a dynamic, as in c4-\\tweak"
+                + " X-offset #-2 \\mf");
+      }
       if (token.getType() != LunaLexer.LYRICS_OTHER && token.getText().equals("\\set")) {
         throw CompileError.at(
             token,

@@ -21,7 +21,8 @@ final class CommandAlias {
   /** \once, \override or \revert, its sign with its context, the property, and the value if any */
   private static final Pattern OVERRIDE =
       Pattern.compile(
-          "(\\\\once\\s+)?\\\\(override|revert)\\s+([a-zA-Z.]+)(?:\\.|\\s+#')([a-zA-Z\\-]+)"
+          "(\\\\once\\s+)?\\\\(override|revert)\\s+([a-zA-Z.]+(?:\\.bound-details\\.right)?)"
+              + "(?:\\.|\\s+#')([a-zA-Z\\-]+)"
               + "(?:\\s*=\\s*((?:#|\")[\\s\\S]*))?");
 
   private static final Pattern SWITCH =
@@ -79,15 +80,39 @@ final class CommandAlias {
         replaceSwitch((CommonToken) token);
       } else if (token.getType() == LunaLexer.OVERRIDE) {
         replaceOverride((CommonToken) token);
+      } else if (token.getType() == LunaLexer.SHAPE) {
+        CurveShape.replace((CommonToken) token);
       }
     }
     for (int i = 1; i < tokens.size(); i++) {
       if (tokens.get(i - 1).getType() == LunaLexer.REPEAT) {
         replaceKind((CommonToken) tokens.get(i));
       }
+      if (tokens.get(i - 1).getType() == LunaLexer.TEMPO) {
+        quoteWord(tokens, i);
+      }
     }
     HashValue.replaceAll(tokens);
     SidedSign.joinAll(tokens);
+  }
+
+  /** \tempo Lento -> \tempo "Lento"; only one word, and not one that could be a note */
+  private static void quoteWord(List<Token> tokens, int place) {
+    CommonToken word = (CommonToken) tokens.get(place);
+    if (!word.getText().matches("[a-zA-Z]+")) {
+      return;
+    }
+    Token next = tokens.get(place + 1);
+    boolean isOneWord = next.getStartIndex() > word.getStopIndex() + 1 || next.getType() < 0;
+    boolean isNextWord = next.getType() == LunaLexer.WORD && !next.getText().startsWith("\\");
+    if (word.getType() != LunaLexer.WORD || !isOneWord || isNextWord) {
+      throw CompileError.at(
+          word,
+          "only a single word can be without quotes here, and not one that is a note: write them"
+              + " in quotes, as in \\tempo \"Lento assai\"");
+    }
+    word.setType(LunaLexer.STRING);
+    word.setText("\"" + word.getText() + "\"");
   }
 
   /** \simultaneous { c4 e } -> << c4 e >>; LunaError.java refuses braces that do not end */
@@ -125,6 +150,10 @@ final class CommandAlias {
     parts.matches();
     // Without a name it is for the voice
     String owner = Optional.ofNullable(parts.group(1)).orElse("Voice");
+    if (parts.group(2).equals("skipBars")) {
+      replaceSkipBars(token, owner, parts.group(3).equals("t"));
+      return;
+    }
     boolean isForStaff = owner.equals("Staff");
     boolean isBeaming = parts.group(2).equals("autoBeaming");
     if (!isForStaff && !(isBeaming && owner.equals("Voice"))) {
@@ -141,6 +170,20 @@ final class CommandAlias {
     token.setType(isBeaming ? LunaLexer.AUTO_BEAM : LunaLexer.PART_TEXTS);
     token.setText(
         "\\set " + (isForStaff ? "Staff." : "") + parts.group(2) + " = ##" + parts.group(3));
+  }
+
+  /** \set Score.skipBars = ##t -> \compressEmptyMeasures */
+  private static void replaceSkipBars(CommonToken token, String owner, boolean isOn) {
+    String text = isOn ? "\\compressEmptyMeasures" : "\\expandEmptyMeasures";
+    if (!owner.equals("Score")) {
+      throw CompileError.at(
+          token,
+          "this is only supported for all staves together: write \\set Score.skipBars = ##"
+              + (isOn ? "t" : "f")
+              + " or "
+              + text);
+    }
+    replace(token, LunaLexer.EMPTY_BARS, text);
   }
 
   /** Leaves all others as they are, for SignColor.java to refuse */
@@ -179,7 +222,17 @@ final class CommandAlias {
       token.setType(LunaLexer.HEAD_STYLE);
       return;
     }
-    boolean isForMark = SignLook.isForMark(sign, property);
+    if ((sign + "." + property).equals(NumberPlace.PROPERTY)) {
+      token.setType(LunaLexer.STAFF_LOOK);
+      token.setText(
+          (isOnce ? "\\once " : "")
+              + (isRevert ? "\\revert " : "\\override ")
+              + NumberPlace.PROPERTY
+              + (isRevert ? "" : " = " + value.get()));
+      return;
+    }
+    boolean isForMark = SignLook.isForMark(sign, property) || NoteSpacing.has(sign, property);
+    isForMark |= OttavaPadding.has(sign, property);
     if (isForMark || SignLook.isForVoice(sign, property)) {
       token.setType(isForMark ? LunaLexer.MARK_LOOK : LunaLexer.SIGN_LOOK);
       token.setText(
@@ -216,10 +269,6 @@ final class CommandAlias {
     if (isFlag && (!value.isPresent() || value.get().equals("#'no-flag"))) {
       return Optional.of((value.isPresent() ? "" : "\\undo ") + "\\omit Flag");
     }
-    boolean isBarNumber = sign.equals("Score.BarNumber") && property.equals("break-visibility");
-    if (isBarNumber && (!value.isPresent() || isNever(value.get()))) {
-      return Optional.of((value.isPresent() ? "" : "\\undo ") + "\\omit " + sign);
-    }
     if (property.equals("transparent")) {
       boolean isHidden = value.isPresent() && value.get().equals("##t");
       return Optional.of((isHidden ? "" : "\\undo ") + "\\hide " + sign);
@@ -242,12 +291,6 @@ final class CommandAlias {
           : Optional.<String>empty();
     }
     return Optional.empty();
-  }
-
-  /** Not at the end of a line, nor in the middle, nor at the start of one */
-  private static boolean isNever(String visibility) {
-    return visibility.equals("#all-invisible")
-        || visibility.matches("##\\(\\s*#f\\s+#f\\s+#f\\s*\\)");
   }
 
   /** #UP -> Up, and nothing at all, as after a \revert, -> Neutral; empty for anything else */

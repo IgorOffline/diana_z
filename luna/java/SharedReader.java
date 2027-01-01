@@ -12,7 +12,6 @@ import luna.Music.Event;
 import luna.Music.JumpSign;
 import luna.Music.RehearsalMark;
 import luna.Sheet.ChangeGroup;
-import luna.Sheet.Time;
 import org.antlr.v4.runtime.Token;
 
 /**
@@ -89,15 +88,9 @@ final class SharedReader {
   static void checkSegnoPlace(Token start, String what, int position, BarCounter bars) {
     int intoBar = bars.intoBar(bars.start + position);
     if (intoBar != 0) {
-      Time time = bars.time(bars.start + position);
       throw CompileError.at(
           start,
-          what
-              + " starts a bar: this one starts "
-              + BarCheck.fraction(intoBar, time)
-              + " into a "
-              + time
-              + " bar");
+          what + " starts a bar: this one starts " + BarCheck.place(bars.start + position, bars));
     }
   }
 
@@ -109,16 +102,12 @@ final class SharedReader {
     }
     int intoBar = bars.intoBar(bars.start + position);
     if (intoBar != 0) {
-      Time time = bars.time(bars.start + position);
       throw CompileError.at(
           start,
           "a "
               + name
               + " must be at the end of a bar: this one comes "
-              + BarCheck.fraction(intoBar, time)
-              + " into a "
-              + time
-              + " bar");
+              + BarCheck.place(bars.start + position, bars));
     }
   }
 
@@ -324,12 +313,12 @@ final class SharedReader {
    * Gives every \mark its place, and every \mark \default the number after the one before it, in
    * whichever staff that is
    */
-  void numberMarks() {
+  void numberMarks(BarCounter bars) {
     checkEndMarks();
     musicReader.markLook.addTo(musicReader.rehearsalMarks);
     int last = 0;
-    for (SharedMark shared : musicReader.rehearsalMarks.values()) {
-      RehearsalMark mark = shared.mark;
+    for (Map.Entry<Integer, SharedMark> shared : musicReader.rehearsalMarks.entrySet()) {
+      RehearsalMark mark = shared.getValue().mark;
       if (mark.words.isPresent()) {
         continue;
       }
@@ -337,6 +326,9 @@ final class SharedReader {
         mark.number = last + 1;
       }
       last = mark.number;
+      if (mark.format.isPresent() && MarkFormat.isBarNumber(mark.format.get())) {
+        mark.bar = Optional.of(bars.number(bars.start + shared.getKey()));
+      }
     }
   }
 

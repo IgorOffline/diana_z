@@ -145,7 +145,7 @@ final class Item {
   /** The \voiceOne at the start of a \new Voice, if any */
   Optional<Token> voiceNumber = Optional.empty();
 
-  /** For an event of one of several voices where that has no \\voiceOne and so on */
+  /** For an event of one of several voices where that has no \voiceOne and so on */
   boolean hasNoNumber = false;
 
   /**

@@ -31,6 +31,7 @@ final class VoiceContext {
   static List<Token> place(List<Token> tokens) {
     VoiceContext words = new VoiceContext(tokens);
     new VoiceLyrics(words).place();
+    new VoiceGoesOn(words).place();
     new ContextAgain(words).place();
     // From the outside in: \relative c' \context Voice is \context Voice \relative c' for the rest
     for (int i = 0; i < words.all.size(); i++) {

@@ -226,6 +226,7 @@ final class MarkTokenReader {
         return;
       case LunaLexer.DYNAMIC:
         marks.dynamic = Optional.of(token);
+        marks.dynamicStart = DynamicStart.before(mark);
         return;
       case LunaLexer.CRESCENDO:
       case LunaLexer.DECRESCENDO:
@@ -349,6 +350,8 @@ final class MarkTokenReader {
       case LunaLexer.LINE_END:
       case LunaLexer.MELISMA_START:
       case LunaLexer.MELISMA_END:
+      case LunaLexer.BEAM_START:
+      case LunaLexer.BEAM_END:
         return true;
       default:
         return false;

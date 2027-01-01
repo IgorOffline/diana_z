@@ -85,13 +85,6 @@ final class BarReader {
         partial, "another staff has another \\partial: all staves of a score share one");
   }
 
-  private static void checkShorterThanBar(LunaParser.PickupContext partial, Time time) {
-    if (ticks(partial) >= time.barTicks()) {
-      throw CompileError.at(
-          partial, "a \\partial must be shorter than a bar, which is " + time + " here");
-    }
-  }
-
   /** The \time that the staves start with, empty when none of them gives one */
   static Optional<LunaParser.TimeSignatureContext> sharedTime(List<StaffSetup> settings) {
     Optional<LunaParser.TimeSignatureContext> shared = Optional.empty();
@@ -261,9 +254,7 @@ final class BarReader {
         addTime(bars, position, times.get(ticks));
       }
       if (partials.containsKey(ticks)) {
-        LunaParser.PickupContext partial = partials.get(ticks);
-        checkShorterThanBar(partial, bars.time(position));
-        bars.addPartial(position, ticks(partial));
+        bars.addPartial(position, ticks(partials.get(ticks)));
       }
     }
     return bars;
@@ -272,14 +263,10 @@ final class BarReader {
   private static void addTime(BarCounter bars, int position, LunaParser.TimeSignatureContext ctx) {
     int intoBar = bars.intoBar(position);
     if (intoBar != 0) {
-      Time before = bars.time(position);
       throw CompileError.at(
           ctx,
           "a \\time must come at the start of a bar: this one comes "
-              + BarCheck.fraction(intoBar, before)
-              + " into a "
-              + before
-              + " bar");
+              + BarCheck.place(position, bars));
     }
     bars.change(position, SymbolReader.time(ctx));
   }
@@ -292,10 +279,7 @@ final class BarReader {
       throw CompileError.at(
           ending.endings.get(),
           "\\alternative must come at the start of a bar: this one comes "
-              + BarCheck.fraction(bars.intoBar(position), time)
-              + " into a "
-              + time
-              + " bar");
+              + BarCheck.place(position, bars));
     }
   }
 
@@ -310,7 +294,7 @@ final class BarReader {
   }
 
   /** The \partial of the staves, empty when none of them gives one */
-  static Optional<Length> sharedPickup(List<StaffSetup> settings, Time time) {
+  static Optional<Length> sharedPickup(List<StaffSetup> settings) {
     Optional<Length> shared = Optional.empty();
     for (StaffSetup staff : settings) {
       if (!staff.pickup.isPresent()) {
@@ -320,7 +304,6 @@ final class BarReader {
       if (shared.isPresent() && pickup.ticks() != shared.get().ticks()) {
         throw anotherPartial(staff.pickup.get());
       }
-      checkShorterThanBar(staff.pickup.get(), time);
       shared = Optional.of(pickup);
     }
     return shared;

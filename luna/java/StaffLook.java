@@ -4,6 +4,7 @@ import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import luna.Marking.StaffSignChange;
@@ -19,12 +20,12 @@ final class StaffLook {
   private static final List<String> OF_STAFF =
       Arrays.asList("Clef", "KeySignature", "KeyCancellation", "TimeSignature", "BarLine");
 
-  final StaffSignChange change;
+  final List<StaffSignChange> changes;
 
   final ParserRuleContext ctx;
 
-  private StaffLook(StaffSignChange change, ParserRuleContext ctx) {
-    this.change = change;
+  private StaffLook(List<StaffSignChange> changes, ParserRuleContext ctx) {
+    this.changes = changes;
     this.ctx = ctx;
   }
 
@@ -39,7 +40,12 @@ final class StaffLook {
     if (Tree.has(ctx.STAFF_LINES())) {
       String span = text.equals("\\stopStaff") ? "FromHere" : "UntilHere";
       return new StaffLook(
-          new StaffSignChange.Builder().sign("Lines").look("Omitted").span(span).build(), ctx);
+          Collections.singletonList(
+              new StaffSignChange.Builder().sign("Lines").look("Omitted").span(span).build()),
+          ctx);
+    }
+    if (text.contains(NumberPlace.PROPERTY)) {
+      return new StaffLook(NumberPlace.changes(ctx.start), ctx);
     }
     String span = "FromHere";
     if (text.startsWith("\\once")) {
@@ -47,7 +53,7 @@ final class StaffLook {
     } else if (text.startsWith("\\undo")) {
       span = "UntilHere";
     }
-    return new StaffLook(change(ctx.start, span), ctx);
+    return new StaffLook(Collections.singletonList(change(ctx.start, span)), ctx);
   }
 
   /** Those of \with { \omit TimeSignature }, which hold from the start of the staff on */
@@ -67,7 +73,7 @@ final class StaffLook {
                 + " TimeSignature and BarLine are, as in \\omit Clef; for other signs write it in"
                 + " the music");
       }
-      looks.add(new StaffLook(change(token, "FromHere"), with));
+      looks.add(new StaffLook(Collections.singletonList(change(token, "FromHere")), with));
     }
     return looks;
   }

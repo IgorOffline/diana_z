@@ -409,15 +409,9 @@ final class ItemReader {
       } else if (Tree.has(event.staffChange())) {
         items.add(Item.staffChange(StaffMove.read(event.staffChange())));
       } else if (Tree.has(event.voiceNumber())) {
-        if (isInNewVoice) {
-          items.add(Item.voiceNumber(event.start));
-        } else if (voicesAround > 0) {
-          throw VoiceNumber.notAtStart(event.start);
-        } else {
-          items.add(Item.direction(event.start));
-        }
+        items.add(voiceNumber(event.start));
       } else if (Tree.has(event.oneVoice())) {
-        items.add(isInNewVoice ? Item.voiceNumber(event.start) : Item.direction(event.start));
+        items.add(voiceNumber(event.start));
       } else if (Tree.has(event.tupletSpan())) {
         if (repeatsAround > 0 || tupletsAround > 0) {
           throw CompileError.at(
@@ -461,8 +455,14 @@ final class ItemReader {
       }
       emptyChord.checkTaken(waiting, items.subList(count, items.size()));
     }
-    VoiceReader.checkOneVoice(events, isInVoices, needOneVoice);
+    VoiceReader.checkOneVoice(events, needOneVoice);
     return items;
+  }
+
+  /** A \voiceOne or \oneVoice, which VoiceNumber.java takes out of several voices */
+  private Item voiceNumber(Token number) {
+    boolean isInVoices = isInNewVoice || voicesAround > 0;
+    return isInVoices ? Item.voiceNumber(number) : Item.direction(number);
   }
 
   /** What is in some braces, or in the music that is named in their place */

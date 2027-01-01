@@ -192,20 +192,31 @@ final class LineCheck {
     }
   }
 
-  /** Grace notes belong to the note right after them */
+  /** Grace notes belong to the note right after them, which can have a \stemUp and so on first */
   static void checkGraces(List<Item> items) {
     Optional<GraceMark> open = Optional.empty();
     for (Item item : items) {
-      if (open.isPresent() && !item.barCheck.isPresent() && !canHaveGrace(item)) {
+      boolean isBetween = item.barCheck.isPresent() || isForOneNote(item);
+      if (open.isPresent() && !isBetween && !canHaveGrace(item)) {
         throw noNoteAfter(open.get());
       }
-      if (!item.barCheck.isPresent()) {
+      if (!isBetween) {
         open = item.grace;
       }
     }
     if (open.isPresent()) {
       throw noNoteAfter(open.get());
     }
+  }
+
+  /**
+   * Whether it is for the next note only, such as a \stemUp; a \voiceTwo or \oneVoice would be for
+   * the small notes before it as well
+   */
+  private static boolean isForOneNote(Item item) {
+    return item.direction.isPresent()
+        && item.direction.get().getType() != LunaLexer.VOICE_NUMBER
+        && item.direction.get().getType() != LunaLexer.ONE_VOICE;
   }
 
   /** A silence can have them too, as in << { d'2 } \\ { s4. \grace c'8 s8 } >> */

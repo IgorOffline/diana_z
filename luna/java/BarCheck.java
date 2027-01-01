@@ -4,6 +4,7 @@ import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import luna.Marking.MarkGroup;
 import luna.Music.BarRest;
@@ -109,7 +110,6 @@ final class BarCheck {
     for (Item item : items) {
       position += item.ticks();
       int intoBar = bars.intoBar(position);
-      Time time = bars.time(position);
       boolean isAfterCadenza = bars.isAfterCadenza(position);
       if (item.barCheck.isPresent()) {
         checkBar(item.barCheck.get(), position, bars);
@@ -132,10 +132,7 @@ final class BarCheck {
                 + item.lineBreak.get().getText()
                 + " must be at the end of a bar, or at a barline such as \\bar \"\" inside it:"
                 + " this one comes "
-                + fraction(intoBar, time)
-                + " into a "
-                + time
-                + " bar");
+                + place(position, bars));
       }
     }
   }
@@ -154,10 +151,7 @@ final class BarCheck {
     }
     int intoBar = bars.intoBar(position);
     if (intoBar != 0) {
-      Time time = bars.time(position);
-      throw CompileError.at(
-          barCheck,
-          "bar check failed: this | comes " + fraction(intoBar, time) + " into a " + time + " bar");
+      throw CompileError.at(barCheck, "bar check failed: this | comes " + place(position, bars));
     }
   }
 
@@ -180,15 +174,23 @@ final class BarCheck {
     if (isAtBarline || barlines.contains(position)) {
       return;
     }
-    Time time = bars.time(position);
     throw CompileError.at(
         jump,
         "a \\jump must be at the end of a bar, or at a barline such as \\bar \"||\" inside it: this"
             + " one comes "
-            + fraction(intoBar, time)
-            + " into a "
-            + time
-            + " bar");
+            + place(position, bars));
+  }
+
+  /** 1/4 into a 4/4 bar, or 1/4 into a bar of 5/4 when a \partial makes it longer than others */
+  static String place(int position, BarCounter bars) {
+    Time time = bars.time(position);
+    Optional<Integer> longTicks = bars.longBarTicks(position);
+    if (!longTicks.isPresent()) {
+      return fraction(bars.intoBar(position), time) + " into a " + time + " bar";
+    }
+    return fraction(bars.intoMusicOfBar(position), time)
+        + " into a bar of "
+        + fraction(longTicks.get(), time);
   }
 
   /**

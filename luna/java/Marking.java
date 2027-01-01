@@ -731,6 +731,9 @@ public final class Marking {
     /** How loud it is from here on, a diana_music Dynamic such as Mf, if any */
     public Optional<String> dynamic = Optional.empty();
 
+    /** Where it starts next to the note, in hundredths; empty when its middle is at the note */
+    Optional<Long> dynamicStart = Optional.empty();
+
     /** What starts here with a \< or \>, a diana_music Hairpin such as Crescendo, if any */
     public Optional<String> hairpin = Optional.empty();
 

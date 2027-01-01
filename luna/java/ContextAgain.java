@@ -143,7 +143,7 @@ final class ContextAgain {
 
   /** Whether it is a { }, or a << >> where each part has a \new Voice */
   private boolean hasOwnVoices(int music) {
-    if (type(music) == LunaLexer.MUSIC_LBRACE) {
+    if (type(words.afterTurns(music)) == LunaLexer.MUSIC_LBRACE) {
       return true;
     }
     if (type(music) != LunaLexer.SIM_START) {

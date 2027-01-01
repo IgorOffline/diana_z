@@ -79,7 +79,7 @@ final class VoiceItemReader {
   void addNumbered(ParserRuleContext music, ParserRuleContext ctx, List<List<Item>> voices) {
     checkCount(ctx, voices);
     List<Item> voice = numbered(music);
-    VoiceNumber.take(voice, ctx, voices.size());
+    VoiceNumber.take(voice, voices.size(), false);
     voices.add(voice);
   }
 
@@ -91,10 +91,12 @@ final class VoiceItemReader {
     return voice;
   }
 
-  /** The same for a voice between \\, which has no number */
+  /** The same for a voice between \\, which has the number of its place from its start */
   void addVoice(ParserRuleContext music, List<List<Item>> voices) {
     checkCount(music, voices);
-    voices.add(nextVoice(music));
+    List<Item> voice = nextVoice(music);
+    VoiceNumber.take(voice, voices.size(), true);
+    voices.add(voice);
   }
 
   static void checkCount(ParserRuleContext ctx, List<List<Item>> voices) {
@@ -135,7 +137,7 @@ final class VoiceItemReader {
     if (isNew && !reader.staffPartReader.isLast(ctx) || VoiceNumber.isAtEnd(first)) {
       reader.needOneVoice.add(ctx);
     }
-    VoiceNumber.take(first, ctx.body(), 0);
+    VoiceNumber.take(first, 0, false);
     voices.add(first);
     Optional<LunaParser.LengthContext> spanOfFirst = reader.tupletSpan;
     int sideBefore = reader.sideAround;
@@ -153,6 +155,9 @@ final class VoiceItemReader {
     List<Item> items = together(voices);
     for (Item item : items) {
       item.isSameVoice = item.isVoicesEdge;
+      if (item.isVoicesEdge && ctx.voice(0).start.getText().equals(VoiceGoesOn.UNNAMED)) {
+        item.voicesToken = Optional.of(ctx.start);
+      }
     }
     all.addAll(items);
     return all;
@@ -212,8 +217,8 @@ final class VoiceItemReader {
   }
 
   /**
-   * << { c'4 d' } \\\\ { e4 f } >> -> the notes of the first voice, with those of the others at
-   * their start; they are read one voice after the other, so a length or octave carries over
+   * << { c'4 d' } \\ { e4 f } >> -> the notes of the first voice, with those of the others at their
+   * start; they are read one voice after the other, so a length or octave carries over
    */
   List<Item> voices(LunaParser.VoicesContext ctx) {
     if (!ctx.voice().isEmpty()) {
@@ -265,6 +270,9 @@ final class VoiceItemReader {
     }
     reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
+    for (int place = 0; place < voices.size(); place++) {
+      VoiceNumber.take(voices.get(place), place, true);
+    }
     checkPlayed(ctx, voices);
     List<Item> items = together(voices);
     for (Item item : items) {
@@ -286,7 +294,7 @@ final class VoiceItemReader {
     return !PartSetting.isAlone(side.get(side.size() - 1));
   }
 
-  /** What is on each side of a \\\\ */
+  /** What is on each side of a \\ */
   private static List<List<LunaParser.VoicePartContext>> sides(LunaParser.VoicesContext ctx) {
     List<List<LunaParser.VoicePartContext>> sides =
         new ArrayList<List<LunaParser.VoicePartContext>>();
@@ -383,38 +391,13 @@ final class VoiceItemReader {
     }
   }
 
-  private static Optional<Item> lastEvent(List<Item> voice) {
+  static Optional<Item> lastEvent(List<Item> voice) {
     for (int i = voice.size() - 1; i >= 0; i--) {
       if (voice.get(i).event.isPresent()) {
         return Optional.of(voice.get(i));
       }
     }
     return Optional.empty();
-  }
-
-  /** << { } \\ { } >> right after another one goes on with the same voices, so these do not end */
-  static void joinNext(List<Item> items) {
-    Optional<Item> start = Optional.empty();
-    Optional<Item> last = Optional.empty();
-    boolean isNext = false;
-    for (Item item : items) {
-      if (item.event.isPresent()) {
-        last = Optional.of(item);
-        isNext = false;
-      } else if (item.otherVoices.isEmpty()) {
-        isNext |= item.isVoicesEdge;
-      } else {
-        boolean isSame = isNext && item.voicesToken.isPresent();
-        if (isSame && start.get().voicesToken.isPresent()) {
-          last.get().endsVoice = false;
-          int count = Math.min(start.get().otherVoices.size(), item.otherVoices.size());
-          for (List<Item> voice : start.get().otherVoices.subList(0, count)) {
-            lastEvent(voice).get().endsVoice = false;
-          }
-        }
-        start = Optional.of(item);
-      }
-    }
   }
 
   private List<Item> nextVoice(ParserRuleContext music) {

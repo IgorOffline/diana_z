@@ -393,7 +393,7 @@ final class StaffPartReader {
   /**
    * Between << and >> each part has braces, or something that has some
    *
-   * @param canBeNote whether it can also be a single note, as in << e'4 \\\\ c' >>
+   * @param canBeNote whether it can also be a single note, as in << e'4 \\ c' >>
    */
   static void checkPart(LunaParser.EventContext event, boolean canBeNote) {
     boolean isPart =
@@ -430,7 +430,7 @@ final class StaffPartReader {
     }
   }
 
-  /** << { c'4 } \\\\ { e4 } >>, with at most one voice on each side of a \\\\ */
+  /** << { c'4 } \\ { e4 } >>, with at most one voice on each side of a \\ */
   private void checkSeparated(LunaParser.StaffContext staff) {
     int count = 0;
     for (ParseTree child : staff.children) {
