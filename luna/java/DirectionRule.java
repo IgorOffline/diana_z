@@ -107,7 +107,16 @@ final class DirectionRule {
 
   /** \slur for a \slurHalfDashed */
   static String curve(Token style) {
-    return style.getText().replaceAll("(Half)?(Solid|Dashed|Dotted)$", "");
+    return lastWord(style).replaceAll("(Half)?(Solid|Dashed|Dotted)$", "");
+  }
+
+  /**
+   * Not the same as that of a \slurUp, which holds together with a \slurDashed
+   *
+   * @param curve such as \slur
+   */
+  static String styleKind(String curve) {
+    return curve + " style";
   }
 
   private static boolean hasScript(Event event) {
@@ -184,13 +193,15 @@ final class DirectionRule {
       return SignLook.name(direction);
     }
     if (direction.getType() == LunaLexer.CURVE_STYLE) {
-      // Not the same as that of a \slurUp, which holds together with a \slurDashed
-      return curve(direction) + " style";
+      return styleKind(curve(direction));
     }
     if (direction.getType() == LunaLexer.HAIRPIN_STYLE) {
       return direction.getText().startsWith("\\cresc") ? "\\< style" : "\\> style";
     }
-    return direction.getText().replaceAll("(Up|Down|Neutral|On+|Off)$", "");
+    int type = direction.getType();
+    boolean isSide = type == LunaLexer.DIRECTION || type == LunaLexer.SHIFT;
+    String text = isSide ? lastWord(direction) : direction.getText();
+    return text.replaceAll("(Up|Down|Neutral|On+|Off)$", "");
   }
 
   /** \tiny for a \once \tiny, and Stem for an \omit Stem */

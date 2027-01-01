@@ -107,7 +107,7 @@ public final class Sheet {
      */
     public Optional<Pitch> transposition = Optional.empty();
 
-    /** How long after its start the bar that it is in ends, by a \partial before it; if any */
+    /** How long after its start the bar that it is in ends, by a \partial before it, if any */
     public Optional<Length> partial = Optional.empty();
 
     /** Whether free music without bars starts with it */
@@ -159,6 +159,9 @@ public final class Sheet {
 
     public Optional<List<TextPart>> endWords = Optional.empty();
 
+    /** The mark after it, where the music ends */
+    public Optional<RehearsalMark> endMark = Optional.empty();
+
     /** The D.S. or D.C. under the staff that ends where it does, if any */
     public Optional<String> jumpWords = Optional.empty();
 
@@ -168,17 +171,26 @@ public final class Sheet {
     /** The diana_music BreathMark after it, such as Comma, if any */
     public Optional<String> breath = Optional.empty();
 
-    /** A diana_music Barline such as Double, which is right after it; if any */
+    /** A diana_music Barline such as Double, which is right after it, if any */
     public Optional<String> barline = Optional.empty();
 
     /** Whether it is in another voice of a \partCombine than what is before it */
     public boolean startsPart;
+
+    /** Whether others start beside it, while its own voice goes on from before */
+    public boolean goesOnInVoices;
+
+    /** Whether its voice ends with it, also where the others beside it go on */
+    public boolean endsVoice;
 
     /** Whether it looks like the only voice, although it is in one of several */
     public boolean isAlone;
 
     /** Whether its stem goes by its notes, although the other signs go by its voice */
     public boolean hasFreeStem;
+
+    /** The same for its ties */
+    public boolean hasFreeTies;
 
     /** What a \partCombine has over it, such as Solo, if anything */
     public Optional<String> partWords = Optional.empty();

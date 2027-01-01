@@ -167,7 +167,12 @@ final class StaffPartReader {
     boolean isSideEmpty = true;
     for (ParseTree child : staff.children) {
       if (child instanceof LunaParser.EventContext) {
-        checkPart((LunaParser.EventContext) child, !isNumbered || written.size() == 1);
+        LunaParser.EventContext event = (LunaParser.EventContext) child;
+        // << { } \\ { } >> beside settings only, which has all the voices
+        boolean hasAllVoices = isNumbered && written.size() == 1 && Tree.has(event.voices());
+        if (!hasAllVoices) {
+          checkPart(event, !isNumbered || written.size() == 1);
+        }
       }
       if (written.contains(child)) {
         ParserRuleContext part = (ParserRuleContext) child;
@@ -176,11 +181,11 @@ final class StaffPartReader {
         if (isNumbered && written.size() == 1) {
           voices.add(onlyVoice(part));
         } else if (isNumbered) {
-          checkIsNew(part, voices.size());
-          voices.add(reader.voiceItemReader.numbered(part));
-          numbered.add(part);
+          addOwnVoice(part, voices, numbered);
         } else {
+          reader.sideAround = voices.size() + 1;
           reader.voiceItemReader.addVoice(part, voices);
+          reader.sideAround = 0;
         }
       } else if (child instanceof LunaParser.EventContext) {
         settings.add(part((LunaParser.EventContext) child));
@@ -199,9 +204,6 @@ final class StaffPartReader {
     }
     if (voices.size() > 1) {
       VoiceItemReader.checkPlayed(staff, voices);
-      if (voices.size() > ItemReader.MAX_VOICES) {
-        throw CompileError.at(staff, "a staff can have only four voices at the same time");
-      }
     }
     if (!numbered.isEmpty()) {
       voices = VoiceNumber.takeAll(voices, numbered);
@@ -247,10 +249,16 @@ final class StaffPartReader {
       }
       return Collections.singletonList(reader.notesTogether.chord(notes));
     }
+    // At the start of a staff that has nothing else, each part is a voice of its own
+    boolean areVoices = !goesOn && !isInVoice && ctx.voicePart().size() > settingParts.size() + 1;
+    Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     for (LunaParser.VoicePartContext part : ctx.voicePart()) {
       ParserRuleContext music = partOf(part, isInVoice);
       if (settingParts.contains(music)) {
         settings.add(itemsOf(part));
+      } else if (areVoices) {
+        reader.tupletSpan = Optional.empty();
+        addOwnVoice(music, voices, noteParts);
       } else if (voices.isEmpty()) {
         voices.add(itemsOf(part));
         noteParts.add(music);
@@ -260,6 +268,10 @@ final class StaffPartReader {
             "these << >> have notes already: write \\\\ between two voices, as in << { c'4 }"
                 + " \\\\ { e4 } >>");
       }
+    }
+    if (areVoices) {
+      reader.tupletSpan = spanBefore;
+      voices = VoiceNumber.takeAll(voices, noteParts);
     }
     PartSetting forVoice = new PartSetting();
     if (isInVoice) {
@@ -276,6 +288,18 @@ final class StaffPartReader {
     return items;
   }
 
+  /** Reads a part that is a voice next to these, and may have a \voiceOne and so on */
+  private void addOwnVoice(
+      ParserRuleContext part, List<List<Item>> voices, List<ParserRuleContext> written) {
+    List<Item> voice = reader.voiceItemReader.numbered(part);
+    if (!voices.isEmpty()) {
+      PartStart.checkIsNew(part, voice);
+    }
+    VoiceItemReader.checkCount(part, voices);
+    voices.add(voice);
+    written.add(part);
+  }
+
   private static ParserRuleContext partOf(LunaParser.VoicePartContext part, boolean isInVoice) {
     boolean isSetting = isInVoice && PartSetting.isAlone(part);
     return isSetting ? part.event() : VoiceItemReader.music(part);
@@ -286,7 +310,7 @@ final class StaffPartReader {
   }
 
   /** Whether no notes come after it in its staff or \new Voice, as far as can be seen from here */
-  private boolean isLast(ParserRuleContext ctx) {
+  boolean isLast(ParserRuleContext ctx) {
     int uses = reader.uses.size();
     ParserRuleContext last = ctx;
     ParserRuleContext around = ctx.getParent();
@@ -332,6 +356,11 @@ final class StaffPartReader {
     if (voices.isEmpty()) {
       voices.add(settings.remove(0));
       parts.remove(0);
+    }
+    if (voices.size() > 1) {
+      for (List<Item> voice : voices) {
+        VoiceItemReader.noteEnd(voice);
+      }
     }
     VoiceItemReader.fill(voices);
     List<Item> atStart = new ArrayList<Item>();
@@ -399,25 +428,6 @@ final class StaffPartReader {
           "what is between << and >> is all at the same time: write music in braces there, as in"
               + " \\new Staff << { \\key d \\major s1 } { d'2 e' } >>");
     }
-  }
-
-  /** Without a \new Voice, music goes to the voice that is there, if there is one */
-  private static void checkIsNew(ParserRuleContext part, int place) {
-    if (place == 0) {
-      return;
-    }
-    boolean isVoice = part instanceof LunaParser.VoiceContext;
-    boolean isNew = isVoice && isNew((LunaParser.VoiceContext) part);
-    if (!isNew) {
-      throw CompileError.at(
-          part,
-          "only the first voice of a staff can be without a \\new Voice: write one here, as in"
-              + " \\new Staff << { \\voiceOne c''4 } \\new Voice { \\voiceTwo e'4 } >>");
-    }
-  }
-
-  private static boolean isNew(LunaParser.VoiceContext voice) {
-    return Tree.has(voice.NEW()) || Tree.has(voice.name);
   }
 
   /** << { c'4 } \\\\ { e4 } >>, with at most one voice on each side of a \\\\ */

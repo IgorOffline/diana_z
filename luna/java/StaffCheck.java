@@ -372,8 +372,8 @@ final class StaffCheck {
   }
 
   /**
-   * There is only one key and one clef at a time, and every \key and \clef needs a note or rest
-   * after it
+   * There is only one key at a time, and every \key and \clef needs a note or rest after it; of
+   * several \clef in a row the last one counts, also at the start of the staff
    */
   static void checkKeysAndClefs(List<Item> items, StaffSetup settings) {
     Optional<KeyMark> key = settings.key;
@@ -388,10 +388,6 @@ final class StaffCheck {
         }
         key = item.key;
       } else if (item.clef.isPresent()) {
-        Sheet.Clef written = SymbolReader.clef(item.clef.get());
-        if (clef.isPresent() && !SymbolReader.clef(clef.get()).isSame(written)) {
-          throw anotherOne(clef.get(), item.clef.get());
-        }
         clef = item.clef;
       }
     }
@@ -420,9 +416,6 @@ final class StaffCheck {
     if (settings.key.isPresent()) {
       keys.put(0, settings.key.get());
     }
-    if (settings.clef.isPresent()) {
-      clefs.put(0, settings.clef.get());
-    }
     addKeysAndClefs(items, 0, keys, clefs);
     int position = 0;
     for (Item item : items) {
@@ -438,6 +431,8 @@ final class StaffCheck {
       int position,
       Map<Integer, KeyMark> keys,
       Map<Integer, LunaParser.ClefContext> clefs) {
+    // The last one of this voice at each time
+    Map<Integer, LunaParser.ClefContext> own = new TreeMap<Integer, LunaParser.ClefContext>();
     for (Item item : items) {
       if (item.key.isPresent()) {
         Optional<KeyMark> before = Optional.ofNullable(keys.put(position, item.key.get()));
@@ -446,14 +441,17 @@ final class StaffCheck {
         }
       }
       if (item.clef.isPresent()) {
-        Optional<LunaParser.ClefContext> before =
-            Optional.ofNullable(clefs.put(position, item.clef.get()));
-        Sheet.Clef written = SymbolReader.clef(item.clef.get());
-        if (before.isPresent() && !SymbolReader.clef(before.get()).isSame(written)) {
-          throw anotherOne(before.get(), item.clef.get());
-        }
+        own.put(position, item.clef.get());
       }
       position += item.ticks();
+    }
+    for (Map.Entry<Integer, LunaParser.ClefContext> one : own.entrySet()) {
+      Optional<LunaParser.ClefContext> before =
+          Optional.ofNullable(clefs.put(one.getKey(), one.getValue()));
+      Sheet.Clef written = SymbolReader.clef(one.getValue());
+      if (before.isPresent() && !SymbolReader.clef(before.get()).isSame(written)) {
+        throw anotherOne(before.get(), one.getValue());
+      }
     }
   }
 
@@ -530,7 +528,7 @@ final class StaffCheck {
 
   /**
    * There is one instrument at a time, for all voices of the staff, and one transposition; a note
-   * or rest must follow each \set and \transposition
+   * or rest must follow each \transposition; at the very end a \set changes nothing
    */
   static void checkSounds(List<Item> items, boolean isTransposition) {
     Map<Integer, ParserRuleContext> sounds = new HashMap<Integer, ParserRuleContext>();
@@ -548,7 +546,7 @@ final class StaffCheck {
         last = sound(item, isTransposition);
       }
     }
-    if (last.isPresent()) {
+    if (isTransposition && last.isPresent()) {
       throw nothingFollows(last.get());
     }
   }

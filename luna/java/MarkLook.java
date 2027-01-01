@@ -48,7 +48,15 @@ final class MarkLook {
     }
     Optional<Token> alignment = look.now(SignLook.MARK + "." + SignLook.ALIGNMENT);
     if (alignment.isPresent()) {
-      mark.side = SignLook.side(alignment.get());
+      mark.side = Optional.of(SignLook.side(alignment.get()));
+    }
+    Optional<Token> direction = look.now(SignLook.MARK + "." + SignLook.DIRECTION);
+    if (direction.isPresent()) {
+      mark.isUnder = DirectionRule.value(direction.get()).matches("#DOWN|#-1");
+    }
+    Optional<Token> visibility = look.now(SignLook.MARK + "." + SignLook.VISIBILITY);
+    if (visibility.isPresent()) {
+      mark.line = SignLook.line(visibility.get());
     }
     if (look.now(SignLook.MARK + "." + SignLook.SYMBOLS).isPresent()) {
       mark.atTime = Optional.of(SignLook.atTime(alignment));

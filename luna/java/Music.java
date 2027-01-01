@@ -319,11 +319,17 @@ public final class Music {
     /** Where it is drawn, as a SignOffset of diana_music; empty where it always is */
     Optional<String> offset = Optional.empty();
 
-    /** On which HeadSide of its barline it is; empty over the middle of it */
+    /** The MarkSide that is at its barline; empty where it always is */
     Optional<String> side = Optional.empty();
 
     /** The TimeMark for where it is at a new time signature; empty when it is at its barline */
     Optional<String> atTime = Optional.empty();
+
+    /** The MarkLine for where it is between two lines; empty when it is on the second one */
+    Optional<String> line = Optional.empty();
+
+    /** Whether it is under all staves, and not over them */
+    boolean isUnder;
 
     public RehearsalMark(Optional<List<TextPart>> words, int number) {
       this.words = words;
@@ -443,6 +449,9 @@ public final class Music {
 
     /** In hundredths of the usual length */
     long stemLength = USUAL_STEM;
+
+    /** The line or space right under an R, counted from the middle; empty for the usual one */
+    Optional<Integer> restPlace = Optional.empty();
 
     /** The \override of each property that holds for what comes while it goes on */
     final Map<String, Token> laterLook = new TreeMap<String, Token>();

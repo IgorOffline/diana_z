@@ -115,7 +115,7 @@ final class CutVoice {
       }
     }
     for (Item part : parts) {
-      part.withoutNumber = item.withoutNumber;
+      part.hasNoNumber = item.hasNoNumber;
     }
     return parts;
   }

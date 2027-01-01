@@ -38,9 +38,10 @@ final class PartCombineLook {
    * @param before the voice of what is before it, if that is in a \partCombine
    */
   static void addTo(Event event, Item item, boolean isInVoices, Optional<PartVoice> before) {
+    event.changes.endsVoice = item.endsVoice;
     event.changes.startsPart = !item.partVoice.equals(before);
     event.changes.partWords = item.partWords;
-    event.changes.isAlone = item.withoutNumber.isPresent();
+    event.changes.isAlone = item.hasNoNumber;
     if (!item.partVoice.isPresent()) {
       return;
     }

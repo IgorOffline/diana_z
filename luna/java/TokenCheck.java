@@ -112,8 +112,8 @@ final class TokenCheck {
     if (text.equals("\\once")) {
       throw CompileError.at(
           token,
-          "a \\once is only for a size, a color, an \\omit or a \\hide, as in \\once \\tiny c4 or"
-              + " \\once \\omit Stem c4");
+          "a \\once is only for a size, a color, a side, an \\omit or a \\hide, as in \\once"
+              + " \\tiny c4, \\once \\stemUp c4 or \\once \\omit Stem c4");
     }
     if (token.getType() != LunaLexer.OMIT) {
       return;
@@ -222,6 +222,7 @@ final class TokenCheck {
       case LunaLexer.LBRACE:
       case LunaLexer.MUSIC_LBRACE:
       case LunaLexer.SIM_START:
+      case LunaLexer.SIMULTANEOUS:
       case LunaLexer.HEADER:
       case LunaLexer.WITH:
       case LunaLexer.MARKUP_LBRACE:

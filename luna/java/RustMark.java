@@ -116,6 +116,9 @@ final class RustMark {
     if (event.stemLength != Music.Event.USUAL_STEM) {
       rust += ".with_stem_length(" + event.stemLength + ")";
     }
+    if (event.restPlace.isPresent()) {
+      rust += ".with_rest_place(" + event.restPlace.get() + ")";
+    }
     if (event.fingerPadding.isPresent()) {
       rust += ".with_finger_padding(" + event.fingerPadding.get() + ")";
     }
@@ -135,8 +138,11 @@ final class RustMark {
       rust += ".with_voice_side(Side::" + (changes.isUpperVoice.get() ? "Above" : "Below") + ")";
     }
     rust += changes.startsPart ? ".with_voice_start()" : "";
+    rust += changes.goesOnInVoices ? ".going_on_in_voices()" : "";
+    rust += changes.endsVoice ? ".with_voice_end()" : "";
     rust += changes.isAlone ? ".alone()" : "";
     rust += changes.hasFreeStem ? ".with_free_stem()" : "";
+    rust += changes.hasFreeTies ? ".with_free_ties()" : "";
     rust += !changes.shift.isPresent() ? "" : ".with_shift(" + changes.shift.get() + ")";
     rust += changes.hasRoomForWords ? ".with_room_for_words()" : "";
     if (event.changes.arpeggio.isPresent()) {
@@ -308,18 +314,44 @@ final class RustMark {
   String markPlace(RehearsalMark mark) {
     String rust = "";
     if (mark.side.isPresent()) {
-      imports("HeadSide");
-      rust += ".with_mark_beside(HeadSide::" + mark.side.get() + ")";
+      imports("MarkSide");
+      rust += ".with_mark_side(MarkSide::" + mark.side.get() + ")";
+    }
+    if (mark.line.isPresent()) {
+      imports("MarkLine");
+      rust += ".with_mark_line(MarkLine::" + mark.line.get() + ")";
     }
     if (mark.atTime.isPresent()) {
       imports("TimeMark");
       rust += ".with_mark_at_time_signature(TimeMark::" + mark.atTime.get() + ")";
     }
+    rust += mark.isUnder ? ".with_mark_under()" : "";
     if (mark.offset.isPresent()) {
       imports("SignOffset");
       rust += ".with_mark_offset(" + mark.offset.get() + ")";
     }
     return rust;
+  }
+
+  /** .with_end_mark(EndMark::new(Mark::Number(2)).at_side(MarkSide::Left)) */
+  String endMark(RehearsalMark mark) {
+    imports("EndMark", "Mark");
+    String rust = ".with_end_mark(EndMark::new(Mark::";
+    if (mark.words.isPresent()) {
+      rust += "Words(" + textParts(mark.words.get()) + "))";
+    } else {
+      rust += "Number(" + mark.number + "))";
+    }
+    if (mark.side.isPresent()) {
+      imports("MarkSide");
+      rust += ".at_side(MarkSide::" + mark.side.get() + ")";
+    }
+    rust += mark.isUnder ? ".under()" : "";
+    if (mark.offset.isPresent()) {
+      imports("SignOffset");
+      rust += ".with_offset(" + mark.offset.get() + ")";
+    }
+    return rust + ")";
   }
 
   /** .with_words_line_style(LineStyle::Solid), or nothing for the usual dashed one */
@@ -404,7 +436,7 @@ final class RustMark {
     List<String> all = new ArrayList<String>();
     for (TextPart part : parts) {
       String rust = "TextPart::new(\"" + part.words + "\")";
-      if (!part.parts.isEmpty()) {
+      if (!part.parts.isEmpty() || part.isSpace()) {
         writer.imports.add("TextKind");
         rust = "TextPart::group(TextKind::" + part.kind + ", " + textParts(part.parts) + ")";
       }
@@ -453,6 +485,7 @@ final class RustMark {
       rust += syllable.verse + ", ";
       rust += isPlain ? "\"" + syllable.parts.get(0).words + "\"" : textParts(syllable.parts);
       rust += ", SyllableEnd::" + syllable.end + ")";
+      rust += syllable.place == 0 ? "" : ".with_syllable_at(" + syllable.place + ")";
     }
     for (Map.Entry<Integer, Skip> later : event.sungLater.entrySet()) {
       rust +=

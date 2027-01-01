@@ -124,6 +124,12 @@ final class Item {
   /** Whether it is a \voiceThree or \voiceFour in the place of a \voiceOne or \voiceTwo */
   boolean isHighNumber;
 
+  /**
+   * Whether it does not stand aside as one of the third or fourth voice, as its voice only became
+   * that one for others inside the staff; its own \shiftOn counts all the same
+   */
+  boolean keepsPlace;
+
   /** Whether the first voice there is the same as before and after them, up to a \oneVoice */
   boolean isSameVoice;
 
@@ -140,7 +146,22 @@ final class Item {
   Optional<Token> voiceNumber = Optional.empty();
 
   /** For an event of one of several voices where that has no \\voiceOne and so on */
-  Optional<VoiceNumber> withoutNumber = Optional.empty();
+  boolean hasNoNumber = false;
+
+  /**
+   * Whether the music around the << >> that it is in goes on in another voice, which has the number
+   * of a \tuplet around them
+   */
+  boolean isInOtherVoice = false;
+
+  /** Whether its voice ends with it, also where the others beside it go on */
+  boolean endsVoice = false;
+
+  /**
+   * At the edges of voices between \\: the place of the one of them, from 1, that is the same voice
+   * as the one around them; 0 when none is
+   */
+  int sideAround = 0;
 
   /** The name of its \new Voice when that is inside the music, for a \lyricsto */
   Optional<String> voiceName = Optional.empty();
@@ -517,8 +538,11 @@ final class Item {
     Item item = new Item(Optional.of(event.get().withLength(length)), marks, tuplet);
     item.isChord = isChord;
     item.repeat = repeat;
-    item.withoutNumber = withoutNumber;
+    item.hasNoNumber = hasNoNumber;
+    item.isInOtherVoice = isInOtherVoice;
+    item.endsVoice = endsVoice;
     item.voiceName = voiceName;
+    item.keepsPlace = keepsPlace;
     return item;
   }
 

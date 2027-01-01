@@ -4,6 +4,7 @@ import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +16,8 @@ import luna.Marking.TrillNote;
 import luna.Music.Event;
 import luna.Music.Grace;
 import luna.Music.Note;
+import luna.Music.Pitch;
+import luna.Music.Skip;
 import luna.Timing.Length;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -31,11 +34,17 @@ final class PrefixReader {
     this.reader = reader;
   }
 
-  /** \grace { d16 e } c4 -> the two that belong to c */
-  Item grace(LunaParser.GraceContext ctx) {
+  /**
+   * \grace { d16 e } c4 -> the two that belong to c; nothing for a \grace s8, which only keeps the
+   * staves together, as they always are here
+   */
+  List<Item> grace(LunaParser.GraceContext ctx) {
     Token kind = ctx.GRACE().getSymbol();
     String name = kind.getText();
     List<Item> items = graceNotes(kind, ctx.graceNotes());
+    if (items.isEmpty()) {
+      return items;
+    }
     RepeatReader.checkGraceRepeats(items);
     List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {
@@ -52,7 +61,8 @@ final class PrefixReader {
       }
     }
     Grace grace = new Grace.Builder().notes(notes).isSlashed(isSlashed).isSlurred(hasSlur).build();
-    return Item.grace(new GraceMark(grace, kind, items.get(0).marks.onlySlurStart()), items);
+    return Collections.singletonList(
+        Item.grace(new GraceMark(grace, kind, items.get(0).marks.onlySlurStart()), items));
   }
 
   /** The notes and chords after a \grace, for example, of which there is at least one */
@@ -77,6 +87,8 @@ final class PrefixReader {
       items.add(reader.noteReader.chord(ctx.chord()));
     } else if (Tree.has(ctx.sameChord())) {
       items.add(reader.noteReader.sameChord(ctx.sameChord()));
+    } else if (Tree.has(ctx.skipRest())) {
+      items.addAll(reader.noteReader.skips(ctx.skipRest()));
     } else {
       items.addAll(reader.items(ctx.event(), ctx.named()));
     }
@@ -84,14 +96,24 @@ final class PrefixReader {
     if (items.isEmpty()) {
       throw CompileError.at(kind, "this " + kind.getText() + " has no notes in its { }");
     }
+    if (kind.getText().equals("\\grace")) {
+      // Nothing is drawn for the silence that they start with
+      while (!items.isEmpty() && isSkip(items.get(0))) {
+        items.remove(0);
+      }
+    }
     for (Item item : items) {
       if (!(item.isNote()) || item.tuplet.isPresent()) {
         throw CompileError.at(
             kind, kind.getText() + " can only have plain notes and chords in its { }");
       }
     }
-    SpanCheck.checkBeams(items, Optional.<BarCounter>empty(), 0);
+    SpanCheck.checkBeams(items);
     return items;
+  }
+
+  private static boolean isSkip(Item item) {
+    return item.event.isPresent() && item.event.get() instanceof Skip;
   }
 
   /** \after 8 \f c4 -> the same note, with an \f that comes an eighth after it starts */
@@ -503,8 +525,9 @@ final class PrefixReader {
     if (reader.lastInChord.isPresent()) {
       reader.previous = reader.lastInChord;
     }
-    item.event.get().marks.trillNote =
-        Optional.of(new TrillNote(reader.pitchReader.pitch(second.pitch()), !shown.isEmpty()));
+    Pitch pitch =
+        reader.pitchReader.pitch(second.pitch(), Optional.ofNullable(second.octaveEquals()));
+    item.event.get().marks.trillNote = Optional.of(new TrillNote(pitch, !shown.isEmpty()));
     reader.previous = main;
     return item;
   }

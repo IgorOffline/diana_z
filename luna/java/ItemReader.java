@@ -98,6 +98,9 @@ final class ItemReader {
 
   int voicesAround = 0;
 
+  /** The place of the voice between \\ that the music is in, from 1; 0 outside of such voices */
+  int sideAround = 0;
+
   /** The \volta 2 \fine and \volta 1 { ... } at the ends of segno repeats, which may be read */
   final Set<LunaParser.InPassesContext> fineParts = new HashSet<LunaParser.InPassesContext>();
 
@@ -110,6 +113,12 @@ final class ItemReader {
   MarkGroup lastNotesMarks;
 
   boolean isInNewVoice = false;
+
+  /**
+   * The << { \voiceOne } \new Voice { } >> whose first voice has its number up to its end, or is
+   * another one than that of the notes after them
+   */
+  final Set<LunaParser.VoicesContext> needOneVoice = new HashSet<LunaParser.VoicesContext>();
 
   boolean isInAfterGrace = false;
 
@@ -253,7 +262,7 @@ final class ItemReader {
 
   /** Every event in the order it is written, with what \repeat unfold repeats written out */
   List<Item> items(List<LunaParser.EventContext> events) {
-    VoiceReader.checkOneVoice(events, voicesAround > 0 && !isInNewVoice);
+    boolean isInVoices = voicesAround > 0 && !isInNewVoice;
     List<Item> items = new ArrayList<Item>();
     for (LunaParser.EventContext event : events) {
       int count = items.size();
@@ -342,7 +351,7 @@ final class ItemReader {
       } else if (Tree.has(event.voices())) {
         items.addAll(voiceItemReader.voices(event.voices()));
       } else if (Tree.has(event.grace())) {
-        items.add(prefixReader.grace(event.grace()));
+        items.addAll(prefixReader.grace(event.grace()));
       } else if (Tree.has(event.afterGrace())) {
         items.addAll(prefixReader.afterGrace(event.afterGrace()));
       } else if (Tree.has(event.barCheck())) {
@@ -452,6 +461,7 @@ final class ItemReader {
       }
       emptyChord.checkTaken(waiting, items.subList(count, items.size()));
     }
+    VoiceReader.checkOneVoice(events, isInVoices, needOneVoice);
     return items;
   }
 

@@ -58,6 +58,12 @@ public class MusicReader {
   /** Every \mark so far by the tick it is at, in order, as all staves count them together */
   final TreeMap<Integer, SharedMark> rehearsalMarks = new TreeMap<Integer, SharedMark>();
 
+  /** Every \mark that nothing is played at in its voice, by the tick it is at */
+  final TreeMap<Integer, Token> endMarks = new TreeMap<Integer, Token>();
+
+  /** The tick at which the longest staff ends */
+  int musicEnd = 0;
+
   final MarkLook markLook = new MarkLook();
 
   final TreeMap<Integer, SharedSign> jumpSigns = new TreeMap<Integer, SharedSign>();
@@ -143,6 +149,17 @@ public class MusicReader {
     }
   }
 
+  /** One that is at the same time as the staves starts with them, where it is not drawn */
+  private static void checkLastBarline(LunaParser.BarlineContext barline) {
+    boolean isPlain = barline.stop.getText().matches("\"(\\|\\||\\|\\.?)\"");
+    if (!isPlain) {
+      throw CompileError.at(
+          barline,
+          "this barline is at the start of the music, as the staves before it are: write it inside"
+              + " a staff, after the last note there");
+    }
+  }
+
   /**
    * score name << \new Staff { ... } ... >>: every \time and the pickup are looked for in all of
    * the staves first, as they hold for the staves before them too
@@ -150,6 +167,9 @@ public class MusicReader {
   public Score score(LunaParser.ScoreContext ctx) {
     StaffReader parts = new StaffReader(reader.staffPartReader);
     parts.read(ctx.scorePart());
+    if (Tree.has(ctx.barline())) {
+      checkLastBarline(ctx.barline());
+    }
     parts.checkChords();
     parts.checkFigures();
     parts.placeLyrics();
@@ -416,7 +436,8 @@ public class MusicReader {
             setting,
             "a \\new Dynamics cannot have a " + what + ": write it in the music of a staff");
       }
-      if (given.containsKey(what)) {
+      // Of several clefs the last one counts
+      if (given.containsKey(what) && !Tree.has(setting.clef())) {
         throw CompileError.at(
             setting, what + " given twice in one staff, first on line " + given.get(what));
       }

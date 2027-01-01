@@ -16,6 +16,9 @@ final class EmptyChord {
   /** Those that have not found their note yet */
   private List<LunaParser.MarkContext> waiting = new ArrayList<LunaParser.MarkContext>();
 
+  /** What the last of them are written at: a <>, or an s1*0 */
+  private String name = "<>";
+
   /**
    * @param isTurned whether a \retrograde is around it, and would move it to another note
    */
@@ -28,7 +31,25 @@ final class EmptyChord {
       throw CompileError.at(
           ctx.noteLength(), "a <> lasts no time, so leave out this length" + EXAMPLE);
     }
-    for (LunaParser.MarkContext mark : ctx.mark()) {
+    read("<>", ctx.mark());
+  }
+
+  /** Those of an s1*0, which lasts no time either */
+  void readSkip(LunaParser.SkipRestContext ctx, boolean isTurned) {
+    if (isTurned && !ctx.mark().isEmpty()) {
+      throw CompileError.at(
+          ctx,
+          "an s that lasts no time cannot be in a \\retrograde: write its signs right after a"
+              + " note");
+    }
+    read("s" + ctx.length().getText() + "*0", ctx.mark());
+  }
+
+  private void read(String written, List<LunaParser.MarkContext> marks) {
+    if (!marks.isEmpty()) {
+      name = written;
+    }
+    for (LunaParser.MarkContext mark : marks) {
       boolean isForNotes =
           Tree.has(mark.HARMONIC())
               || Tree.has(mark.tremolo())
@@ -40,7 +61,9 @@ final class EmptyChord {
             mark,
             "a "
                 + mark.getText()
-                + " is for a note, and a <> has none: write it right after the note");
+                + " is for a note, and "
+                + name()
+                + " has none: write it right after the note");
       }
       waiting.add(mark);
     }
@@ -52,6 +75,10 @@ final class EmptyChord {
     all.addAll(marks);
     waiting = new ArrayList<LunaParser.MarkContext>();
     return all;
+  }
+
+  private String name() {
+    return (name.startsWith("s") ? "an " : "a ") + name;
   }
 
   Optional<LunaParser.MarkContext> first() {
@@ -74,7 +101,9 @@ final class EmptyChord {
     if (first().isPresent()) {
       throw CompileError.at(
           first().get(),
-          "the signs of a <> are for the note, chord or rest after it, but nothing comes after this"
+          "the signs of "
+              + name()
+              + " are for the note, chord or rest after it, but nothing comes after this"
               + " one");
     }
   }
@@ -88,7 +117,8 @@ final class EmptyChord {
     if (isHard && first().isPresent()) {
       throw CompileError.at(
           first().get(),
-          "a <> cannot be the last thing in this repeat: write its signs at the notes after it");
+          name()
+              + " cannot be the last thing in this repeat: write its signs at the notes after it");
     }
   }
 
@@ -97,7 +127,9 @@ final class EmptyChord {
     if (first().isPresent()) {
       throw CompileError.at(
           first().get(),
-          "several voices start after this <>: write it inside one of them, as in << { <>\\p c''4 }"
+          "several voices start after this "
+              + name
+              + ": write it inside one of them, as in << { <>\\p c''4 }"
               + " \\\\ { e'4 } >>");
     }
   }
@@ -107,7 +139,8 @@ final class EmptyChord {
     boolean isLate = before.isPresent() && first().equals(before) && Item.ticks(music) > 0;
     if (isLate) {
       throw CompileError.at(
-          before.get(), "what is after this <> cannot have signs: write a note, chord or rest");
+          before.get(),
+          "what is after this " + name + " cannot have signs: write a note, chord or rest");
     }
   }
 }

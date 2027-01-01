@@ -14,9 +14,8 @@ import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
 /**
- * The \voiceOne, \voiceTwo and so on of several voices. Each voice has its own one, but not always
- * from its start: what comes before it, or after a \oneVoice, looks as in the only voice of a
- * staff, so no other voice may have notes there
+ * The \voiceOne, \voiceTwo and so on of several voices. A voice has at most one, and not always
+ * from its start: what comes before it, or after a \oneVoice, looks as in the only voice of a staff
  */
 final class VoiceNumber {
   private static final List<String> NUMBERS =
@@ -26,8 +25,6 @@ final class VoiceNumber {
 
   /** 0 for the first voice */
   private final int place;
-
-  private boolean isWritten = false;
 
   /** The one that the voice has, which is another one than its place says for a high one */
   private Optional<String> name = Optional.empty();
@@ -132,6 +129,17 @@ final class VoiceNumber {
     return -1;
   }
 
+  /** Whether a voice still has a \\voiceOne, \\voiceTwo or the like where it ends */
+  static boolean isAtEnd(List<Item> voice) {
+    boolean isNumbered = false;
+    for (Item item : voice) {
+      if (item.voiceNumber.isPresent()) {
+        isNumbered = item.voiceNumber.get().getType() != LunaLexer.ONE_VOICE;
+      }
+    }
+    return isNumbered;
+  }
+
   /** Takes the numbers out of a voice, and marks each note that has none */
   static void take(List<Item> items, ParserRuleContext ctx, int place) {
     VoiceNumber number = new VoiceNumber(ctx, place);
@@ -141,7 +149,7 @@ final class VoiceNumber {
     for (Item item : items) {
       if (item.event.isPresent()) {
         isAtStart = false;
-        item.withoutNumber = isNumbered ? Optional.<VoiceNumber>empty() : Optional.of(number);
+        item.hasNoNumber = !isNumbered;
       }
       if (!item.voiceNumber.isPresent()) {
         all.add(item);
@@ -155,7 +163,6 @@ final class VoiceNumber {
       if (!isOneVoice) {
         number.name = Optional.of(written.getText());
       }
-      number.isWritten |= !isOneVoice;
       isNumbered = !isOneVoice;
       // Both end each \stemUp and the like before them
       Item direction = Item.direction(oneVoice(written));
@@ -176,10 +183,6 @@ final class VoiceNumber {
     }
     boolean isHigh = place < 2 && written.equals(NUMBERS.get(place + 2));
     return isHigh || written.equals(NUMBERS.get(place));
-  }
-
-  static String name(int place) {
-    return NUMBERS.get(place);
   }
 
   /** Whether it has a \\voiceThree or \\voiceFour in the place of a \\voiceOne or \\voiceTwo */
@@ -203,52 +206,15 @@ final class VoiceNumber {
     return token;
   }
 
-  /** Stops at a note or rest without a number where another voice has something too */
-  static void check(List<List<Item>> voices) {
+  /** Stops at a \\voiceThree or \\voiceFour in the place of a \\voiceOne or \\voiceTwo */
+  static void checkHigh(List<List<Item>> voices) {
     for (List<Item> voice : voices) {
       if (voices.size() > 2 && highNumber(voice).isPresent()) {
         throw CompileError.at(
             highNumber(voice).get(),
             "of three or four voices the first one has \\voiceOne and the second one \\voiceTwo");
       }
-      int position = 0;
-      for (Item item : voice) {
-        if (item.withoutNumber.isPresent() && !item.isSkip()) {
-          checkAlone(item, position, voice, voices);
-        }
-        position += item.ticks();
-      }
     }
-  }
-
-  private static void checkAlone(Item item, int position, List<Item> own, List<List<Item>> voices) {
-    boolean isRest = item.isRest() || item.isBarRest();
-    for (List<Item> voice : voices) {
-      if (voice == own) {
-        continue;
-      }
-      int start = 0;
-      for (Item other : voice) {
-        boolean isAtSameTime = start < position + item.ticks() && start + other.ticks() > position;
-        boolean isOtherRest = other.isRest() || other.isBarRest();
-        boolean isHeard = other.event.isPresent() && !other.isSkip();
-        if (isAtSameTime && isHeard && (isRest || !isOtherRest)) {
-          throw item.withoutNumber.get().neededAt(item);
-        }
-        start += other.ticks();
-      }
-    }
-  }
-
-  private CompileError neededAt(Item item) {
-    if (!isWritten || !item.written.isPresent()) {
-      return missing();
-    }
-    return CompileError.at(
-        item.written.get(),
-        "another voice has something here too, so this one needs its "
-            + NUMBERS.get(place)
-            + " before this");
   }
 
   private CompileError missing() {

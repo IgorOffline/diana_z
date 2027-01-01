@@ -22,7 +22,7 @@ public final class Timing {
     /** It ends with this note or rest, or this voice does */
     public final boolean isLast;
 
-    /** This voice has only a part of it, so its number is shown by another one */
+    /** It is written around this voice, so its number is only for the notes of another one */
     public final boolean isPart;
 
     private Tuplet(int notes, int normal, boolean isLast, boolean isPart) {

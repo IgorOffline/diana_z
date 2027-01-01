@@ -5,6 +5,7 @@ import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.antlr.v4.runtime.ParserRuleContext;
 
@@ -192,9 +193,11 @@ final class InstrumentReader {
     return instrument(SymbolReader.words(ctx.name), ctx);
   }
 
-  private static String instrument(String name, ParserRuleContext ctx) {
+  /** Large and small letters are the same in a name */
+  private static String instrument(String written, ParserRuleContext ctx) {
+    String name = written.toLowerCase(Locale.ROOT);
     if (!NAMES.contains(name)) {
-      throw CompileError.at(ctx, "there is no instrument \"" + name + "\": " + advice(name));
+      throw CompileError.at(ctx, "there is no instrument \"" + written + "\": " + advice(name));
     }
     // electric guitar (jazz) -> ElectricGuitarJazz
     String rust = "";
@@ -205,11 +208,7 @@ final class InstrumentReader {
   }
 
   /** What to write instead: names that share a word with this one, or else a few of all names */
-  private static String advice(String wrong) {
-    String name = wrong.toLowerCase();
-    if (NAMES.contains(name)) {
-      return "write it as \"" + name + "\"";
-    }
+  private static String advice(String name) {
     if (name.contains("piano")) {
       return "a piano is an \"acoustic grand\", and there are also \"electric piano 1\" and"
           + " \"honky-tonk\"";

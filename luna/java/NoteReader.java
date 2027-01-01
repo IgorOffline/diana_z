@@ -47,7 +47,7 @@ final class NoteReader {
   /** fis'4. -> F#4, a dotted quarter */
   Item note(LunaParser.NoteContext ctx) {
     List<Pitch> pitches = new ArrayList<Pitch>();
-    pitches.add(reader.pitchReader.pitch(ctx.pitch()));
+    pitches.add(reader.pitchReader.pitch(ctx.pitch(), Optional.ofNullable(ctx.octaveEquals())));
     if (DrumReader.areDrums(pitches)) {
       DrumReader.checkShown(ctx.shown());
     }
@@ -136,7 +136,7 @@ final class NoteReader {
     List<Token> ties = new ArrayList<Token>();
     for (LunaParser.ChordNoteContext note : ctx.chordNote()) {
       LunaParser.PitchContext one = note.pitch();
-      Pitch pitch = reader.pitchReader.pitch(one);
+      Pitch pitch = reader.pitchReader.pitch(one, Optional.ofNullable(note.octaveEquals()));
       if (SpanCheck.isIn(pitches, pitch)) {
         throw CompileError.at(one, pitch + " is already in this chord");
       }
@@ -469,13 +469,23 @@ final class NoteReader {
     Length length = reader.pitchReader.length(ctx.length(), ctx, ctx.SKIP_REST().getText());
     if (Tree.has(ctx.factor)) {
       reader.isMultiplied = true;
+      if (ctx.factor.getText().matches("0+")) {
+        // It lasts no time, as a <> does
+        reader.emptyChord.readSkip(ctx, reader.retrogradesAround > 0);
+        return new ArrayList<Item>();
+      }
     }
     return skips(length, ctx.factor, skipMarks(ctx.mark()), ctx.start);
   }
 
   /** Those of an s, after the ones of a <> before it */
   private MarkTokenGroup skipMarks(List<LunaParser.MarkContext> ctx) {
-    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx));
+    List<LunaParser.MarkContext> all = reader.emptyChord.with(ctx);
+    if (reader.isInGrace && !all.isEmpty()) {
+      throw CompileError.at(
+          all.get(0), "an s among grace notes cannot have signs: write them at a note");
+    }
+    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(all);
     marks.areTextsItalic = reader.staff.isPresent() && StaffReader.isDynamics(reader.staff.get());
     return marks;
   }

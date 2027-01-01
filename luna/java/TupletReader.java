@@ -13,8 +13,6 @@ final class TupletReader {
   private final int notes;
   private final int normal;
 
-  private final long total;
-
   /** How long each one is, as it is written; empty for only one */
   private final Optional<LunaParser.LengthContext> written;
 
@@ -30,7 +28,6 @@ final class TupletReader {
     this.ctx = ctx;
     this.notes = notes;
     this.normal = normal;
-    this.total = total;
     // This length is not repeated by the notes, so it is not kept as theirs
     this.written = written;
     this.span = written.isPresent() ? SymbolReader.written(written.get()).ticks() : total;
@@ -78,21 +75,29 @@ final class TupletReader {
 
   /**
    * The same items in it. Not all of them may last a whole number of ticks there, so each one goes
-   * up to the last tick before its end, and all together are as long as the tuplet. A voice that is
-   * there for only a part of a tuplet does not show its number: the first voice does, which has all
-   * of it
+   * up to the last tick before its end, and all together are as long as the tuplet. Its number is
+   * only for the notes of the voice that it is written in, not for other voices inside of it
    *
    * @param start where they start in it, as it is written
    */
   List<Item> inTuplet(List<Item> plain, long start) {
-    long voiceEnd = start + Item.ticks(plain);
+    return inTuplet(plain, start, start + Item.ticks(plain));
+  }
+
+  /**
+   * @param voiceEnd where their voice ends, or the tuplet if that is first
+   */
+  private List<Item> inTuplet(List<Item> plain, long start, long voiceEnd) {
     // In parts of a tick, so that nothing is rounded
     long part = span * notes;
     List<Item> items = new ArrayList<Item>();
     long position = start;
     for (Item item : plain) {
       for (List<Item> voice : item.otherVoices) {
-        List<Item> inside = inTuplet(voice, position);
+        // One that is the voice around it itself may go on after it
+        boolean isOther = voice.get(0).isInOtherVoice;
+        long end = isOther ? position + Item.ticks(voice) : voiceEnd;
+        List<Item> inside = inTuplet(voice, position, end);
         voice.clear();
         voice.addAll(inside);
       }
@@ -111,11 +116,13 @@ final class TupletReader {
                 + written.get().getText()
                 + " here, but a note, rest or tuplet goes on past the start of one");
       }
-      long tupletStart = position * normal / part * part;
-      long tupletEnd = Math.min(tupletStart + part, total * notes);
-      boolean hasAll = tupletStart >= start * normal && tupletEnd <= voiceEnd * normal;
       Tuplet tuplet =
-          new Tuplet.Builder().notes(notes).normal(normal).isLast(isLast).isPart(!hasAll).build();
+          new Tuplet.Builder()
+              .notes(notes)
+              .normal(normal)
+              .isLast(isLast)
+              .isPart(item.isInOtherVoice)
+              .build();
       int ticks = (int) (end * normal / notes - position * normal / notes);
       items.add(item.inTuplet(ctx.start, tuplet, ticks));
       position = end;

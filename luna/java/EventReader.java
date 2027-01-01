@@ -62,7 +62,8 @@ final class EventReader {
     LineCheck.checkSlides(items);
     LineCheck.checkSlurs(items);
     SpanCheck.checkLines(items);
-    SpanCheck.checkBeams(items, Optional.of(bars), bars.start);
+    SpanCheck.checkBeams(items);
+    VoiceItemReader.joinNext(items);
     SpanCheck.checkHairpins(items);
     SpanCheck.checkMelismas(items);
     SpanCheck.checkPedals(items, "\\sustainOn", "\\sustainOff");
@@ -128,6 +129,7 @@ final class EventReader {
         around.endOnce();
         isInVoices = !item.isSameVoice;
         changes.hasInnerVoices = item.hasInnerVoices;
+        changes.goesOnInVoices = item.isSameVoice;
         int start = bars.start + position;
         for (List<Item> voice : item.wholeVoices) {
           checkOtherVoice(voice, bars, start);
@@ -304,10 +306,8 @@ final class EventReader {
         position += item.ticks();
       }
     }
-    if (changes.mark.isPresent()) {
-      throw CompileError.at(
-          lastMark.get(), "nothing is played at this \\mark: a note or rest must follow");
-    }
+    musicReader.sharedReader.addEndMark(changes.mark, lastMark, position, checked);
+    musicReader.musicEnd = Math.max(musicReader.musicEnd, position);
     if (changes.startWords.isPresent()) {
       throw CompileError.at(
           lastWords.get(),
@@ -319,7 +319,7 @@ final class EventReader {
   private static void checkOtherVoice(List<Item> items, BarCounter bars, int start) {
     BarCheck.checkBars(items, bars, start);
     items = BarCheck.withBars(items, bars, start);
-    SpanCheck.checkBeams(items, Optional.of(bars), start);
+    SpanCheck.checkBeams(items);
     checkLines(items);
   }
 
@@ -425,6 +425,9 @@ final class EventReader {
         directions.changeBeams(item.beamChange.get());
       } else if (item.event.isPresent()) {
         directions.addTo(item.event.get(), changes);
+        if (item.keepsPlace && item.isNote() && !changes.shift.isPresent()) {
+          changes.shift = Optional.of(0);
+        }
         Event event = item.event.get().withChanges(changes);
         event.voiceName = item.voiceName;
         PartCombineLook.addTo(event, item, true, lastPart);
@@ -438,6 +441,7 @@ final class EventReader {
         position += item.ticks();
       }
     }
+    musicReader.sharedReader.addEndMark(changes.mark, lastMark, position, events);
     return events;
   }
 
