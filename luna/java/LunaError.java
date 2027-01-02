@@ -124,6 +124,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
     tokens.fill();
     CommandAlias.replaceAll(tokens.getTokens());
     StoredShape.check(tokens.getTokens());
+    HairpinText.checkWords(tokens.getTokens());
     TabOption.check(tokens.getTokens());
     FigureError.checkBraces(tokens.getTokens());
     ContextName.quoteAll(tokens.getTokens());
@@ -532,8 +533,8 @@ public final class LunaError implements CompileError.LexerErrorWording {
         throw CompileError.at(
             token,
             "lyrics have only syllables such as la or \\markup \\italic la, --, __, _, |, \\skip 1,"
-                + " \\repeat unfold 2 { la lo } and \\set stanza = \"1.\": other commands are not"
-                + " supported there");
+                + " \\repeat unfold 2 { la lo }, \\tag \"part\" la, \\keepWithTag \"part\" { la }"
+                + " and \\set stanza = \"1.\": other commands are not supported there");
       }
       if (token.getType() == LunaLexer.UNCLOSED_STRING) {
         throw CompileError.at(token, "these words never end: close them with \" on the same line");

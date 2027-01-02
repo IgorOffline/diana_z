@@ -11,7 +11,7 @@ import luna.Music.Skip;
 import luna.Timing.Length;
 import org.antlr.v4.runtime.ParserRuleContext;
 
-/** One of several voices, which is cut where a repeat sign comes */
+/** One of several voices, which is cut where a repeat sign or a \partial comes */
 final class CutVoice {
   private final List<Item> items;
 
@@ -36,7 +36,7 @@ final class CutVoice {
     return part;
   }
 
-  /** What is until this tick, where this \repeat or \alternative has a repeat sign */
+  /** What is until this tick, where this \partial is or this \repeat has a repeat sign */
   List<Item> take(int end, ParserRuleContext repeat) {
     List<Item> part = goingOn();
     while (position < end) {
@@ -53,7 +53,10 @@ final class CutVoice {
           goingOn.put(DirectionRule.kind(item.direction.get()), item);
         }
       } else if (item.direction.isPresent() && !DirectionRule.isOnce(item.direction.get())) {
-        goingOn.put(DirectionRule.kind(item.direction.get()), item);
+        // In their order, as a \crescTextCresc also ends a \set crescendoText before it
+        String kind = DirectionRule.kind(item.direction.get());
+        goingOn.remove(kind);
+        goingOn.put(kind, item);
       } else if (item.staffChange.isPresent()) {
         goingOn.put("\\change", item);
       }
@@ -123,7 +126,8 @@ final class CutVoice {
   static CompileError goesOn(ParserRuleContext repeat) {
     return CompileError.at(
         repeat,
-        "a note, rest or tuplet of another voice or staff goes on over a repeat sign of this "
+        "a note, rest or tuplet of another voice or staff goes on over "
+            + (repeat instanceof LunaParser.PickupContext ? "this " : "a repeat sign of this ")
             + repeat.start.getText()
             + ": it must end there");
   }

@@ -22,10 +22,7 @@ final class VoiceItemReader {
     this.reader = reader;
   }
 
-  /**
-   * Drums are only in a \new DrumVoice, frets only in a \new TabVoice, and other notes only in a
-   * \new Voice
-   */
+  /** Drums are only in a \new DrumVoice, frets in a \new TabVoice, other notes in a \new Voice */
   void checkVoiceKind(LunaParser.VoiceContext ctx) {
     if (!reader.staff.isPresent()) {
       return;
@@ -52,21 +49,26 @@ final class VoiceItemReader {
   }
 
   /** \new Voice { \voiceOne c'4 d' } \new Voice { \voiceTwo e4 f }, the same as << >> with \\ */
-  private List<Item> newVoices(List<LunaParser.VoiceContext> written) {
+  private List<Item> newVoices(List<LunaParser.VoiceContext> all) {
+    List<ParserRuleContext> written = new ArrayList<ParserRuleContext>(all);
     List<List<Item>> voices = new ArrayList<List<Item>>();
     int sideBefore = reader.sideAround;
     reader.sideAround = 0;
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
-    for (LunaParser.VoiceContext ctx : written) {
+    for (LunaParser.VoiceContext ctx : all) {
       reader.tupletSpan = Optional.empty();
       checkCount(ctx, voices);
       voices.add(numbered(ctx));
-      noteOtherVoice(voices.get(voices.size() - 1));
-      noteEnd(voices.get(voices.size() - 1));
+    }
+    reader.joinReader.join(voices, written, new ArrayList<List<Item>>(), false);
+    Meeting.fill(voices);
+    for (List<Item> voice : voices) {
+      noteOtherVoice(voice);
+      noteEnd(voice);
     }
     reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
-    voices = VoiceNumber.takeAll(voices, new ArrayList<ParserRuleContext>(written));
+    voices = VoiceNumber.takeAll(voices, written);
     checkPlayed(written.get(0), voices);
     return together(voices);
   }
@@ -88,6 +90,21 @@ final class VoiceItemReader {
     reader.isInNewVoice = true;
     List<Item> voice = nextVoice(music);
     reader.isInNewVoice = false;
+    return voice;
+  }
+
+  /** The same for notes without a \new Voice, next to others that have one */
+  List<Item> numbered(List<LunaParser.EventContext> events) {
+    reader.emptyChord.checkBeforeVoices();
+    reader.voicesAround++;
+    reader.isInNewVoice = true;
+    for (LunaParser.EventContext event : events) {
+      checkVoice(event, reader.voicesAround > 1);
+    }
+    List<Item> voice = reader.items(events);
+    reader.isInNewVoice = false;
+    reader.emptyChord.checkEnd();
+    reader.voicesAround--;
     return voice;
   }
 
@@ -123,6 +140,11 @@ final class VoiceItemReader {
               + " \\new Voice { d'4 } }, or write another one next to it");
     }
     List<Item> all = settings(ctx.besideVoice());
+    if (reader.voicesAround > 0) {
+      all.addAll(reader.passingVoiceReader.beside(ctx));
+      return all;
+    }
+    checkIsInOrder(ctx);
     if (!Tree.has(ctx.body())) {
       all.addAll(newVoices(ctx.voice()));
       return all;
@@ -134,7 +156,8 @@ final class VoiceItemReader {
     if (isNew) {
       noteOtherVoice(first);
     }
-    if (isNew && !reader.staffPartReader.isLast(ctx) || VoiceNumber.isAtEnd(first)) {
+    Optional<Token> number = VoiceNumber.atEnd(first);
+    if (isNew && !reader.staffPartReader.isLast(ctx)) {
       reader.needOneVoice.add(ctx);
     }
     VoiceNumber.take(first, 0, false);
@@ -145,8 +168,15 @@ final class VoiceItemReader {
     for (LunaParser.VoiceContext voice : ctx.voice()) {
       reader.tupletSpan = Optional.empty();
       addNumbered(voice, voice, voices);
-      noteOtherVoice(voices.get(voices.size() - 1));
-      noteEnd(voices.get(voices.size() - 1));
+    }
+    List<ParserRuleContext> written = new ArrayList<ParserRuleContext>();
+    written.add(ctx.body());
+    written.addAll(ctx.voice());
+    reader.joinReader.join(voices, written, new ArrayList<List<Item>>(), false);
+    Meeting.fill(voices);
+    for (List<Item> voice : voices.subList(1, voices.size())) {
+      noteOtherVoice(voice);
+      noteEnd(voice);
     }
     reader.sideAround = sideBefore;
     reader.tupletSpan = spanOfFirst;
@@ -160,7 +190,38 @@ final class VoiceItemReader {
       }
     }
     all.addAll(items);
+    if (number.isPresent() && !isBeforeOneVoice(ctx)) {
+      // The voice goes on with its \voiceOne
+      all.add(Item.direction(number.get()));
+    }
     return all;
+  }
+
+  /** Whether a \oneVoice is right after these voices; a | may be between */
+  private static boolean isBeforeOneVoice(LunaParser.VoicesContext ctx) {
+    List<ParseTree> events = ctx.getParent().getParent().children;
+    int next = events.indexOf(ctx.getParent()) + 1;
+    while (next < events.size() && events.get(next) instanceof LunaParser.EventContext) {
+      LunaParser.EventContext event = (LunaParser.EventContext) events.get(next);
+      if (!Tree.has(event.barCheck())) {
+        return Tree.has(event.oneVoice());
+      }
+      next++;
+    }
+    return false;
+  }
+
+  /** Only inside one of several voices, another one can be before the one that goes on */
+  private static void checkIsInOrder(LunaParser.VoicesContext ctx) {
+    LunaParser.VoiceContext first = ctx.voice(0);
+    boolean isBefore =
+        Tree.has(ctx.body()) && first.start.getTokenIndex() < ctx.body().start.getTokenIndex();
+    if (isBefore) {
+      throw CompileError.at(
+          ctx.body(),
+          "the voice that goes on is written first: << { \\voiceOne c''4 } \\new Voice { \\voiceTwo"
+              + " e'4 } >> \\oneVoice");
+    }
   }
 
   /**
@@ -385,9 +446,18 @@ final class VoiceItemReader {
   }
 
   static void noteEnd(List<Item> voice) {
-    Optional<Item> last = lastEvent(voice);
-    if (last.isPresent()) {
-      last.get().endsVoice = true;
+    int last = voice.size() - 1;
+    while (last >= 0 && !voice.get(last).event.isPresent()) {
+      last--;
+    }
+    if (last >= 0) {
+      // A \repeat unfold has the same item for each of its times, and only the last one ends it
+      Item end = voice.get(last);
+      if (voice.indexOf(end) < last) {
+        end = end.again();
+        voice.set(last, end);
+      }
+      end.endsVoice = true;
     }
   }
 
@@ -450,29 +520,17 @@ final class VoiceItemReader {
   }
 
   /**
-   * A \partial at the start of any voice, which is for all of them; it comes out of the voices
-   *
-   * @param hasRepeats whether the voices are cut at their repeats later, and one after the start
-   *     may be at the start of a repeat
+   * A \partial at the start of any voice, which is for all of them; it comes out of the voices,
+   * which are cut at each later one
    */
-  static List<Item> takePickup(List<List<Item>> voices, boolean hasRepeats) {
+  static List<Item> takePickup(List<List<Item>> voices) {
     List<Item> found = new ArrayList<Item>();
     for (List<Item> voice : voices) {
       boolean isAtStart = true;
       for (Item item : new ArrayList<Item>(voice)) {
         isAtStart = isAtStart && !item.event.isPresent();
-        if (!item.pickup.isPresent()) {
+        if (!item.pickup.isPresent() || !isAtStart) {
           continue;
-        }
-        LunaParser.PickupContext pickup = item.pickup.get();
-        if (!isAtStart && hasRepeats) {
-          continue;
-        }
-        if (!isAtStart) {
-          throw CompileError.at(
-              pickup,
-              "a \\partial goes before the << of the voices, or right at their start or at that of"
-                  + " a \\repeat volta 2 { } in them");
         }
         voice.remove(item);
         if (found.isEmpty()) {
@@ -487,7 +545,7 @@ final class VoiceItemReader {
 
   static void checkSamePickup(Item one, Item other) {
     LunaParser.PickupContext pickup = other.pickup.get();
-    if (BarReader.ticks(pickup) != BarReader.ticks(one.pickup.get())) {
+    if (!BarPlace.isSame(one.pickup.get(), pickup)) {
       throw CompileError.at(
           pickup,
           "another voice has another \\partial, on line "
@@ -497,14 +555,17 @@ final class VoiceItemReader {
   }
 
   static List<Item> together(List<List<Item>> voices) {
-    List<Item> pickup = takePickup(voices, VoiceReader.voiceWithRepeats(voices) >= 0);
+    List<Item> pickup = takePickup(voices);
     fill(voices);
     VoiceNumber.checkHigh(voices);
     boolean hasInner = InnerVoices.areIn(voices);
     List<List<Item>> all = hasInner ? InnerVoices.spread(voices) : voices;
     int repeated = VoiceReader.voiceWithRepeats(all);
-    List<Item> items =
-        repeated < 0 ? VoiceReader.together(all) : VoiceReader.cutAtRepeats(all, repeated);
+    Optional<List<Item>> cut =
+        repeated < 0
+            ? VoiceReader.cutAtPartials(all)
+            : Optional.of(VoiceReader.cutAtRepeats(all, repeated));
+    List<Item> items = cut.isPresent() ? cut.get() : VoiceReader.together(all);
     for (Item item : items) {
       item.hasInnerVoices = hasInner && !item.otherVoices.isEmpty();
     }
@@ -543,6 +604,11 @@ final class VoiceItemReader {
   private void checkVoice(ParseTree tree, boolean isInner) {
     if (tree instanceof LunaParser.VoicesContext && !isOneVoice((LunaParser.VoicesContext) tree)) {
       LunaParser.VoicesContext voices = (LunaParser.VoicesContext) tree;
+      boolean isPassing = !voices.voice().isEmpty();
+      if (!isInner && isPassing) {
+        checkInside(tree, isInner);
+        return;
+      }
       if (isInner || voices.NEXT_VOICE().isEmpty()) {
         throw CompileError.at(
             voices,
@@ -564,6 +630,10 @@ final class VoiceItemReader {
         checkVoice(event, isInner);
       }
     }
+    checkInside(tree, isInner);
+  }
+
+  private void checkInside(ParseTree tree, boolean isInner) {
     for (int i = 0; i < tree.getChildCount(); i++) {
       checkVoice(tree.getChild(i), isInner);
     }

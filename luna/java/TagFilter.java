@@ -20,6 +20,14 @@ final class TagFilter {
     this.retrogradesAround = reader.retrogradesAround;
   }
 
+  /** One among syllables, which have no octaves and are never turned around */
+  TagFilter(List<String> names, boolean isKeeping) {
+    this.names = new ArrayList<String>(names);
+    this.isKeeping = isKeeping;
+    this.octavesAround = 0;
+    this.retrogradesAround = 0;
+  }
+
   /** Whether music with all of these tags is left out: with \keepWithTag that is without its own */
   boolean leavesOut(List<String> tags) {
     for (String tag : tags) {

@@ -33,6 +33,24 @@ final class TagReader {
     for (ParseTree tagged : Trees.findAllRuleNodes(file, LunaParser.RULE_tagged)) {
       known.addAll(names(((LunaParser.TaggedContext) tagged).tagNames()));
     }
+    List<Token> lyricsFilters = new ArrayList<Token>();
+    for (ParseTree each : Trees.findAllRuleNodes(file, LunaParser.RULE_syllable)) {
+      LunaParser.SyllableContext syllable = (LunaParser.SyllableContext) each;
+      if (!Tree.has(syllable.LYRICS_TAG())) {
+        continue;
+      }
+      Token tag = syllable.LYRICS_TAG().getSymbol();
+      if (LyricsTag.isFilter(tag)) {
+        lyricsFilters.add(tag);
+      } else {
+        known.addAll(LyricsTag.names(tag));
+      }
+    }
+    for (Token filter : lyricsFilters) {
+      for (String name : LyricsTag.names(filter)) {
+        checkName(name, filter, known);
+      }
+    }
     for (ParseTree each : Trees.findAllRuleNodes(file, LunaParser.RULE_filtered)) {
       LunaParser.FilteredContext filtered = (LunaParser.FilteredContext) each;
       if (Tree.has(filtered.tagNames().TAG_LIST())) {
@@ -80,8 +98,8 @@ final class TagReader {
   }
 
   /**
-   * \tag "part" c4 -> the c, or nothing when it is left out. Then it is read all the same, as a
-   * note after it without a length still repeats its length
+   * \tag "part" c4 -> the c, or nothing when it is left out. Then it is still read, as a note after
+   * it without a length still repeats its length
    */
   List<Item> tagged(LunaParser.TaggedContext ctx) {
     // In \tag "a" \tag "b" c4 the note has both

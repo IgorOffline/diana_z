@@ -10,7 +10,8 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * The longer ways to write a \new Lyrics, which become the usual ones before the parser: \lyrics {
- * la4 }, and braces around what has the syllables, as in \new Lyrics { \lyricmode { la4 } }
+ * la4 }, braces around what has the syllables, as in \new Lyrics { \lyricmode { la4 } }, and the <<
+ * >> in \lyricsto "alto" << \lyrics { la } >>
  */
 final class LyricsBrace {
   private static final String IN_BRACES =
@@ -21,6 +22,10 @@ final class LyricsBrace {
   /** What has syllables; a \words of VariableTable.java is a LYRICS_LBRACE */
   private static final List<Integer> SYLLABLES =
       Arrays.asList(LunaLexer.LYRICS_TO, LunaLexer.LYRIC_MODE, LunaLexer.LYRICS_LBRACE);
+
+  /** What may be in the << >> of a \lyricsto */
+  private static final List<Integer> IN_LYRICS_TO =
+      Arrays.asList(LunaLexer.LYRICS_START, LunaLexer.LYRIC_MODE);
 
   /** What may come between a { around staves and the first of them */
   private static final List<Integer> AROUND_STAVES =
@@ -48,7 +53,11 @@ final class LyricsBrace {
       if (i > 0) {
         checkIsAlone(tokens.get(i - 1), token);
       }
-      if (token.getType() == LunaLexer.LYRICS_START) {
+      int end = token.getType() == LunaLexer.LYRICS_TO_NAMED ? endOfOnly(tokens, i + 1) : -1;
+      if (end >= 0) {
+        addOnly(tokens.subList(i, end), all);
+        i = end;
+      } else if (token.getType() == LunaLexer.LYRICS_START) {
         all.add(as(token, LunaLexer.NEW, "\\new"));
         all.add(as(token, LunaLexer.LYRICS, "Lyrics"));
         all.add(as(token, LunaLexer.LYRIC_MODE, "\\lyricmode {"));
@@ -57,6 +66,44 @@ final class LyricsBrace {
       }
     }
     return all;
+  }
+
+  /**
+   * The place of the >> in \lyricsto "alto" << \lyrics { la } >>, where the << is at this one, when
+   * nothing else is in them; -1 otherwise
+   */
+  private static int endOfOnly(List<Token> tokens, int start) {
+    if (typeAt(tokens, start) != LunaLexer.SIM_START) {
+      return -1;
+    }
+    int type = typeAt(tokens, start + 1);
+    if (type != LunaLexer.MUSIC_NAME && !IN_LYRICS_TO.contains(type)) {
+      return -1;
+    }
+    int end = next(tokens, start + 1);
+    if (typeAt(tokens, end) == LunaLexer.SIM_END) {
+      return end;
+    }
+    if (end >= tokens.size() || typeAt(tokens, end) == Token.EOF) {
+      // LunaError.java refuses braces that do not end
+      return -1;
+    }
+    throw CompileError.at(
+        tokens.get(end),
+        "the << >> of a \\lyricsto have only one \\lyrics { }: write a \\new Lyrics \\lyricsto"
+            + " for each verse");
+  }
+
+  /** Writes it as \lyricsto "alto" { la }, or as \lyricsto "alto" \words for a variable */
+  private static void addOnly(List<Token> tokens, List<Token> all) {
+    Token lyricsTo = tokens.get(0);
+    if (tokens.get(2).getType() == LunaLexer.MUSIC_NAME) {
+      all.add(lyricsTo);
+      all.add(tokens.get(2));
+      return;
+    }
+    all.add(as(lyricsTo, LunaLexer.LYRICS_TO, lyricsTo.getText() + " {"));
+    all.addAll(tokens.subList(3, tokens.size()));
   }
 
   /** Refuses \lyricsto "alto" \lyricmode { la } and the like, with one command too many */
@@ -128,7 +175,7 @@ final class LyricsBrace {
   }
 
   private static void checkIsOutOfMusic(List<Token> tokens) {
-    // The place after the last { } of music, but for those in others
+    // The place after the last { } of music, except those inside others
     int end = 0;
     for (int i = 0; i < tokens.size(); i++) {
       int type = tokens.get(i).getType();
@@ -235,7 +282,6 @@ final class LyricsBrace {
     return last >= 0 && tokens.get(last).getType() == LunaLexer.LYRICS;
   }
 
-  /** A token with this type and text in the place of another */
   private static Token as(Token place, int type, String text) {
     CommonToken token = new CommonToken(place);
     token.setType(type);

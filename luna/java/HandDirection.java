@@ -53,9 +53,9 @@ final class HandDirection {
   private String arpeggio = "Wave";
 
   /** The HairpinWord that is written for each \< and each \>; empty for a wedge */
-  private Optional<String> louderWord = Optional.empty();
+  private HairpinText louder = HairpinText.wedge("Crescendo");
 
-  private Optional<String> softerWord = Optional.empty();
+  private HairpinText softer = HairpinText.wedge("Decrescendo");
 
   private final HeadDirection heads = new HeadDirection();
 
@@ -167,8 +167,8 @@ final class HandDirection {
       table.take(other.table, DirectionRule.styleKind(curve));
     }
     beamRule = other.beamRule;
-    louderWord = other.louderWord;
-    softerWord = other.softerWord;
+    louder = other.louder;
+    softer = other.softer;
     size = other.size;
     omitted.putAll(other.omitted);
     hiddenSigns.putAll(other.hiddenSigns);
@@ -213,8 +213,8 @@ final class HandDirection {
       table.put(direction);
       return;
     }
-    if (direction.getType() == LunaLexer.HAIRPIN_STYLE) {
-      changeHairpins(name);
+    if (DirectionRule.isForHairpins(direction)) {
+      changeHairpins(direction);
       return;
     }
     if (direction.getType() == LunaLexer.HEAD_SHAPE) {
@@ -363,40 +363,37 @@ final class HandDirection {
     }
   }
 
-  private void changeHairpins(String name) {
-    switch (name) {
-      case "\\crescTextCresc":
-        louderWord = Optional.of("Crescendo");
-        return;
-      case "\\crescHairpin":
-        louderWord = Optional.empty();
-        return;
-      case "\\dimTextDecresc":
-        softerWord = Optional.of("Decrescendo");
-        return;
-      case "\\dimTextDecr":
-        softerWord = Optional.of("ShortDecrescendo");
-        return;
-      case "\\dimTextDim":
-        softerWord = Optional.of("Diminuendo");
-        return;
-      default:
-        softerWord = Optional.empty();
-        return;
+  private void changeHairpins(Token direction) {
+    if (HairpinText.isLouder(direction)) {
+      louder = louder.with(direction);
+    } else {
+      softer = softer.with(direction);
     }
   }
 
   /**
    * Grace notes have directions of their own, except for what is right before them; their stems go
-   * up anyway, and their slurs are below
+   * up anyway, but not always in a lower voice
    */
-  void checkBefore(GraceMark grace) {
+  void checkBefore() {
     if (newStem.isPresent() && !newStem.get().getText().endsWith("Up")) {
       throw DirectionRule.notBeforeGrace(newStem.get(), "stems");
     }
-    boolean hasOwnSlur = grace.grace.isSlurred && !grace.slurStart.isPresent();
-    if (hasOwnSlur && newSlur.isPresent() && DirectionRule.isUp(newSlur.get())) {
-      throw DirectionRule.notBeforeGrace(newSlur.get(), "slur");
+  }
+
+  /**
+   * The sides that the first of some grace notes has for all of them: that of their slur to the
+   * main note, and after a \stemUp that of their stems, which only a lower voice needs
+   */
+  private void addGraceSides(boolean isSlurred, Event first, List<SignSide> sides) {
+    Optional<Token> stem = table.side("\\stem");
+    if (isInVoices && stem.isPresent() && DirectionRule.isUp(stem.get())) {
+      sides.add(new SignSide("Stem", true));
+    }
+    boolean hasSlurSide =
+        DirectionRule.hasSide(first.marks.sides, "Slur") || DirectionRule.hasSide(sides, "Slur");
+    if (isSlurred && !hasSlurSide && newSlur.isPresent()) {
+      sides.add(new SignSide("Slur", DirectionRule.isUp(newSlur.get())));
     }
   }
 
@@ -443,8 +440,8 @@ final class HandDirection {
     event.isHidden = isHidden && (event instanceof Note || event instanceof Rest);
     event.size = DirectionRule.steps(onceSize.isPresent() ? onceSize : size);
     event.laterSize = DirectionRule.steps(size);
-    event.louderWord = louderWord;
-    event.softerWord = softerWord;
+    event.louder = louder;
+    event.softer = softer;
     Optional<Token> laterDynamics = table.laterSide("\\dynamic");
     event.isLaterAbove =
         laterDynamics.isPresent()
@@ -508,8 +505,8 @@ final class HandDirection {
     own.heads.take(heads);
     own.isHidden = isHidden;
     own.table.take(table, "\\dynamic");
-    own.louderWord = louderWord;
-    own.softerWord = softerWord;
+    own.louder = louder;
+    own.softer = softer;
     own.hasRoomForWords = hasRoomForWords;
     own.beamRule = beamRule;
     own.colors.takeAll(colors);
@@ -524,6 +521,7 @@ final class HandDirection {
     for (Event note : grace.notes) {
       ChangeGroup changes = new ChangeGroup();
       Event copy = note.withChanges(changes);
+      SignTweak.refuseAtGrace(copy.marks);
       own.addLook(copy);
       own.addArpeggio(copy, changes);
       own.addRoomForWords(copy, changes);
@@ -536,6 +534,10 @@ final class HandDirection {
       }
       DirectionRule.addSlurSides(copy, changes.sides, true, table.side("\\phrasingSlur"));
       own.addDynamicSides(copy, changes.sides);
+      DirectionRule.addSlurSides(copy, changes.sides, false, newSlur);
+      if (notes.isEmpty()) {
+        addGraceSides(grace.isSlurred, copy, changes.sides);
+      }
       // The first note also has the style of the slur from all of them to their main note
       if (grace.isSlurred && notes.isEmpty()) {
         own.switches.addToFirst(copy);

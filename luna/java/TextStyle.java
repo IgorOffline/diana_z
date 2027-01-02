@@ -10,11 +10,17 @@ final class TextStyle {
   /** Of the size: letters at most four times as large as usual, or as small */
   private static final int MOST_STEPS = 12;
 
+  /** That of a finger over a note, next to usual words */
+  private static final int FINGER_SIZE = -5;
+
   private boolean isBold;
 
   private boolean isItalic;
 
   boolean isDynamic;
+
+  /** Whether the words are numbers of fingers, for which bold and italic change nothing */
+  boolean isFinger;
 
   /** Whether small letters are drawn as smaller capitals */
   boolean isSmallCapitals;
@@ -46,6 +52,7 @@ final class TextStyle {
     style.isBold = isBold;
     style.isItalic = isItalic;
     style.isDynamic = isDynamic;
+    style.isFinger = isFinger;
     style.isSmallCapitals = isSmallCapitals;
     style.size = size;
     style.distance = distance;
@@ -69,6 +76,7 @@ final class TextStyle {
         style.isBold = false;
         style.isItalic = false;
         style.isDynamic = false;
+        style.isFinger = false;
         style.isSmallCapitals = false;
         return style;
       case "\\normal-weight":
@@ -85,6 +93,12 @@ final class TextStyle {
         style.isBold = false;
         style.isItalic = false;
         style.isDynamic = true;
+        style.isFinger = false;
+        return style;
+      case "\\finger":
+        style.isDynamic = false;
+        style.isFinger = true;
+        style.size = FINGER_SIZE;
         return style;
       case "\\smallCaps":
       case "\\caps":
@@ -114,7 +128,7 @@ final class TextStyle {
         throw CompileError.at(
             token,
             command
-                + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic,"
+                + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic, \\finger,"
                 + " \\normal-weight, \\normal-text, \\upright, \\smallCaps, \\teeny, \\tiny,"
                 + " \\small, \\normalsize, \\large, \\huge, \\smaller, \\larger, \\fontsize #3,"
                 + " \\super, \\sub, \\underline, \\with-color \"red\", \\box, \\rounded-box,"
@@ -186,6 +200,7 @@ final class TextStyle {
         .isDynamic(isDynamic)
         .size(size)
         .build()
+        .finger(isFinger)
         .colored(color);
   }
 }

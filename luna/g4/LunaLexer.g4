@@ -3,7 +3,8 @@ lexer grammar LunaLexer;
 // What \set Staff.printPartCombineTexts = ##f, \override TupletBracket.bracket-visibility = ##f,
 // \override NoteHead.style = #'cross, \override TextScript.extra-offset = #'(1 . 0), \override
 // Score.RehearsalMark.self-alignment-X = #LEFT and the #'(a b) of a \tag #'(a b) become
-tokens { SIMULTANEOUS, STAFF_TIMES, PART_TEXTS, TUPLET_LOOK, HEAD_STYLE, SIGN_LOOK, MARK_LOOK, TAG_LIST }
+tokens { SIMULTANEOUS, STAFF_TIMES, PART_TEXTS, TUPLET_LOOK, HEAD_STYLE, SIGN_LOOK, MARK_LOOK,
+         TAG_LIST, JOINED, VOICE_TURNS, MEETING, PASSING }
 
 // A .luna file holds music: `music name { ... }` blocks and `score name << ... >>` scores
 MUSIC       : 'music' ;
@@ -23,8 +24,7 @@ fragment LANGUAGE_NAME : '\\language' ( [ \t\r\n]* '"' ~["\\\r\n]* '"' )? ;
 STORE_SHAPE : '\\storePredefinedDiagram' ( [ \t\r\n]* '#default-fret-table' )?
               -> pushMode(STORED_SHAPE_MODE) ;
 
-// melody = { c'4 d' }: from here on \melody is this music. VariableTable.java says what its name
-// can be
+// melody = { c'4 d' }: from here on \melody is this music. VariableTable.java checks its name
 VARIABLE : ANY_NAME [ \t\r\n]* '=' -> pushMode(VALUE_MODE) ;
 // title = "Waltz", or one command up to the end of its line, such as bass = \clef bass;
 // VariablePiece.java reads what is after the =
@@ -50,8 +50,7 @@ UNCLOSED_COMMENT : OPEN_BLOCK '%'* ;  // LunaError.java refuses it
 fragment LINE       : '%' ( ~[{\r\n] ~[\r\n]* )? ;
 fragment OPEN_BLOCK : '%{' ( ~'%' | '%'+ ~[%}] )* ;  // up to its first %}
 
-// Inside { ... } of a music block: notes, absolute octaves (d = D3, d' = D4) unless \relative
-// or \fixed
+// Inside { ... } of music: notes, absolute octaves (d = D3, d' = D4) unless \relative or \fixed
 mode MUSIC_MODE;
 
 RBRACE      : '}' -> popMode ;
@@ -176,11 +175,27 @@ SET_NAME    : '\\set' [ \t\r\n]+
 // \set Timing.beatStructure = 3,2,2: beams go over so many beats from here, up to the next \time;
 // for one staff with Staff, and for one voice without a name
 SET_BEATS   : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beatStructure' ;
+// \set Timing.measurePosition = \musicLength 4*0: a bar starts here, which only checks that one
+// does, like a |; WithoutEffect.java makes one of it
+BAR_START   : '\\set' [ \t\r\n]+ ( ( 'Timing' | 'Score' ) [ \t\r\n]* '.' [ \t\r\n]* )?
+              'measurePosition' [ \t\r\n]* '=' [ \t\r\n]* '\\musicLength' [ \t\r\n]+
+              [0-9]+ '.'* '*0' ;
+// \set Timing.measurePosition = \musicLength 4: a quarter of the bar is over, so a \partial 2. in
+// a 4/4 bar; BarPlace.java reads the older #(ly:make-moment 1/4) too
+BAR_PLACE   : '\\set' [ \t\r\n]+ ( 'Timing' | 'Score' ) [ \t\r\n]* '.' [ \t\r\n]*
+              'measurePosition' [ \t\r\n]* '=' [ \t\r\n]* '\\musicLength' ;
+BAR_MOMENT  : '\\set' [ \t\r\n]+ ( 'Timing' | 'Score' ) [ \t\r\n]* '.' [ \t\r\n]*
+              'measurePosition' [ \t\r\n]* '=' ;
+MOMENT      : '#(' [ \t\r\n]* 'ly:make-moment' [ \t\r\n]+ [0-9]+ [ \t\r\n/]+ [0-9]+
+              [ \t\r\n]* ')' ;
 // \set Timing.beatBase = #1/8: those beats are eighths, whatever the time signature counts
 SET_BEAT_BASE : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beatBase' ;
 BEAT_BASE   : '#' [0-9]+ '/' [0-9]+ ;
-// Older names of it, which LunaError.java refuses
-SET_OLD_BEAT_BASE : '\\set' [ \t\r\n]+ BEAM_OWNER? ( 'baseMoment' | 'beatLength' ) ;
+// Older names of it, which LunaError.java refuses, except for a beat that the time signature has
+// anyway; see WithoutEffect.java
+SET_OLD_BEAT_BASE : '\\set' [ \t\r\n]+ BEAM_OWNER? ( 'baseMoment' | 'beatLength' )
+              ( [ \t\r\n]* '=' [ \t\r\n]* '\\musicLength' [ \t\r\n]+
+              [0-9]+ ( '*' [0-9]+ ( '/' [0-9]+ )? )? )? ;
 // \set Timing.beamExceptions = #'(): also eighths in 4/4 go by the beat, not by half a bar
 SET_ONLY_BY_BEAT : '\\set' [ \t\r\n]+ BEAM_OWNER? 'beamExceptions' ;
 NO_EXCEPTIONS : '#\'()' ;
@@ -210,8 +225,7 @@ CHOIR_STAFF : 'ChoirStaff' ;  // The same, but its barlines leave room for the w
 // \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }: the names of chords over the
 // staff after them, whose chords are played too
 CHORD_NAMES : 'ChordNames' ;
-// \new FretBoards { <c e g c' e'>1 }: small grids that show where the fingers go, which are only
-// drawn
+// \new FretBoards { <c e g c' e'>1 }: small grids of where the fingers go, only drawn
 FRET_BOARDS : 'FretBoards' ;
 CHORD_MODE  : '\\chordmode' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
 // \germanChords, in one of them: from here on B is H, and B flat is B; others have other names
@@ -270,7 +284,13 @@ CURVE_STYLE : ( '\\once' [ \t\r\n]* )? '\\' ( 'slur' | 'tie' | 'phrasingSlur' )
 // Whether each \< from here on is drawn as a wedge or written as cresc., and each \> as one of its
 // words; a \cresc, \decresc or \dim is always written
 HAIRPIN_STYLE : '\\' ( 'crescTextCresc' | 'crescHairpin' | 'dimTextDecresc' | 'dimTextDecr'
-              | 'dimTextDim' | 'dimHairpin' ) ;
+              | 'dimTextDim' | 'dimHairpin' )
+              | '\\set' [ \t\r\n]+ SWITCH_OWNER? ( 'crescendoSpanner' | 'decrescendoSpanner' )
+              [ \t\r\n]* '=' [ \t\r\n]* '#'? '\'' ( 'text' | 'hairpin' )
+              | '\\unset' [ \t\r\n]+ SWITCH_OWNER? ( 'crescendo' | 'decrescendo' )
+              ( 'Spanner' | 'Text' ) ;
+// \set crescendoText = "molto": the word that each \< is written as, when it is not a wedge
+HAIRPIN_TEXT : '\\set' [ \t\r\n]+ SWITCH_OWNER? ( 'crescendoText' | 'decrescendoText' ) ;
 // From \autoBeamOff on only [ and ] make beams, as in songs, where each syllable has its own flag
 AUTO_BEAM   : '\\autoBeam' ( 'Off' | 'On' ) ;
 // How each \arpeggio from here on is drawn: with an arrow, or as a bracket or parenthesis instead
@@ -283,11 +303,10 @@ ARPEGGIO_SHAPE : '\\arpeggio' ( 'ArrowUp' | 'ArrowDown' | 'Bracket' | 'Parenthes
 HEAD_SHAPE  : '\\' ( 'xNotes' | 'deadNotes' | 'harmonics' | 'improvisation' ) ( 'On' | 'Off' )
             | '\\' ( 'aikenHeads' | 'sacredHarpHeads' ) 'Minor'?
             | '\\unset' [ \t\r\n]+ 'shapeNoteStyles' ;
-// \xNote c4 is an x for one note, chord or { }, and in <\xNote c e>4 for one note of a chord;
-// \deadNote is the same
+// \xNote c4 is an x for a note, chord or { }, in <\xNote c e>4 for one note; so is \deadNote
 CROSS       : '\\xNote' | '\\deadNote' ;
-// \hide c4 has an empty place for its head, but its stem and all else, and in <\hide c e>4 only one
-// note of a chord has that
+// \hide c4 has an empty place for its head, but keeps its stem and all else, and in <\hide c e>4
+// only one note of a chord has that
 HIDE_HEAD   : '\\hide' ;
 // From \tiny on notes and rests and their signs are smaller, up to a \normalsize; after a \once
 // only at the next note or rest
@@ -338,8 +357,7 @@ DEFAULT_TIMES : '\\defaultTimeSignature' ;
 // it gets a clear error
 ACCIDENTAL_STYLE : '\\accidentalStyle' [ \t\r\n]+ ( [a-zA-Z.-]+ | '"' [a-zA-Z.-]+ '"' ) ;
 TUPLET      : '\\tuplet' ;
-// From \tupletSpan 4 on each \tuplet starts a new one after every quarter, up to a
-// \tupletSpan \default
+// After \tupletSpan 4 each \tuplet starts anew every quarter, up to a \tupletSpan \default
 TUPLET_SPAN : '\\tupletSpan' ;
 // \scaleDurations 2/3 { c4 d }: each lasts two thirds of what is written, with no sign of a tuplet
 SCALED      : '\\scaleDurations' ;
@@ -461,6 +479,11 @@ LINE_WORDS  : '\\tweak' [ \t\r\n]+ 'bound-details.left.text' ;
 // c4-\tweak X-offset #-2 \mf: the dynamic starts two spaces to the left of its note
 DYNAMIC_START : '\\tweak' [ \t\r\n]+ ( 'DynamicText.' )? 'X-offset' [ \t\r\n]*
               '#'? [+\-]? ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) ;
+// c4-\tweak padding #2 ^"a": how one sign looks; SignTweak.java gives it to the sign after it
+SIGN_TWEAK  : '\\tweak' [ \t\r\n]+ ( [a-zA-Z]+ '.' )?
+              ( 'extra-offset' | 'padding' | 'font-size' | 'self-alignment-X' ) [ \t\r\n]*
+              ( '#'? [+\-]? ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) | '#' [a-zA-Z]+
+              | '#\'(' ~[(){}"%]* ')' ) ;
 TWEAK       : '\\tweak' ( [ \t\r\n]+ [a-zA-Z.\-]+ )? ;  // any other one gets a clear error
 LINE_START  : '\\startTextSpan' ;
 LINE_END    : '\\stopTextSpan' ;
@@ -472,9 +495,12 @@ TREMOLO     : ':' ;  // c4:16 is struck again and again, as four sixteenths
 PEDAL_DOWN  : '\\' ( 'sustainOn' | 'sostenutoOn' | 'unaCorda' ) ;
 PEDAL_UP    : '\\' ( 'sustainOff' | 'sostenutoOff' | 'treCorde' ) ;
 // c4\< d e\! gets louder from c to e, and \> softer; c4\cr d e\endcr says the same
-CRESCENDO   : '\\<' | '\\cr' ;
-DECRESCENDO : '\\>' | '\\decr' ;
-HAIRPIN_END : '\\!' | '\\end' ( 'cr' | 'decr' | 'cresc' | 'decresc' | 'dim' ) ;
+CRESCENDO   : LOUDER ;
+DECRESCENDO : SOFTER ;
+HAIRPIN_END : END_OF_HAIRPIN ;
+fragment LOUDER : '\\<' | '\\cr' ;
+fragment SOFTER : '\\>' | '\\decr' ;
+fragment END_OF_HAIRPIN : '\\!' | '\\end' ( 'cr' | 'decr' | 'cresc' | 'decresc' | 'dim' ) ;
 // c4\cresc d e\! is the same as c4\< d e\!, but with cresc. written under it
 HAIRPIN_WORD : '\\' ( 'cresc' | 'decresc' | 'dim' ) ;
 // c4\melisma d e\melismaEnd f: one syllable is sung to the first three notes
@@ -482,9 +508,11 @@ MELISMA_START : '\\melisma' ;
 MELISMA_END   : '\\melismaEnd' ;
 NO_BEAM     : '\\noBeam' ;  // c8\noBeam keeps its flag
 // c4\p is soft from there on, and in c4\sfz only the c is suddenly loud
-DYNAMIC     : '\\' ( 'ppppp' | 'pppp' | 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
+DYNAMIC     : LOUDNESS ;
+fragment LOUDNESS :
+              '\\' ( 'ppppp' | 'pppp' | 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
             | 'ffff' | 'fffff' | 'sf' | 'sff' | 'sfz' | 'fz' | 'rfz' | 'fp' | 'sfp' | 'sp'
-            | 'spp' | 'n' ) ;  // \n is nothing: hardly to be heard
+            | 'spp' | 'n' ) ;  // \n is niente: barely to be heard
 BREVE       : '\\breve' ;  // c\breve lasts as long as two whole notes
 LONGA       : '\\longa' ;  // and c\longa as long as four
 NUMBER      : [0-9]+ ;  // a duration (1 2 4 to 256), a repeat count, or beats a minute
@@ -500,8 +528,7 @@ TENUTO        : [-^_] '-' | '\\tenuto' ;
 PORTATO       : [-^_] '_' | '\\portato' ;
 ACCENT        : [-^_] '>' | '\\accent' ;
 MARCATO       : [-^_] '^' | '\\marcato' ;
-// c4\fermata is held for as long as the musicians like, c4\shortfermata not so long, and the others
-// even longer
+// c4\fermata is held for as long as the musicians like, c4\shortfermata less, the others longer
 FERMATA       : '\\' ( 'fermata' | 'veryshortfermata' | 'shortfermata' | 'longfermata'
               | 'verylongfermata' | 'henzeshortfermata' | 'henzelongfermata' ) ;
 // c4\downbow: string players start this note at the hand's end of the bow, and \upbow at the tip
@@ -532,8 +559,8 @@ PLUCK         : [-^_]? '\\rightHandFinger' [ \t\r\n]* '#'? [0-9]+ ;
 // c4^\markup \italic "dolce" has a style, and in c4^\markup { più \dynamic f } each part has its
 // own; the commands go up to the first words, sign or brace
 MARKUP      : '\\markup' -> pushMode(MARKUP_HEAD_MODE) ;
-// \parenthesize c4, for a note that may be left out or is hardly heard
 PITCHED_TRILL : '\\pitchedTrill' ;  // \pitchedTrill c4\startTrillSpan es d\stopTrillSpan
+// \parenthesize c4, for a note that may be left out or is hardly heard
 PARENTHESIZE  : '\\parenthesize' ;
 // \melody or \slow_part: the notes of music melody { ... } or slow_part = { ... }, defined before
 // it; LunaError.java refuses a name without such music
@@ -567,8 +594,9 @@ FIELD_MARKUP    : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 FIELD_OVERRIDE  : '\\override' ;
 // \omit TimeSignature, only in a \with; StaffLook.java refuses the names of other signs
 FIELD_LOOK      : '\\' ( 'omit' | 'hide' ) [ \t\r\n]+ [a-zA-Z.]+ ;
-// \consists Span_arpeggio_engraver; ArpeggioReader.java refuses all others
-FIELD_CONSISTS  : '\\consists' ( [ \t\r\n]+ [a-zA-Z_]+ | [ \t\r\n]* '"' [a-zA-Z_]+ '"' )? ;
+// \consists Span_arpeggio_engraver or \remove System_start_delimiter_engraver; ArpeggioReader.java
+// and GroupSign.java refuse all others
+FIELD_CONSISTS  : '\\' ( 'consists' | 'remove' ) ( [ \t\r\n]+ [a-zA-Z_]+ | [ \t\r\n]* '"' [a-zA-Z_]+ '"' )? ;
 // stringTunings = \stringTuning <c g d' a'>; Tuning.java reads its notes
 OWN_TUNING      : STRING_TUNING ;
 fragment STRING_TUNING : '\\stringTuning' ( [ \t\r\n]* '<' ~[<>{}"%\\]* '>' )? ;
@@ -595,10 +623,12 @@ LYRICS_HASH_STRING : HASH_STRING -> type(HASH_STRING) ;
 LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STRING) ;
 // \set stanza = "1.": the number of a verse, in front of the syllable after it
 VERSE_NUMBER    : '\\set' [ \t\r\n]+ 'stanza' [ \t\r\n]* '=' ;
-// \once \override LyricText.self-alignment-X = #LEFT: this syllable starts where its note does
+// \once \override LyricText.self-alignment-X = #LEFT: this syllable starts where its note does;
+// \override LyricText.font-size = #2: those from here on are larger
 SYLLABLE_PLACE  : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' ) [ \t\r\n]+
                   ( 'Lyrics' [ \t\r\n]* '.' [ \t\r\n]* )? 'LyricText'
-                  ( [ \t\r\n]* '.' [ \t\r\n]* | [ \t\r\n]+ '#\'' ) 'self-alignment-X'
+                  ( [ \t\r\n]* '.' [ \t\r\n]* | [ \t\r\n]+ '#\'' )
+                  ( 'self-alignment-X' | 'font-size' )
                   ( [ \t\r\n]* '=' [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]+ )? ;
 LYRICS_MARKUP   : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 // la4 | lo4: a bar must start here; la| is a syllable
@@ -611,6 +641,13 @@ SYLLABLE_LENGTH : ( [0-9]+ | '\\breve' | '\\longa' ) '.'*
                   ( [ \t\r\n]* '*' [ \t\r\n]* [0-9]+ ( '/' [0-9]+ )? )? ;
 // \repeat unfold 2 { la lo } is la lo la lo
 LYRICS_REPEAT   : '\\repeat' [ \t\r\n]+ ( 'unfold' | '"unfold"' ) [ \t\r\n]+ [0-9]+ ;
+// \tag "part" la, or \keepWithTag #'part { la } around such ones, with one name or more of them
+LYRICS_TAG      : '\\' ( 'tag' | 'keepWithTag' | 'removeWithTag' ) [ \t\r\n]* LYRICS_TAG_NAMES ;
+fragment LYRICS_TAG_NAMES
+                : '#'? LYRICS_TAG_NAME ( [ \t\r\n]* ',' [ \t\r\n]* '#'? LYRICS_TAG_NAME )*
+                | '#\'' ANY_NAME
+                | '#\'(' [ \t\r\n]* ANY_NAME ( [ \t\r\n]+ ANY_NAME )* [ \t\r\n]* ')' ;
+fragment LYRICS_TAG_NAME : '"' ~["\\\r\n]* '"' ;
 // { la } and \lyricmode { la } are the same among syllables
 LYRICS_LBRACE   : ( '\\lyricmode' [ \t\r\n]* )? '{' -> pushMode(LYRICS_MODE) ;
 // \words, which VariableTable.java makes a MUSIC_NAME; LunaError.java refuses any other command
@@ -697,6 +734,11 @@ CHORD_KIND      : ':' [a-z0-9.+\-]* ;
 CHORD_REMOVED   : '^' [a-z0-9.+\-]* ;
 // /e has E in the bass, and /+e adds it under the chord
 CHORD_BASS      : '/' '+'? NAME_OF_NOTE ;
+// c1:7\p and c1\< g\!: how loud a chord in a staff is
+CHORD_LOUDNESS  : LOUDNESS -> type(DYNAMIC) ;
+CHORD_LOUDER    : LOUDER -> type(CRESCENDO) ;
+CHORD_SOFTER    : SOFTER -> type(DECRESCENDO) ;
+CHORD_HAIRPIN_END : END_OF_HAIRPIN -> type(HAIRPIN_END) ;
 // Anything else; LunaError.java refuses it
 CHORD_OTHER     : '\\' [a-zA-Z]* | ~[ \t\r\n}%] ;
 CHORD_WS        : [ \t\r\n]+ -> skip ;

@@ -29,7 +29,6 @@ final class LyricsReader {
   /**
    * Adds the syllables of each verse to the events that they are sung to
    *
-   * @param index the place of the staff
    * @param lines each \new Lyrics for this staff, those over it first
    * @param all the events of every staff, for lyrics that a voice of another one sings
    * @param severalVoices for each staff, whether it has more than one voice
@@ -149,7 +148,7 @@ final class LyricsReader {
       SyllableList.checkSkip(syllable);
       if (!Tree.has(syllable.SYLLABLE_SKIP())) {
         syllables.checkLength(syllable);
-        length = Optional.of(SyllableList.length(syllable, length));
+        length = Optional.of(syllables.lengthAfter(syllable, length));
       }
       if (position >= total) {
         throw CompileError.at(
@@ -171,7 +170,7 @@ final class LyricsReader {
       }
       lineAfter = Optional.empty();
       if (!isAfterSkip) {
-        Syllable sung = new Syllable(verse, parts(syllable));
+        Syllable sung = new Syllable(verse, parts(syllable, side.size.style()));
         side.addTo(sung);
         event.syllables.add(sung);
         last = Optional.of(sung);
@@ -367,7 +366,7 @@ final class LyricsReader {
         continue;
       }
       hyphen = Optional.empty();
-      last = Optional.of(new Syllable(verse, parts(syllable)));
+      last = Optional.of(new Syllable(verse, parts(syllable, side.size.style())));
       side.addTo(last.get());
       side.endOnce(syllable);
       syllables.add(last);
@@ -424,15 +423,15 @@ final class LyricsReader {
   }
 
   /** "a_b" is a b, quotes keep what is between them, and a \markup may have styles */
-  private static List<TextPart> parts(LunaParser.SyllableContext syllable) {
+  private static List<TextPart> parts(LunaParser.SyllableContext syllable, TextStyle style) {
     if (Tree.has(syllable.markup())) {
-      return MarkupReader.parts(syllable.markup(), new TextStyle());
+      return MarkupReader.parts(syllable.markup(), style);
     }
     if (Tree.has(syllable.STRING())) {
-      return MarkupReader.plain(syllable.STRING().getSymbol(), new TextStyle());
+      return MarkupReader.plain(syllable.STRING().getSymbol(), style);
     }
     List<TextPart> parts = new ArrayList<TextPart>();
-    parts.add(new TextStyle().part(syllable.SYLLABLE().getText().replace('_', ' ')));
+    parts.add(style.part(syllable.SYLLABLE().getText().replace('_', ' ')));
     return parts;
   }
 }

@@ -93,6 +93,9 @@ final class CommandAlias {
       }
     }
     HashValue.replaceAll(tokens);
+    ChordBeam.moveAll(tokens);
+    WithoutEffect.replaceAll(tokens);
+    SignTweak.joinAll(tokens);
     SidedSign.joinAll(tokens);
   }
 
@@ -253,8 +256,20 @@ final class CommandAlias {
     token.setText(text);
   }
 
+  /** \override NoteColumn.horizontal-shift = #1 is \shiftOn; there are only three such places */
+  private static Optional<String> shift(Optional<String> value) {
+    List<String> names = Arrays.asList("\\shiftOff", "\\shiftOn", "\\shiftOnn", "\\shiftOnnn");
+    String number = value.orElse("").replaceAll("[#\\s]", "");
+    return number.matches("[0-3]")
+        ? Optional.of(names.get(Integer.parseInt(number)))
+        : Optional.<String>empty();
+  }
+
   /** The short command for this value, or for a \revert without one; empty where there is none */
   private static Optional<String> command(String sign, String property, Optional<String> value) {
+    if (sign.equals("NoteColumn") && property.equals("horizontal-shift")) {
+      return shift(value);
+    }
     boolean isTime = sign.equals("Timing.TimeSignature") || sign.equals("Score.TimeSignature");
     if (property.equals("direction") && SIDES.containsKey(sign)) {
       Optional<String> side = side(value);

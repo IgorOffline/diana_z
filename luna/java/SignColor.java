@@ -118,6 +118,11 @@ final class SignColor {
     DirectionRule.checkOmissions(others, grace);
   }
 
+  /** Whether it is a \tweak Slur.positions, without its value */
+  static boolean isCurvePlace(Token token) {
+    return token.getType() == LunaLexer.TWEAK && CURVE_PLACE.matcher(token.getText()).matches();
+  }
+
   /** Stops at an \override, \revert or \tweak that is not for the color of a sign of a voice */
   static void check(Token token) {
     if (token.getType() == LunaLexer.OVERRIDE) {
@@ -137,7 +142,7 @@ final class SignColor {
           token,
           "a \\tweak is only for the color of a note, chord or rest, as in \\tweak color \"red\""
               + " c4, or for words with a line, as in d4\\tweak bound-details.left.text \"rit.\""
-              + " \\startTextSpan");
+              + " \\startTextSpan, or for where a sign is, as in c4-\\tweak padding #2 ^\"a\"");
     }
     if (token.getType() == LunaLexer.TWEAK_COLOR) {
       ColorName.rust(token);
@@ -197,7 +202,9 @@ final class SignColor {
             + " \\override TextScript.extra-offset = #'(1 . -0.5), the line after words, as in"
             + " \\override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
             + " DynamicLineSpanner.padding, Hairpin.minimum-length, Stem.length-fraction,"
-            + " Fingering.padding, Script.script-priority,"
+            + " Fingering.padding, Fingering.font-size, DynamicText.self-alignment-X,"
+            + " DynamicText.X-offset, Script.script-priority,"
+            + " Script.avoid-slur,"
             + " Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
             + " TrillSpanner.bound-details.right.padding,"
             + " Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"

@@ -109,11 +109,27 @@ final class ContextCheck {
     return -1;
   }
 
+  /**
+   * Whether a \context of the first type goes on with one of the other: a \context Staff does so
+   * with any staff, but a \context RhythmicStaff only with a RhythmicStaff
+   */
+  private static boolean canBe(int type, int other) {
+    boolean isSpecial =
+        type == LunaLexer.RHYTHMIC_STAFF
+            || type == LunaLexer.DRUM_STAFF
+            || type == LunaLexer.TAB_STAFF
+            || type == LunaLexer.DRUM_VOICE
+            || type == LunaLexer.TAB_VOICE;
+    return !isSpecial || type == other || type == LunaLexer.DRUM_STAFF && other == LunaLexer.DRUMS;
+  }
+
   private void checkIsNew(Token token, int kind, String name) {
     Optional<Token> found = Optional.empty();
     for (int i = 0; i < starts.get(kind).size(); i++) {
-      if (name.isEmpty() || names.get(kind).get(i).equals(name)) {
-        found = Optional.of(starts.get(kind).get(i));
+      Token start = starts.get(kind).get(i);
+      boolean isSameName = name.isEmpty() || names.get(kind).get(i).equals(name);
+      if (isSameName && canBe(token.getType(), start.getType())) {
+        found = Optional.of(start);
       }
     }
     if (!found.isPresent()) {

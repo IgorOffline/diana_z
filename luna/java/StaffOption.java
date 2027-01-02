@@ -35,7 +35,6 @@ final class StaffOption {
         || SignLook.canBeForStaff(name);
   }
 
-  /** Whether this is a \RemoveEmptyStaves or \RemoveAllEmptyStaves */
   static boolean isWhenEmpty(LunaParser.FieldContext field) {
     String name = field.name.getText();
     return name.equals(REMOVE_EMPTY) || name.equals(REMOVE_ALL_EMPTY);
@@ -92,7 +91,7 @@ final class StaffOption {
   /** Whether a # is after the = of this */
   static boolean isName(String name) {
     boolean isOwn = name.equals(DRUM_STYLE) || name.equals(LINE_COUNT);
-    return isOwn || isOfVoices(name) || TabOption.isName(name);
+    return isOwn || isOfVoices(name) || TabOption.isName(name) || GroupSign.isName(name);
   }
 
   /** Only a staff has these, and not a piano or a group */
@@ -177,10 +176,7 @@ final class StaffOption {
     return looks;
   }
 
-  /**
-   * \with { \override StaffSymbol.line-count = #2 } -> 2, and empty without one; refuses it where
-   * the notes have pitches
-   */
+  /** \with { \override StaffSymbol.line-count = #2 } -> 2, or empty; refused with pitches */
   static Optional<Integer> lineCount(LunaParser.StaffContext staff) {
     Optional<LunaParser.FieldContext> found = find(staff, true);
     if (!found.isPresent()) {

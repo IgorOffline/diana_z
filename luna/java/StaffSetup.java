@@ -51,6 +51,9 @@ final class StaffSetup {
 
   boolean isInPiano = false;
 
+  /** Whether all staves of the score are in that piano */
+  boolean isInOnlyPiano = false;
+
   /** The places of all staves that have a name; none in a music block */
   Map<String, Integer> places = new HashMap<String, Integer>();
 

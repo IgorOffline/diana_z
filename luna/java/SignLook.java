@@ -4,6 +4,7 @@ import compiler.CompileError;
 import compiler.Tree;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -39,6 +40,11 @@ final class SignLook {
   private static final String FINGER_PADDING = "Fingering.padding";
   private static final String SCRIPT_PADDING = "Script.padding";
   private static final String SCRIPT_PRIORITY = "Script.script-priority";
+  private static final String SLUR_SIDE = "Script.avoid-slur";
+  private static final String FINGER_SIZE = "Fingering.font-size";
+  private static final String DYNAMIC_ALIGNMENT = "DynamicText." + ALIGNMENT;
+  private static final String DYNAMIC_START = "DynamicText.X-offset";
+  private static final String FONT = "TextScript.font-name";
   private static final String STEM_LENGTH = "Stem.length-fraction";
   private static final String REST_LINE = "Rest.staff-position";
   private static final String TUPLET_TEXT = "TupletNumber.text";
@@ -70,6 +76,10 @@ final class SignLook {
   private static final Pattern PAIR =
       Pattern.compile("#'\\(\\s*" + NUMBER + "\\s+\\.\\s+" + NUMBER + "\\s*\\)");
 
+  /** #LEFT, #-0.5 or the like */
+  private static final Pattern SHARE =
+      Pattern.compile("#(?:(?i:LEFT|CENTER|RIGHT)|" + NUMBER + ")");
+
   /** #2.5, in spaces between staff lines */
   private static final Pattern DISTANCE = Pattern.compile("#" + NUMBER);
 
@@ -87,6 +97,13 @@ final class SignLook {
   private static final double MOST = 1000;
 
   private static final double MOST_PADDING = 100;
+
+  /** Steps of size, six of which make something twice as large */
+  private static final double SMALLEST_SIZE = -20;
+
+  private static final double LARGEST_SIZE = 20;
+
+  private static final double MOST_SHARE = 10;
 
   /** The \override for each property that has one, such as TextScript.extra-offset */
   private final Map<String, Token> always = new TreeMap<String, Token>();
@@ -106,10 +123,26 @@ final class SignLook {
         || canBeForStaff
         || name.equals(STEM_LENGTH)
         || name.equals(REST_LINE)
+        || name.equals(SLUR_SIDE)
+        || name.equals(FINGER_SIZE)
+        || name.equals(DYNAMIC_ALIGNMENT)
+        || name.equals(DYNAMIC_START)
+        || name.equals(FONT)
         || LinePlace.is(name)
         || name.equals(TUPLET_TEXT)
         || name.equals(BAR_REST_LINE)
         || property.equals(OFFSET) && MOVED.contains(sign);
+  }
+
+  /** Whether a \tweak can say this for one sign; a \tweak X-offset is in DynamicStart.java */
+  static boolean canBeTweaked(String sign, String property) {
+    String name = sign + "." + property;
+    return property.equals(OFFSET) && MOVED.contains(sign)
+        || name.equals(PADDING)
+        || name.equals(FINGER_PADDING)
+        || name.equals(SCRIPT_PADDING)
+        || name.equals(FINGER_SIZE)
+        || name.equals(DYNAMIC_ALIGNMENT);
   }
 
   /** Whether it is an \override Staff.Hairpin.minimum-length = #8 or the like */
@@ -209,7 +242,16 @@ final class SignLook {
     addTo(event, all);
   }
 
-  static void addTo(Event event, Map<String, Token> all) {
+  /**
+   * @param changes each \override for the signs of the event; a \tweak in front of one of them
+   *     counts more
+   */
+  static void addTo(Event event, Map<String, Token> changes) {
+    Map<String, Token> all = new TreeMap<String, Token>(changes);
+    for (Token tweak : event.marks.tweaks) {
+      SignTweak.checkSign(event, tweak);
+      all.put(name(tweak), tweak);
+    }
     for (Map.Entry<String, Token> one : all.entrySet()) {
       Token direction = one.getValue();
       if (CurveShape.is(one.getKey())) {
@@ -248,6 +290,19 @@ final class SignLook {
         }
       } else if (one.getKey().endsWith(SCRIPT_PRIORITY)) {
         event.hasScriptsFirst = ScriptOrder.canChange(event.marks);
+      } else if (one.getKey().equals(FINGER_SIZE)) {
+        if (DirectionRule.canHave(event, "Fingering")) {
+          event.fingerSize = Optional.of(hundredths(direction));
+        }
+      } else if (one.getKey().equals(DYNAMIC_ALIGNMENT)) {
+        event.dynamicAlignment = share(direction);
+      } else if (one.getKey().equals(DYNAMIC_START)) {
+        event.dynamicStart = Optional.of(hundredths(direction));
+      } else if (one.getKey().equals(SLUR_SIDE)) {
+        event.hasScriptsOutsideSlurs = DirectionRule.canHave(event, "Script");
+      } else if (one.getKey().equals(FONT)) {
+        // That one has no letters, so the words are as usual
+        continue;
       } else if (one.getKey().endsWith(HAIRPIN_LENGTH)) {
         if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Hairpin")) {
           event.hairpinLength = padding(direction);
@@ -310,6 +365,32 @@ final class SignLook {
     return name.equals(SCRIPT_PADDING) || name.equals(STAFF + SCRIPT_PADDING);
   }
 
+  private static long hundredths(Token direction) {
+    return Math.round(100 * number(DirectionRule.value(direction)));
+  }
+
+  private static double number(String value) {
+    return Double.parseDouble(value.replaceFirst("^#", ""));
+  }
+
+  /** -100 for #LEFT or #-1, 0 for #CENTER and 100 for #RIGHT */
+  private static long share(Token direction) {
+    switch (DirectionRule.value(direction).toUpperCase(Locale.ROOT)) {
+      case "#LEFT":
+        return -100;
+      case "#CENTER":
+        return 0;
+      case "#RIGHT":
+        return 100;
+      default:
+        return hundredths(direction);
+    }
+  }
+
+  private static boolean isBetween(String value, double least, double most) {
+    return DISTANCE.matcher(value).matches() && number(value) >= least && number(value) <= most;
+  }
+
   private static String restLine(Token direction) {
     return DirectionRule.value(direction).replaceFirst("^#\\+?", "");
   }
@@ -339,10 +420,15 @@ final class SignLook {
       if (one.getKey().endsWith(HAIRPIN_LENGTH) || one.getKey().endsWith(ROW_PADDING)) {
         signs.put("Hairpin", one.getValue());
       }
-      if (one.getKey().endsWith(ROW_PADDING)) {
+      if (one.getKey().equals(FINGER_SIZE)) {
+        signs.put("Fingering", one.getValue());
+      }
+      boolean isForDynamic =
+          one.getKey().equals(DYNAMIC_ALIGNMENT) || one.getKey().equals(DYNAMIC_START);
+      if (isForDynamic || one.getKey().endsWith(ROW_PADDING)) {
         signs.put("DynamicText", one.getValue());
       }
-      if (one.getKey().endsWith(SCRIPT_PRIORITY)) {
+      if (one.getKey().endsWith(SCRIPT_PRIORITY) || one.getKey().equals(SLUR_SIDE)) {
         signs.put("Script", one.getValue());
       }
     }
@@ -436,6 +522,18 @@ final class SignLook {
               + " bow stroke next to the note, before its fingers: write \\override"
               + " Script.script-priority = #-100");
     }
+    if (name.equals(SLUR_SIDE) && !value.equals("#'outside")) {
+      throw CompileError.at(
+          token,
+          "signs such as a staccato or a fermata can only be put beyond the slurs, as in"
+              + " \\override Script.avoid-slur = #'outside");
+    }
+    if (name.equals(FONT) && !value.matches("#?\"Emmentaler\"")) {
+      throw CompileError.at(
+          token,
+          "there is only one font for words: leave this out, or write \\markup \\finger for the"
+              + " numbers of fingers, as in c''4^\\markup \\finger \"3-4\"");
+    }
     if (name.endsWith(ROW_PADDING) && !isDistance(value)) {
       throw CompileError.at(
           token,
@@ -476,6 +574,30 @@ final class SignLook {
               + " #begin-of-line-invisible, or at both with #all-visible, as in \\override "
               + name
               + " = #begin-of-line-invisible");
+    }
+    if (name.equals(FINGER_SIZE) && !isBetween(value, SMALLEST_SIZE, LARGEST_SIZE)) {
+      throw CompileError.at(
+          token,
+          "the font-size of fingers is -5 as usual, and six steps more make them twice as large, as"
+              + " in \\override Fingering.font-size = #1: write a number from -20 to 20");
+    }
+    if (name.equals(DYNAMIC_START) && !isBetween(value, -MOST_PADDING, MOST_PADDING)) {
+      throw CompileError.at(
+          token,
+          "a dynamic starts at most 100 spaces between staff lines away from its note, as in"
+              + " \\override DynamicText.X-offset = #-2");
+    }
+    if (name.equals(DYNAMIC_ALIGNMENT)) {
+      boolean isShare = SHARE.matcher(value).matches();
+      if (!isShare
+          || DISTANCE.matcher(value).matches() && !isBetween(value, -MOST_SHARE, MOST_SHARE)) {
+        throw CompileError.at(
+            token,
+            "a dynamic starts at the middle of its note with #LEFT, ends there with #RIGHT, or has"
+                + " its own middle there with #CENTER, as in \\override"
+                + " DynamicText.self-alignment-X = #LEFT; a number for it is from -10 to 10");
+      }
+      return;
     }
     if (name.endsWith("." + ALIGNMENT) && !isAlignment(value)) {
       throw CompileError.at(

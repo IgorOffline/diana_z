@@ -74,7 +74,7 @@ final class SidedSign {
     if (!type.isPresent() || isTieOrBeam && isNeutral) {
       return Optional.empty();
     }
-    CommonToken both = new CommonToken(side);
+    CommonToken both = SignTweak.like(side, sign);
     both.setType(type.get());
     both.setText(side.getText() + sign.getText());
     both.setStopIndex(sign.getStopIndex());

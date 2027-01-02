@@ -77,6 +77,7 @@ public class RustMusic {
       lines.add("        pianos: Vec::new(),");
     } else {
       imports.add("PianoStaff");
+      imports.add("GroupSign");
       lines.add("        pianos: vec![");
       for (PianoStaff piano : score.pianos) {
         lines.add(
@@ -86,6 +87,8 @@ public class RustMusic {
                 + piano.last
                 + ", name: "
                 + instrumentName(piano.name)
+                + ", sign: GroupSign::"
+                + piano.sign
                 + ", stays_together: "
                 + piano.staysTogether
                 + " },");
@@ -96,6 +99,7 @@ public class RustMusic {
       lines.add("        groups: Vec::new(),");
     } else {
       imports.add("StaffGroup");
+      imports.add("GroupSign");
       lines.add("        groups: vec![");
       for (StaffGroup group : score.groups) {
         lines.add(
@@ -105,6 +109,8 @@ public class RustMusic {
                 + group.last
                 + ", name: "
                 + instrumentName(group.name)
+                + ", sign: GroupSign::"
+                + group.sign
                 + ", joins_barlines: "
                 + group.joinsBarlines
                 + " },");
@@ -354,7 +360,7 @@ public class RustMusic {
   /**
    * .with_tempo(Tempo::new(Length::new(Duration::Quarter, 0), 90)), .with_tempo_words("Allegro"),
    * .with_mark(1), .with_mark_words("Solo"), .with_key(Key { ... }), .with_clef(Clef::BASS),
-   * .with_time(Time { ... }), .with_grace(Grace { ... }), .with_second_voice(vec![ ... ]),
+   * .with_time(Time { ... }), .with_grace(Grace { ... }), .with_voice(vec![ ... ]),
    * .repeat_start(), .repeat_end(2), .ending_start(Ending::new(1, 1, 2)) and .ending_end(), or
    * nothing without them
    */

@@ -110,11 +110,7 @@ final class DirectionRule {
     return lastWord(style).replaceAll("(Half)?(Solid|Dashed|Dotted)$", "");
   }
 
-  /**
-   * Not the same as that of a \slurUp, which holds together with a \slurDashed
-   *
-   * @param curve such as \slur
-   */
+  /** Not the same as that of a \slurUp, which holds together with a \slurDashed */
   static String styleKind(String curve) {
     return curve + " style";
   }
@@ -165,6 +161,12 @@ final class DirectionRule {
     return name.equals("\\voiceThree") || name.equals("\\voiceFour");
   }
 
+  /** Whether it says how the \< or \> after it are written */
+  static boolean isForHairpins(Token direction) {
+    return direction.getType() == LunaLexer.HAIRPIN_STYLE
+        || direction.getType() == LunaLexer.HAIRPIN_TEXT;
+  }
+
   /** \stem for a \stemUp: a later one of the same kind ends it */
   static String kind(Token direction) {
     if (direction.getType() == LunaLexer.ARPEGGIO_SHAPE) {
@@ -201,8 +203,8 @@ final class DirectionRule {
     if (direction.getType() == LunaLexer.CURVE_STYLE) {
       return styleKind(curve(direction));
     }
-    if (direction.getType() == LunaLexer.HAIRPIN_STYLE) {
-      return direction.getText().startsWith("\\cresc") ? "\\< style" : "\\> style";
+    if (isForHairpins(direction)) {
+      return HairpinText.kind(direction);
     }
     int type = direction.getType();
     boolean isSide = type == LunaLexer.DIRECTION || type == LunaLexer.SHIFT;

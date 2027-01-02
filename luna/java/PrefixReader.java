@@ -4,7 +4,6 @@ import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,9 +40,10 @@ final class PrefixReader {
   List<Item> grace(LunaParser.GraceContext ctx) {
     Token kind = ctx.GRACE().getSymbol();
     String name = kind.getText();
-    List<Item> items = graceNotes(kind, ctx.graceNotes());
+    List<Item> all = new ArrayList<Item>();
+    List<Item> items = graceNotes(kind, ctx.graceNotes(), all);
     if (items.isEmpty()) {
-      return items;
+      return all;
     }
     RepeatReader.checkGraceRepeats(items);
     List<Event> notes = new ArrayList<Event>();
@@ -61,12 +61,16 @@ final class PrefixReader {
       }
     }
     Grace grace = new Grace.Builder().notes(notes).isSlashed(isSlashed).isSlurred(hasSlur).build();
-    return Collections.singletonList(
-        Item.grace(new GraceMark(grace, kind, items.get(0).marks.onlySlurStart()), items));
+    all.add(Item.grace(new GraceMark(grace, kind, items.get(0).marks.onlySlurStart()), items));
+    return all;
   }
 
-  /** The notes and chords after a \grace, for example, of which there is at least one */
-  private List<Item> graceNotes(Token kind, LunaParser.GraceNotesContext ctx) {
+  /**
+   * The notes and chords after a \grace, for example, of which there is at least one
+   *
+   * @param before gets each \slurUp or the like that they start with, as it also counts after them
+   */
+  private List<Item> graceNotes(Token kind, LunaParser.GraceNotesContext ctx, List<Item> before) {
     boolean wasInGrace = reader.isInGrace;
     reader.isInGrace = true;
     List<Item> items = new ArrayList<Item>();
@@ -96,11 +100,17 @@ final class PrefixReader {
     if (items.isEmpty()) {
       throw CompileError.at(kind, "this " + kind.getText() + " has no notes in its { }");
     }
-    if (kind.getText().equals("\\grace")) {
-      // Nothing is drawn for the silence that they start with
-      while (!items.isEmpty() && isSkip(items.get(0))) {
-        items.remove(0);
+    // Nothing is drawn for the silence that they start with
+    boolean canSkip = kind.getText().equals("\\grace");
+    boolean isAfter = kind.getText().equals("\\afterGrace");
+    while (!items.isEmpty()) {
+      Item first = items.get(0);
+      if (!isAfter && isCurveSide(first)) {
+        before.add(first);
+      } else if (!canSkip || !isSkip(first)) {
+        break;
       }
+      items.remove(0);
     }
     for (Item item : items) {
       if (!(item.isNote()) || item.tuplet.isPresent()) {
@@ -110,6 +120,12 @@ final class PrefixReader {
     }
     SpanCheck.checkBeams(items);
     return items;
+  }
+
+  /** Whether it is a \slurUp or the like, which grace notes do not set themselves as a \stemUp */
+  private static boolean isCurveSide(Item item) {
+    return item.direction.isPresent()
+        && item.direction.get().getText().matches("\\\\(slur|phrasingSlur|tie)(Up|Down|Neutral)");
   }
 
   private static boolean isSkip(Item item) {
@@ -270,7 +286,7 @@ final class PrefixReader {
       throw CompileError.at(kind, "an \\afterGrace starts with a note or chord, not a rest");
     }
     reader.isInAfterGrace = true;
-    List<Item> items = graceNotes(kind, ctx.graceNotes());
+    List<Item> items = graceNotes(kind, ctx.graceNotes(), new ArrayList<Item>());
     reader.isInAfterGrace = false;
     List<Event> notes = new ArrayList<Event>();
     for (Item item : items) {

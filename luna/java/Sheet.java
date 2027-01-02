@@ -70,7 +70,7 @@ public final class Sheet {
     /** Wave, ArrowUp, ArrowDown, Bracket or Parenthesis for its \arpeggio; empty without one */
     public Optional<String> arpeggio = Optional.empty();
 
-    /** For every staff of the score */
+    /** The new time signature, for every staff of the score */
     public Optional<Time> time = Optional.empty();
 
     /**
@@ -104,10 +104,7 @@ public final class Sheet {
      */
     public Optional<String> instrument = Optional.empty();
 
-    /**
-     * What a written c' sounds like from here on, for the whole staff; empty when it stays as it
-     * was
-     */
+    /** What a written c' sounds like from here on, for the whole staff; empty when it stays */
     public Optional<Pitch> transposition = Optional.empty();
 
     /** How long after its start the bar that it is in ends, by a \partial before it, if any */
@@ -404,8 +401,7 @@ public final class Sheet {
   }
 
   /**
-   * \with { instrumentName = "Violin" shortInstrumentName = "Vln." }; no words for what is not
-   * given
+   * \with { instrumentName = "Violin" shortInstrumentName = "Vln." }; none for what is not given
    */
   public static class InstrumentName {
     public List<TextPart> full = new ArrayList<TextPart>();
@@ -419,7 +415,7 @@ public final class Sheet {
     /** In ticks after the start of the music */
     public final int at;
 
-    /** None where the staff has no name from there on */
+    /** Empty where the staff has no name from there on */
     public final List<TextPart> words;
 
     NameChange(int at, List<TextPart> words) {
@@ -595,21 +591,25 @@ public final class Sheet {
   }
 
   /**
-   * \new PianoStaff << ... >> or \new GrandStaff << ... >>: the places of its top and bottom staff
-   * in the score, from 0
+   * \new PianoStaff << ... >> or \new GrandStaff << ... >>: its outer staves in the score, from 0
    */
   public static class PianoStaff {
     public final int first;
     public final int last;
     public final InstrumentName name;
 
+    /** A diana_music GroupSign, which is in front of its staves */
+    public final String sign;
+
     /** Whether its staves are only left out together, as those of a GrandStaff are not */
     public final boolean staysTogether;
 
-    private PianoStaff(int first, int last, InstrumentName name, boolean staysTogether) {
+    private PianoStaff(
+        int first, int last, InstrumentName name, String sign, boolean staysTogether) {
       this.first = first;
       this.last = last;
       this.name = name;
+      this.sign = sign;
       this.staysTogether = staysTogether;
     }
 
@@ -617,6 +617,7 @@ public final class Sheet {
       private Optional<Integer> first = Optional.empty();
       private Optional<Integer> last = Optional.empty();
       private Optional<InstrumentName> name = Optional.empty();
+      private Optional<String> sign = Optional.empty();
       private Optional<Boolean> staysTogether = Optional.empty();
 
       public Builder first(int first) {
@@ -634,6 +635,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder sign(String sign) {
+        this.sign = Optional.of(sign);
+        return this;
+      }
+
       public Builder staysTogether(boolean staysTogether) {
         this.staysTogether = Optional.of(staysTogether);
         return this;
@@ -643,11 +649,12 @@ public final class Sheet {
         if (!first.isPresent()
             || !last.isPresent()
             || !name.isPresent()
+            || !sign.isPresent()
             || !staysTogether.isPresent()) {
           throw new IllegalStateException(
-              "a PianoStaff needs its first, last, name and staysTogether");
+              "a PianoStaff needs its first, last, name, sign and staysTogether");
         }
-        return new PianoStaff(first.get(), last.get(), name.get(), staysTogether.get());
+        return new PianoStaff(first.get(), last.get(), name.get(), sign.get(), staysTogether.get());
       }
     }
   }
@@ -658,13 +665,18 @@ public final class Sheet {
     public final int last;
     public final InstrumentName name;
 
+    /** A diana_music GroupSign, which is in front of its staves */
+    public final String sign;
+
     /** Whether its barlines go from staff to staff, which those of a ChoirStaff do not */
     public final boolean joinsBarlines;
 
-    private StaffGroup(int first, int last, InstrumentName name, boolean joinsBarlines) {
+    private StaffGroup(
+        int first, int last, InstrumentName name, String sign, boolean joinsBarlines) {
       this.first = first;
       this.last = last;
       this.name = name;
+      this.sign = sign;
       this.joinsBarlines = joinsBarlines;
     }
 
@@ -672,6 +684,7 @@ public final class Sheet {
       private Optional<Integer> first = Optional.empty();
       private Optional<Integer> last = Optional.empty();
       private Optional<InstrumentName> name = Optional.empty();
+      private Optional<String> sign = Optional.empty();
       private Optional<Boolean> joinsBarlines = Optional.empty();
 
       public Builder first(int first) {
@@ -689,6 +702,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder sign(String sign) {
+        this.sign = Optional.of(sign);
+        return this;
+      }
+
       public Builder joinsBarlines(boolean joinsBarlines) {
         this.joinsBarlines = Optional.of(joinsBarlines);
         return this;
@@ -698,11 +716,12 @@ public final class Sheet {
         if (!first.isPresent()
             || !last.isPresent()
             || !name.isPresent()
+            || !sign.isPresent()
             || !joinsBarlines.isPresent()) {
           throw new IllegalStateException(
-              "a StaffGroup needs its first, last, name and joinsBarlines");
+              "a StaffGroup needs its first, last, name, sign and joinsBarlines");
         }
-        return new StaffGroup(first.get(), last.get(), name.get(), joinsBarlines.get());
+        return new StaffGroup(first.get(), last.get(), name.get(), sign.get(), joinsBarlines.get());
       }
     }
   }

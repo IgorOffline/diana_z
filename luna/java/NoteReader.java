@@ -99,7 +99,7 @@ final class NoteReader {
     }
     MarkTokenGroup tokens =
         MarkTokenReader.marksAfterRest(
-            reader.emptyChord.with(ctx.mark().subList(1, ctx.mark().size())));
+            reader.emptyChord.with(ctx.mark().subList(1, ctx.mark().size())), true);
     tokens.start = Optional.of(ctx.start);
     return Item.event(new Rest(length, Optional.of(pitch), MarkReader.marks(tokens)), tokens);
   }
@@ -184,6 +184,7 @@ final class NoteReader {
         }
         harmonics.add(pitches.size());
       }
+      SignTweak.refuseInChord(note);
       checkOnlyOne(note.PARENTHESIZE());
       checkOnlyOne(note.CROSS());
       checkOnlyOne(note.HIDE_HEAD());
@@ -459,7 +460,8 @@ final class NoteReader {
   /** r4 -> a quarter rest; r4\p -> the same, and what follows it is soft */
   Item rest(LunaParser.RestContext ctx) {
     Length length = reader.pitchReader.length(ctx.noteLength(), ctx, ctx.REST().getText());
-    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()));
+    MarkTokenGroup tokens =
+        MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()), true);
     tokens.start = Optional.of(ctx.start);
     return Item.event(new Rest(length, Optional.<Pitch>empty(), MarkReader.marks(tokens)), tokens);
   }
@@ -485,7 +487,7 @@ final class NoteReader {
       throw CompileError.at(
           all.get(0), "an s among grace notes cannot have signs: write them at a note");
     }
-    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(all);
+    MarkTokenGroup marks = MarkTokenReader.marksAfterRest(all, false);
     marks.areTextsItalic = reader.staff.isPresent() && StaffReader.isDynamics(reader.staff.get());
     return marks;
   }
@@ -603,7 +605,8 @@ final class NoteReader {
       }
       reader.isMultiplied = true;
     }
-    MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()));
+    MarkTokenGroup tokens =
+        MarkTokenReader.marksAfterRest(reader.emptyChord.with(ctx.mark()), false);
     tokens.barRest = Optional.of(rest);
     return Item.event(new BarRest(ticks, reader.isCompressed, MarkReader.marks(tokens)), tokens);
   }

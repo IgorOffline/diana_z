@@ -28,7 +28,7 @@ final class VariableTable {
           + " \\lyricmode { la lo }, words, as in title = \"Waltz\" or loud = \\markup \\bold"
           + " \"loud\", or one command, as in low = \\clef bass";
 
-  /** With staves in staves, a short file could soon be too much for the memory */
+  /** With staves in staves, a short file could soon use too much memory */
   private static final int MOST_TOKENS = 1000000;
 
   private static final List<Integer> TOP_LEVEL =
@@ -84,7 +84,7 @@ final class VariableTable {
     tokens.fill();
     List<Token> written = LyricsBrace.writeOut(tokens.getTokens());
     List<Token> placed = LyricsBrace.join(new VariableTable().placeAll(written));
-    placed = VoiceContext.place(placed);
+    placed = VoiceContext.place(StaffTranspose.place(placed));
     CommonTokenStream stream = new CommonTokenStream(new ListTokenSource(placed));
     stream.fill();
     return stream;

@@ -147,7 +147,11 @@ final class RustMark {
     if (event.fingerPadding.isPresent()) {
       rust += ".with_finger_padding(" + event.fingerPadding.get() + ")";
     }
+    if (event.fingerSize.isPresent()) {
+      rust += ".with_finger_size(" + event.fingerSize.get() + ")";
+    }
     rust += event.hasScriptsFirst ? ".with_scripts_first()" : "";
+    rust += event.hasScriptsOutsideSlurs ? ".with_scripts_outside_slurs()" : "";
     if (event.hairpinLength > 0) {
       rust += ".with_hairpin_length(" + event.hairpinLength + ")";
     }
@@ -217,14 +221,22 @@ final class RustMark {
     if (marks.dynamic.isPresent()) {
       writer.imports.add("Dynamic");
       rust += ".with_dynamic(Dynamic::" + marks.dynamic.get() + ")";
-      if (marks.dynamicStart.isPresent()) {
-        rust += ".with_dynamic_start(" + marks.dynamicStart.get() + ")";
+      Optional<Long> start =
+          marks.dynamicStart.isPresent() ? marks.dynamicStart : event.dynamicStart;
+      if (start.isPresent()) {
+        rust += ".with_dynamic_start(" + start.get() + ")";
+      } else if (event.dynamicAlignment != 0) {
+        rust += ".with_dynamic_alignment(" + event.dynamicAlignment + ")";
       }
     }
     Optional<String> hairpinWord = hairpinWord(event);
     if (hairpinWord.isPresent()) {
       writer.imports.add("HairpinWord");
       rust += ".hairpin_word_start(HairpinWord::" + hairpinWord.get() + ")";
+      // A \cresc always has its own word
+      if (marks.hairpin.isPresent() && !hairpinText(event).words().isEmpty()) {
+        rust += ".with_hairpin_text(" + textParts(hairpinText(event).words()) + ")";
+      }
       rust += lineStyle("hairpin", event.hairpinLineStyle);
     } else if (marks.hairpin.isPresent()) {
       writer.imports.add("Hairpin");
@@ -313,8 +325,8 @@ final class RustMark {
   private String later(Event event, LaterMark later) {
     Skip skip = new Skip(later.wait, later.marks);
     skip.size = event.laterSize;
-    skip.louderWord = event.louderWord;
-    skip.softerWord = event.softerWord;
+    skip.louder = event.louder;
+    skip.softer = event.softer;
     DirectionRule.addOmissions(skip, event.laterOmitted, skip.omissions);
     DirectionRule.addOmissions(skip, event.laterHidden, skip.hiddenSigns);
     SignColor.addTo(skip, event.laterColors);
@@ -331,11 +343,15 @@ final class RustMark {
   }
 
   /** The word of a \dim, or of a \> after a \dimTextDim; empty for a wedge or without a hairpin */
-  private static Optional<String> hairpinWord(Event event) {
+  static Optional<String> hairpinWord(Event event) {
     if (!event.marks.hairpin.isPresent()) {
       return event.marks.hairpinWord;
     }
-    return event.marks.hairpin.get().equals("Crescendo") ? event.louderWord : event.softerWord;
+    return hairpinText(event).word();
+  }
+
+  private static HairpinText hairpinText(Event event) {
+    return event.marks.hairpin.get().equals("Crescendo") ? event.louder : event.softer;
   }
 
   /** Where a rehearsal mark is, when that is not over the middle of its barline */
@@ -495,6 +511,7 @@ final class RustMark {
       rust += part.isBold ? ".bold()" : "";
       rust += part.isItalic ? ".italic()" : "";
       rust += part.isDynamic ? ".dynamic()" : "";
+      rust += part.isFinger ? ".finger()" : "";
       rust += part.size == 0 ? "" : ".with_size(" + part.size + ")";
       if (part.color.isPresent()) {
         writer.imports.add("Color");

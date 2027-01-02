@@ -105,6 +105,7 @@ final class MarkReader {
 
   static MarkGroup marks(MarkTokenGroup tokens) {
     MarkGroup marks = new MarkGroup();
+    marks.tweaks.addAll(tokens.tweaks);
     marks.isTied = tokens.tie.isPresent();
     marks.slides = tokens.slide.isPresent();
     marks.bend = !tokens.bend.isPresent() ? 0 : bend(tokens);
@@ -184,7 +185,8 @@ final class MarkReader {
     for (Token technique : tokens.techniques) {
       String name = technique(technique);
       checkSide(technique, name, tokens.side(technique));
-      addSide(marks.sides, "Technique(Technique::" + name + ")", tokens.side(technique));
+      addSide(
+          marks.sides, "Technique(Technique::" + name + ")", side(name, tokens.side(technique)));
       marks.techniques.add(name);
     }
     for (Token articulation : tokens.articulations) {
@@ -197,7 +199,7 @@ final class MarkReader {
 
   /**
    * Adds the signs of the note at this place in a chord to those of the chord, which has each only
-   * once but for the articulations: each of its notes may have those of its own
+   * once, except for the articulations: each of its notes may have those of its own
    */
   static void addNoteSigns(
       MarkTokenGroup tokens, MarkGroup marks, int note, List<LunaParser.NoteSignContext> signs) {
@@ -234,7 +236,7 @@ final class MarkReader {
         tokens.techniques.add(sign);
         String technique = technique(sign);
         checkSide(sign, technique, isAbove);
-        addSide(marks.sides, "Technique(Technique::" + technique + ")", isAbove);
+        addSide(marks.sides, "Technique(Technique::" + technique + ")", side(technique, isAbove));
         marks.noteTechniques.add(new NoteTechnique(note, technique));
         return;
       default:
@@ -451,22 +453,18 @@ final class MarkReader {
     }
   }
 
-  /** The side of some signs says which foot they are for, and one is not on any side */
+  /** Refuses a ^ or _ in front of a \schleifer, which is always in front of its note */
   private static void checkSide(Token token, String name, Optional<Boolean> isAbove) {
     if (isAbove.isPresent() && name.equals("Schleifer")) {
       throw CompileError.at(
           token, "a " + token.getText() + " is always in front of its note: leave out the ^ or _");
     }
+  }
+
+  /** Without any for \lheel and the like: they are on the side of their foot, also after a ^ */
+  private static Optional<Boolean> side(String name, Optional<Boolean> isAbove) {
     boolean isLeft = name.startsWith("Left") && !name.equals("LeftHandPizzicato");
-    if (isAbove.isPresent() && (isLeft || name.startsWith("Right"))) {
-      throw CompileError.at(
-          token,
-          "a "
-              + token.getText()
-              + " is always "
-              + (isLeft ? "under its note, for the left foot" : "over its note, for the right foot")
-              + ": only signs like \\heel can have a ^ or _");
-    }
+    return isLeft || name.startsWith("Right") ? Optional.<Boolean>empty() : isAbove;
   }
 
   /** \prall -> ShortTrill */

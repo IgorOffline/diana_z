@@ -21,18 +21,34 @@ import org.antlr.v4.runtime.Token;
  * and all others are for the chord too
  */
 final class PartChord {
+  private static final String IN_PARTS =
+      "this note has one stem with the note of the other part in its \\partCombine";
+
   private final Item upper;
   private final Item lower;
   private final MarkTokenGroup tokens = new MarkTokenGroup();
 
-  private PartChord(Item upper, Item lower) {
+  /** The start of each message about two signs that do not go together */
+  private final String reason;
+
+  private PartChord(Item upper, Item lower, String reason) {
     this.upper = upper;
     this.lower = lower;
+    this.reason = reason;
+  }
+
+  /** The signs of both, where those that both have are there once; fingers are left out */
+  static MarkTokenGroup marks(Item one, Item other, String reason) {
+    PartChord chord = new PartChord(one, other, reason);
+    chord.checkTuplets();
+    chord.addTokens(one.marks);
+    chord.addTokens(other.marks);
+    return chord.tokens;
   }
 
   /** The first part has the upper note, or they are on the same line or space */
   static Item of(Item first, Item second, Optional<String> words) {
-    return new PartChord(first, second).chord(words);
+    return new PartChord(first, second, IN_PARTS).chord(words);
   }
 
   private Item chord(Optional<String> words) {
@@ -68,8 +84,8 @@ final class PartChord {
       if (mark.isPresent()) {
         throw CompileError.at(
             mark.get(),
-            "this note has one stem with the note of the other part in its \\partCombine, and"
-                + " cannot have a "
+            IN_PARTS
+                + ", and cannot have a "
                 + mark.get().getText()
                 + " there: write the two parts as << { } \\\\ { } >>");
       }
@@ -80,10 +96,7 @@ final class PartChord {
     Length one = upper.event.get().length;
     Length other = lower.event.get().length;
     if (!isSame(one.tuplet, other.tuplet) || !isSame(one.innerTuplet, other.innerTuplet)) {
-      throw CompileError.at(
-          lower.marks.start.get(),
-          "this note has one stem with the note of the other part in its \\partCombine, so both"
-              + " parts need the same tuplets");
+      throw CompileError.at(lower.marks.start.get(), reason + ", so both need the same tuplets");
     }
   }
 
@@ -101,6 +114,7 @@ final class PartChord {
       tokens.start = marks.start;
     }
     tokens.tie = tokens.tie.isPresent() ? tokens.tie : marks.tie;
+    tokens.tweaks.addAll(marks.tweaks);
     tokens.dynamic = one(tokens.dynamic, marks.dynamic);
     tokens.dynamicStart = one(tokens.dynamicStart, marks.dynamicStart);
     tokens.hairpin = one(tokens.hairpin, marks.hairpin);
@@ -126,7 +140,7 @@ final class PartChord {
   }
 
   /** The one that either note has, or that both have */
-  private static Optional<Token> one(Optional<Token> upper, Optional<Token> lower) {
+  private Optional<Token> one(Optional<Token> upper, Optional<Token> lower) {
     if (!upper.isPresent() || !lower.isPresent()) {
       return upper.isPresent() ? upper : lower;
     }
@@ -136,13 +150,10 @@ final class PartChord {
     return upper;
   }
 
-  private static CompileError notBoth(Token lower, String upper) {
+  private CompileError notBoth(Token lower, String upper) {
     return CompileError.at(
         lower,
-        "this note has one stem with the note of the other part in its \\partCombine, which has a "
-            + upper
-            + ": write that one here too, not a "
-            + lower.getText());
+        reason + ", which has a " + upper + ": write that one here too, not a " + lower.getText());
   }
 
   private static void addNew(List<Token> all, List<Token> signs) {
@@ -163,17 +174,12 @@ final class PartChord {
     if (one.isPresent() && other.isPresent() && !one.equals(other)) {
       throw CompileError.at(
           lower.marks.tremolo.orElse(lower.marks.start.get()),
-          "this note has one stem with the note of the other part in its \\partCombine, so both"
-              + " need the same tremolo");
+          IN_PARTS + ", so both need the same tremolo");
     }
     return one.isPresent() ? one : other;
   }
 
-  /**
-   * What only one of the two notes has
-   *
-   * @param place that of the note in the chord
-   */
+  /** What only one of the two notes has, at this place in the chord */
   private static void addOfNote(MarkGroup marks, Item item, int place) {
     MarkGroup own = item.event.get().marks;
     for (Token finger : item.marks.fingers) {
