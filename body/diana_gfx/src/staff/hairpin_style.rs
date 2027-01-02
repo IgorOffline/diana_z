@@ -1,8 +1,16 @@
 //! How a hairpin is drawn: as a wedge, or as a word such as cresc. with a line after it
 
-use diana_music::{Event, Hairpin, HairpinWord, LineStyle};
+use diana_music::{Event, Hairpin, HairpinWord, LineStyle, TextPart};
 
-#[derive(Clone, Copy)]
+/// Words in place of a hairpin
+#[derive(Clone)]
+pub(super) struct WrittenWord {
+    pub(super) word: HairpinWord,
+    /// What is written in place of its letters; empty for those
+    pub(super) text: Vec<TextPart>,
+}
+
+#[derive(Clone)]
 pub(super) enum HairpinStyle {
     Wedge {
         hairpin: Hairpin,
@@ -10,7 +18,7 @@ pub(super) enum HairpinStyle {
         goes_over_barline: bool,
     },
     Word {
-        word: HairpinWord,
+        word: WrittenWord,
         line: LineStyle,
     },
 }
@@ -19,7 +27,10 @@ impl HairpinStyle {
     pub(super) fn of(event: &Event) -> Option<HairpinStyle> {
         match event.hairpin_word() {
             Some(word) => Some(HairpinStyle::Word {
-                word,
+                word: WrittenWord {
+                    word,
+                    text: event.hairpin_text().to_vec(),
+                },
                 line: event.hairpin_line_style(),
             }),
             None => event.hairpin().map(|hairpin| HairpinStyle::Wedge {

@@ -94,16 +94,21 @@ final class BarCheck {
   /**
    * Every |, \break and \pageBreak must come where a bar starts; the first bar starts after the
    * pickup, if any. A \break may also be inside a bar where it has its own barline, such as \bar ""
+   * or the sign of a \repeat volta
    *
    * @param start the position of the first item
    */
   static void checkBars(List<Item> items, BarCounter bars, int start) {
     Set<Integer> barlines = new HashSet<Integer>();
+    Set<Integer> repeats = new HashSet<Integer>();
     int at = start;
     for (Item item : items) {
       at += item.ticks();
       if (item.barline.isPresent()) {
         barlines.add(at);
+      }
+      if (hasRepeatSign(item)) {
+        repeats.add(at);
       }
     }
     int position = start;
@@ -124,7 +129,7 @@ final class BarCheck {
                 + item.lineBreak.get().getText()
                 + " comes after a bar of music, not at the start");
       }
-      boolean isAtOwnBarline = intoBar != 0 && barlines.contains(position);
+      boolean isAtOwnBarline = barlines.contains(position) || repeats.contains(position);
       if (item.lineBreak.isPresent() && intoBar != 0 && !isAfterCadenza && !isAtOwnBarline) {
         throw CompileError.at(
             item.lineBreak.get(),
@@ -137,11 +142,25 @@ final class BarCheck {
     }
   }
 
+  /** Whether the sign of a \repeat volta is here; the last of several endings has none */
+  private static boolean hasRepeatSign(Item item) {
+    Optional<LunaParser.RepeatContext> repeat =
+        item.repeatStart.isPresent() ? item.repeatStart : item.repeatEnd;
+    return repeat.isPresent()
+        && RepeatReader.name(repeat.get()).equals("\\repeat volta")
+        && (item.repeatStart.isPresent() || !RepeatReader.endings(repeat.get()).isPresent());
+  }
+
   /** Refuses a | where no bar starts, in the notes or lyrics, and a wrong \barNumberCheck */
   static void checkBar(Token barCheck, int position, BarCounter bars) {
     if (barCheck.getType() == LunaLexer.NUMBER) {
       checkBarNumber(barCheck, bars.number(position));
       return;
+    }
+    Optional<String> error = WithoutEffect.barStartError(barCheck);
+    boolean isBarStart = bars.intoBar(position) == 0 && !bars.isAfterCadenza(position);
+    if (error.isPresent() && !isBarStart) {
+      throw CompileError.at(barCheck, error.get());
     }
     if (bars.isAfterCadenza(position)) {
       throw CompileError.at(

@@ -96,7 +96,6 @@ final class Item {
   /** The same for its last item */
   Optional<Token> endsAutoChange = Optional.empty();
 
-  /** Whether nothing comes before it in its staff */
   boolean isFirstOfStaff;
 
   Optional<LunaParser.TimeSignatureContext> time = Optional.empty();
@@ -126,7 +125,7 @@ final class Item {
 
   /**
    * Whether it does not stand aside as one of the third or fourth voice, as its voice only became
-   * that one for others inside the staff; its own \shiftOn counts all the same
+   * that one for others inside the staff; its own \shiftOn still counts
    */
   boolean keepsPlace;
 
@@ -166,10 +165,17 @@ final class Item {
   /** The name of its \new Voice when that is inside the music, for a \lyricsto */
   Optional<String> voiceName = Optional.empty();
 
-  /** The \repeat volta that starts here, if any */
+  /** What starts here in another voice, which a \context Voice goes on with; empty without that */
+  Optional<JoinedNotes> joined = Optional.empty();
+
+  /** Another voice that starts here, inside this one; empty without that */
+  Optional<PassingVoice> passing = Optional.empty();
+
+  /** Where its staff or voice waits for what is beside it, see Meeting.java */
+  Optional<Token> meeting = Optional.empty();
+
   Optional<LunaParser.RepeatContext> repeatStart = Optional.empty();
 
-  /** The \repeat volta that ends here, if any */
   Optional<LunaParser.RepeatContext> repeatEnd = Optional.empty();
 
   /** The ending that starts here, and the \alternative it is in, if any */
@@ -182,7 +188,6 @@ final class Item {
   /** Where it is written; empty when it is not all of an event */
   Optional<LunaParser.EventContext> written = Optional.empty();
 
-  /** The \partCombine that starts here, if any */
   Optional<PartPair> partsStart = Optional.empty();
 
   boolean isPartsEnd;
@@ -392,9 +397,21 @@ final class Item {
     return item;
   }
 
+  static Item passing(PassingVoice voice) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.passing = Optional.of(voice);
+    return item;
+  }
+
   static Item voiceNumber(Token number) {
     Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
     item.voiceNumber = Optional.of(number);
+    return item;
+  }
+
+  static Item meeting(Token meeting) {
+    Item item = new Item(Optional.<Event>empty(), new MarkTokenGroup(), Optional.<Token>empty());
+    item.meeting = Optional.of(meeting);
     return item;
   }
 
@@ -522,9 +539,6 @@ final class Item {
     return item;
   }
 
-  /**
-   * @param ticks how long it lasts there
-   */
   Item inTuplet(Token token, Tuplet tuplet, int ticks) {
     return withLength(event.get().length.inTuplet(tuplet).lasting(ticks), Optional.of(token));
   }
@@ -532,6 +546,16 @@ final class Item {
   /** The same in the same tuplet, if any, but with another length */
   Item withLength(Length length) {
     return withLength(length, tuplet);
+  }
+
+  /** The same once more, as another item */
+  Item again() {
+    Item item = withLength(event.get().length);
+    item.joined = joined;
+    item.written = written;
+    item.partVoice = partVoice;
+    item.partWords = partWords;
+    return item;
   }
 
   private Item withLength(Length length, Optional<Token> tuplet) {
@@ -558,6 +582,20 @@ final class Item {
     item.partVoice = Optional.of(voice);
     item.partWords = words;
     return item;
+  }
+
+  /** This event in the place of the one that is here, in the same voice and tuplet */
+  Item withEvent(Event other, MarkTokenGroup marks) {
+    Item item = new Item(Optional.of(other), marks, tuplet);
+    item.isChord = other instanceof Note && ((Note) other).pitches.size() > 1;
+    item.takeVoice(this);
+    return item;
+  }
+
+  /** Makes it a part of the voice that the other one is in */
+  void takeVoice(Item other) {
+    voiceName = other.voiceName;
+    isInOtherVoice = other.isInOtherVoice;
   }
 
   int ticks() {

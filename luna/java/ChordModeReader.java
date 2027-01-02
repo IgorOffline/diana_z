@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import luna.Marking.MarkGroup;
-import luna.Music.Note;
+import luna.Music.Event;
 import luna.Music.Pitch;
 import luna.Music.Rest;
 import luna.Music.Skip;
@@ -58,20 +58,35 @@ final class ChordModeReader {
       }
       ParserRuleContext root = !Tree.has(chord.pitch()) ? chord : chord.pitch();
       Length length = reader.pitchReader.length(chord.length(), root, root.start.getText());
-      MarkTokenGroup tokens = new MarkTokenGroup();
-      tokens.start = Optional.of(chord.start);
-      if (Tree.has(chord.REST())) {
-        items.add(Item.event(new Rest(length, Optional.<Pitch>empty(), new MarkGroup()), tokens));
-      } else if (Tree.has(chord.SKIP_REST())) {
-        items.add(Item.event(new Skip(length, new MarkGroup()), tokens));
+      checkNoSigns(chord.mark());
+      if (!Tree.has(chord.pitch())) {
+        boolean isDrawn = Tree.has(chord.REST());
+        MarkTokenGroup tokens = MarkTokenReader.marksAfterRest(chord.mark(), isDrawn);
+        tokens.start = Optional.of(chord.start);
+        MarkGroup marks = MarkReader.marks(tokens);
+        Event event =
+            isDrawn ? new Rest(length, Optional.<Pitch>empty(), marks) : new Skip(length, marks);
+        items.add(Item.event(event, tokens));
       } else {
-        items.add(chordOf(chord, length, tokens));
+        items.add(chordOf(chord, length));
       }
     }
     return items;
   }
 
-  private Item chordOf(LunaParser.ChordEventContext ctx, Length length, MarkTokenGroup tokens) {
+  /** \chordmode { c1\p } is only for a staff: names and grids have no signs at all */
+  private void checkNoSigns(List<LunaParser.MarkContext> marks) {
+    if (!marks.isEmpty() && (reader.isInChordNames || reader.isInFretBoards)) {
+      throw noSigns(marks.get(0));
+    }
+  }
+
+  private static CompileError noSigns(LunaParser.MarkContext mark) {
+    return CompileError.at(
+        mark, "the names of chords have no signs: write this one at a note of a staff");
+  }
+
+  private Item chordOf(LunaParser.ChordEventContext ctx, Length length) {
     if (reader.turn.isPresent()) {
       throw CompileError.at(
           ctx,
@@ -84,10 +99,12 @@ final class ChordModeReader {
       pitches.add(reader.pitchReader.transposed(pitch, ctx.pitch().NOTE_NAME().getSymbol()));
     }
     reader.lastChord = Optional.of(pitches);
-    reader.lastNotes = Optional.of(pitches);
-    reader.lastChordMarks = new MarkGroup();
-    reader.lastNotesMarks = reader.lastChordMarks;
-    MarkGroup marks = reader.lastChordMarks;
+    Item item = reader.noteReader.note(pitches, length, ctx.mark());
+    item.marks.start = Optional.of(ctx.start);
+    item.isChord = true;
+    MarkGroup marks = item.event.get().marks;
+    reader.lastChordMarks = marks;
+    reader.lastNotesMarks = marks;
     List<Pitch> named = new ArrayList<Pitch>();
     for (Pitch pitch : ChordReader.named(ctx)) {
       named.add(reader.pitchReader.transposed(pitch, ctx.pitch().start));
@@ -97,8 +114,6 @@ final class ChordModeReader {
     if (bass.isPresent()) {
       marks.namedBass = Optional.of(reader.pitchReader.transposed(bass.get(), ctx.pitch().start));
     }
-    Item item = Item.event(new Note(pitches, length, marks), tokens);
-    item.isChord = true;
     return item;
   }
 
@@ -113,8 +128,7 @@ final class ChordModeReader {
     if (isInFretBoards) {
       FretBoardReader.checkMarks(marks);
     } else if (!marks.isEmpty()) {
-      throw CompileError.at(
-          marks.get(0), "the names of chords have no signs: write this one at a note of a staff");
+      throw noSigns(marks.get(0));
     }
     if (Tree.has(event.repeat()) && !Tree.has(event.repeat().UNFOLD())) {
       throw CompileError.at(

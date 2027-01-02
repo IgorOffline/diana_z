@@ -141,7 +141,6 @@ public partial class LunaLineTest : LunaTranslatorTest
         @"c4\sustainOn d <e g>\sustainOff\sustainOn f\sustainOff",
         "C3 Quarter Sustain down, D3 Quarter, <E3 G3> Quarter Sustain up Sustain down,"
             + " F3 Quarter Sustain up")]
-    // In any order, and also on rests
     [TestCase(
         @"r4\p\sustainOn s\sustainOn\sustainOff c2 R1\sustainOff",
         "- Quarter p Sustain down, s Quarter Sustain up Sustain down, C3 Half,"
@@ -191,7 +190,6 @@ public partial class LunaLineTest : LunaTranslatorTest
     [TestCase(@"c4\< d e\!", "C3 Quarter <, D3 Quarter, E3 Quarter !")]
     [TestCase(
         @"c4\p\< d\f\> e\< f\!", "C3 Quarter p <, D3 Quarter f >, E3 Quarter <, F3 Quarter !")]
-    // With the other marks in any order, over chords and rests, and with spaces
     [TestCase(
         @"<c e>4\>~( <c e> r d \! )",
         "<C3 E3> Quarter~( >, <C3 E3> Quarter, - Quarter, D3 Quarter) !")]
@@ -215,7 +213,6 @@ public partial class LunaLineTest : LunaTranslatorTest
         @"1:15: a note has at most one \<, \>, \cresc, \decresc or \dim,"
             + @" and this one has \< already")]
     [TestCase(@"c4\< d\!\!", @"1:19: a note has at most one \!")]
-    // From a rest, to a rest, and in a triplet
     [TestCase(@"r4\p\< c r\!\> r\pp", "- Quarter p <, C3 Quarter, - Quarter ! >, - Quarter pp")]
     [TestCase(@"\tuplet 3/2 { r8\< c r\! }", "- Eighth/3 <, C3 Eighth/3, - Eighth/3! !")]
     [TestCase(
@@ -402,7 +399,7 @@ public partial class LunaLineTest : LunaTranslatorTest
                 + " C3 Eighth/3 (above), D3 Eighth/3 (above), E3 Eighth/3! (above)"),
         // Right before grace notes it is for them too, but only sometimes
         new TestCaseData(@"\stemUp \grace d8 c1", "{D3 Eighth} C3 Whole stem (above)"),
-        new TestCaseData(@"\slurDown \acciaccatura d8 c1", "{/( D3 Eighth} C3 Whole"),
+        new TestCaseData(@"\slurDown \acciaccatura d8 c1", "{/( D3 Eighth slur (below)} C3 Whole"),
         new TestCaseData(@"\slurUp \grace d8 c1", "{D3 Eighth} C3 Whole"),
         new TestCaseData(
             @"c4 \stemDown \grace d8 c2.", "1:14: " + NotBeforeGrace(@"\stemDown", "stems")),
@@ -410,7 +407,9 @@ public partial class LunaLineTest : LunaTranslatorTest
             @"\stemUp c4 \stemNeutral \grace d8 c2.",
             "1:22: " + NotBeforeGrace(@"\stemNeutral", "stems")),
         new TestCaseData(
-            @"c4 \slurUp \acciaccatura d8 c2.", "1:14: " + NotBeforeGrace(@"\slurUp", "slur")),
+            @"c4 \slurUp \acciaccatura d8 c2.", "C3 Quarter, {/( D3 Eighth slur (above)} C3 Half."),
+        new TestCaseData(
+            @"\slurUp c4 \acciaccatura d8 c2.", "C3 Quarter, {/( D3 Eighth} C3 Half."),
         new TestCaseData(
             @"<< { c'2 } \\ { \stemDown \grace d8 c2 } >> r2",
             "1:27: " + NotBeforeGrace(@"\stemDown", "stems")),

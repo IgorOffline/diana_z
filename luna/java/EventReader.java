@@ -42,6 +42,7 @@ final class EventReader {
     }
     if (settings.isDynamics) {
       StaffCheck.hideRests(items);
+      StaffCheck.removeKeys(items);
       StaffCheck.checkDynamics(items);
     }
     if (settings.tuning.isPresent()) {
@@ -90,8 +91,7 @@ final class EventReader {
     int staffAround = staff;
     HandDirection around = HandDirection.ofStaff(settings);
     HandDirection directions = around;
-    // The repeats with signs that are open here, where each one starts, and how many endings each
-    // of them has had
+    // The open repeats with signs, where each starts, and how many endings each has had
     List<LunaParser.RepeatContext> openRepeats = new ArrayList<LunaParser.RepeatContext>();
     List<Integer> repeatPositions = new ArrayList<Integer>();
     List<Integer> endingCounts = new ArrayList<Integer>();
@@ -118,9 +118,10 @@ final class EventReader {
       } else if (item.time.isPresent()) {
         changes.time = Optional.of(SymbolReader.time(item.time.get()));
       } else if (item.pickup.isPresent() && position > 0) {
-        changes.partial = Optional.of(BarReader.length(item.pickup.get()));
+        changes.partial =
+            Optional.of(BarPlace.rest(item.pickup.get(), bars.time(bars.start + position)));
       } else if (item.grace.isPresent()) {
-        directions.checkBefore(item.grace.get());
+        directions.checkBefore();
         changes.grace = Optional.of(directions.withLook(item.grace.get().grace));
         noteGrace(
             position, changes.mark.isPresent() ? lastMark : Optional.<Token>empty(), lastSign);
@@ -238,8 +239,7 @@ final class EventReader {
         changes.takeTimes(item.timeStyle.get());
       } else if (item.accidentalStyle.isPresent()) {
         changes.accidentalStyle =
-            Optional.of(
-                SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
+            Optional.of(SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings));
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
         changes.staffSigns.addAll(item.staffLook.get().changes);
@@ -339,8 +339,6 @@ final class EventReader {
 
   /**
    * The events of a voice next to the first one, or of a part of it, that starts at this position
-   *
-   * @param staff the staff where all voices start
    */
   private List<Event> otherVoice(
       List<Item> items,
@@ -386,8 +384,7 @@ final class EventReader {
         changes.takeTimes(item.timeStyle.get());
       } else if (item.accidentalStyle.isPresent()) {
         changes.accidentalStyle =
-            Optional.of(
-                SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings.isInPiano));
+            Optional.of(SymbolReader.accidentalStyle(item.accidentalStyle.get(), settings));
       } else if (item.staffLook.isPresent()) {
         item.staffLook.get().checkAfter(changes.grace);
         changes.staffSigns.addAll(item.staffLook.get().changes);
@@ -399,7 +396,7 @@ final class EventReader {
         changes.transposition =
             Optional.of(SymbolReader.absolute(item.transposition.get().pitch()));
       } else if (item.grace.isPresent()) {
-        directions.checkBefore(item.grace.get());
+        directions.checkBefore();
         changes.grace = Optional.of(directions.withLook(item.grace.get().grace));
         noteGrace(position, lastMark, lastSign);
       } else if (item.staffChange.isPresent()) {

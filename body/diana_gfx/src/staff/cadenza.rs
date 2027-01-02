@@ -10,11 +10,13 @@ use super::part::all_events;
 
 /// The bars, with those that have a cadenza cut where the cadenza has a barline or a line break,
 /// but at a barline not under a beam or inside a tuplet, and any bar where a line breaks at its own
-/// barline, as after \bar ""; the last one ends with the music when it has one
+/// barline, as after \bar "", or at a repeat sign, both of which are in `ends`; the last one ends
+/// with the music when it has one
 pub(super) fn bar_parts(
     meter: &Meter,
     parts: &[Part],
     barlines: &BTreeMap<u32, Barline>,
+    ends: &BTreeSet<u32>,
     line_breaks: &BTreeSet<u32>,
     music_end: u32,
 ) -> Vec<Bar> {
@@ -29,7 +31,7 @@ pub(super) fn bar_parts(
         }
     }
     for &tick in line_breaks {
-        if barlines.contains_key(&tick) && tick < music_end {
+        if ends.contains(&tick) && tick < music_end {
             cuts.insert(tick);
         }
     }

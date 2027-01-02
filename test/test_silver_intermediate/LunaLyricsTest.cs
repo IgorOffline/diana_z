@@ -14,8 +14,8 @@ public class LunaLyricsTest : LunaTranslatorTest
 
     private const string OnlySyllables =
         @"lyrics have only syllables such as la or \markup \italic la, --, __, _, |, \skip 1,"
-        + @" \repeat unfold 2 { la lo } and \set stanza = ""1."": other commands are not supported"
-        + " there";
+        + @" \repeat unfold 2 { la lo }, \tag ""part"" la, \keepWithTag ""part"" { la } and"
+        + @" \set stanza = ""1."": other commands are not supported there";
 
     private const string NoLength =
         @"a syllable is as long as its note, and has a length only in \new Lyrics \lyricmode { la4"
@@ -125,7 +125,7 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Staff { c4 d e f } \addlyrics { a 3 b }", "1:51: " + NoLength)]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { ""a"" """" }",
-        @"1:53: there are no words between these quotes, as in ""Allegro""")]
+        InC + "C3 Quarter sings 'a', D3 Quarter, E3 Quarter, F3 Quarter")]
     [TestCase(
         @"\new Staff { c4 d e f } \addlyrics { a ""b }",
         @"1:51: these words never end: close them with "" on the same line")]
@@ -422,7 +422,8 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Staff << \new Voice { \voiceOne c1 } \new Voice { \voiceTwo c2 } >>",
         InC + "C3 Whole with {C3 Half, s Half}")]
     [TestCase(
-        @"\new Staff \new Voice = ""a"" { c1 } \new Staff \new Voice = ""a"" { c1 }",
+        @"\new Staff \new Voice = ""a"" { c1 } \new Staff \new Voice = ""a"" { c1 }"
+            + @" \new Lyrics \lyricsto ""a"" { la }",
         @"1:71: the voice on line 1 is ""a"" already: each needs a name of its own")]
     [TestCase(
         @"\new Staff \new Voice = 1 { c1 }",
@@ -451,7 +452,7 @@ public class LunaLyricsTest : LunaTranslatorTest
     private const string Second = @" \new Voice { \voiceTwo c4 c } >> \oneVoice";
 
     // In << { } \new Voice { } >> \oneVoice the voice from before goes on in the first braces: it
-    // has the same lyrics, ties and slurs, but for the stems its \stemDown ends there
+    // has the same lyrics, ties and slurs, but its \stemDown ends there for the stems
     [TestCase(
         @"\new Staff { c4 d << { \voiceOne e f }" + Second + @" g1 } \addlyrics { a b c d e }",
         InC + "C3 Quarter sings 'a', D3 Quarter sings 'b',"
@@ -477,8 +478,8 @@ public class LunaLyricsTest : LunaTranslatorTest
             + " G3 Whole sings 'b'")]
     [TestCase(
         @"\new Staff { c2 << { \voiceOne e4 f } \new Voice { \voiceTwo c c } >> g1 }",
-        @"1:79: write \oneVoice after this >>, as the voice in the first { } goes on: <<"
-            + @" { \voiceOne c''4 } \new Voice { \voiceTwo e'4 } >> \oneVoice")]
+        InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter,"
+            + " G3 Whole voice (above)")]
     [TestCase(
         @"\new Staff { c2 << { e4 f } \\ { c c } >> \oneVoice g1 }",
         InC + "C3 Half, E3 Quarter with {C3 Quarter, C3 Quarter}, F3 Quarter, G3 Whole")]

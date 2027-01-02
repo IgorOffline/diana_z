@@ -30,6 +30,12 @@ final class VoiceContext {
 
   static List<Token> place(List<Token> tokens) {
     VoiceContext words = new VoiceContext(tokens);
+    new ScoreTime(words).place();
+    new DynamicsAbove(words).place();
+    new PianoInstrument(words).place();
+    new FirstStaffSetting(words).place();
+    new StaffAgain(words).place();
+    new StaffTurns(words).place();
     new VoiceLyrics(words).place();
     new VoiceGoesOn(words).place();
     new ContextAgain(words).place();
@@ -37,9 +43,13 @@ final class VoiceContext {
     for (int i = 0; i < words.all.size(); i++) {
       words.putFirst(i);
     }
+    new JoinedVoice(words).place();
     words.takeUnnamed();
     words.takeInner();
     words.joinNext();
+    new InnerVoiceAgain(words).place();
+    new VoiceInside(words).place();
+    new VoiceTurns(words).place();
     words.addStaves();
     return words.all;
   }
@@ -87,6 +97,11 @@ final class VoiceContext {
         && VOICES.contains(all.get(place + 1).getType());
   }
 
+  /** Whether a { or << or the like is here, which ends later */
+  boolean isOpen(int place) {
+    return TokenCheck.depthChange(all.get(place)) > 0;
+  }
+
   boolean isContext(int place) {
     return isVoice(place) && all.get(place).getType() == LunaLexer.CONTEXT;
   }
@@ -128,6 +143,31 @@ final class VoiceContext {
       }
     }
     return place;
+  }
+
+  /**
+   * The place after all that a \new Voice or \new Staff has after its name: its braces, with a
+   * \repeat unfold 2 or the like before them, or the name of its music; the end without any
+   */
+  int afterBody(int start) {
+    for (int i = start; i < all.size(); i++) {
+      if (all.get(i).getType() == LunaLexer.MUSIC_NAME) {
+        return i + 1;
+      }
+      int change = TokenCheck.depthChange(all.get(i));
+      if (change != 0) {
+        return change > 0 ? afterMusic(i) : i;
+      }
+    }
+    return all.size();
+  }
+
+  /** What is between the { } here, or all of music that has something else around it */
+  List<Token> inBraces(int start, int end) {
+    boolean isPlain =
+        all.get(start).getType() == LunaLexer.MUSIC_LBRACE && afterMusic(start) == end;
+    return new ArrayList<Token>(
+        isPlain ? all.subList(start + 1, end - 1) : all.subList(start, end));
   }
 
   /**
@@ -312,7 +352,6 @@ final class VoiceContext {
     return isStart ? all.get(last).getType() : 0;
   }
 
-  /** A token with this type and text in the place of another */
   static Token as(Token place, int type, String text) {
     CommonToken token = new CommonToken(place);
     token.setType(type);

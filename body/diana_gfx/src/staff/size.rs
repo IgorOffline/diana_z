@@ -4,6 +4,8 @@ use diana_music::{AgainSign, Event};
 
 /// How many steps of size make something twice as large
 const STEPS_TO_DOUBLE: f32 = 6.0;
+/// The size of a finger over a note, in hundredths of a step
+const USUAL_FINGER: i32 = -500;
 
 /// How large the heads or the rest of this event and its signs are, where 1 is as large as others
 pub(super) fn scale_of(event: &Event) -> f32 {
@@ -15,6 +17,14 @@ pub(super) fn scale(size: i8) -> f32 {
         return 1.0;
     }
     (f32::from(size) / STEPS_TO_DOUBLE).exp2()
+}
+
+/// How large the fingers of this event are next to its other signs
+pub(super) fn finger_scale(event: &Event) -> f32 {
+    match event.finger_size() {
+        Some(size) => ((size - USUAL_FINGER) as f32 / 100.0 / STEPS_TO_DOUBLE).exp2(),
+        None => 1.0,
+    }
 }
 
 /// The same for a rest or a sign in place of one: slashes are always as large as others

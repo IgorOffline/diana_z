@@ -1,7 +1,6 @@
 package luna;
 
 import compiler.CompileError;
-import compiler.Tree;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -44,13 +43,10 @@ final class BarReader {
     }
   }
 
-  /**
-   * Every \partial after the start of the music, by how many ticks after it is; all staves share
-   * them
-   */
-  static TreeMap<Integer, LunaParser.PickupContext> partials(List<List<Item>> music) {
-    TreeMap<Integer, LunaParser.PickupContext> partials =
-        new TreeMap<Integer, LunaParser.PickupContext>();
+  /** Every \partial after the start of the music, by its ticks after it; all staves share them */
+  static TreeMap<Integer, Length> partials(
+      List<List<Item>> music, TreeMap<Integer, LunaParser.TimeSignatureContext> times) {
+    TreeMap<Integer, Length> partials = new TreeMap<Integer, Length>();
     for (List<Item> staff : music) {
       int position = 0;
       for (Item item : staff) {
@@ -58,26 +54,16 @@ final class BarReader {
         if (!item.pickup.isPresent() || position == 0) {
           continue;
         }
+        Length partial = BarPlace.rest(item.pickup.get(), BarPlace.time(times, position));
         boolean isOther =
-            partials.containsKey(position)
-                && ticks(partials.get(position)) != ticks(item.pickup.get());
+            partials.containsKey(position) && partials.get(position).ticks() != partial.ticks();
         if (isOther) {
           throw anotherPartial(item.pickup.get());
         }
-        partials.put(position, item.pickup.get());
+        partials.put(position, partial);
       }
     }
     return partials;
-  }
-
-  static int ticks(LunaParser.PickupContext partial) {
-    return length(partial).ticks();
-  }
-
-  /** Three eighths for a \partial 8*3 */
-  static Length length(LunaParser.PickupContext partial) {
-    Length length = SymbolReader.written(partial.length());
-    return Tree.has(partial.factor) ? SymbolReader.multiplied(length, partial.factor) : length;
   }
 
   private static CompileError anotherPartial(LunaParser.PickupContext partial) {
@@ -234,7 +220,7 @@ final class BarReader {
       TreeMap<Integer, LunaParser.TimeSignatureContext> times,
       TreeMap<Integer, Item> endings,
       List<Cadenza> cadenzas,
-      TreeMap<Integer, LunaParser.PickupContext> partials,
+      TreeMap<Integer, Length> partials,
       Optional<Length> pickup) {
     BarCounter bars = new BarCounter(firstTime(times), pickup);
     for (Cadenza cadenza : cadenzas) {
@@ -254,7 +240,7 @@ final class BarReader {
         addTime(bars, position, times.get(ticks));
       }
       if (partials.containsKey(ticks)) {
-        bars.addPartial(position, ticks(partials.get(ticks)));
+        bars.addPartial(position, partials.get(ticks).ticks());
       }
     }
     return bars;
@@ -300,7 +286,8 @@ final class BarReader {
       if (!staff.pickup.isPresent()) {
         continue;
       }
-      Length pickup = length(staff.pickup.get());
+      BarPlace.checkNotAtStart(staff.pickup.get());
+      Length pickup = BarPlace.rest(staff.pickup.get(), DEFAULT_TIME);
       if (shared.isPresent() && pickup.ticks() != shared.get().ticks()) {
         throw anotherPartial(staff.pickup.get());
       }

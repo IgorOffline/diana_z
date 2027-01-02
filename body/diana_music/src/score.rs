@@ -7,8 +7,7 @@ use crate::{
     StaffKind, TempoChange,
 };
 
-/// The staves for the two hands of one pianist, or for more than two: a brace joins them, and so do
-/// their barlines
+/// The staves for the hands of one pianist, or more: a brace joins them, and so do their barlines
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct PianoStaff {
     /// The place of its top staff among those of the score: 0 for the highest one
@@ -16,19 +15,30 @@ pub struct PianoStaff {
     pub last: usize,
     /// For all of its staves, which may have names of their own
     pub name: InstrumentName,
+    /// Usually a brace
+    pub sign: GroupSign,
     /// Whether its staves are only left out of a system together, when all of them are empty: the
     /// two hands of a pianist stay next to each other
     pub stays_together: bool,
 }
 
+/// What is in front of the staves of a piano or a group
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GroupSign {
+    Brace,
+    Bracket,
+    Nothing,
+}
+
 /// The staves of a choir or of other players who belong together: a bracket joins them
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StaffGroup {
-    /// The places of its top and bottom staff, as in a [`PianoStaff`]; pianos and other groups may
-    /// be in it
+    /// The places of its outer staves, as in a [`PianoStaff`]; it may hold pianos and other groups
     pub first: usize,
     pub last: usize,
     pub name: InstrumentName,
+    /// Usually a bracket
+    pub sign: GroupSign,
     /// Whether its barlines go from staff to staff; those of a choir leave room for its words
     pub joins_barlines: bool,
 }
@@ -159,7 +169,7 @@ impl Score {
         Score {
             staves,
             chord_lines,
-            // Those are only to be seen
+            // Figures are only drawn, never played
             figure_lines: Vec::new(),
             ..self.clone()
         }

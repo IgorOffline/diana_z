@@ -377,6 +377,8 @@ final class SymbolReader {
         return "Double";
       case "|.":
         return "Final";
+      case "..":
+        return "ThickThick";
       case "!":
         return "Dashed";
       case ";":
@@ -399,10 +401,10 @@ final class SymbolReader {
             kind,
             "\\bar "
                 + kind.getText()
-                + " is not supported: use \"|\", \"||\", \"|.\", \"!\" for dashes, \";\" for dots,"
-                + " \"'\" for a tick, \"\" for none, or \".|:\", \":|.\" or \":..:\" for repeat"
-                + " signs that are only drawn, as \\repeat volta 2 { } plays them, or \".|-|\" for"
-                + " the lines of one without its dots");
+                + " is not supported: use \"|\", \"||\", \"|.\", \"..\", \"!\" for dashes, \";\""
+                + " for dots, \"'\" for a tick, \"\" for none, or \".|:\", \":|.\" or \":..:\" for"
+                + " repeat signs that are only drawn, as \\repeat volta 2 { } plays them, or"
+                + " \".|-|\" for the lines of one without its dots");
     }
   }
 
@@ -524,18 +526,28 @@ final class SymbolReader {
   /**
    * \accidentalStyle modern-cautionary -> ModernCautionary
    *
-   * @param isInPiano whether other staves of a piano are joined to this one
+   * @param staff the one that it is in, which a piano style needs to be in a piano
    */
-  static String accidentalStyle(LunaParser.AccidentalStyleContext ctx, boolean isInPiano) {
+  static String accidentalStyle(LunaParser.AccidentalStyleContext ctx, StaffSetup staff) {
     String text = ctx.getText().replace("\"", "");
     if (text.contains("Staff.piano")) {
       throw CompileError.at(
           ctx, "a piano style is for all staves of its piano: write it without the Staff.");
     }
-    if (text.contains("piano") && !isInPiano) {
+    if (text.contains("piano") && !staff.isInPiano) {
       throw CompileError.at(ctx, "a piano style is only for the staves of a \\new PianoStaff");
     }
     String name = text.replaceFirst("\\\\accidentalStyle\\s+", "").replaceFirst("^Staff\\.", "");
+    if (name.startsWith("Score.")) {
+      name = name.substring("Score.".length());
+      // Without other staves it is the same as the style of the piano
+      if (!name.startsWith("piano") || !staff.isInOnlyPiano) {
+        throw CompileError.at(
+            ctx,
+            "a style for the whole Score is only supported for a piano without other staves, as in"
+                + " \\accidentalStyle Score.piano: write one without the Score. in each staff");
+      }
+    }
     if (name.equals("default")) {
       return "Default";
     } else if (name.equals("modern")) {

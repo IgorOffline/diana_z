@@ -26,18 +26,64 @@ final class StaffPartReader {
   }
 
   /**
-   * What is a voice of this staff, in order: each \new Voice, and what has notes without one, which
-   * is an event
+   * The voices of this staff, in order: each \new Voice, and each event with notes but without one
    */
   List<ParserRuleContext> voices(LunaParser.StaffContext staff) {
+    List<LunaParser.VoiceTurnContext> turns = VoiceTurnReader.turnsOf(staff);
+    if (!turns.isEmpty()) {
+      return voicesInTurns(turns);
+    }
     List<ParserRuleContext> voices = new ArrayList<ParserRuleContext>();
     for (ParseTree child : staff.children) {
       boolean isPart = Tree.has(staff.SIM_START()) && child instanceof LunaParser.EventContext;
+      isPart = isPart && !isJoined(child);
       if (child instanceof LunaParser.VoiceContext || isPart && hasNotes(child)) {
         voices.add((ParserRuleContext) child);
       }
     }
     return voices;
+  }
+
+  /**
+   * The same for voices that come one after the other: each is only there where it starts, and all
+   * notes without a \new Voice are one voice
+   */
+  List<ParserRuleContext> voicesInTurns(List<LunaParser.VoiceTurnContext> turns) {
+    List<ParserRuleContext> voices = new ArrayList<ParserRuleContext>();
+    boolean hasNotes = false;
+    for (LunaParser.VoiceTurnContext turn : turns) {
+      for (LunaParser.VoiceContext voice : turn.voice()) {
+        if (!VoiceTurns.goesOn(voice)) {
+          voices.add(voice);
+        }
+      }
+      if (turn.voice().isEmpty() && !hasNotes && plays(turn)) {
+        voices.add(turn);
+        hasNotes = true;
+      }
+    }
+    return voices;
+  }
+
+  /** Whether any time goes by in it, also when it has only skips */
+  boolean plays(ParseTree tree) {
+    if (tree instanceof LunaParser.SkipRestContext
+        || tree instanceof LunaParser.SkipLengthContext) {
+      return true;
+    }
+    if (tree instanceof LunaParser.NamedContext) {
+      for (LunaParser.EventContext event : reader.eventsOf((LunaParser.NamedContext) tree)) {
+        if (plays(event)) {
+          return true;
+        }
+      }
+    }
+    for (int i = 0; i < tree.getChildCount(); i++) {
+      if (plays(tree.getChild(i))) {
+        return true;
+      }
+    }
+    return hasNotes(tree);
   }
 
   /**
@@ -67,6 +113,25 @@ final class StaffPartReader {
         addInside(child, name, found);
       }
     }
+  }
+
+  /** Whether it is a \context Voice whose music is for another voice of the staff */
+  private static boolean isJoined(ParseTree child) {
+    return child instanceof LunaParser.EventContext
+        && Tree.has(((LunaParser.EventContext) child).joined());
+  }
+
+  /**
+   * Whether it is the \stemUp of \new Staff << \stemUp { c''4 } >>, which does nothing: the notes
+   * have a voice of their own
+   */
+  private static boolean isLoneDirection(ParseTree child) {
+    if (!(child instanceof LunaParser.EventContext)) {
+      return false;
+    }
+    LunaParser.EventContext event = (LunaParser.EventContext) child;
+    return Tree.has(event.direction())
+        && event.direction().getText().matches("\\\\(stem|slur|tie)(Up|Down)");
   }
 
   /** Whether there is more than skips in it, where a skip with a sign counts as a note */
@@ -117,7 +182,7 @@ final class StaffPartReader {
     return false;
   }
 
-  /** What is before the music of a staff, but for its clef, key, time and pickup */
+  /** What is before the music of a staff, except its clef, key, time and pickup */
   void addStart(LunaParser.StaffStartContext start, List<Item> items) {
     if (Tree.has(start.timeStyle())) {
       items.add(Item.timeStyle(start.timeStyle()));
@@ -163,9 +228,21 @@ final class StaffPartReader {
     List<List<Item>> settings = new ArrayList<List<Item>>();
     List<ParserRuleContext> settingParts = new ArrayList<ParserRuleContext>();
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
+    List<ParserRuleContext> noteParts = new ArrayList<ParserRuleContext>();
     List<ParserRuleContext> numbered = new ArrayList<ParserRuleContext>();
+    List<List<Item>> joined = new ArrayList<List<Item>>();
     boolean isSideEmpty = true;
+    boolean hasLoneDirection = false;
     for (ParseTree child : staff.children) {
+      if (isNumbered && !written.isEmpty() && voices.isEmpty() && isLoneDirection(child)) {
+        hasLoneDirection = true;
+        continue;
+      }
+      if (isJoined(child)) {
+        reader.tupletSpan = Optional.empty();
+        joined.add(part((LunaParser.EventContext) child));
+        continue;
+      }
       if (child instanceof LunaParser.EventContext) {
         LunaParser.EventContext event = (LunaParser.EventContext) child;
         // << { } \\ { } >> beside settings only, which has all the voices
@@ -176,10 +253,14 @@ final class StaffPartReader {
       }
       if (written.contains(child)) {
         ParserRuleContext part = (ParserRuleContext) child;
+        noteParts.add(part);
         reader.tupletSpan = Optional.empty();
         isSideEmpty = false;
         if (isNumbered && written.size() == 1) {
           voices.add(onlyVoice(part));
+          if (hasLoneDirection) {
+            PartStart.checkIsNew(part, voices.get(0));
+          }
         } else if (isNumbered) {
           addOwnVoice(part, voices, numbered);
         } else {
@@ -190,10 +271,13 @@ final class StaffPartReader {
       } else if (child instanceof LunaParser.EventContext) {
         settings.add(part((LunaParser.EventContext) child));
         settingParts.add((ParserRuleContext) child);
+      } else if (child instanceof LunaParser.StaffStartContext) {
+        LaterClef.apply(voices, noteParts, (LunaParser.StaffStartContext) child);
       } else if (isToken(child, LunaLexer.NEXT_VOICE) || isToken(child, LunaLexer.SIM_END)) {
         // A side without notes is a silent voice
         if (isSideEmpty && !isNumbered && !written.isEmpty()) {
           voices.add(new ArrayList<Item>());
+          noteParts.add(staff);
         }
         isSideEmpty = true;
       }
@@ -201,6 +285,11 @@ final class StaffPartReader {
     reader.tupletSpan = spanBefore;
     if (voices.isEmpty() && settings.isEmpty()) {
       return new ArrayList<Item>();
+    }
+    LaterClef.apply(voices, noteParts, settings, settingParts);
+    reader.joinReader.join(voices, written, joined, numbered.size() > 1);
+    if (numbered.size() > 1) {
+      reader.passingVoiceReader.spread(voices, numbered);
     }
     if (voices.size() > 1) {
       VoiceItemReader.checkPlayed(staff, voices);
@@ -211,10 +300,7 @@ final class StaffPartReader {
     return together(voices, settings, settingParts);
   }
 
-  /**
-   * << { \key d \major s1 } { d'2 e' } >> in the middle of music, or in a \new Voice: only one
-   * voice
-   */
+  /** << { \key d \major s1 } { d'2 e' } >> in the middle of music or in a \new Voice: one voice */
   List<Item> oneVoice(LunaParser.VoicesContext ctx) {
     List<List<Item>> voices = new ArrayList<List<Item>>();
     List<List<Item>> settings = new ArrayList<List<Item>>();
@@ -230,8 +316,13 @@ final class StaffPartReader {
               + " voice: write those in the last { } of the << >> too");
     }
     List<LunaParser.EventContext> notes = new ArrayList<LunaParser.EventContext>();
+    // \once \override Script.color = "red" and the like beside notes, which is for their chord
+    List<Item> directions = new ArrayList<Item>();
     for (LunaParser.VoicePartContext part : ctx.voicePart()) {
       ParserRuleContext music = partOf(part, isInVoice);
+      if (PartSetting.isAlone(part)) {
+        directions.add(Item.direction(part.event().direction().start));
+      }
       if (Tree.has(part.event()) && NotesTogether.isAlone(part.event())) {
         notes.add(part.event());
       }
@@ -239,7 +330,8 @@ final class StaffPartReader {
         settingParts.add(music);
       }
     }
-    boolean isChord = notes.size() > 1 && notes.size() == ctx.voicePart().size();
+    boolean isChord =
+        notes.size() > 1 && notes.size() + directions.size() == ctx.voicePart().size();
     if (isChord) {
       if (!isInVoice) {
         throw CompileError.at(
@@ -247,7 +339,8 @@ final class StaffPartReader {
             "no voice is here yet, so each note in these << >> would have a voice of its own: write"
                 + " a chord, like <c' e'>4, or \\\\ between two voices, as in << c'4 \\\\ e >>");
       }
-      return Collections.singletonList(reader.notesTogether.chord(notes));
+      directions.add(reader.notesTogether.chord(notes));
+      return directions;
     }
     // At the start of a staff that has nothing else, each part is a voice of its own
     boolean areVoices = !goesOn && !isInVoice && ctx.voicePart().size() > settingParts.size() + 1;
@@ -269,6 +362,7 @@ final class StaffPartReader {
                 + " \\\\ { e4 } >>");
       }
     }
+    LaterClef.apply(voices, noteParts, settings, settingParts);
     if (areVoices) {
       reader.tupletSpan = spanBefore;
       voices = VoiceNumber.takeAll(voices, noteParts);
@@ -414,6 +508,11 @@ final class StaffPartReader {
             || Tree.has(event.unfolded())
             || Tree.has(event.partCombine())
             || Tree.has(event.autoChange());
+    // \set Staff.autoBeaming = ##f is for all voices there
+    boolean isForStaff = event.getText().matches("\\\\(un)?set\\s+Staff\\.[\\s\\S]*");
+    if (Tree.has(event.direction()) && isForStaff) {
+      return;
+    }
     if (Tree.has(event.direction())) {
       throw CompileError.at(
           event,
@@ -422,7 +521,7 @@ final class StaffPartReader {
               + " would have a voice of its own here, without notes: write it in the braces with"
               + " the notes, as in \\new Staff << { \\stemUp c''4 } >>");
     }
-    if (!isPart && !(canBeNote && NotesTogether.isAlone(event))) {
+    if (!isPart && !(canBeNote && (PartSetting.isForAll(event) || NotesTogether.isAlone(event)))) {
       throw CompileError.at(
           event,
           "what is between << and >> is all at the same time: write music in braces there, as in"
@@ -512,7 +611,7 @@ final class StaffPartReader {
   }
 
   /** Where an item at this many ticks from the start of a voice goes in it; -1 inside a note */
-  private static int place(int position, List<Item> voice) {
+  static int place(int position, List<Item> voice) {
     int place = 0;
     int ticks = 0;
     while (ticks < position && place < voice.size()) {
@@ -538,7 +637,7 @@ final class StaffPartReader {
   }
 
   /** What is only for the notes of its own voice does nothing between skips */
-  private static void checkIsForAll(Item item) {
+  static void checkIsForAll(Item item) {
     // Such as \set Staff.autoBeaming = ##f
     boolean isStaffSetting =
         item.direction.isPresent()

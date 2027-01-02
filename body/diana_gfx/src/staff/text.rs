@@ -20,6 +20,8 @@ const LETTER_SIZE: f32 = 2.2;
 const WORD_SPACE: f32 = 0.6;
 /// How much larger letters are with each step of their size
 const SIZE_STEP: f32 = 1.122_462;
+/// The size of words whose digits are as large as the fingers over a note
+const FINGER_SIZE: i32 = -5;
 /// From one line of a column to the next
 pub(super) const LINE_SKIP: f32 = 3.0;
 /// How far words after a \\super are higher, and those after a \\sub lower
@@ -52,8 +54,7 @@ const PARENTHESIS_ROOM: f32 = 0.3;
 const PARENTHESIS_OVER: f32 = 0.05;
 const PARENTHESIS_THICKNESS: f32 = 0.24;
 
-/// Between words and what is under or over them; on a row of signs nothing is there when they are
-/// `at_middle`
+/// Between words and what is under or over them; a row of signs has none when they are `at_middle`
 fn clearance(lines: LineGroup, at_middle: bool) -> f32 {
     if lines.is_row() && at_middle {
         return 0.0;
@@ -76,8 +77,7 @@ impl TextBox {
     }
 }
 
-/// The staff space that words are measured in, and how many of those are between the lines of a
-/// column
+/// The staff space that words are measured in, and how many are between the lines of a column
 #[derive(Clone, Copy)]
 pub(super) struct TextSpace {
     pub(super) space: f32,
@@ -423,7 +423,46 @@ impl Engraver {
             let font = self.fonts.music.as_ref();
             return sized_text(canvas, font, &letters, x, base, space, smufl::EM_SPACES);
         }
+        if part.is_finger {
+            return self.finger_words(canvas, &part.words, x, base, space);
+        }
         text(canvas, self.text_font(part), &part.words, x, base, space)
+    }
+
+    /// Numbers of fingers such as 1 - 2, whose other signs are those of bold words
+    fn finger_words(
+        &self,
+        canvas: &mut Canvas,
+        words: &str,
+        x: f32,
+        base: f32,
+        space: f32,
+    ) -> Option<TextBox> {
+        let mut size = TextBox {
+            left: x,
+            right: x,
+            low: base,
+            high: base,
+        };
+        for letter in words.chars() {
+            let at = size.right;
+            let next = match letter.to_digit(10) {
+                Some(digit) => {
+                    let digit = smufl::finger(digit as u8).to_string();
+                    let space = space / SIZE_STEP.powi(FINGER_SIZE);
+                    let font = self.fonts.music.as_ref();
+                    sized_text(canvas, font, &digit, at, base, space, smufl::EM_SPACES)?
+                }
+                None => {
+                    let font = self.fonts.bold_text.as_ref();
+                    text(canvas, font, &letter.to_string(), at, base, space)?
+                }
+            };
+            size.right = next.right;
+            size.low = size.low.min(next.low);
+            size.high = size.high.max(next.high);
+        }
+        Some(size)
     }
 
     fn text_font(&self, part: &TextPart) -> &dyn GlyphSource {
@@ -506,8 +545,7 @@ impl SpotWords<'_> {
     }
 }
 
-/// The words on one side of an event and of the small notes before and after it, from left to
-/// right
+/// The words on one side of an event and its small notes, from left to right
 fn words_of(event: &EventBox, side: Side) -> Vec<SpotWords<'_>> {
     let mut all: Vec<SpotWords> = Vec::new();
     add_small_words(&mut all, &event.signs_before, side);

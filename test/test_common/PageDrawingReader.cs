@@ -85,8 +85,32 @@ public class PageReader : IDrawingReader
     }
 }
 
-/// <summary>The number of a page, which is the highest letter on it, and which side of the page
-/// it is on</summary>
+/// <summary>How many glyphs with this name each line of a page has, from the top down, when all of
+/// them are at the same height in their line</summary>
+public class PerLineReader : IDrawingReader
+{
+    readonly string name;
+
+    public PerLineReader(string name)
+    {
+        this.name = name;
+    }
+
+    public string Read(Drawing drawing)
+    {
+        SortedDictionary<double, int> counts = new SortedDictionary<double, int>();
+        foreach (Glyph glyph in drawing.Glyphs(name))
+        {
+            // The highest one first
+            double place = -Math.Round(glyph.Y);
+            counts.TryGetValue(place, out int count);
+            counts[place] = count + 1;
+        }
+        return string.Join(" ", counts.Values);
+    }
+}
+
+/// <summary>The number of a page, its highest letter, and its side of the page</summary>
 public class PageNumberReader : IDrawingReader
 {
     public string Read(Drawing drawing)
@@ -149,8 +173,7 @@ public class WordsReader : IDrawingReader
     }
 }
 
-/// <summary>How far the line that the lowest words stand on is over the bottom of the page, in
-/// staff spaces</summary>
+/// <summary>How far the lowest words stand over the bottom of the page, in staff spaces</summary>
 public class FootReader : IDrawingReader
 {
     public string Read(Drawing drawing)

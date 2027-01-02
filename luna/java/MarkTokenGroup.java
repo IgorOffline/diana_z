@@ -1,6 +1,7 @@
 package luna;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,9 @@ final class MarkTokenGroup {
   Optional<Token> start = Optional.empty();
 
   Optional<Token> tie = Optional.empty();
+
+  /** Each \tweak of its signs, as an \override */
+  final List<Token> tweaks = new ArrayList<Token>();
 
   /** The ~ of each note in a chord that has one of its own, as in <c~ e>4 */
   final List<Token> noteTies = new ArrayList<Token>();
@@ -167,6 +171,52 @@ final class MarkTokenGroup {
       }
     }
     return start;
+  }
+
+  /** Whether nothing is written at the event; a skip without signs only takes time */
+  boolean isEmpty() {
+    List<Optional<Token>> signs =
+        Arrays.asList(
+            tie,
+            slide,
+            bend,
+            openTieAfter,
+            openTieBefore,
+            arpeggio,
+            harmonic,
+            trill.start,
+            trill.end,
+            words.start,
+            words.end,
+            dynamic,
+            hairpin,
+            hairpinEnd,
+            fermata,
+            tremolo,
+            beamStart,
+            beamEnd,
+            noBeam,
+            melismaStart,
+            melismaEnd,
+            bow,
+            again,
+            tremoloRepeat,
+            stringNumber,
+            pluck);
+    for (Optional<Token> sign : signs) {
+      if (sign.isPresent()) {
+        return false;
+      }
+    }
+    return slurs.isEmpty()
+        && laters.isEmpty()
+        && fingers.isEmpty()
+        && textsOver.isEmpty()
+        && textsUnder.isEmpty()
+        && pedalsDown.isEmpty()
+        && pedalsUp.isEmpty()
+        && techniques.isEmpty()
+        && articulations.isEmpty();
   }
 
   LineTokenPair of(Line line) {

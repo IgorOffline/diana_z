@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 namespace Diana.Test;
 
-/// What is set for a voice beside its notes, as in << \autoBeamOff { c'8 d' } >>
+/// <summary>What is set for a voice beside its notes, as in << \autoBeamOff { c'8 d' } >></summary>
 [TestFixture]
 public class LunaPartSettingTest : LunaTranslatorTest
 {
@@ -27,7 +27,7 @@ public class LunaPartSettingTest : LunaTranslatorTest
     }
 
     // Without a voice before them they are in another one, so they would do nothing
-    [TestCase(@"\new Staff << \stemUp { c'4 } >>", @"this \stemUp would have a voice of its own")]
+    [TestCase(@"\new Staff << { c'4 } \stemUp >>", @"this \stemUp would have a voice of its own")]
     [TestCase(@"\new Staff { << \stemUp { c'4 } >> }", @"this \stemUp would have a voice of its own")]
     [TestCase(@"\new Staff { c'4 << \stemUp { \grace d'8 c'4 } >> }",
         @"these << >> start with small notes, which come before this \stemUp")]

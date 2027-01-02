@@ -83,8 +83,7 @@ impl Event {
         rising
     }
 
-    /// Two notes in a row may be on one string without being the same: only those that are held in
-    /// `written` have a tie
+    /// Two notes in a row on one string may differ: only those held in `written` are tied
     fn keep_ties(&mut self, written: &Event, next: &Event) {
         if !self.has_tie() {
             return;
@@ -186,6 +185,7 @@ impl Event {
         self.dynamic = None;
         self.hairpin = None;
         self.hairpin_word = None;
+        self.hairpin_text.clear();
         self.has_hairpin_end = false;
         self.laters.clear();
         self.fermata = None;

@@ -27,6 +27,9 @@ final class MarkupReader {
   private static final String GLYPHS =
       ": use \"scripts.segno\", \"scripts.coda\", \"scripts.trill\", \"scripts.turn\","
           + " \"scripts.reverseturn\", \"scripts.prall\", \"scripts.mordent\","
+          + " \"scripts.prallprall\", \"scripts.prallmordent\", \"scripts.upprall\","
+          + " \"scripts.downprall\", \"scripts.prallup\", \"scripts.pralldown\","
+          + " \"scripts.lineprall\", \"scripts.upmordent\", \"scripts.downmordent\","
           + " \"scripts.ufermata\", \"accidentals.flat\", \"accidentals.natural\","
           + " \"accidentals.sharp\", \"accidentals.flatflat\", \"accidentals.doublesharp\","
           + " \"clefs.G\", \"clefs.C\", \"clefs.F\", \"timesig.C44\", \"timesig.C22\","
@@ -35,6 +38,8 @@ final class MarkupReader {
   /** What is in the braces of a \note, and the side of its stem */
   private static final Pattern NOTE =
       Pattern.compile("\\\\note\\s*\\{\\s*(\\\\?[a-z0-9]+)(\\.*)\\s*\\}\\s*#(1|-1|UP|DOWN)");
+
+  private static final Pattern FINGER_WORDS = Pattern.compile("[-0-9 +.,\u2013]*");
 
   private static final String DYNAMIC_LETTERS = "fmnprsz";
 
@@ -59,11 +64,7 @@ final class MarkupReader {
     return parts;
   }
 
-  /**
-   * The words of a \markup
-   *
-   * @param usual the style of words without commands
-   */
+  /** The words of a \markup, where `usual` is the style of words without commands */
   static List<TextPart> parts(LunaParser.MarkupContext markup, TextStyle usual) {
     List<TextPart> parts = partOf(markup.markupPart(), usual, Optional.of(markup.start));
     if (!hasInk(parts)) {
@@ -257,8 +258,7 @@ final class MarkupReader {
     }
   }
 
-  /** \musicglyph "scripts.segno" -> the diana_music TextSign for it */
-  // The name in the quotes, as in \\musicglyph "scripts.segno"
+  /** The name in the quotes, as in \musicglyph "scripts.segno" */
   private static String quoted(String text) {
     return text.substring(text.indexOf('"') + 1, text.length() - 1);
   }
@@ -289,6 +289,24 @@ final class MarkupReader {
         return "Technique(Technique::ShortTrill)";
       case "scripts.mordent":
         return "Technique(Technique::Mordent)";
+      case "scripts.prallprall":
+        return "Technique(Technique::LongerTrill)";
+      case "scripts.prallmordent":
+        return "Technique(Technique::TrillAndMordent)";
+      case "scripts.upprall":
+        return "Technique(Technique::TrillFromBelow)";
+      case "scripts.downprall":
+        return "Technique(Technique::TrillFromAbove)";
+      case "scripts.prallup":
+        return "Technique(Technique::TrillThenUp)";
+      case "scripts.pralldown":
+        return "Technique(Technique::TrillThenDown)";
+      case "scripts.lineprall":
+        return "Technique(Technique::TrillAfterLongNote)";
+      case "scripts.upmordent":
+        return "Technique(Technique::MordentFromBelow)";
+      case "scripts.downmordent":
+        return "Technique(Technique::MordentFromAbove)";
       case "scripts.ufermata":
         return "Fermata";
       case "clefs.G":
@@ -338,6 +356,11 @@ final class MarkupReader {
       throw CompileError.at(token, "words with a # or $ need quotes, as in \"" + words + "\"");
     }
     checkDynamic(words, token, style);
+    if (style.isFinger && !FINGER_WORDS.matcher(words).matches()) {
+      throw CompileError.at(
+          token,
+          "a \\finger has only digits, spaces and the signs - + . and , as in \\finger \"1 - 2\"");
+    }
     String drawable = SymbolReader.drawable(words, token);
     if (style.isSmallCapitals && !style.isDynamic) {
       return smallCapitals(drawable, token, style);

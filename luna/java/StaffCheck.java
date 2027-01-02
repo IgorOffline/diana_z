@@ -111,7 +111,7 @@ final class StaffCheck {
 
   /**
    * A \new Dynamics has skips with dynamics, words and pedals; what is for all staves, such as a
-   * \tempo or \break, may be between them
+   * \time, \tempo or \break, may be between them
    */
   static void checkDynamics(List<Item> items) {
     for (Item item : items) {
@@ -131,6 +131,15 @@ final class StaffCheck {
             "a \\new Dynamics cannot have a "
                 + sign.get().getText()
                 + ": write it in the music of a staff");
+      }
+    }
+  }
+
+  /** A \key is for a staff with notes, and nothing in a \new Dynamics, which has no lines */
+  static void removeKeys(List<Item> items) {
+    for (int i = items.size() - 1; i >= 0; i--) {
+      if (items.get(i).key.isPresent()) {
+        items.remove(i);
       }
     }
   }
@@ -180,17 +189,8 @@ final class StaffCheck {
     if (!item.nameChange.isPresent() && staffSign(item).isPresent()) {
       all.add(staffSign(item).get());
     }
-    if (item.time.isPresent()) {
-      all.add(item.time.get());
-    }
     if (item.timeStyle.isPresent()) {
       all.add(item.timeStyle.get());
-    }
-    if (item.pickup.isPresent()) {
-      all.add(item.pickup.get());
-    }
-    if (item.barline.isPresent()) {
-      all.add(item.barline.get());
     }
     if (item.jumpSign.isPresent()) {
       all.add(item.jumpSign.get());
@@ -325,8 +325,6 @@ final class StaffCheck {
   /**
    * A \change Staff needs a note or rest after it in the same voice; and what belongs to a staff,
    * and not to its notes, is in the music of that staff
-   *
-   * @param staff the staff that the items start on
    */
   static void checkStaffChanges(List<Item> items, int staff, StaffSetup settings) {
     int around = staff;

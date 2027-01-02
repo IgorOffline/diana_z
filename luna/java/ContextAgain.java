@@ -13,7 +13,7 @@ import org.antlr.v4.runtime.Token;
  * earlier "alto": both are written in a simpler way before the parser, where that means the same
  */
 final class ContextAgain {
-  /** What may be before a \context Staff in its staff, as it starts no voice */
+  /** What may be before a \context Staff in its staff, as no voice has notes there yet */
   private static final Set<Integer> SETTINGS =
       new HashSet<Integer>(
           Arrays.asList(
@@ -24,6 +24,9 @@ final class ContextAgain {
               LunaLexer.EQUALS,
               LunaLexer.STRING,
               LunaLexer.BARE_NAME,
+              LunaLexer.NEW,
+              LunaLexer.CONTEXT,
+              LunaLexer.VOICE,
               LunaLexer.RELATIVE,
               LunaLexer.NOTE_NAME,
               LunaLexer.OCTAVE_UP,
@@ -194,8 +197,12 @@ final class ContextAgain {
     }
   }
 
-  /** The { or << that this place is directly in, or -1 */
   private int around(int place) {
+    return around(all, place);
+  }
+
+  /** The { or << that this place is directly in, or -1 */
+  static int around(List<Token> all, int place) {
     int depth = 0;
     for (int i = place - 1; i >= 0; i--) {
       depth += TokenCheck.depthChange(all.get(i));

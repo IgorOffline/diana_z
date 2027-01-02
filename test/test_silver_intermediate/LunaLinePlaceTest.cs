@@ -63,10 +63,18 @@ public class LunaLinePlaceTest : LunaTranslatorTest
     [TestCase(@"\override Beam.positions = #'(2 . 2) \grace { c16 d } e4",
         "1:11: grace notes after this Beam.positions are not supported yet: write"
             + @" \revert Beam.positions before them")]
-    [TestCase(@"\tweak Slur.positions #'(2 . 2) c4( d)",
+    [TestCase(@"\tweak Slur.positions #'(2 . 2) r4 c",
         "1:11: the positions of a slur are only supported in front of its first note, as in"
             + @" \once \override Slur.positions = #'(3 . 2.5)")]
     public void Mistakes(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // In front of a note it is for that note, which is no slur
+    [TestCase(@"\tweak Slur.positions #'(2 . 2) c4( d)", "C3 Quarter(, D3 Quarter)")]
+    [TestCase(@"\tweak PhrasingSlur.positions #'(2 . 2) <c e>4( d)", "<C3 E3> Quarter(, D3 Quarter)")]
+    public void TweakWithoutEffect(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }

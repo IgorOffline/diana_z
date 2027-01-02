@@ -280,7 +280,7 @@ public partial class FontTest
 
         /// The same music on two staves of a piano
         fn drawn_for_piano(events: &[Event]) -> String {
-            let piano = PianoStaff { first: 0, last: 1, name: InstrumentName::default(), stays_together: true };
+            let piano = PianoStaff { first: 0, last: 1, name: InstrumentName::default(), sign: GroupSign::Brace, stays_together: true };
             drawn_with(events, 2, vec![piano])
         }
 

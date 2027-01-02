@@ -411,11 +411,11 @@ public final class Music {
     /** The same for what comes while it goes on, which leaves out a \once \large before it */
     int laterSize;
 
-    /** The HairpinWord that is written for a \< at it or while it goes on, by a \crescTextCresc */
-    Optional<String> louderWord = Optional.empty();
+    /** How a \< at it or while it goes on is written, by a \crescTextCresc before it */
+    HairpinText louder = HairpinText.wedge("Crescendo");
 
-    /** The same for a \>; both are empty for a wedge */
-    Optional<String> softerWord = Optional.empty();
+    /** The same for a \> */
+    HairpinText softer = HairpinText.wedge("Decrescendo");
 
     /** The side of what comes while it goes on, by a \dynamicUp before it; empty without one */
     Optional<Boolean> isLaterAbove = Optional.empty();
@@ -467,7 +467,16 @@ public final class Music {
     /** How far fingers over or under it are from the staff and its notes; empty when as usual */
     Optional<Long> fingerPadding = Optional.empty();
 
-    /** The same for its articulations, fermata and so on */
+    /** How large fingers over, under or beside it are, in hundredths of a step; empty as usual */
+    Optional<Long> fingerSize = Optional.empty();
+
+    /** Where its dynamic starts, as in MarkGroup, by an \override */
+    Optional<Long> dynamicStart = Optional.empty();
+
+    /** Which point of its dynamic is at the middle of its head, from -100, its start, to 100 */
+    long dynamicAlignment = 0;
+
+    /** How far its articulations, fermata and so on are from it; empty when as usual */
     Optional<Long> scriptPadding = Optional.empty();
 
     /** How its \sustainOn or \sustainOff is written; empty for a Ped. and a star */
@@ -475,6 +484,9 @@ public final class Music {
 
     /** Whether its trill, fermata and bow stroke are nearer to it than its other signs */
     boolean hasScriptsFirst = false;
+
+    /** Whether its articulations and the like are beyond the slurs on their side */
+    boolean hasScriptsOutsideSlurs = false;
 
     static final long USUAL_STEM = 100;
 
@@ -541,8 +553,7 @@ public final class Music {
   }
 
   /**
-   * Small notes that take no time of their own in the bar, right before the note they belong to or
-   * at its end
+   * Small notes that take no time in the bar, right before the note they belong to or at its end
    */
   public static class Grace {
     public final List<Event> notes;
@@ -703,7 +714,6 @@ public final class Music {
         if (!ticks.isPresent() || !passTicks.isPresent() || !sign.isPresent()) {
           throw new IllegalStateException("an Again needs its ticks, passTicks and sign");
         }
-        // Without changes of its own it starts with none
         ChangeGroup own = changes.isPresent() ? changes.get() : new ChangeGroup();
         return new Again(ticks.get(), passTicks.get(), sign.get(), own);
       }

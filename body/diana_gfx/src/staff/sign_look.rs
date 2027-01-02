@@ -51,9 +51,8 @@ pub(super) struct LookMap {
     staves: Vec<Vec<LookFrom>>,
     /// Those of the bar numbers, which are for all staves
     numbers: Vec<LookFrom>,
-    /// For each staff that is only there for a part of the music, from which tick to which other
-    /// one; None for all others
-    passing: Vec<Option<(u32, u32)>>,
+    /// For each staff that is only there for a part of the music, which part; None for all others
+    passing: Vec<Option<Passing>>,
 }
 
 /// What holds for one sign at some place in the music
@@ -80,6 +79,51 @@ impl SignState {
             Look::Shown
         }
     }
+}
+
+/// The part of the music that a staff is there for
+#[derive(Clone, Copy)]
+struct Passing {
+    /// None when it is there from the start, which may be inside a bar, after a pickup
+    from: Option<u32>,
+    to: u32,
+}
+
+/// Which part of the music each staff is there for: one that comes later, and one whose music ends
+/// before that of the others, unless notes of other staves are still on it
+fn passing(parts: &[Part], score: &Score, start: u32) -> Vec<Option<Passing>> {
+    let mut ends: Vec<u32> = Vec::new();
+    for staff in &score.staves {
+        let ticks: u32 = staff.events.iter().map(Event::ticks).sum();
+        ends.push(start + ticks);
+    }
+    let music_end = ends.iter().copied().max().unwrap_or(start);
+    let mut last_notes = ends.clone();
+    for voice in parts.iter().flat_map(|part| &part.voices) {
+        for (tick, placed) in &voice.placed.events {
+            let end = tick + placed.event.ticks();
+            last_notes[placed.staff] = last_notes[placed.staff].max(end);
+        }
+    }
+    let mut passing: Vec<Option<Passing>> = Vec::new();
+    for (index, staff) in score.staves.iter().enumerate() {
+        // A row of dynamics has no lines that could end
+        let ends_early = staff.kind != StaffKind::Dynamics
+            && last_notes[index] > start
+            && last_notes[index] < music_end;
+        passing.push(match staff.starts_at {
+            Some(from) => Some(Passing {
+                from: Some(start + from),
+                to: ends[index],
+            }),
+            None if ends_early => Some(Passing {
+                from: None,
+                to: last_notes[index],
+            }),
+            None => None,
+        });
+    }
+    passing
 }
 
 impl LookMap {
@@ -122,13 +166,7 @@ impl LookMap {
         ] {
             numbers.extend(looks_of(sign, &all));
         }
-        let mut passing: Vec<Option<(u32, u32)>> = Vec::new();
-        for staff in &score.staves {
-            passing.push(staff.starts_at.map(|from| {
-                let ticks: u32 = staff.events.iter().map(Event::ticks).sum();
-                (start + from, start + ticks)
-            }));
-        }
+        let passing = passing(parts, score, start);
         LookMap {
             staves,
             passing,
@@ -142,24 +180,25 @@ impl LookMap {
 
     /// Whether this staff is there from this tick on, at least for a while
     pub(super) fn is_there(&self, staff: usize, tick: u32) -> bool {
-        self.passing[staff].is_none_or(|(from, to)| from <= tick && tick < to)
+        self.passing[staff].is_none_or(|part| part.from <= Some(tick) && tick < part.to)
     }
 
     /// The same at any time between these ticks
     pub(super) fn is_there_between(&self, staff: usize, start: u32, end: u32) -> bool {
-        self.passing[staff].is_none_or(|(from, to)| from < end && start < to)
+        self.passing[staff].is_none_or(|part| part.from < Some(end) && start < part.to)
     }
 
     /// Whether this staff comes at this tick, after others
     pub(super) fn comes_at(&self, staff: usize, tick: u32) -> bool {
-        self.passing[staff].is_some_and(|(from, _)| from == tick)
+        self.passing[staff].is_some_and(|part| part.from == Some(tick))
     }
 
     /// Where such staves come and go, in no order
     pub(super) fn passing_ticks(&self) -> Vec<u32> {
         let mut ticks: Vec<u32> = Vec::new();
-        for &(from, to) in self.passing.iter().flatten() {
-            ticks.extend([from, to]);
+        for part in self.passing.iter().flatten() {
+            ticks.extend(part.from);
+            ticks.push(part.to);
         }
         ticks
     }

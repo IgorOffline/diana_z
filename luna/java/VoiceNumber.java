@@ -27,8 +27,6 @@ final class VoiceNumber {
   /**
    * Takes the numbers out of voices that are written in any order, and puts the one with \voiceOne
    * first
-   *
-   * @param written where each of them is written
    */
   static List<List<Item>> takeAll(List<List<Item>> voices, List<ParserRuleContext> written) {
     List<List<Item>> all = new ArrayList<List<Item>>();
@@ -121,20 +119,25 @@ final class VoiceNumber {
 
   /** Whether a voice still has a \voiceOne, \voiceTwo or the like where it ends */
   static boolean isAtEnd(List<Item> voice) {
-    boolean isNumbered = false;
+    return atEnd(voice).isPresent();
+  }
+
+  /** That \voiceOne or the like, if any */
+  static Optional<Token> atEnd(List<Item> voice) {
+    Optional<Token> number = Optional.empty();
     for (Item item : voice) {
       if (item.voiceNumber.isPresent()) {
-        isNumbered = item.voiceNumber.get().getType() != LunaLexer.ONE_VOICE;
+        boolean isOver = item.voiceNumber.get().getType() == LunaLexer.ONE_VOICE;
+        number = isOver ? Optional.<Token>empty() : item.voiceNumber;
       }
     }
-    return isNumbered;
+    return number;
   }
 
   /**
    * Takes the numbers out of a voice, and marks each note that has none: one for the other side
    * turns the voice there, the others stay as a \oneVoice that ends each \stemUp and the like
    *
-   * @param place 0 for the first voice
    * @param hasOwn whether it has the number of its place from its start, as between \\
    */
   static void take(List<Item> items, int place, boolean hasOwn) {
@@ -183,7 +186,7 @@ final class VoiceNumber {
     return Optional.empty();
   }
 
-  private static Token oneVoice(Token written) {
+  static Token oneVoice(Token written) {
     CommonToken token = new CommonToken(written);
     token.setType(LunaLexer.ONE_VOICE);
     token.setText("\\oneVoice");

@@ -24,6 +24,7 @@ pub(super) struct Look {
     words_padding: u32,
     dynamic_padding: Option<u32>,
     dynamic_start: Option<i32>,
+    dynamic_alignment: i32,
     script_padding: Option<u32>,
     pub(super) pedal_style: PedalStyle,
     ottava_padding: Option<u32>,
@@ -36,7 +37,9 @@ pub(super) struct Look {
     trill_padding: i32,
     rest_place: Option<i32>,
     finger_padding: Option<u32>,
+    finger_size: Option<i32>,
     has_scripts_first: bool,
+    has_scripts_outside_slurs: bool,
 }
 
 impl Look {
@@ -53,6 +56,7 @@ impl Look {
         self.has_hairpin_over_barline = other.has_hairpin_over_barline;
         self.dynamic_padding = other.dynamic_padding;
         self.dynamic_start = other.dynamic_start;
+        self.dynamic_alignment = other.dynamic_alignment;
         self.hairpin_length = other.hairpin_length;
     }
 }
@@ -241,6 +245,18 @@ impl Event {
         self.look.dynamic_start
     }
 
+    /// The same, where this point of the letters of its dynamic is at the middle of its heads: from
+    /// -100, where they start, to 100, where they end, and also beyond them
+    pub fn with_dynamic_alignment(mut self, alignment: i32) -> Event {
+        self.look.dynamic_alignment = alignment;
+        self
+    }
+
+    /// 0 when their middle is there, as usual
+    pub fn dynamic_alignment(&self) -> i32 {
+        self.look.dynamic_alignment
+    }
+
     /// The same, where what the right pedal does here is written in this way
     pub fn with_pedal_style(mut self, style: PedalStyle) -> Event {
         self.look.pedal_style = style;
@@ -249,6 +265,18 @@ impl Event {
 
     pub fn pedal_style(&self) -> PedalStyle {
         self.look.pedal_style
+    }
+
+    /// The same, where its fingers have this size, in hundredths of a step: -500 is the usual one,
+    /// and six steps make them twice as large
+    pub fn with_finger_size(mut self, size: i32) -> Event {
+        self.look.finger_size = Some(size);
+        self
+    }
+
+    /// None when they are as large as usual
+    pub fn finger_size(&self) -> Option<i32> {
+        self.look.finger_size
     }
 
     /// The same, where the fingers over and under it are this far from the staff and its notes, in
@@ -263,8 +291,7 @@ impl Event {
         self.look.finger_padding
     }
 
-    /// The same, where its trill, fermata and bow stroke are nearer to it than its other signs and
-    /// its fingers
+    /// The same, where its trill, fermata and bow stroke are nearer to it than its other signs
     pub fn with_scripts_first(mut self) -> Event {
         self.look.has_scripts_first = true;
         self
@@ -272,6 +299,16 @@ impl Event {
 
     pub fn has_scripts_first(&self) -> bool {
         self.look.has_scripts_first
+    }
+
+    /// The same, with its articulations outside the slurs on their side, not inside them
+    pub fn with_scripts_outside_slurs(mut self) -> Event {
+        self.look.has_scripts_outside_slurs = true;
+        self
+    }
+
+    pub fn has_scripts_outside_slurs(&self) -> bool {
+        self.look.has_scripts_outside_slurs
     }
 
     /// The same as [`Event::with_offset`] for its rehearsal mark
@@ -352,8 +389,8 @@ impl Event {
         self.look.joins_arpeggio
     }
 
-    /// The same, where each slur that starts here is drawn twice, over and under the notes, but for
-    /// phrasing slurs and those that start at one note of a chord
+    /// The same, where each slur that starts here is drawn twice, over and under the notes, except
+    /// for phrasing slurs and those that start at one note of a chord
     pub fn with_double_slurs(mut self) -> Event {
         self.look.has_double_slurs = true;
         self

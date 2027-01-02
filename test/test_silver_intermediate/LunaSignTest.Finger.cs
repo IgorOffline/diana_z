@@ -7,7 +7,6 @@ public partial class LunaSignTest
 {
     // Fingers: after a note or chord, and in a chord also after each of its notes
     [TestCase("c4-1 d-0 e -5", "C3 Quarter finger 1, D3 Quarter finger 0, E3 Quarter finger 5")]
-    // Several, in the order they are written, and with the other marks in any order
     [TestCase(
         @"c4-1-3 <c e>-.-3\upbow-1 c2-2~\p( c4)",
         "C3 Quarter finger 1 finger 3, <C3 E3> Quarter Up bow finger 3 finger 1 Staccato,"
@@ -25,7 +24,10 @@ public partial class LunaSignTest
         "<c-1-2 e>4",
         "1:15: a note in a chord has at most one finger: write more after the chord,"
             + " like <c e>4-1-3")]
-    [TestCase("r4-1", "1:13: a rest cannot have a -1, only a note can")]
+    // The next notes start with that finger
+    [TestCase("r4-1 r_2-3", "- Quarter finger 1, - Quarter finger 2 (below) finger 3")]
+    [TestCase("s4-1", "1:13: a rest cannot have a -1, only a note can")]
+    [TestCase("R1-1", "1:13: a rest cannot have a -1, only a note can")]
     // Without a length it needs one, whatever the finger is
     [TestCase(
         "c-1 d4",
@@ -122,14 +124,9 @@ public partial class LunaSignTest
     [TestCase(
         @"c4\segno d\coda\fermata e_\varcoda",
         "C3 Quarter Segno, D3 Quarter fermata Coda, E3 Quarter SquareCoda (below)")]
-    [TestCase(
-        @"c4^\lheel",
-        @"1:14: a \lheel is always under its note, for the left foot: only signs like \heel can"
-            + " have a ^ or _")]
-    [TestCase(
-        @"c4_\rtoe",
-        @"1:14: a \rtoe is always over its note, for the right foot: only signs like \heel can"
-            + " have a ^ or _")]
+    // The side says which foot it is, so a ^ or _ changes nothing
+    [TestCase(@"c4^\lheel d_\rtoe", "C3 Quarter LeftHeel, D3 Quarter RightToe")]
+    [TestCase(@"r4_\rtoe r\heel", "- Quarter RightToe, - Quarter Heel")]
     [TestCase(
         @"c4\varheel d_\vartoe e\heelcircle f_\signumcongruentiae",
         "C3 Quarter UpsideDownHeel, D3 Quarter UpsideDownToe (below), E3 Quarter RoundHeel,"
@@ -157,7 +154,7 @@ public partial class LunaSignTest
         @"<c\thumb g-3>4 <c^\thumb>",
         "<C3 G3> Quarter finger THUMB for note 0 finger 3 for note 1,"
             + " C3 Quarter finger THUMB for note 0 (above)")]
-    [TestCase(@"r4\thumb", @"1:13: a rest cannot have a \thumb, only a note can")]
+    [TestCase(@"r4\thumb", "- Quarter finger THUMB")]
     [TestCase(
         @"<c\thumb-2 e>4",
         "1:19: a note in a chord has at most one finger: write more after the chord,"

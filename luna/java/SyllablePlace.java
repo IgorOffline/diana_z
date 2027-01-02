@@ -8,7 +8,7 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * Which part of a syllable is at its note, by each \override LyricText.self-alignment-X = #LEFT in
- * the lyrics before it: the start, the middle as usual, or the end
+ * the lyrics before it: the start, the middle as usual, or the end; and how large it is
  */
 final class SyllablePlace {
   private Optional<Token> always = Optional.empty();
@@ -21,7 +21,13 @@ final class SyllablePlace {
 
   private boolean isAfterUnderscore = false;
 
+  final SyllableSize size = new SyllableSize();
+
   void change(Token change) {
+    if (SyllableSize.isFor(change)) {
+      size.change(change);
+      return;
+    }
     String text = change.getText();
     boolean isRevert = text.contains("\\revert");
     boolean isOnce = text.startsWith("\\once");
@@ -62,6 +68,7 @@ final class SyllablePlace {
     }
     once = Optional.empty();
     last = Optional.empty();
+    size.endOnce();
   }
 
   /** Next to a _ it is not clear which syllable it is for */

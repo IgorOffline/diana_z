@@ -16,16 +16,29 @@ final class MarkTokenReader {
 
   private static final List<String> JUMP_SIGNS = Arrays.asList("\\segno", "\\coda", "\\varcoda");
 
+  private static final List<String> FOOT_SIGNS =
+      Arrays.asList(
+          "\\heel",
+          "\\toe",
+          "\\lheel",
+          "\\ltoe",
+          "\\rheel",
+          "\\rtoe",
+          "\\varheel",
+          "\\vartoe",
+          "\\heelcircle");
+
   private MarkTokenReader() {}
 
   /**
-   * The marks in any order, each at most once but for the fingers and the words
+   * The marks in any order, each at most once, except for the fingers and the words
    *
    * @param owner what they are after: a note or a rest
    */
   static MarkTokenGroup marksAfter(List<LunaParser.MarkContext> ctx, String owner) {
     MarkTokenGroup marks = new MarkTokenGroup();
     for (LunaParser.MarkContext mark : ctx) {
+      marks.tweaks.addAll(SignTweak.in(mark));
       if (Tree.has(mark.slurSign())) {
         SlurToken slur = MarkReader.slur(mark.slurSign(), -1);
         SlurPoint point = slur.point;
@@ -318,14 +331,27 @@ final class MarkTokenReader {
             + " right before that one");
   }
 
-  static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks) {
+  /**
+   * The marks of what has no notes
+   *
+   * @param isDrawn whether it is an r, which can have the signs for a finger or a foot
+   */
+  static MarkTokenGroup marksAfterRest(List<LunaParser.MarkContext> marks, boolean isDrawn) {
     for (LunaParser.MarkContext mark : marks) {
       Token sign = MarkReader.sign(mark);
-      if (!isForRests(sign) && !isJumpSign(sign) && !Tree.has(mark.PLACED_REST())) {
+      boolean isOther = isJumpSign(sign) || Tree.has(mark.PLACED_REST());
+      if (!isForRests(sign) && !isOther && !(isDrawn && isForPlayer(sign))) {
         throw CompileError.at(mark, "a rest cannot have a " + mark.getText() + ", only a note can");
       }
     }
     return marksAfter(marks, "rest");
+  }
+
+  /** What tells the finger or foot for the next notes, such as -5 or \ltoe */
+  private static boolean isForPlayer(Token sign) {
+    return sign.getType() == LunaLexer.FINGER
+        || sign.getType() == LunaLexer.THUMB
+        || FOOT_SIGNS.contains(sign.getText());
   }
 
   /** Players go to one of these or on from there, so it can also be where nothing is played */

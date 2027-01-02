@@ -8,8 +8,8 @@ use super::ink::Ink;
 use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
-use super::outer_mark::OuterMark;
-use super::size::scale_of;
+use super::outer_mark::{OuterMark, is_finger};
+use super::size::{finger_scale, scale_of};
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: between the heads and a sign, and one sign and the next
@@ -31,6 +31,8 @@ struct BesideSign {
     /// How far it is from the column of its heads, on its side
     x: f32,
     width: f32,
+    /// How large it is next to the other signs of its note
+    scale: f32,
 }
 
 /// The signs on one side of a note or chord, all from its column
@@ -46,9 +48,8 @@ pub(super) struct BesideGroup {
 }
 
 impl BesideGroup {
-    /// Puts each column of signs as near to the heads as it can be, but after `start` and beside
-    /// those that are `placed`, which are from the column `x` in front of this one, and adds it to
-    /// them
+    /// Puts each column of signs as near to the heads as it can, but after `start` and beside those
+    /// that are `placed`, which are from the column `x` in front of this one
     fn place(&mut self, space: f32, x: f32, start: f32, placed: &mut Vec<BesideSign>) {
         self.end = 0.0;
         for column in self
@@ -92,8 +93,7 @@ fn end_of_touched(column: &[BesideSign], left: f32, placed: &[BesideSign]) -> Op
     None
 }
 
-/// Moves these positions, from the lowest up, as little as it takes for each to be `apart` from
-/// the one before it
+/// Moves these positions up from the lowest, as little as keeps each `apart` from the last
 fn spread(signs: &mut [BesideSign], apart: f32) {
     // Those that would touch move as one, with their middle where it was: where the first one
     // would be, and how many there are
@@ -182,6 +182,12 @@ impl Engraver {
                 let Some(position) = position_of(event, heads, note) else {
                     continue;
                 };
+                let own_scale = if is_finger(mark) {
+                    finger_scale(event)
+                } else {
+                    1.0
+                };
+                let scale = scale * own_scale;
                 let (width, height) = self.mark_size(lines.space, mark)?;
                 let height = scale * height + COLUMN_GAP * lines.space;
                 highest = highest.max(positions_in(lines, height));
@@ -198,6 +204,7 @@ impl Engraver {
                     half: HALF_LETTER,
                     x: 0.0,
                     width: scale * width,
+                    scale: own_scale,
                 });
             }
             column.sort_by(|one, other| one.position.total_cmp(&other.position));
@@ -264,6 +271,7 @@ impl Engraver {
             };
             let step = lines.y(at.staff, 1) - lines.y(at.staff, 0);
             let y = lines.y(at.staff, 0) + sign.position * step;
+            let small = small * sign.scale;
             let height = small * self.mark_size(lines.space, sign.mark)?.1;
             if let OuterMark::Pluck(finger) = sign.mark {
                 self.pluck_beside(canvas, small * lines.space, finger, (left, y))?;

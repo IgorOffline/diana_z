@@ -17,6 +17,7 @@ public class BarlineDrawingTest : DrawingTest
     // that is not complete has none
     [TestCase("r1 r1", "| |")]
     [TestCase(@"r1 r1 \bar ""|.""", "| |#")]
+    [TestCase(@"r1 \bar "".."" r1 \bar ""..""", "## ##")]
     [TestCase("r1 r2", "|")]
     public void EndOfTheMusicHasAPlainBarline(string notes, string expected)
     {
@@ -54,15 +55,13 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Draw(new SignReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // After the first pass of a \repeat percent there are only signs: one for a bar, one for two
-    // bars, or slashes
+    // After a first pass, a \repeat percent has only signs: for one bar, for two, or slashes
     [TestCase(@"\repeat percent 3 { c1 }", "1 whole, 2 percent, 0 double percent, 0 slash")]
     [TestCase(@"\repeat percent 2 { c1 d }", "2 whole, 0 percent, 1 double percent, 0 slash")]
     [TestCase(@"\repeat percent 4 { c8 d }", "2 head, 0 percent, 0 double percent, 3 slash")]
     [TestCase(@"\repeat percent 4 { c16 d e f }", "4 head, 0 percent, 0 double percent, 6 slash")]
     [TestCase(@"\repeat percent 2 { c4 d8 e }", "2 head, 0 percent, 1 double percent, 0 slash")]
     [TestCase(@"\repeat percent 2 { r2 }", "0 percent, 0 double percent, 1 slash, 0 whole rest")]
-    // Also at the end of a line
     [TestCase(@"r1 r \repeat percent 2 { c d }", "1 double percent, 0 percent, 2 F clef")]
     [TestCase(@"r1 \repeat percent 2 { c d }", "1 double percent, 0 percent, 2 F clef")]
     public void PercentRepeatHasSigns(string notes, string expected)
@@ -179,6 +178,9 @@ public class BarlineDrawingTest : DrawingTest
     // repeat sign by hand that ends there; \noBreak keeps a line going after its four bars
     [TestCase(@"r1 r2 \bar """" \break r2 r1", "2 F clef")]
     [TestCase(@"r1 r1 r1 r1 \bar "":..:"" r1", "4 repeat dot, 2 F clef")]
+    [TestCase(@"r1 \repeat volta 2 { r2 } \break r2 r1", "4 repeat dot, 2 F clef")]
+    [TestCase(@"r1 \repeat volta 2 { r2 } r2 r1", "4 repeat dot, 1 F clef")]
+    [TestCase(@"r2 \break \repeat volta 2 { r2 r1 }", "4 repeat dot, 2 F clef")]
     [TestCase(@"r1 r1 r1 r1 r1 r1", "2 F clef")]
     [TestCase(@"r1 r1 r1 r1 r1", "2 F clef")]
     [TestCase(@"r1 r1 r1 r1 \noBreak r1", "1 F clef")]
@@ -188,12 +190,13 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // Two lines on both, and then only those of the lower one
     [Test]
     public void FirstOfTwoStavesEndsThere()
     {
         Assert.That(
-            Count("9 barline", CMajor, "4/4", @"r2 \bar ""||""", "r1 r1"),
-            Is.EqualTo("9 barline"));
+            Count("7 barline", CMajor, "4/4", @"r2 \bar ""||""", "r1 r1"),
+            Is.EqualTo("7 barline"));
     }
 
     // Five dashes on one staff, four dots or one tick; with a plain barline at the end
@@ -505,7 +508,8 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Count("1 F clef", CMajor, "4/4", @"r1 r1 \break"), Is.EqualTo("1 F clef"));
     }
 
-    [TestCase(@"r1 \break", "r1 r1", "4 F clef")]
+    // The upper one has ended before the second line
+    [TestCase(@"r1 \break", "r1 r1", "3 F clef")]
     [TestCase(@"r1 \break r1", "r2 d1 r2", "4 F clef")]
     public void BreakIsForAllStaves(string upper, string lower, string expected)
     {
@@ -546,8 +550,7 @@ public class BarlineDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
-    // A long one goes on in the next line, after four of its barlines or where the music asks for
-    // it
+    // A long one goes on in the next line, after four of its barlines or where the music asks
     [TestCase(@"\cadenzaOn r1 \bar ""|"" r1 \bar ""|"" r1 \bar ""|"" r1 \bar ""|"" r1", "2 F clef")]
     [TestCase(@"\cadenzaOn r1 r1 \break r1 r1", "2 F clef, 1 barline")]
     [TestCase(@"\cadenzaOn r1 \cadenzaOff \break r1", "2 F clef")]

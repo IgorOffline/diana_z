@@ -153,6 +153,7 @@ impl GraceLayout {
                 dynamic: note.event.dynamic(),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
                 dynamic_start: note.event.dynamic_start(),
+                dynamic_alignment: 0,
                 dynamic_padding: None,
                 dynamic_ink: Ink::PLAIN,
                 hairpin: HairpinStyle::of(&note.event),
@@ -212,7 +213,9 @@ impl Engraver {
                     places,
                     is_slashed: grace.is_slashed,
                     is_slurred: grace.is_slurred,
-                    stem_up: placed.side != Some(Side::Below),
+                    // As in the voice, unless the first of them has a side for all
+                    stem_up: grace.notes[0].side(diana_music::Sign::Stem).or(placed.side)
+                        != Some(Side::Below),
                     room: 0.0,
                 });
             }
@@ -549,8 +552,7 @@ impl Engraver {
         Some(Some(room))
     }
 
-    /// Draws the fingers and strings of these grace notes, whose heads and stems are in `room`,
-    /// and adds them to it
+    /// Draws the fingers and strings of these grace notes, whose heads and stems are in `room`
     pub(super) fn grace_marks(
         &self,
         canvas: &mut Canvas,

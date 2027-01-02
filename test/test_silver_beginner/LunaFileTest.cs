@@ -267,8 +267,8 @@ public class LunaFileTest : LunaTranslatorTest
         @"1:25: a \partial goes before the \tuplet")]
     [TestCase(
         @"music x { << { c4 \partial 4 c4 } \\ { c2 } >> }",
-        @"1:19: a \partial goes before the << of the voices, or right at their start"
-        + @" or at that of a \repeat volta 2 { } in them")]
+        @"1:19: a note, rest or tuplet of another voice or staff goes on over this \partial: it must"
+        + " end there")]
     public void PartialBeforeTheFirstNote(string file, string expected)
     {
         Assert.That(TranslateLastBlock(file), Is.EqualTo(expected));
@@ -277,7 +277,6 @@ public class LunaFileTest : LunaTranslatorTest
     [TestCase(
         "d_major",
         "D3 Quarter, E3 Quarter, F#3 Quarter, G3 Quarter, A3 Quarter, B3 Quarter, C#4 Quarter")]
-    // Dots, a tie across the bar and relative octaves
     [TestCase(
         "rhythm",
         "D3 Quarter. at 72 Quarter, E3 Eighth, F#3 Half~, F#3 Quarter, G3 Quarter, A3 Quarter,"
@@ -287,8 +286,7 @@ public class LunaFileTest : LunaTranslatorTest
         Assert.That(TranslateModule(module), Is.EqualTo(expected));
     }
 
-    // Two repeats, with a new page in the middle of the second one, which only the right hand asks
-    // for
+    // Two repeats, with a new page inside the second, asked for only by the right hand
     [Test]
     public void MinuetModule()
     {

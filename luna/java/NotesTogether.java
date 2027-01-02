@@ -11,10 +11,7 @@ import luna.Timing.Length;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
 
-/**
- * Reads single notes of one voice at the same time, as in << e'4 g' >>, which are the chord <e'
- * g'>4 there
- */
+/** Reads single notes of one voice together, as in << e'4 g' >>, which are the chord <e' g'>4 */
 final class NotesTogether {
   private static final String ONE_CHORD =
       "write notes of one voice at the same time as a chord, like <c' e'>4, or \\\\ between two"
@@ -43,26 +40,20 @@ final class NotesTogether {
     chord.start = parts.get(0).start;
     chord.stop = parts.get(parts.size() - 1).stop;
     List<LunaParser.MarkContext> marks = new ArrayList<LunaParser.MarkContext>();
-    boolean areAllTied = true;
     for (LunaParser.EventContext part : parts) {
       check(part);
-      areAllTied &= Tree.has(part.skipRest()) || hasTie(marks(part));
     }
     boolean hasTie = false;
     for (LunaParser.EventContext part : parts) {
-      List<LunaParser.ChordNoteContext> notes = notes(part, chord);
       for (LunaParser.MarkContext mark : marks(part)) {
+        // The ~ of one note is for all that the voice plays then, so one is enough
         boolean isTie = Tree.has(mark.TIE());
-        if (isTie && !areAllTied) {
-          for (LunaParser.ChordNoteContext note : notes) {
-            note.addChild(mark.TIE());
-          }
-        } else if (!isTie || !hasTie) {
+        if (!isTie || !hasTie) {
           marks.add(mark);
         }
         hasTie |= isTie;
       }
-      for (LunaParser.ChordNoteContext note : notes) {
+      for (LunaParser.ChordNoteContext note : notes(part, chord)) {
         chord.addChild(note);
       }
     }
@@ -154,15 +145,6 @@ final class NotesTogether {
       return part.note().mark();
     }
     return Tree.has(part.chord()) ? part.chord().mark() : part.skipRest().mark();
-  }
-
-  private static boolean hasTie(List<LunaParser.MarkContext> marks) {
-    for (LunaParser.MarkContext mark : marks) {
-      if (Tree.has(mark.TIE())) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /** The notes of one part as those of the whole chord */

@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Diana.Test;
 
-/// Voices inside one of the two voices of a staff, and staves with \voiceThree and \voiceFour
+/// <summary>Voices inside one of two voices, and staves with \voiceThree and \voiceFour</summary>
 [TestFixture]
 public class LunaInnerVoiceTest : LunaTranslatorTest
 {
@@ -92,8 +92,6 @@ public class LunaInnerVoiceTest : LunaTranslatorTest
         @"1:74: these voices come right after others: write them all in one << { } \\ { } >>")]
     [TestCase("Three", @"<< { d''4 } \\ { b' } >>", "Four", @"<< { g'4 } \\ { e' } >>",
         "1:102: the other voice has voices inside it here already")]
-    [TestCase("One", @"<< { d''4 } \new Voice { \voiceTwo b' } >>", "Four", "e'4",
-        @"1:49: inside one of several voices only << { } \\ { } >> can have more voices")]
     public void VoicesInsideThatCannotBe(
         string first, string one, string second, string two, string expected)
     {

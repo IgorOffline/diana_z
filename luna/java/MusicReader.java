@@ -101,6 +101,7 @@ public class MusicReader {
     StaffSetup settings = new StaffSetup();
     // It may be for a piano, as the staves with it say later
     settings.isInPiano = true;
+    settings.isInOnlyPiano = true;
     BarReader.findPickup(items, settings);
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
@@ -115,7 +116,11 @@ public class MusicReader {
     Optional<Length> pickup = BarReader.sharedPickup(all);
     BarCounter bars =
         BarReader.bars(
-            times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
+            times,
+            endings,
+            BarReader.sharedCadenzas(music),
+            BarReader.partials(music, times),
+            pickup);
     List<Event> events = eventReader.events(items, bars, settings);
     List<Optional<Token>> starts = new ArrayList<Optional<Token>>();
     starts.add(Optional.<Token>empty());
@@ -158,7 +163,10 @@ public class MusicReader {
     }
   }
 
-  /** One that is at the same time as the staves starts with them, where it is not drawn */
+  /**
+   * A barline at the same time as the staves, which is at the start of the music and not drawn:
+   * only a plain one may be there
+   */
   private static void checkLastBarline(LunaParser.BarlineContext barline) {
     boolean isPlain = barline.stop.getText().matches("\"(\\|\\||\\|\\.?)\"");
     if (!isPlain) {
@@ -193,9 +201,10 @@ public class MusicReader {
     for (PianoStaff piano : parts.pianos) {
       for (StaffSetup staff : settings.subList(piano.first, piano.last + 1)) {
         staff.isInPiano = true;
+        staff.isInOnlyPiano = piano.first == 0 && piano.last == settings.size() - 1;
       }
     }
-    VoiceReader.checkNames(written);
+    VoiceReader.checkNames(written, parts.sungVoices());
     TreeMap<Integer, LunaParser.TimeSignatureContext> times =
         new TreeMap<Integer, LunaParser.TimeSignatureContext>();
     Optional<LunaParser.TimeSignatureContext> shared = BarReader.sharedTime(settings);
@@ -228,7 +237,11 @@ public class MusicReader {
     Optional<Length> pickup = BarReader.sharedPickup(settings);
     BarCounter bars =
         BarReader.bars(
-            times, endings, BarReader.sharedCadenzas(music), BarReader.partials(music), pickup);
+            times,
+            endings,
+            BarReader.sharedCadenzas(music),
+            BarReader.partials(music, times),
+            pickup);
     List<Staff> staves = new ArrayList<Staff>();
     for (int i = 0; i < settings.size(); i++) {
       StaffSetup staff = settings.get(i);
@@ -324,10 +337,7 @@ public class MusicReader {
         spacing);
   }
 
-  /**
-   * One for the marks of the score, its spacing or the brackets of its octaves and pedals, in this
-   * staff
-   */
+  /** In this staff, one for the score's marks, spacing, or brackets of octaves and pedals */
   void addLook(Token change, int position, StaffSetup staff) {
     if (NoteSpacing.has(change)) {
       spacing.add(change, position);
@@ -350,6 +360,12 @@ public class MusicReader {
     for (int i = 0; i < staves.size(); i++) {
       all.add(staves.get(i).events);
       severalVoices.add(reader.staffPartReader.voices(written.get(i)).size() > 1);
+    }
+    for (int i = 0; i < staves.size(); i++) {
+      for (LyricsLine line : parts.lyrics(i)) {
+        LunaParser.StaffContext staff = written.get(line.staffOfSinger);
+        reader.passingVoiceReader.findPlace(line, reader.staffPartReader.voices(staff));
+      }
     }
     for (int i = 0; i < staves.size(); i++) {
       LyricsReader.add(written.get(i), i, parts.lyrics(i), all, severalVoices, bars);
@@ -459,7 +475,12 @@ public class MusicReader {
       }
       LunaParser.SettingContext setting = start.setting();
       String what = setting.start.getText();
-      if (settings.isDynamics) {
+      if (settings.isDynamics && Tree.has(setting.keySignature())) {
+        // As StaffCheck.java says
+        continue;
+      }
+      boolean isForAll = Tree.has(setting.timeSignature()) || Tree.has(setting.pickup());
+      if (settings.isDynamics && !isForAll) {
         throw CompileError.at(
             setting,
             "a \\new Dynamics cannot have a " + what + ": write it in the music of a staff");

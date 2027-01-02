@@ -5,9 +5,11 @@ import compiler.Tree;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import luna.Sheet.InstrumentName;
 import luna.Sheet.PianoStaff;
@@ -198,6 +200,7 @@ final class StaffReader {
   }
 
   private void addStaff(LunaParser.StaffContext staff) {
+    GroupSign.refuse(Optional.ofNullable(staff.with()));
     if (isDynamics(staff)) {
       StaffOption.checkDynamics(staff);
       if (isAfterChords) {
@@ -278,6 +281,7 @@ final class StaffReader {
                 .first(piano.first)
                 .last(last + passingStaves.size())
                 .name(piano.name)
+                .sign(piano.sign)
                 .staysTogether(piano.staysTogether)
                 .build());
       }
@@ -293,6 +297,7 @@ final class StaffReader {
                 .first(group.first)
                 .last(last + passingStaves.size())
                 .name(group.name)
+                .sign(group.sign)
                 .joinsBarlines(group.joinsBarlines)
                 .build());
       }
@@ -405,6 +410,17 @@ final class StaffReader {
           "chord names are under a staff with notes: write them before this \\new Dynamics, and"
               + " that before the staff");
     }
+  }
+
+  /** The names of the voices that have a \lyricsto */
+  Set<String> sungVoices() {
+    Set<String> names = new HashSet<String>();
+    for (LyricsLine line : lyricsLines) {
+      if (line.written.isPresent() && Tree.has(line.written.get().LYRICS_TO())) {
+        names.add(ContextName.ofLyrics(line.written.get().LYRICS_TO().getSymbol()));
+      }
+    }
+    return names;
   }
 
   private void addLyrics(LunaParser.LyricsLineContext ctx) {
@@ -528,6 +544,7 @@ final class StaffReader {
             .first(first)
             .last(staves.size() - 1)
             .name(name)
+            .sign(GroupSign.read(with, "Brace"))
             .staysTogether(staysTogether)
             .build());
   }
@@ -580,6 +597,7 @@ final class StaffReader {
             .first(first)
             .last(staves.size() - 1)
             .name(name)
+            .sign(GroupSign.read(with, "Bracket"))
             .joinsBarlines(joinsBarlines)
             .build());
   }

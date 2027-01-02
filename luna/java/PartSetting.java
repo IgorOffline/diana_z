@@ -25,10 +25,19 @@ final class PartSetting {
     return Tree.has(part.event()) && Tree.has(part.event().direction());
   }
 
+  /** Whether this is a \clef or the like for the whole staff, which needs no braces either */
+  static boolean isForAll(LunaParser.EventContext event) {
+    return Tree.has(event.clef())
+        || Tree.has(event.keySignature())
+        || Tree.has(event.timeSignature())
+        || Tree.has(event.tempo())
+        || Tree.has(event.pickup())
+        || Tree.has(event.timeStyle());
+  }
+
   /**
    * Takes out those before the first skip of these parts, and each part that is empty then
    *
-   * @param parts where these are written
    * @param notes where the notes are written; empty when there are none
    */
   void take(

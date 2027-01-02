@@ -30,7 +30,6 @@ public class LunaSettingTest : LunaTranslatorTest
         @"1:25: another \tempo starts at the same time, on line 1: all staves of a score share"
             + @" one")]
     [TestCase(@"c2 \tempo 8 = 90 d", "C3 Half, D3 Half at 90 Eighth")]
-    // A range, with or without spaces around its -
     [TestCase(@"\tempo 4 = 72 - 80 c4", "C3 Quarter at 72-80 Quarter")]
     [TestCase(@"\tempo 4. = 72-80 c4-1", "C3 Quarter finger 1 at 72-80 Quarter.")]
     [TestCase(@"\tempo ""a"" 4 = 72 -80 c4", "C3 Quarter at 72-80 Quarter 'a'")]
@@ -195,7 +194,6 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(
         @"c1 \segnoMark \default d \codaMark \default e \segnoMark \default f \codaMark 5",
         "C3 Whole Segno(1), D3 Whole Coda(1), E3 Whole Segno(2), F3 Whole Coda(5)")]
-    // With other things at the same barline, in any order
     [TestCase(
         @"R1*2 \mark \default \segnoMark 3 \break \bar ""||"" \segnoMark 3 \key d \major c1",
         "- Bar4_Quarter, - Bar4_Quarter // Segno(3) then Double, C3 Whole mark 1 in D major")]
@@ -543,6 +541,16 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(
         @"\new PianoStaff << \new Staff { \accidentalStyle Staff.piano c1 } \new Staff { c1 } >>",
         "1:44: a piano style is for all staves of its piano: write it without the Staff.")]
+    // For the whole score is the same only where it has no other staves
+    [TestCase(
+        @"\new PianoStaff << \new Staff { \accidentalStyle Score.piano-cautionary c1 }"
+            + @" \new Staff { c1 } >>",
+        InC + "accidentals PianoCautionary C3 Whole\n" + InC + "C3 Whole\npiano from 0 to 1")]
+    [TestCase(
+        @"\new PianoStaff << \new Staff { \accidentalStyle Score.piano c1 } \new Staff { c1 } >>"
+            + @" \new Staff { c1 }",
+        "1:44: " + OnlyScoreStyle)]
+    [TestCase(@"\new Staff { \accidentalStyle Score.modern c1 }", "1:25: " + OnlyScoreStyle)]
     public void AccidentalStylesOfAPiano(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
@@ -557,6 +565,10 @@ public class LunaSettingTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    private const string OnlyScoreStyle =
+        "a style for the whole Score is only supported for a piano without other staves, as in"
+        + @" \accidentalStyle Score.piano: write one without the Score. in each staff";
 
     private const string StyleNames =
         @"write \accidentalStyle default, modern, modern-cautionary, neo-modern,"

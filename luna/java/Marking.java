@@ -8,6 +8,7 @@ import java.util.TreeMap;
 import luna.Music.Pitch;
 import luna.Sheet.ChordName;
 import luna.Timing.Length;
+import org.antlr.v4.runtime.Token;
 
 /**
  * What is written at a note or rest besides its pitch and length: words, syllables, fingers,
@@ -245,7 +246,6 @@ public final class Marking {
     }
   }
 
-  /** Where a slur starts or ends */
   public static class SlurPoint {
     public final boolean isStart;
 
@@ -432,6 +432,9 @@ public final class Marking {
     /** Whether it is a dynamic such as f, in the letters of dynamics */
     public final boolean isDynamic;
 
+    /** Whether its digits are those of fingers, which are small */
+    public boolean isFinger;
+
     /** Each step is about an eighth larger, and six are twice as large; 0 is that of plain words */
     public final int size;
 
@@ -553,7 +556,8 @@ public final class Marking {
     }
 
     boolean isPlain() {
-      return isWords() && !isBold && !isItalic && !isDynamic && size == 0 && !color.isPresent();
+      boolean isUsual = !isBold && !isItalic && !isDynamic && !isFinger;
+      return isWords() && isUsual && size == 0 && !color.isPresent();
     }
 
     TextPart withWords(String others) {
@@ -565,7 +569,12 @@ public final class Marking {
               .isDynamic(isDynamic)
               .size(size)
               .build();
-      return part.colored(color);
+      return part.finger(isFinger).colored(color);
+    }
+
+    TextPart finger(boolean isFinger) {
+      this.isFinger = isFinger;
+      return this;
     }
 
     TextPart colored(Optional<String> color) {
@@ -580,6 +589,7 @@ public final class Marking {
           && isBold == other.isBold
           && isItalic == other.isItalic
           && isDynamic == other.isDynamic
+          && isFinger == other.isFinger
           && size == other.size
           && color.equals(other.color);
     }
@@ -731,16 +741,16 @@ public final class Marking {
     /** How loud it is from here on, a diana_music Dynamic such as Mf, if any */
     public Optional<String> dynamic = Optional.empty();
 
+    /** Each \tweak of its signs, as an \override */
+    final List<Token> tweaks = new ArrayList<Token>();
+
     /** Where it starts next to the note, in hundredths; empty when its middle is at the note */
     Optional<Long> dynamicStart = Optional.empty();
 
     /** What starts here with a \< or \>, a diana_music Hairpin such as Crescendo, if any */
     public Optional<String> hairpin = Optional.empty();
 
-    /**
-     * What starts here with a word such as \dim, a diana_music HairpinWord such as Diminuendo, if
-     * any
-     */
+    /** What starts here with a word like \dim, a diana_music HairpinWord such as Diminuendo */
     public Optional<String> hairpinWord = Optional.empty();
 
     public boolean endsHairpin;
@@ -799,7 +809,6 @@ public final class Marking {
     /** Those that a chord has inside its < >, each for one note */
     public final List<NoteTechnique> noteTechniques = new ArrayList<NoteTechnique>();
 
-    /** Whether all of it is in one pair of parentheses */
     public boolean isInParentheses;
 
     /** Which of its notes have a pair of their own, by their places in the chord */

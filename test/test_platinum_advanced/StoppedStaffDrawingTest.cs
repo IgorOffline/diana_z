@@ -94,6 +94,29 @@ public class StoppedStaffDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
+    // A staff ends with its own music, also inside a bar, and is not in the lines after that
+    [TestCase(@"\new Staff { b'1 } \new Staff { b'1 b' }", "(| |), (| | |)")]
+    [TestCase(@"\new Staff { b'4 b' } \new Staff { b'4 b' b' b' }", "(| x x), (| x x x x |)")]
+    [TestCase(
+        @"\new Staff { b'1 b' } \new Staff { b'1 \break b' \break b' }",
+        "(| |), (| |), (| |), (| |), (|)")]
+    [TestCase(
+        @"\new PianoStaff << \new Staff { b'1 } \new Staff { b'1 \break b' } >>",
+        "(| |), (| |), (|)")]
+    // Its lines are there from its start on, which a pickup has inside a bar
+    [TestCase(
+        @"\new Staff { \partial 4 b'4 b'1 } \new Staff { \partial 4 b'4 b'1 b' }",
+        "(| x | |), (| x | | |)")]
+    // Silence is music too, and so are the notes of another staff that are on it
+    [TestCase(@"\new Staff { b'1 s } \new Staff { b'1 \break b' }", "(| |), (| |), (| |), (| |)")]
+    [TestCase(
+        @"\new Staff = ""up"" { b'1 } \new Staff { b'1 \break \change Staff = ""up"" b'1 }",
+        "(| |), (| |), (| |), (| |)")]
+    public void StaffEndsWithItsMusic(string staves, string expected)
+    {
+        Assert.That(DrawScore(new StaffLineReader(), staves), Is.EqualTo(expected));
+    }
+
     // It has the time signature of the others, and a key of its own
     [TestCase("3/4", "g \\major", "2 digit 3, 1 sharp, 1 G clef, 1 small G clef")]
     [TestCase("4/4", "c \\major", "2 common time, 0 sharp, 1 G clef, 1 small G clef")]

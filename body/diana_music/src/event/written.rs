@@ -23,8 +23,7 @@ impl Event {
         self.jump_after.as_deref()
     }
 
-    /// The barline that the music asks for right after it;
-    /// None where it is up to the time signature
+    /// The barline that the music asks for right after it; None where the time signature decides
     pub fn barline(&self) -> Option<Barline> {
         self.barline
     }
@@ -77,9 +76,8 @@ impl Event {
         self.hides_rest || self.omits(Omission::Rest) || self.hides(Omission::Rest)
     }
 
-    /// How much larger or smaller than others its heads or its rest and its signs are, in steps of
-    /// which six are twice as large: -2 for a tiny one; stems, beams, slurs and ties stay as they
-    /// are
+    /// How much larger or smaller than others its heads or rest and its signs are, in steps of
+    /// which six are twice as large: -2 for a tiny one; stems, beams, slurs and ties stay the same
     pub fn size(&self) -> i8 {
         self.size
     }
@@ -93,8 +91,7 @@ impl Event {
         self.hidden_signs.contains(&sign)
     }
 
-    /// The color of this sign; None for the usual one. A flag goes by its stem, unless it has its
-    /// own
+    /// The color of this sign; None for the usual one. A flag has its stem's, unless it has its own
     pub fn color(&self, sign: Omission) -> Option<Color> {
         for &(each, color) in &self.colors {
             if each == sign {
@@ -187,7 +184,7 @@ impl Event {
         self.is_skip
     }
 
-    /// Also when it is not drawn
+    /// Whether it is a rest, also one that is not drawn
     pub fn is_rest(&self) -> bool {
         self.pitches.is_empty()
     }
@@ -364,6 +361,11 @@ impl Event {
         self.hairpin_word
     }
 
+    /// What is written in place of the letters of that word; empty for those
+    pub fn hairpin_text(&self) -> &[TextPart] {
+        &self.hairpin_text
+    }
+
     /// Whether a hairpin that is still open ends here: a dynamic and the next hairpin end it too
     pub fn ends_hairpin(&self) -> bool {
         self.has_hairpin_end || self.dynamic.is_some() || self.hairpin.is_some()
@@ -538,7 +540,7 @@ impl Event {
         }
     }
 
-    /// Those of all its notes together
+    /// The articulations of all its notes together
     pub fn articulations(&self) -> &[Articulation] {
         &self.articulations
     }

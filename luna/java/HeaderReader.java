@@ -87,6 +87,7 @@ final class HeaderReader {
     checkOnce(ctx.field(), "\\with");
     for (LunaParser.FieldContext field : ctx.field()) {
       boolean isOption = StaffOption.isOption(field) || StaffOption.isWhenEmpty(field);
+      isOption |= GroupSign.isField(field);
       isOption |= TabOption.isName(field.name.getText());
       Optional<LunaParser.FieldContext> instrument = InstrumentReader.field(with);
       if (isOption || instrument.isPresent() && field == instrument.get()) {
@@ -116,6 +117,7 @@ final class HeaderReader {
                 + " stringNumberOrientations, strokeFingerOrientations, doubleSlurs,"
                 + " suggestAccidentals,"
                 + " connectArpeggios, \\consists Span_arpeggio_engraver,"
+                + " systemStartDelimiter, \\remove System_start_delimiter_engraver,"
                 + " \\override StaffSymbol.line-count, \\RemoveEmptyStaves,"
                 + " \\RemoveAllEmptyStaves and \\omit or \\hide are");
     }

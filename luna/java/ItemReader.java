@@ -22,7 +22,7 @@ final class ItemReader {
   /** How many notes a tuplet may have, from 2 on */
   static final int MAX_IN_TUPLET = 64;
 
-  /** And in the time of how many */
+  /** How many notes of the usual length a tuplet may take the time of */
   static final int MAX_NORMAL = 64;
 
   /** How many times longer or shorter a \scaleDurations may make its notes */
@@ -50,7 +50,6 @@ final class ItemReader {
   /** What a length alone repeats: the pitches of the last note or chord, or empty as above */
   Optional<List<Pitch>> lastNotes = Optional.empty();
 
-  /** The words of the last \tempo that has only words, if any */
   Optional<Token> lastTempoWords = Optional.empty();
 
   /** Inside \relative: the {@link Pitch#steps} of the note before, as written; otherwise empty */
@@ -76,7 +75,6 @@ final class ItemReader {
   /** How many \relative and \fixed the music is in, which say what the octaves in it mean */
   int octavesAround = 0;
 
-  /** How many \retrograde it is in */
   int retrogradesAround = 0;
 
   int tupletsAround = 0;
@@ -151,16 +149,19 @@ final class ItemReader {
   final TagReader tagReader = new TagReader(this);
   private final AutoChangeReader autoChangeReader = new AutoChangeReader(this);
   final PartCombineReader partCombineReader = new PartCombineReader(this);
+  final JoinReader joinReader = new JoinReader(this);
+  final PassingVoiceReader passingVoiceReader = new PassingVoiceReader(this);
   final TurnReader turnReader = new TurnReader(this);
   final RetrogradeReader retrogradeReader = new RetrogradeReader(this);
 
-  /** Whether this is a line of chord names, which has only chords */
   boolean isInChordNames;
 
   /** Whether its chords are shown as grids */
   boolean isInFretBoards;
 
   final OctaveReader octaveReader = new OctaveReader(this);
+
+  final Meeting meeting = new Meeting();
 
   ItemReader(MusicTable music) {
     this.music = music;
@@ -175,6 +176,8 @@ final class ItemReader {
     forgetLast();
     List<Item> items = itemsOf(ctx);
     emptyChord.checkEnd();
+    joinReader.checkAllJoined();
+    passingVoiceReader.checkAllPlaced();
     return items;
   }
 
@@ -202,12 +205,15 @@ final class ItemReader {
       items.addAll(autoChangeReader.autoChange(ctx.autoChange()));
     } else if (Tree.has(ctx.SIM_START())) {
       items.addAll(staffPartReader.items(ctx));
+    } else if (Tree.has(ctx.VOICE_TURNS())) {
+      items.addAll(new VoiceTurnReader(this, ctx.voiceTurn()).items(ctx));
     } else if (ctx.voice().isEmpty()) {
       items.addAll(items(ctx.event(), ctx.named()));
     } else {
       voiceItemReader.checkVoiceKind(ctx.voice(0));
       items.addAll(items(ctx.voice(0).body()));
     }
+    meeting.take(items, 0);
     if (ctx.staffStart().isEmpty()) {
       markFirst(items);
     }
@@ -270,7 +276,9 @@ final class ItemReader {
       if (isInChordNames && !Tree.has(event.LANGUAGE())) {
         ChordModeReader.checkInChordNames(event, isInFretBoards);
       }
-      if (Tree.has(event.block())) {
+      if (Tree.has(event.meeting())) {
+        items.add(Item.meeting(event.meeting().start));
+      } else if (Tree.has(event.block())) {
         items.addAll(items(event.block().event()));
       } else if (Tree.has(event.note())) {
         items.add(noteReader.note(event.note()));
@@ -367,6 +375,10 @@ final class ItemReader {
         items.add(Item.staffLook(StaffLook.read(event.staffLook())));
       } else if (Tree.has(event.headMerge())) {
         items.add(Item.headMerge(event.headMerge()));
+      } else if (Tree.has(event.joined())) {
+        items.addAll(joinReader.joined(event.joined()));
+      } else if (Tree.has(event.passing())) {
+        items.addAll(passingVoiceReader.inTurn(event.passing()));
       } else if (Tree.has(event.autoChange())) {
         items.addAll(autoChangeReader.autoChange(event.autoChange()));
       } else if (Tree.has(event.partCombine())) {
@@ -426,6 +438,8 @@ final class ItemReader {
         partCombineReader.readTexts(event.partTexts());
       } else if (Tree.has(event.direction())) {
         items.add(Item.direction(event.direction().start));
+      } else if (Tree.has(event.hairpinText())) {
+        items.add(Item.direction(HairpinText.read(event.hairpinText())));
       } else if (Tree.has(event.timeSignature())) {
         items.add(Item.time(event.timeSignature()));
       } else if (Tree.has(event.pickup())) {
@@ -498,7 +512,7 @@ final class ItemReader {
     uses.add(ctx);
     List<Item> items = items(eventsOf(ctx));
     uses.remove(uses.size() - 1);
-    // Here already, as music in music in music could soon be too much for the memory
+    // Checked here already, as music nested in music could soon use too much memory
     MusicReader.checkTotal(items, ctx.start);
     duration = durationAround;
     dots = dotsAround;
@@ -535,6 +549,9 @@ final class ItemReader {
   List<Item> items(LunaParser.BodyContext body) {
     if (Tree.has(body.wrapped())) {
       return wrapped(body.wrapped());
+    }
+    if (Tree.has(body.voiceTurns())) {
+      return new VoiceTurnReader(this, body.voiceTurns().voiceTurn()).items(body.voiceTurns());
     }
     if (Tree.has(body.unfoldedBody())) {
       return repeatItemReader.unfolded(body.unfoldedBody());

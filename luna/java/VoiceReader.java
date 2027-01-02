@@ -3,6 +3,7 @@ package luna;
 import compiler.CompileError;
 import compiler.Tree;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,17 +39,30 @@ final class VoiceReader {
     return items;
   }
 
-  /** Each \new Voice with a name needs one of its own, so that lyrics are for only one of them */
-  static void checkNames(List<LunaParser.StaffContext> staves) {
+  /**
+   * Two voices on different staves may have the same name, but not when a \lyricsto looks for it,
+   * or when a \context Voice between the staves goes on with the one that is there
+   */
+  static void checkNames(List<LunaParser.StaffContext> staves, Set<String> sung) {
     Map<String, Integer> lines = new HashMap<String, Integer>();
     for (LunaParser.StaffContext staff : staves) {
-      for (LunaParser.VoiceContext voice : staff.voice()) {
+      List<LunaParser.VoiceContext> voices = new ArrayList<LunaParser.VoiceContext>(staff.voice());
+      for (LunaParser.VoiceTurnContext turn : VoiceTurnReader.turnsOf(staff)) {
+        voices.addAll(turn.voice());
+      }
+      for (LunaParser.VoiceContext voice : voices) {
+        if (VoiceTurns.goesOn(voice)) {
+          continue;
+        }
         if (!Tree.has(voice.name)) {
           continue;
         }
         Optional<Integer> before =
             Optional.ofNullable(lines.put(voice.name.getText(), voice.start.getLine()));
-        if (before.isPresent()) {
+        // VoiceContext.java has put such a voice on a staff of its own
+        boolean hasOwnStaff = staff.start.getStartIndex() != voice.start.getStartIndex();
+        boolean goesOn = Tree.has(voice.CONTEXT()) && !hasOwnStaff;
+        if (before.isPresent() && (goesOn || sung.contains(voice.name.getText()))) {
           throw CompileError.at(
               voice.name,
               "the voice on line "
@@ -157,7 +171,41 @@ final class VoiceReader {
     for (int i = 0; i < voices.size(); i++) {
       others.add(i == repeated ? voices.get(i) : withoutRepeats(voices.get(i)));
     }
+    takePartials(others, between);
     return cut(others, between, new ArrayList<Boolean>());
+  }
+
+  /**
+   * << { c'2 \partial 2 d' } \\ { e2 f } >> -> << { c'2 } \\ { e2 } >> \partial 2 << { d' } \\ { f
+   * } >>, as it is for all of them; empty without one after the start
+   */
+  static Optional<List<Item>> cutAtPartials(List<List<Item>> voices) {
+    TreeMap<Integer, List<Item>> between = new TreeMap<Integer, List<Item>>();
+    takePartials(voices, between);
+    return between.isEmpty()
+        ? Optional.<List<Item>>empty()
+        : Optional.of(cut(voices, between, new ArrayList<Boolean>()));
+  }
+
+  /** Takes each \partial out that is neither at the start nor at a repeat sign */
+  private static void takePartials(List<List<Item>> voices, TreeMap<Integer, List<Item>> between) {
+    TreeMap<Integer, List<Item>> found = new TreeMap<Integer, List<Item>>();
+    for (List<Item> voice : voices) {
+      int position = 0;
+      for (Item item : new ArrayList<Item>(voice)) {
+        position += item.ticks();
+        if (!item.pickup.isPresent() || position == 0 || between.containsKey(position)) {
+          continue;
+        }
+        voice.remove(item);
+        if (found.containsKey(position)) {
+          VoiceItemReader.checkSamePickup(found.get(position).get(0), item);
+        } else {
+          found.put(position, Collections.singletonList(item));
+        }
+      }
+    }
+    between.putAll(found);
   }
 
   /**
@@ -188,7 +236,7 @@ final class VoiceReader {
             RepeatReader.checkNoTime(parts.get(parts.size() - 1));
           }
         }
-        addPickup(VoiceItemReader.takePickup(parts, false), items);
+        addPickup(VoiceItemReader.takePickup(parts), items);
         items.addAll(together(parts));
       }
       if (!between.containsKey(place)) {
@@ -262,7 +310,7 @@ final class VoiceReader {
     lastEdge.get().isCut = false;
   }
 
-  /** The \repeat or \alternative that has a repeat sign or an ending among these items */
+  /** The \repeat or \alternative with a repeat sign or ending here, or else the \partial */
   static Optional<ParserRuleContext> repeatAt(List<Item> items) {
     Optional<ParserRuleContext> repeat = Optional.empty();
     for (Item item : items) {
@@ -272,6 +320,8 @@ final class VoiceReader {
         repeat = Optional.<ParserRuleContext>of(item.repeatEnd.get());
       } else if (item.endingStart.isPresent()) {
         repeat = Optional.<ParserRuleContext>of(item.endings.get());
+      } else if (item.pickup.isPresent() && !repeat.isPresent()) {
+        repeat = Optional.<ParserRuleContext>of(item.pickup.get());
       }
     }
     return repeat;

@@ -1,5 +1,6 @@
 //! Dynamics, hairpins and syllables that come while a note goes on: each has a column of its own
 
+use super::dynamic::before_middle;
 use super::ink::Ink;
 use diana_music::{Event, Later, Omission, Sign};
 
@@ -22,8 +23,7 @@ pub(super) struct LaterLayout {
     pub(super) room: f32,
     /// The same to the right
     pub(super) marks_end: f32,
-    /// How far the shortest hairpin that starts here reaches that way, or the word in place of
-    /// one; None without any
+    /// How far the shortest hairpin from here reaches that way, or its word; None without any
     pub(super) hairpin_end: Option<f32>,
     /// How far the numbers of verses reach to the left; None without any
     pub(super) verse_numbers: Option<f32>,
@@ -55,6 +55,7 @@ impl LaterLayout {
             right,
             dynamic: self.marks.dynamic(),
             dynamic_start: self.marks.dynamic_start(),
+            dynamic_alignment: self.marks.dynamic_alignment(),
             dynamic_side: self.marks.side(Sign::Dynamic),
             dynamic_padding: self.marks.dynamic_padding(),
             dynamic_ink: Ink::of(&self.marks, Omission::DynamicText),
@@ -114,13 +115,14 @@ impl Engraver {
             if let Some(dynamic) = later.marks.dynamic() {
                 let bounds = self.dynamic_bounds(dynamic)?;
                 let width = scale * (bounds.x_max - bounds.x_min);
-                layout.room = layout.room.max((width - head) / 2.0);
-                dynamic_end = (width + head) / 2.0;
+                let start = head / 2.0 - before_middle(width, later.marks.dynamic_alignment());
+                layout.room = layout.room.max(-start);
+                dynamic_end = start + width;
                 layout.marks_end = layout.marks_end.max(dynamic_end);
             }
             if let Some(hairpin) = HairpinStyle::of(&later.marks) {
                 let is_after_letters = later.marks.dynamic().is_some();
-                let length = self.hairpin_room(lines, hairpin, scale, is_after_letters)?;
+                let length = self.hairpin_room(lines, &hairpin, scale, is_after_letters)?;
                 layout.hairpin_end = Some(dynamic_end + length);
             }
             layouts.push(layout);

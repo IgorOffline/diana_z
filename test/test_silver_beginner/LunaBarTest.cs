@@ -27,9 +27,44 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"\tuplet 3/2 { c4 d \bar ""||"" \jump ""Fine"" e } f2",
         "C3 Quarter/3, D3 Quarter/3 jump 'Fine' then Double, E3 Quarter/3!, F3 Half")]
+    // Also at the sign of a repeat, but the last of several endings has none
+    [TestCase(
+        @"\partial 2 \repeat volta 2 { c2 d1 e2 } \break \repeat volta 2 { f2 g1 a2 }",
+        "|: C3 Half, D3 Whole, E3 Half // :| 2, |: F3 Half, G3 Whole, A3 Half :| 2")]
+    [TestCase(@"c2 \break \repeat volta 2 { d2 e1 }", "C3 Half //, |: D3 Half, E3 Whole :| 2")]
+    [TestCase(
+        @"c2 \break \repeat segno 2 { d2 e1 }",
+        @"1:14: a \break must be at the end of a bar, or at a barline such as \bar """" inside it:"
+            + " this one comes 2/4 into a 4/4 bar")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { { d } { e2 } } \break f",
+        @"1:64: a \break must be at the end of a bar, or at a barline such as \bar """" inside it:"
+            + " this one comes 2/4 into a 4/4 bar")]
     public void Break(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    // That a bar starts here only needs to be true
+    [TestCase(@"c1 \set Timing.measurePosition = \musicLength 8*0 d", @"c1 | d")]
+    [TestCase(
+        @"\repeat volta 2 { c1 } \alternative { { d } { \set Timing.measurePosition ="
+            + @" \musicLength 4*0 e } }",
+        @"\repeat volta 2 { c1 } \alternative { { d } { e } }")]
+    public void BarStartsAnyway(string music, string expected)
+    {
+        string[] both = TranslateTwo(@"\new Staff { " + music + " }", @"\new Staff { " + expected + " }");
+        Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("Event::"));
+    }
+
+    [Test]
+    public void BarDoesNotStart()
+    {
+        Assert.That(
+            TranslateMusic(@"c2 \set Timing.measurePosition = \musicLength 8*0 d"),
+            Is.EqualTo(
+                @"1:14: this \set Timing.measurePosition is only supported where a bar starts anyway:"
+                    + @" write \partial 4 before the last quarter of a shorter bar"));
     }
 
     // \noBreak at the end of a bar: the line goes on, and \noPageBreak: the page goes on; one with
@@ -121,7 +156,6 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"c1 | \partial 2. \time 3/4 d2. | e2. |",
         "C3 Whole, D3 Half. in 3/4 up to Half., E3 Half.")]
-    // It may be as long as a bar, or longer
     [TestCase(@"c1 \partial 1 d1 | e1 |", "C3 Whole, D3 Whole up to Whole, E3 Whole")]
     [TestCase(@"c1 | \partial 1. d1. | e1 |", "C3 Whole, D3 Whole. up to Whole., E3 Whole")]
     [TestCase(@"c2 \partial 1 d1 | e1 |", "C3 Half, D3 Whole up to Whole, E3 Whole")]
@@ -139,8 +173,12 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"1:14: nothing is played after this \partial: a note or rest must follow")]
     [TestCase(
         @"c1 << { c'4 \partial 4 c'4 } \\ { d2 } >>",
-        @"1:23: a \partial goes before the << of the voices, or right at their start"
-        + @" or at that of a \repeat volta 2 { } in them")]
+        @"1:23: a note, rest or tuplet of another voice or staff goes on over this \partial: it must"
+        + " end there")]
+    [TestCase(
+        @"c1 << { c'4 \partial 4 c'4 } \\ { d4 d } >> | c1 |",
+        "C3 Whole, C4 Quarter with {D3 Quarter}, C4 Quarter up to Quarter with {D3 Quarter},"
+            + " C3 Whole")]
     public void PartialAfterTheStart(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -258,8 +296,8 @@ public partial class LunaBarTest : LunaTranslatorTest
         @"1:54: there is a repeat sign here already, in place of this \bar")]
     [TestCase(
         @"c1 \bar "":|:"" d1",
-        @"1:19: \bar "":|:"" is not supported: use ""|"", ""||"", ""|."", ""!"" for dashes, "";"""
-            + @" for dots, ""'"" for a tick, """" for none, or "".|:"", "":|."" or "":..:"" for"
+        @"1:19: \bar "":|:"" is not supported: use ""|"", ""||"", ""|."", "".."", ""!"" for"
+            + @" dashes, "";"" for dots, ""'"" for a tick, """" for none, or "".|:"", "":|."" or "":..:"" for"
             + @" repeat signs that are only drawn, as \repeat volta 2 { } plays them, or"
             + @" "".|-|"" for the lines of one without its dots")]
     public void Barlines(string music, string expected)
@@ -285,6 +323,9 @@ public partial class LunaBarTest : LunaTranslatorTest
     [TestCase(
         @"c1 \bar "".|:-|"" d1 \bar "".|-|"" e1",
         "C3 Whole then RepeatStart, D3 Whole then ThickThin, E3 Whole")]
+    [TestCase(
+        @"c2 \bar "".."" d2 e1 \bar "".."" f1",
+        "C3 Half then ThickThick, D3 Half, E3 Whole then ThickThick, F3 Whole")]
     [TestCase(@"\bar "".|:"" c1", @"1:11: a \bar comes after a note or rest, not at the start")]
     public void HiddenBarlinesAndRepeatSignsByHand(string music, string expected)
     {

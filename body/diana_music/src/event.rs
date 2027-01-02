@@ -25,8 +25,7 @@ use crate::{
 struct SlurPoint {
     /// Slur, Phrase, or one with a label
     sign: Sign,
-    /// The note of a chord that it is at, by its place, as in `<c( e>4 d)`; None when it is at the
-    /// whole chord
+    /// The note of a chord it is at, by place, as in `<c( e>4 d)`; None for the whole chord
     note: Option<usize>,
 }
 
@@ -108,9 +107,9 @@ pub struct Event {
     omissions: Vec<Omission>,
     hidden_signs: Vec<Omission>,
     colors: Vec<(Omission, Color)>,
-    /// In a box of its own, as most events have none of it and it would make all of them large
+    /// Boxed, since most events have none of it and it would make every event larger
     look: Box<Look>,
-    /// Those of single heads, by their places in `pitches`
+    /// The colors of single heads, by their places in `pitches`
     head_colors: Vec<(usize, Color)>,
     voice_side: Option<Side>,
     starts_voice: bool,
@@ -127,8 +126,7 @@ pub struct Event {
     bend_after: Option<i8>,
     has_open_tie_after: bool,
     has_open_tie_before: bool,
-    /// The notes of a chord with open ties of their own, by their places, as in
-    /// `<c\laissezVibrer e>`
+    /// The places of the notes of a chord with open ties of their own, as in `<c\laissezVibrer e>`
     open_notes_after: Vec<usize>,
     open_notes_before: Vec<usize>,
     starts_beam: bool,
@@ -145,6 +143,8 @@ pub struct Event {
     dynamic: Option<Dynamic>,
     hairpin: Option<Hairpin>,
     hairpin_word: Option<HairpinWord>,
+    /// Words written in place of the usual letters of that word; empty when those are used
+    hairpin_text: Vec<TextPart>,
     has_hairpin_end: bool,
     laters: Vec<Later>,
     lifted_pedals: Vec<Pedal>,
@@ -159,7 +159,7 @@ pub struct Event {
     fret_heads: Vec<HeadShape>,
     /// Which of its notes only go on from the one before, on such a staff
     held_frets: Vec<usize>,
-    /// The same for the slides after it: whether each goes up
+    /// Whether each slide after it goes up, on such a staff
     rising_slides: Vec<bool>,
     note_plucks: Vec<NotePluck>,
     shown_accidentals: Vec<ShownAccidental>,
@@ -287,6 +287,7 @@ impl Event {
             dynamic: None,
             hairpin: None,
             hairpin_word: None,
+            hairpin_text: Vec::new(),
             has_hairpin_end: false,
             laters: Vec::new(),
             lifted_pedals: Vec::new(),
@@ -384,7 +385,7 @@ impl Event {
     /// A sign that plays the music right before it again, which has no notes itself
     pub fn again(again: Again) -> Event {
         let mut event = Event::rest(Length::new(Duration::Whole, 0));
-        // The one over two bars is drawn with their barline
+        // The sign over two bars is drawn at the barline between them, and takes no room itself
         event.is_skip = matches!(again.sign, AgainSign::TwoBars | AgainSign::TwoBarsEnd);
         event.again = Some(again);
         event
@@ -419,8 +420,7 @@ impl Event {
         None
     }
 
-    /// This one of its pitches as MIDI has it, or the drum written there, which is for the drum
-    /// channel
+    /// This pitch as MIDI has it, or the drum written there, which is for the drum channel
     pub fn midi_note(&self, pitch: Pitch) -> MidiNote {
         match self.drum_at(pitch) {
             Some(drum) => MidiNote {
@@ -522,8 +522,7 @@ impl Event {
         self.grace.as_ref()
     }
 
-    /// The events of each voice that starts together with it, from the second one of the staff on;
-    /// empty when none does
+    /// The events of each voice that starts together with it, from the second one of the staff on
     pub fn other_voices(&self) -> &[Vec<Event>] {
         &self.other_voices
     }

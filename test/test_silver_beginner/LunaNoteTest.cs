@@ -197,9 +197,7 @@ public partial class LunaNoteTest : LunaTranslatorTest
     [TestCase(
         @"<c e^\<>4 d\!",
         @"1:15: a ^\< is for the whole chord: write it after the chord, like <c e>4^\<")]
-    [TestCase(
-        "<c[ e>8 d]",
-        "1:13: a [ is for the whole chord: write it after the chord, like <c e>4[")]
+    [TestCase("<c[ e>8[ d]", "1:18: a note has at most one [")]
     [TestCase(
         "<c^\"solo\" e>4",
         "1:13: a ^\"solo\" is for the whole chord: write it after the chord, like <c e>4^\"solo\"")]

@@ -22,15 +22,13 @@ impl Event {
         self
     }
 
-    /// The same, with heads that show the places of its notes in the scale: see
-    /// [`Event::set_tonic`]
+    /// The same, with heads that show its notes' places in the scale: see [`Event::set_tonic`]
     pub fn with_shape_notes(mut self, shapes: ShapeNotes) -> Event {
         self.shape_notes = Some(shapes);
         self
     }
 
-    /// Tells it and its small notes the tonic of the key that they are in, by which shape notes
-    /// choose their heads
+    /// Tells it and its small notes the tonic of their key, by which shape notes choose their heads
     pub fn set_tonic(&mut self, tonic: Letter) {
         self.tonic = tonic;
         for grace in [&mut self.grace, &mut self.after_grace]
@@ -49,8 +47,7 @@ impl Event {
         self
     }
 
-    /// The same, without the head of `pitches()[note]`: see [`Event::hides_head`]; it may be given
-    /// for several notes
+    /// The same, without the head of `pitches()[note]`: see [`Event::hides_head`]; also for several
     pub fn with_hidden_head(mut self, note: usize) -> Event {
         self.hidden_heads.push(note);
         self
@@ -153,8 +150,7 @@ impl Event {
         self
     }
 
-    /// The same, sliding on to the next note or chord; it is only drawn: when played it sounds
-    /// the same
+    /// The same, sliding on to the next note or chord; it is only drawn
     pub fn with_slide(mut self) -> Event {
         self.slides = true;
         self
@@ -302,6 +298,12 @@ impl Event {
         self
     }
 
+    /// The same with these words in place of the letters of that word, such as molto
+    pub fn with_hairpin_text(mut self, text: Vec<TextPart>) -> Event {
+        self.hairpin_text = text;
+        self
+    }
+
     pub fn hairpin_end(mut self) -> Event {
         self.has_hairpin_end = true;
         self
@@ -337,8 +339,7 @@ impl Event {
         self
     }
 
-    /// Adds the syllables and numbers of verses of another event to its own, and the verses that
-    /// are held over it
+    /// Adds the syllables and verse numbers of another event, and the verses held over it
     pub(crate) fn add_syllables(&mut self, other: &Event) {
         self.syllables.extend(other.syllables.iter().cloned());
         self.verse_numbers
@@ -376,15 +377,13 @@ impl Event {
         }
     }
 
-    /// The same, held for as long as the musicians like; it is only drawn: when played it is not
-    /// longer
+    /// The same, held for as long as the musicians like; it is only drawn
     pub fn with_fermata(mut self, fermata: Fermata) -> Event {
         self.fermata = Some(fermata);
         self
     }
 
-    /// The same, played with this stroke of the bow; it is only drawn: when played it sounds
-    /// the same
+    /// The same, played with this stroke of the bow; it is only drawn
     pub fn bowed(mut self, bow: Bow) -> Event {
         self.bow = Some(bow);
         self
@@ -442,8 +441,7 @@ impl Event {
         self
     }
 
-    /// The same, with words such as pizz. over it, or over those it has there already;
-    /// they are only drawn
+    /// The same, with words such as pizz. over it, or over those it has; they are only drawn
     pub fn with_text_over(self, words: &str) -> Event {
         self.with_styled_text_over(vec![TextPart::new(words)])
     }
@@ -551,7 +549,7 @@ impl Event {
         self
     }
 
-    /// The second one, see [`Event::tremolo_start`]
+    /// The same as the second of the two notes of [`Event::tremolo_start`]
     pub fn tremolo_end(mut self, each: Duration) -> Event {
         self.tremolo = Some(each);
         self.tremolo_place = Some(TremoloPlace::End);

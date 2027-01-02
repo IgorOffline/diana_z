@@ -16,7 +16,9 @@ public class LunaCommandAliasTest : LunaTranslatorTest
         + @" \override TextScript.extra-offset = #'(1 . -0.5), the line after words, as in"
         + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
         + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
-        + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
+        + @" Stem.length-fraction, Fingering.padding, Fingering.font-size,"
+        + @" DynamicText.self-alignment-X, DynamicText.X-offset, Script.script-priority,"
+        + " Script.avoid-slur,"
         + @" Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
         + @" TrillSpanner.bound-details.right.padding,"
         + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"
@@ -33,6 +35,9 @@ public class LunaCommandAliasTest : LunaTranslatorTest
     [TestCase(@"\override TupletNumber.transparent = ##t", @"\hide TupletNumber")]
     [TestCase(
         @"\hide Stem c'4 \override Stem.transparent = ##f", @"\hide Stem c'4 \undo \hide Stem")]
+    [TestCase(@"\override NoteColumn.horizontal-shift = #1", @"\shiftOn")]
+    [TestCase(@"\once \override NoteColumn #'horizontal-shift = #2", @"\once \shiftOnn")]
+    [TestCase(@"\shiftOn c'4 \override NoteColumn.horizontal-shift = #0", @"\shiftOn c'4 \shiftOff")]
     [TestCase(@"\override Stem.direction = #DOWN", @"\stemDown")]
     [TestCase(@"\override Stem.direction = #-1", @"\stemDown")]
     [TestCase(@"\stemDown c'4 \revert Stem.direction", @"\stemDown c'4 \stemNeutral")]

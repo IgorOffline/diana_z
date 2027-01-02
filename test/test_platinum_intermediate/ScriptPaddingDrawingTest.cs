@@ -28,6 +28,12 @@ public class ScriptPaddingDrawingTest : DrawingTest
     [TestCase(@"d'4-\tweak X-offset #-2 \f r r2", "-2")]
     [TestCase(@"d'4^\tweak X-offset #1.5 \f r r2", "1.5")]
     [TestCase(@"d'4\tweak X-offset #-2 \f\< r\! r2", "-2")]
+    // The middle of a head is about 0.6 from its left end
+    [TestCase(@"\override DynamicText.self-alignment-X = #LEFT d'4\f r r2", "0.6")]
+    [TestCase(@"d'4-\tweak self-alignment-X #RIGHT \f r r2", "-0.6")]
+    [TestCase(@"\override DynamicText.X-offset = #-2 d'4\f r r2", "-2")]
+    [TestCase(@"\override DynamicText.self-alignment-X = #LEFT d'4-\tweak X-offset #-2 \f r r2",
+        "-2")]
     public void DynamicStartsAwayFromItsNote(string notes, string expected)
     {
         Assert.That(Draw(new DynamicStartReader(), CMajor, "4/4", notes), Is.EqualTo(expected));

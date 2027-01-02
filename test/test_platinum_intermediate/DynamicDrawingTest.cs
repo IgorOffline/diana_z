@@ -1,7 +1,6 @@
 using NUnit.Framework;
 
-/// <summary>Dynamics, hairpins and pedals, which are under the staff unless the music says
-/// otherwise</summary>
+/// <summary>Dynamics, hairpins and pedals, under the staff unless the music says not</summary>
 [TestFixture]
 public class DynamicDrawingTest : DrawingTest
 {
@@ -273,6 +272,10 @@ public class DynamicDrawingTest : DrawingTest
         @"\crescTextCresc c4\< d d d\!",
         "2 words, dashes after them",
         Description = "cresc. for a hairpin")]
+    [TestCase(
+        @"\crescTextCresc \set crescendoText = ""poco cresc."" c4\< d d d d d d d\!",
+        "3 words, dashes after them",
+        Description = "each c of poco cresc.")]
     public void HairpinWrittenAsAWordHasDashes_DashLetterC(string notes, string expected)
     {
         Assert.That(Draw(new DashReader("letter c"), CMajor, "4/4", notes), Is.EqualTo(expected));
@@ -413,8 +416,7 @@ public class DynamicDrawingTest : DrawingTest
             Does.Match("^hairpin over, hairpin over$"));
     }
 
-    // Each has a place of its own between the notes, or that of a note in another voice at that
-    // moment
+    // Each has a place of its own between the notes, or that of a note of another voice then
     [TestCase(@"\after 4 \f d2 d", "note, f +2.05, note")]
     [TestCase(
         @"\after 4 \f \after 4 \> d2\p d\!",

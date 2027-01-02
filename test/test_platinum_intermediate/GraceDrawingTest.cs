@@ -14,6 +14,16 @@ public class GraceDrawingTest : DrawingTest
         Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
     }
 
+    // In a lower voice the stems of the small notes go down too, but not after a \stemUp
+    [TestCase(@"<< { s1 } \\ { \grace d8 e1 } >>", "0 eighth flag up, 1 eighth flag down")]
+    [TestCase(@"<< { s1 } \\ { \stemUp \grace d8 e1 } >>", "1 eighth flag up, 0 eighth flag down")]
+    [TestCase(
+        @"<< { s1 } \\ { \stemUp e2 \grace d8 e2 } >>", "1 eighth flag up, 0 eighth flag down")]
+    public void StemsInALowerVoice(string notes, string expected)
+    {
+        Assert.That(Count(expected, CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
     [TestCase(@"\grace { d8 e d4 d8 e } e1", "5 head, 2 beam")]
     [TestCase(@"\grace { d8 e d\noBeam } e1", "3 head, 1 beam, 1 eighth flag up")]
     [TestCase(@"\grace { d8[ e] d[ e] } e1", "4 head, 2 beam")]
@@ -362,6 +372,8 @@ public class GraceDrawingTest : DrawingTest
 
     [TestCase(@"\grace { e'16( e') } e'4 r r2", "below all 1")]
     [TestCase(@"\grace { e'16^( e') } e'4 r r2", "above all 1")]
+    [TestCase(@"\slurUp \grace { e'16( e') } e'4 r r2", "above all 1")]
+    [TestCase(@"\grace { \slurUp e'16( e') } e'4 r r2", "above all 1")]
     [TestCase(@"<< { \grace { e'16( e') } e'4 } \\ { s4 } >> s2.", "above all 1")]
     [TestCase(@"<< { s4 } \\ { \grace { e16( e) } e4 } >> s2.", "below all 1")]
     public void SidesOfSlursWithinGraceNotes(string notes, string expected)
