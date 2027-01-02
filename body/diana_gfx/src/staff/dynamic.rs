@@ -1,17 +1,15 @@
-//! Dynamics, such as p and mf, and hairpins or words such as cresc., under their notes
-//! or over them
+//! Dynamics, such as p and mf, and hairpins or words such as cresc., under or over their notes
 
 use super::ink::Ink;
 use diana_glyph_spi::Bounds;
-use diana_music::{Dynamic, Hairpin, HairpinWord, LineStyle, Side};
+use diana_music::{Dynamic, Hairpin, LineStyle, Side};
 
 use super::System;
 use super::canvas::{Canvas, Wedge};
 use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
-use super::hairpin_room::{HAIRPIN_GAP, WORD_SCALE, gap_to_letters};
-use super::hairpin_style::HairpinStyle;
+use super::hairpin_room::{HAIRPIN_GAP, gap_to_letters};
+use super::hairpin_style::{HairpinStyle, WrittenWord};
 use super::line::LineGroup;
-use super::text::text;
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: from the bottom line of the staff down to the line the letters stand on;
@@ -36,7 +34,7 @@ const DASH_GAP: f32 = 1.0;
 const DASH_THICKNESS: f32 = 0.11;
 
 /// A hairpin that goes on in the next system
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct OpenHairpin {
     style: HairpinStyle,
     side: Side,
@@ -101,7 +99,7 @@ impl Row {
 /// The part of a word and its line that is in this system
 struct Dashed {
     /// None when it was written in the system before
-    word: Option<HairpinWord>,
+    word: Option<WrittenWord>,
     line: LineStyle,
     scale: f32,
     from_x: f32,
@@ -129,7 +127,6 @@ struct Open {
 #[derive(Clone, Copy)]
 pub(super) struct SystemEnd {
     pub(super) x: f32,
-    /// Where its last barline starts
     pub(super) barline: f32,
     pub(super) ends_hairpin: bool,
 }
@@ -144,8 +141,10 @@ struct Stop {
     dynamic_ink: Ink,
     dynamic_side: Option<Side>,
     /// Where its letters are from `start`, in hundredths of a staff space, when the music says so;
-    /// otherwise their middle is at `center`
+    /// otherwise `center` says it
     dynamic_start: Option<i32>,
+    /// Which point of them is at `center`, from -100 to 100
+    dynamic_alignment: i32,
     padding: Option<u32>,
     center: f32,
     hairpin: Option<HairpinStyle>,
@@ -175,9 +174,10 @@ impl Stop {
             dynamic_ink: event.dynamic_ink,
             dynamic_side: event.dynamic_side,
             dynamic_start: event.dynamic_start,
+            dynamic_alignment: event.dynamic_alignment,
             padding: event.dynamic_padding,
             center: event.dynamic_center(),
-            hairpin: event.hairpin,
+            hairpin: event.hairpin.clone(),
             hairpin_ink: event.hairpin_ink,
             hairpin_side: event.hairpin_side,
             start: event.start,
@@ -206,9 +206,10 @@ impl Stop {
             dynamic_ink: sign.dynamic_ink,
             dynamic_side: sign.dynamic_side,
             dynamic_start: sign.dynamic_start,
+            dynamic_alignment: sign.dynamic_alignment,
             padding: sign.dynamic_padding,
             center: sign.center,
-            hairpin: sign.hairpin,
+            hairpin: sign.hairpin.clone(),
             hairpin_ink: sign.hairpin_ink,
             hairpin_side: sign.hairpin_side,
             start: sign.left,
@@ -277,6 +278,10 @@ impl Engraver {
                     let mut letters = self.letters(dynamic, stop.center, stop.scale)?;
                     if let Some(from) = stop.dynamic_start {
                         letters.start_at(stop.start + from as f32 / 100.0 * space);
+                    } else if stop.dynamic_alignment != 0 {
+                        let width = letters.right - letters.left;
+                        letters
+                            .start_at(stop.center - before_middle(width, stop.dynamic_alignment));
                     }
                     Some(letters)
                 }
@@ -330,9 +335,9 @@ impl Engraver {
                     .letters
                     .push(letters);
             }
-            if let Some(hairpin) = stop.hairpin {
+            if let Some(hairpin) = &stop.hairpin {
                 open = Some(Open {
-                    hairpin,
+                    hairpin: hairpin.clone(),
                     side: hairpin_side,
                     padding: stop.padding,
                     scale: stop.scale,
@@ -382,14 +387,14 @@ impl Engraver {
         to_x: f32,
         ends_here: bool,
     ) -> Option<()> {
-        match open.hairpin {
+        match &open.hairpin {
             HairpinStyle::Wedge { hairpin, .. } => {
-                let wedge = wedge(open, hairpin, to_x, ends_here, lines.space);
+                let wedge = wedge(open, *hairpin, to_x, ends_here, lines.space);
                 row.wedges.push((wedge, open.ink));
             }
             HairpinStyle::Word { line, .. } if open.is_from_before => row.dashed.push(Dashed {
                 word: None,
-                line,
+                line: *line,
                 scale: open.scale,
                 from_x: open.from_x,
                 word_end: open.from_x,
@@ -399,8 +404,8 @@ impl Engraver {
             HairpinStyle::Word { word, line } => {
                 let size = self.hairpin_word(lines, word, open.scale)?;
                 row.dashed.push(Dashed {
-                    word: Some(word),
-                    line,
+                    word: Some(word.clone()),
+                    line: *line,
                     scale: open.scale,
                     from_x: open.from_x,
                     word_end: open.from_x + size.right,
@@ -461,8 +466,7 @@ impl Engraver {
         if row.letters.is_empty() && row.wedges.is_empty() && row.dashed.is_empty() {
             return Some(());
         }
-        // The f is the tallest letter: with room for it everywhere, all of them stand equally low
-        // under equal notes
+        // The f is the tallest letter: with room for it, all stand equally low under equal notes
         let tallest = self.dynamic_bounds(Dynamic::F)?;
         let letter_height = tallest.y_max;
         let wedge_low = (HAIRPIN_MIDDLE - HAIRPIN_OPEN / 2.0) * space;
@@ -525,10 +529,8 @@ impl Engraver {
         }
         for dashed in &row.dashed {
             let mut x = dashed.from_x;
-            if let Some(word) = dashed.word {
-                let font = self.fonts.italic_text.as_ref();
-                let letters = dashed.scale * WORD_SCALE * space;
-                text(canvas, font, word.text(), x, y, letters)?;
+            if let Some(word) = &dashed.word {
+                self.draw_hairpin_word(canvas, space, word, (x, y), dashed.scale)?;
                 x = dashed.word_end + DASH_GAP * space;
             }
             let middle = y + HAIRPIN_MIDDLE * space;
@@ -560,6 +562,12 @@ impl Engraver {
         }
         Some(())
     }
+}
+
+/// How much of letters that are so wide is to the left of the middle of their note, when this point
+/// of them is there: -100 is their start, 0 their middle and 100 their end
+pub(super) fn before_middle(width: f32, alignment: i32) -> f32 {
+    width * (1.0 + alignment as f32 / 100.0) / 2.0
 }
 
 fn row_on<'a>(side: Side, over: &'a mut Row, under: &'a mut Row) -> &'a mut Row {

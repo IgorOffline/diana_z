@@ -51,8 +51,7 @@ pub(super) struct System {
     pub(super) all_groups: GroupMap,
     pub(super) empty_staves: EmptyStaffMap,
     pub(super) bars: Vec<Bar>,
-    /// The tick that its music starts at, which is later than the start of its first bar when
-    /// that bar is a pickup
+    /// The tick its music starts at, after the start of its first bar when that is a pickup
     pub(super) start: u32,
     pub(super) end: u32,
     /// The tick after the last note or rest of the score, which may be inside the last bar
@@ -70,7 +69,6 @@ pub(super) struct System {
     pub(super) merges: MergeMap,
     /// Where a bar only goes on after a barline or line break in its cadenza, in the whole score
     pub(super) bars_go_on: BTreeSet<u32>,
-    /// The repeat signs of the whole score, by their ticks
     pub(super) repeat_signs: BTreeMap<u32, RepeatSign>,
     /// The barlines that the music asks for itself, by their ticks
     pub(super) barlines: BTreeMap<u32, Barline>,
@@ -83,6 +81,21 @@ pub(super) struct System {
     pub(super) spacing: Spacing,
     /// How many times as much room as usual its notes have after them, to fill a page
     pub(super) stretch: f32,
+}
+
+/// The bars of a line as they are drawn, and where they are from left to right
+pub(super) struct BarRow {
+    pub(super) places: PlaceMap,
+    /// How far the clef of each staff reaches down and up
+    clef_reaches: Vec<(f32, f32)>,
+    clefs_end: f32,
+    /// Where the music starts after the signs at the start
+    pub(super) music_left: f32,
+    /// Where the last barline ends
+    pub(super) end: f32,
+    last_barline: f32,
+    /// The same with a new key or time after that barline
+    pub(super) lines_end: f32,
 }
 
 impl System {
@@ -276,20 +289,19 @@ pub(super) fn columns(parts: &[Part], system: &System, bar: Bar) -> Vec<u32> {
 }
 
 impl Engraver {
-    /// Draws one line of music; returns where its staves end, and None when the font is missing a
-    /// glyph
-    pub(super) fn system(
+    /// Draws the signs at the start of a line and its bars, but nothing that goes around the notes
+    pub(super) fn bar_row(
         &self,
         canvas: &mut Canvas,
         system: &System,
         parts: &mut [Part],
-    ) -> Option<f32> {
+    ) -> Option<BarRow> {
         let lines = system.lines;
         let space = lines.space;
         // A change at the start was announced in the system before, so here is only what is new
         for part in parts.iter_mut() {
             part.clef = part.clef_at(system.start);
-            part.key = part.key_at(system.start).unwrap_or(part.key);
+            part.key = part.key_up_to(system.start).unwrap_or(part.key);
             part.hairpin_end = 0.0;
             part.pedal_end = 0.0;
             part.lyrics_end = 0.0;
@@ -385,14 +397,41 @@ impl Engraver {
         } else {
             end
         };
+        Some(BarRow {
+            places,
+            clef_reaches,
+            clefs_end,
+            music_left,
+            end,
+            last_barline,
+            lines_end,
+        })
+    }
 
-        // The tuplets' numbers go around the articulations, the slurs around both, and the fingers,
-        // fermatas and other signs, and the dynamics, around all of these; words are around all of
-        // them
+    /// Draws one line of music; returns where its staves end, and None when the font lacks a glyph
+    pub(super) fn system(
+        &self,
+        canvas: &mut Canvas,
+        system: &System,
+        parts: &mut [Part],
+    ) -> Option<f32> {
+        let lines = system.lines;
+        let BarRow {
+            places,
+            clef_reaches,
+            clefs_end,
+            music_left,
+            end,
+            last_barline,
+            lines_end,
+        } = self.bar_row(canvas, system, parts)?;
+        let top_staff = system.top();
+        // The tuplets' numbers go around the articulations, the slurs around both, the fingers,
+        // fermatas and other signs around all of these, then the dynamics, and then words
         note_barlines(parts, &places.after_barlines);
         self.marks_at_notes(canvas, system, parts, end)?;
-        // What is at the rests of a staff that is left out, but for its lyrics, is only drawn to
-        // know what goes on after them
+        // What is at the rests of a staff that is left out, except its lyrics, is only drawn to
+        // find out what goes on after them
         let mut unseen = Canvas::new();
         let mut room = room_of_staves(parts);
         for (index, part) in parts.iter_mut().enumerate() {
@@ -430,8 +469,14 @@ impl Engraver {
                     ends_hairpin: voice.ends_hairpin_from(system.end),
                 };
                 let boxes = &mut voice.boxes;
-                voice.hairpin =
-                    self.dynamics(canvas, system, &mut room, boxes, voice.hairpin, system_end)?;
+                voice.hairpin = self.dynamics(
+                    canvas,
+                    system,
+                    &mut room,
+                    boxes,
+                    voice.hairpin.clone(),
+                    system_end,
+                )?;
                 voice.add_to(&mut room);
             }
         }
@@ -530,12 +575,7 @@ impl Engraver {
                     high: high - y,
                 });
             }
-            for voice in &mut part.voices {
-                voice.boxes.clear();
-            }
-            part.changes.clear();
-            part.sung.clear();
-            part.figure_columns.clear();
+            part.forget_drawn();
         }
 
         if let Some(range) = system.with_lines_at_start(StaffRange {

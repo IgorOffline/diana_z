@@ -26,8 +26,7 @@ impl Event {
         self
     }
 
-    /// The same, with words over the staff that start where it does, or at the barline in front of
-    /// it, such as Trio
+    /// The same, with words such as Trio over the staff, from it or the barline in front of it
     pub fn with_words_before(mut self, words: &str) -> Event {
         self.words_before = Some(vec![TextPart::new(words)]);
         self
@@ -84,8 +83,7 @@ impl Event {
         self
     }
 
-    /// The same, with a new time signature from here on, in all staves of its score; it is at the
-    /// start of a bar
+    /// The same, with a new time signature from here on, in all staves; it is at the start of a bar
     pub fn with_time(mut self, time: Time) -> Event {
         self.time = Some(time);
         self
@@ -191,15 +189,13 @@ impl Event {
         self
     }
 
-    /// The same, with a repeat sign before it: the next repeat sign that ends a repeat goes back
-    /// to here
+    /// The same, with a repeat sign before it: the next one that ends a repeat goes back to here
     pub fn repeat_start(mut self) -> Event {
         self.repeat_starts += 1;
         self
     }
 
-    /// The same, with a repeat sign after it: what is between the two signs is played this many
-    /// times in all
+    /// The same, with a repeat sign after it: what is between is played this many times in all
     pub fn repeat_end(mut self, passes: u32) -> Event {
         self.repeat_passes.push(passes);
         self
@@ -212,22 +208,19 @@ impl Event {
         self
     }
 
-    /// The same, as the last event of an ending; used once more for each one around it that ends
-    /// here too
+    /// The same, as the last event of an ending; used again for each one around it that ends here
     pub fn ending_end(mut self) -> Event {
         self.ending_ends += 1;
         self
     }
 
-    /// The same, with its repeat starts, ends and endings written with a segno: see
-    /// [`Event::is_by_segno`]
+    /// The same, with its repeats and endings written with a segno: see [`Event::is_by_segno`]
     pub fn by_segno(mut self) -> Event {
         self.by_segno = true;
         self
     }
 
-    /// The same, as the last event of the music, the last time it is played: see
-    /// [`Event::is_fine`]
+    /// The same, as the last event of the music, the last time through: see [`Event::is_fine`]
     pub fn fine(mut self) -> Event {
         self.is_fine = true;
         self
@@ -260,6 +253,7 @@ impl Event {
         silent.dynamic = self.dynamic;
         silent.hairpin = self.hairpin;
         silent.hairpin_word = self.hairpin_word;
+        silent.hairpin_text = self.hairpin_text.clone();
         silent.has_hairpin_end = self.has_hairpin_end;
         silent.laters = self.laters.clone();
         silent.is_in_voices = self.is_in_voices;
@@ -299,13 +293,13 @@ impl Event {
         self.with_line_break_after()
     }
 
-    /// The line goes on after it, also where it would end otherwise
+    /// The same, where the line goes on after it, even where it would otherwise end
     pub fn with_no_break_after(mut self) -> Event {
         self.has_no_break = true;
         self
     }
 
-    /// The page goes on after it, where there are pages
+    /// The same, where the page goes on after it, if there are pages
     pub fn with_no_page_break_after(mut self) -> Event {
         self.has_no_page_break = true;
         self
@@ -375,15 +369,13 @@ impl Event {
         self
     }
 
-    /// The same, with a short tie to nothing after only `pitches()[note]`; it may be given for
-    /// several notes
+    /// The same, with a short tie to nothing after only `pitches()[note]`, for one or several
     pub fn with_open_tie_after_note(mut self, note: usize) -> Event {
         self.open_notes_after.push(note);
         self
     }
 
-    /// The same, with a short tie from nothing before only `pitches()[note]`; it may be given for
-    /// several notes
+    /// The same, with a short tie from nothing before only `pitches()[note]`, for one or several
     pub fn with_open_tie_before_note(mut self, note: usize) -> Event {
         self.open_notes_before.push(note);
         self

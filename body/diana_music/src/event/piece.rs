@@ -248,6 +248,11 @@ impl Event {
                 dynamic: if is_first { self.dynamic } else { None },
                 hairpin: if is_first { self.hairpin } else { None },
                 hairpin_word: if is_first { self.hairpin_word } else { None },
+                hairpin_text: if is_first {
+                    self.hairpin_text.clone()
+                } else {
+                    Vec::new()
+                },
                 has_hairpin_end: self.has_hairpin_end && is_first,
                 laters: Vec::new(),
                 lifted_pedals: if is_first {
@@ -379,6 +384,7 @@ impl Event {
         self.dynamic = marks.dynamic;
         self.hairpin = marks.hairpin;
         self.hairpin_word = marks.hairpin_word;
+        self.hairpin_text = marks.hairpin_text.clone();
         self.has_hairpin_end = marks.has_hairpin_end;
         self.look.take_dynamics(&marks.look);
         for sign in [Omission::DynamicText, Omission::Hairpin] {

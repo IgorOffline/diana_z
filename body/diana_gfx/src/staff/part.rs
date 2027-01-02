@@ -123,8 +123,8 @@ pub(super) struct Part {
     pub(super) readings: ReadingGroup,
     pub(super) clef: Clef,
     pub(super) key: Key,
-    /// The first one has all of the staff's music but for the others, which have gaps where the
-    /// staff has fewer voices
+    /// The first one has all of the staff's music except what the others have, which have gaps
+    /// where the staff has fewer voices
     pub(super) voices: Vec<Voice>,
     /// The room of the system's small clefs, changes of key and words
     pub(super) changes: Vec<ChangeBox>,
@@ -134,8 +134,7 @@ pub(super) struct Part {
     pub(super) clef_change: Option<ClefChange>,
     /// What the bar has so far, for one that goes on
     pub(super) written: Option<AccidentalMemory>,
-    /// How far the last hairpin reaches at least in this system, or the word in place of it; 0
-    /// without one
+    /// How far the last hairpin reaches at least in this system, or its word; 0 without one
     pub(super) hairpin_end: f32,
     pub(super) pedal_end: f32,
     /// Where the syllables end, for the number of a verse after them
@@ -157,8 +156,7 @@ pub(super) struct Part {
     /// How far the system that was drawn last reaches over the top line and under the bottom one
     pub(super) over: f32,
     pub(super) under: f32,
-    /// All that is on the staff in that system, counted from its bottom line; empty for a row that
-    /// has nothing
+    /// All on the staff in that system, from its bottom line; empty for an empty row
     pub(super) outline: Vec<ChangeBox>,
 }
 
@@ -178,6 +176,16 @@ pub(super) fn note_barlines(parts: &mut [Part], after_barlines: &[AfterBarline])
 }
 
 impl Part {
+    /// Takes out what one line of music left here for the signs around its notes
+    pub(super) fn forget_drawn(&mut self) {
+        for voice in &mut self.voices {
+            voice.boxes.clear();
+        }
+        self.changes.clear();
+        self.sung.clear();
+        self.figure_columns.clear();
+    }
+
     /// How far down and up all goes that is at the staff whose bottom line is at `staff`, or in
     /// `room`, in this system up to `end`
     pub(super) fn reach(
@@ -227,6 +235,26 @@ impl Part {
             }
         }
         None
+    }
+
+    /// The last key that starts at this tick or before it; None when that of the staff still holds
+    pub(super) fn key_up_to(&self, tick: u32) -> Option<Key> {
+        if !self.has_pitches() {
+            return None;
+        }
+        let mut last: Option<(u32, Key)> = None;
+        for voice in &self.voices {
+            for (&start, placed) in voice.placed.events.range(..=tick).rev() {
+                if last.is_some_and(|(latest, _)| start <= latest) {
+                    break;
+                }
+                if let Some(key) = placed.event.key() {
+                    last = Some((start, key));
+                    break;
+                }
+            }
+        }
+        last.map(|(_, key)| key)
     }
 
     pub(super) fn ends_hairpin_at(&self, tick: u32) -> bool {
@@ -532,8 +560,7 @@ pub(super) fn numeric_times(parts: &[Part]) -> BTreeMap<u32, bool> {
     numeric
 }
 
-/// The style of the time signatures of each staff that has its own, by the ticks from which on it
-/// holds
+/// The style of the time signatures of each staff that has its own, by the tick it starts at
 pub(super) fn time_styles(parts: &[Part]) -> Vec<BTreeMap<u32, Option<TimeStyle>>> {
     let mut all: Vec<BTreeMap<u32, Option<TimeStyle>>> = Vec::new();
     for part in parts {

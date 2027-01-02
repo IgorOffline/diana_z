@@ -46,6 +46,7 @@ pub(super) struct PlacedEvent {
     /// except at the start of a line, and their ties end here
     pub(super) tied_in: Vec<Pitch>,
     pub(super) slur_starts: Vec<OpenSlur>,
+    pub(super) sides_beyond_slurs: Vec<Side>,
     pub(super) beam: Option<BeamRole>,
     /// In one of several voices, the side that its stems and signs usually are on: above for the
     /// first and the third voice, and below for the second and the fourth
@@ -229,6 +230,7 @@ impl Placed {
     fn add(&mut self, run: &Run, meter: &Meter, barlines: &[u32], middle: i32) {
         let roles = beam_roles(run, meter, barlines, middle);
         let slurs = slur_starts(run, &roles, middle);
+        let slur_sides = sides_of_slurs(run, &slurs);
         let mut position = run.start;
         for (index, event) in run.events.iter().enumerate() {
             let mut tied_in: Vec<Pitch> = Vec::new();
@@ -247,6 +249,11 @@ impl Placed {
                 reading: run.readings[index],
                 tied_in,
                 slur_starts: slurs[index].clone(),
+                sides_beyond_slurs: if event.has_scripts_outside_slurs() {
+                    slur_sides[index].clone()
+                } else {
+                    Vec::new()
+                },
                 beam: roles[index],
                 side: run.sides[index],
                 voice: run.voice,
@@ -552,6 +559,24 @@ fn slur_starts(run: &Run, roles: &[Option<BeamRole>], middle: i32) -> Vec<Vec<Op
         }
     }
     starts
+}
+
+/// For each event the sides where slurs go over it, start or end
+fn sides_of_slurs(run: &Run, starts: &[Vec<OpenSlur>]) -> Vec<Vec<Side>> {
+    let mut all: Vec<Vec<Side>> = Vec::new();
+    let mut open: Vec<(Sign, Side)> = Vec::new();
+    for (index, event) in run.events.iter().enumerate() {
+        open.retain(|(sign, _)| !ends_at_one_of(*sign, event.grace()));
+        let mut here = open.clone();
+        open.retain(|(sign, _)| !event.slur_ends().contains(sign));
+        for slur in &starts[index] {
+            here.push((slur.name.sign, slur.side));
+            open.push((slur.name.sign, slur.side));
+        }
+        open.retain(|(sign, _)| !ends_at_one_of(*sign, event.after_grace()));
+        all.push(here.iter().map(|(_, side)| *side).collect());
+    }
+    all
 }
 
 /// For each event the side of this slur when it starts there, or None when it does not: below when

@@ -39,9 +39,8 @@ pub(super) struct Spot {
 }
 
 impl Engraver {
-    /// Draws one note, chord or rest with its dots, and the ties and slides that end or
-    /// start at it;
-    /// returns how far it reaches to the right of `at.x`
+    /// Draws one note, chord or rest with its dots, and the ties and slides that end or start at
+    /// it; returns how far it reaches to the right of `at.x`
     pub(super) fn event(
         &self,
         canvas: &mut Canvas,
@@ -206,7 +205,8 @@ impl Engraver {
         event_box.signs_high = signs_high;
         for side in [Side::Above, Side::Below] {
             // Those at the stem are beyond its end, with the outer marks
-            if has_stem_on(&layout.placed.event, layout.stem_up, side) {
+            let is_beyond_slurs = layout.placed.sides_beyond_slurs.contains(&side);
+            if has_stem_on(&layout.placed.event, layout.stem_up, side) || is_beyond_slurs {
                 continue;
             }
             canvas.dip(Ink::of(event, Omission::Script));
@@ -255,7 +255,6 @@ impl Engraver {
                 end = end.max(over_x);
             }
             if steps > 0 && layout.stem_up {
-                // After its flag
                 end = end.max(at.x + width);
             }
             bends(canvas, lines, layout, at, end, steps);
@@ -440,8 +439,7 @@ pub(super) fn has_stem_on(event: &Event, stem_up: bool, side: Side) -> bool {
     has_stem && stem_up == (side == Side::Above)
 }
 
-/// How high each head of this event is over the staff's bottom line, in the order the notes are
-/// written
+/// How high each head of this event is over the staff's bottom line, in written order
 pub(super) fn heights(lines: LineGroup, event: &Event, heads: &[Head]) -> Vec<f32> {
     let mut heights: Vec<f32> = Vec::new();
     for pitch in event.pitches() {

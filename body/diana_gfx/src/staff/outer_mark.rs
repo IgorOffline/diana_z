@@ -8,7 +8,7 @@ use super::articulation::{articulations_on, is_small};
 use super::canvas::Canvas;
 use super::drawn_sign::DrawnSign;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
-use super::layout::NATURAL_GAP;
+use super::layout::{Layout, NATURAL_GAP};
 use super::line::LineGroup;
 use super::note::has_stem_on;
 use crate::{Engraver, smufl};
@@ -51,8 +51,7 @@ pub(super) enum MarkChoice {
     Beyond,
 }
 
-/// Where one of them is; both heights grow away from the staff, so under it they are the negative
-/// of what is drawn
+/// Where one of them is; both heights grow away from the staff, so under it they are negative
 pub(super) struct Place {
     pub(super) side: Side,
     pub(super) left: f32,
@@ -81,8 +80,8 @@ impl Place {
 
 impl Engraver {
     /// Draws these marks of the events, which are those of one system on the staff whose bottom
-    /// line is at `staff`, and makes the boxes next to them reach them;
-    /// None when the font has no such glyph
+    /// line is at `staff`, and makes the boxes next to them reach them; None when the font has no
+    /// such glyph
     pub(super) fn outer_marks(
         &self,
         canvas: &mut Canvas,
@@ -119,8 +118,10 @@ impl Engraver {
             let script_ink = events[index].script_ink;
             let finger_ink = events[index].finger_ink;
             let finger_padding = events[index].finger_padding;
+            let finger_scale = scale * events[index].finger_scale;
             let script_padding = events[index].script_padding;
             for (mark, side) in marks {
+                let scale = if is_finger(mark) { finger_scale } else { scale };
                 let (width, height) = self.mark_size(lines.space, mark)?;
                 let (width, height) = (scale * width, scale * height);
                 let half_width = width / 2.0;
@@ -483,6 +484,20 @@ fn far_scripts(event: &Event, techniques: &[Technique], side: Side) -> Vec<Outer
     marks
 }
 
+/// The same with the articulations that are beyond the slurs on this side, which come first
+pub(super) fn all_outer_marks(layout: &Layout, side: Side) -> Vec<OuterMark> {
+    let event = &layout.placed.event;
+    let mut marks: Vec<OuterMark> = Vec::new();
+    if layout.placed.sides_beyond_slurs.contains(&side) {
+        let above = side == Side::Above;
+        for each in articulations_on(event, layout.stem_up, side) {
+            marks.push(OuterMark::Glyph(smufl::articulation(each, above)));
+        }
+    }
+    marks.extend(outer_marks(event, layout.stem_up, &layout.outside, side));
+    marks
+}
+
 pub(super) fn stem_marks(event: &Event, stem_up: bool) -> Vec<Articulation> {
     let side = if stem_up { Side::Above } else { Side::Below };
     if has_stem_on(event, stem_up, side) {
@@ -492,7 +507,7 @@ pub(super) fn stem_marks(event: &Event, stem_up: bool) -> Vec<Articulation> {
     }
 }
 
-const fn is_finger(mark: OuterMark) -> bool {
+pub(super) const fn is_finger(mark: OuterMark) -> bool {
     matches!(mark, OuterMark::Finger(_) | OuterMark::Thumb)
 }
 

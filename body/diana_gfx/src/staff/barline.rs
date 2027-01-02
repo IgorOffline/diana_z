@@ -69,8 +69,7 @@ impl System {
         groups
     }
 
-    /// From where to where the barlines of a group go, from the bottom up: what is between two
-    /// staves is always there
+    /// Where the barlines of a group go, from the bottom up; they always join two staves
     fn barline_parts(&self, group: &StaffRange, looks: &[Look]) -> Vec<(f32, f32)> {
         let mut parts: Vec<(f32, f32)> = Vec::new();
         let mut from = self.barline_bottom(group.last);
@@ -124,6 +123,11 @@ impl Engraver {
                 Some(system.barline(canvas, looks, second, THIN_BARLINE))
             }
             Barline::Final => Some(final_barline(canvas, system, looks, x)),
+            Barline::ThickThick => {
+                let end = system.barline(canvas, looks, x, THICK_BARLINE);
+                let second = end + THIN_THICK_SEPARATION * lines.space;
+                Some(system.barline(canvas, looks, second, THICK_BARLINE))
+            }
             Barline::Dashed => {
                 for group in system.barline_groups(looks) {
                     dashed_barline(canvas, system, &group, looks, x);

@@ -147,7 +147,7 @@ pub use pedal::Pedal;
 pub use pedal_change::{PedalChange, pedal_changes};
 pub use pedal_style::PedalStyle;
 pub use pitch::Pitch;
-pub use score::{ChordLine, PianoStaff, Score, StaffGroup};
+pub use score::{ChordLine, GroupSign, PianoStaff, Score, StaffGroup};
 pub use shape_note::{ScaleStep, ShapeNotes};
 pub use shown_accidental::ShownAccidental;
 pub use side::Side;

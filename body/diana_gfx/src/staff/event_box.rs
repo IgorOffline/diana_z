@@ -15,9 +15,9 @@ use super::layout::{Head, Layout};
 use super::line::LineGroup;
 use super::note::Spot;
 use super::other_pedal::PedalMove;
-use super::outer_mark::{OuterMark, outer_marks, stem_marks};
+use super::outer_mark::{OuterMark, all_outer_marks, stem_marks};
 use super::pedal::{pedal_glyphs, sustain_line};
-use super::size::scale_of;
+use super::size::{finger_scale, scale_of};
 use super::slur::OpenSlur;
 use super::tuplet::TupletLook;
 use super::words_line::WordsLine;
@@ -61,8 +61,7 @@ pub(super) struct SlurHeads {
 }
 
 impl SlurHeads {
-    /// Those among the heads of this event, which are at `at`, `width` wide and `scale` times as
-    /// large as others
+    /// The heads of this event, at `at`, `width` wide and `scale` times as large as others
     pub(super) fn of(
         lines: LineGroup,
         event: &Event,
@@ -142,11 +141,11 @@ pub(super) struct SmallSign {
     pub(super) right: f32,
     pub(super) dynamic: Option<Dynamic>,
     pub(super) dynamic_side: Option<Side>,
-    /// Where the music says that it starts, from the left end of the heads, in hundredths of a
-    /// staff space
+    /// Where the music says it starts, from the left end of the heads, in hundredths of a space
     pub(super) dynamic_start: Option<i32>,
-    /// How far the row of its dynamics is from what is there, when the music says so, in hundredths
-    /// of a staff space
+    /// Which point of it is at the middle of the heads otherwise: -100 is its start, 100 its end
+    pub(super) dynamic_alignment: i32,
+    /// How far its row of dynamics is from the rest, as the music says, in hundredths of a space
     pub(super) dynamic_padding: Option<u32>,
     pub(super) dynamic_ink: Ink,
     pub(super) hairpin: Option<HairpinStyle>,
@@ -164,7 +163,7 @@ pub(super) struct EventBox {
     pub(super) staff: usize,
     /// How large its signs are: smaller than 1 for a small note
     pub(super) scale: f32,
-    /// Where its column is: the same as `left`, but for a rest that is in the middle of its bar
+    /// Where its column is: the same as `left`, except for a rest that is in the middle of its bar
     pub(super) start: f32,
     /// The same for all of several voices, also where one stands aside for another
     pub(super) column: f32,
@@ -192,8 +191,7 @@ pub(super) struct EventBox {
     pub(super) signs_after: Vec<SmallSign>,
     /// Those that come while it goes on, from left to right
     pub(super) signs_later: Vec<SmallSign>,
-    /// What the slurs take from one note to the next, and the brackets of tuplets right at
-    /// `signs_later`
+    /// What slurs take from note to note, and the brackets of tuplets right at `signs_later`
     pub(super) room_between: Vec<ChangeBox>,
     /// None when it is as fast as what comes before it
     pub(super) tempo: Option<Tempo>,
@@ -224,8 +222,7 @@ pub(super) struct EventBox {
     pub(super) ends_words_line: bool,
     /// How many octaves lower than it sounds it is written; below 0 it is written higher
     pub(super) octaves: i32,
-    /// How far their bracket is from the notes, when the music says so, in hundredths of a staff
-    /// space
+    /// How far their bracket is from the notes, as the music says, in hundredths of a space
     pub(super) octaves_padding: Option<u32>,
     /// Whether that starts here, with a bracket of its own
     pub(super) starts_octaves: bool,
@@ -233,10 +230,11 @@ pub(super) struct EventBox {
     pub(super) dynamic: Option<Dynamic>,
     /// Where the music says that it starts, from `start`, in hundredths of a staff space
     pub(super) dynamic_start: Option<i32>,
+    /// Which point of it is at the middle of the heads otherwise: -100 is its start, 100 its end
+    pub(super) dynamic_alignment: i32,
     /// Where the music says that it is, if it does
     pub(super) dynamic_side: Option<Side>,
-    /// How far the row of its dynamics is from what is there, when the music says so, in hundredths
-    /// of a staff space
+    /// How far its row of dynamics is from the rest, as the music says, in hundredths of a space
     pub(super) dynamic_padding: Option<u32>,
     pub(super) hairpin: Option<HairpinStyle>,
     pub(super) hairpin_side: Option<Side>,
@@ -244,9 +242,9 @@ pub(super) struct EventBox {
     pub(super) fermata: Option<Fermata>,
     /// The glyphs of the right pedal, from left to right; none where it does not move
     pub(super) pedal: Vec<char>,
-    /// What the middle pedal and the left one do
     /// What the right pedal does, where it is written as a line, and whether that has a Ped.
     pub(super) sustain_line: Option<(PedalMove, bool)>,
+    /// What the middle pedal and the left one do
     pub(super) sostenuto_pedal: Option<PedalMove>,
     pub(super) soft_pedal: Option<PedalMove>,
     /// The articulations at the end of its stem, from the nearest to the farthest
@@ -257,13 +255,15 @@ pub(super) struct EventBox {
     /// The words over it, from the nearest to the farthest
     pub(super) texts_over: Vec<Vec<TextPart>>,
     pub(super) texts_under: Vec<Vec<TextPart>>,
-    /// Whether these are not drawn, but have their room
+    /// Whether its articulations, fermata and the like are drawn, or only keep their room
     pub(super) script_ink: Ink,
     pub(super) finger_ink: Ink,
-    /// How far its fingers are from what is there, when the music says so, in hundredths of a staff
-    /// space
+    /// How far its fingers are from what is there, as the music says, in hundredths of a space
     pub(super) finger_padding: Option<u32>,
-    /// The same for its articulations, fermata and so on
+    /// How large its fingers are next to its other signs
+    pub(super) finger_scale: f32,
+    /// How far its articulations, fermata and the like are from what is there, when the music says
+    /// so, in hundredths of a staff space
     pub(super) script_padding: Option<u32>,
     pub(super) text_ink: Ink,
     /// The least room between its words and the staff
@@ -279,8 +279,7 @@ pub(super) struct EventBox {
     pub(super) verse_numbers: Vec<VerseNumber>,
     pub(super) held_verses: Vec<usize>,
     pub(super) held_after: Vec<usize>,
-    /// The names and grids of chords, drawn over the staff from `head_left`, each with the place of
-    /// its line
+    /// The names and grids of chords, drawn over the staff from `head_left`, each with its line
     pub(super) chord_labels: Vec<(usize, ChordLabel)>,
 }
 
@@ -306,6 +305,12 @@ impl EventBox {
             };
             half_height = scale * (half_height + beyond_head(layout.heads[0].shape));
         }
+        let stem_side = if layout.stem_up {
+            Side::Above
+        } else {
+            Side::Below
+        };
+        let is_stem_side_beyond = layout.placed.sides_beyond_slurs.contains(&stem_side);
         let mut event_box = EventBox {
             staff: layout.placed.staff,
             scale,
@@ -359,6 +364,7 @@ impl EventBox {
             starts_octaves: event.ottava().is_some(),
             dynamic: event.dynamic(),
             dynamic_start: event.dynamic_start(),
+            dynamic_alignment: event.dynamic_alignment(),
             dynamic_side: event.side(Sign::Dynamic),
             dynamic_padding: event.dynamic_padding(),
             hairpin: HairpinStyle::of(event),
@@ -369,14 +375,19 @@ impl EventBox {
             sustain_line: sustain_line(event),
             sostenuto_pedal: PedalMove::of(event, Pedal::Sostenuto),
             soft_pedal: PedalMove::of(event, Pedal::Soft),
-            stem_marks: stem_marks(event, layout.stem_up),
-            marks_over: outer_marks(event, layout.stem_up, &layout.outside, Side::Above),
-            marks_under: outer_marks(event, layout.stem_up, &layout.outside, Side::Below),
+            stem_marks: if is_stem_side_beyond {
+                Vec::new()
+            } else {
+                stem_marks(event, layout.stem_up)
+            },
+            marks_over: all_outer_marks(layout, Side::Above),
+            marks_under: all_outer_marks(layout, Side::Below),
             texts_over: event.texts_over().to_vec(),
             texts_under: event.texts_under().to_vec(),
             script_ink: Ink::of(event, Omission::Script),
             finger_ink: Ink::of(event, Omission::Fingering),
             finger_padding: event.finger_padding(),
+            finger_scale: finger_scale(event),
             script_padding: event.script_padding(),
             text_ink: Ink::of(event, Omission::TextScript),
             text_padding: event.words_padding() as f32 / 100.0 * lines.space,
@@ -414,8 +425,7 @@ impl EventBox {
         event_box
     }
 
-    /// The room that it takes, and that of the accidentals in front of it, for what only has to
-    /// stay away from them
+    /// Its room and that of its accidentals, for what only keeps away from them
     pub(super) fn room(&self) -> Vec<ChangeBox> {
         let mut room = vec![ChangeBox {
             left: self.left,
@@ -444,8 +454,7 @@ impl EventBox {
         self.stem_up.is_none()
     }
 
-    /// Where its column is, also when it stands aside for another voice or is a rest in the middle
-    /// of its bar
+    /// Where its column is, also when it stands aside or is a rest in the middle of its bar
     pub(super) fn column_x(&self) -> f32 {
         self.start.min(self.column)
     }
@@ -464,8 +473,7 @@ impl EventBox {
         }
     }
 
-    /// Where the middle of its dynamic is: a loudness starts with its bar, even at a rest that is
-    /// in the middle of it
+    /// Where the middle of its dynamic is: at a rest in the middle of a bar, the start of the bar
     pub(super) fn dynamic_center(&self) -> f32 {
         self.start + (self.right - self.left) / 2.0
     }

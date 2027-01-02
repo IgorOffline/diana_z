@@ -13,6 +13,8 @@ pub struct TextPart {
     pub is_italic: bool,
     /// Whether it is a dynamic such as f, in the letters of dynamics: f, m, n, p, r, s and z
     pub is_dynamic: bool,
+    /// Whether its digits are those of fingers over a note, as large as there at size -5
+    pub is_finger: bool,
     /// Each step is about an eighth larger, and six are twice as large; 0 is that of plain words.
     /// For a line or column it is how far its words or lines are apart, and for other groups the
     /// size of the letters around them
@@ -38,7 +40,6 @@ pub enum TextKind {
     CenterColumn,
     RightColumn,
     Box,
-    /// A box with round corners
     RoundedBox,
     Circle,
     /// On white, over whatever is there already
@@ -95,6 +96,7 @@ impl TextPart {
             is_bold: false,
             is_italic: false,
             is_dynamic: false,
+            is_finger: false,
             size: 0,
             diagram: None,
             color: None,
@@ -141,6 +143,11 @@ impl TextPart {
 
     pub fn dynamic(mut self) -> TextPart {
         self.is_dynamic = true;
+        self
+    }
+
+    pub fn finger(mut self) -> TextPart {
+        self.is_finger = true;
         self
     }
 

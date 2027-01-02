@@ -20,6 +20,7 @@ mod drawn_sign;
 mod dynamic;
 mod empty_staff;
 mod ending;
+mod even_line;
 mod event_box;
 mod figure;
 mod fret;
@@ -84,6 +85,7 @@ use canvas::Canvas;
 use chord_name::{ChordRow, with_chord_labels};
 use empty_staff::{EmptyStaffMap, StaffRole};
 use ending::{Edge, endings};
+use even_line::{LineMap, LineWidths};
 use figure::figure_rows;
 use group::GroupMap;
 use hairpin_length::HairpinSpan;
@@ -150,14 +152,11 @@ struct AfterBarline {
 
 impl Engraver {
     /// The staves of a score, played together, each with its own clef and key; a clef may have a
-    /// small 8 or 15 under or over it:
-    /// notes and chords that start at the same time stand in one column,
-    /// with dots, ties and rests as written, four bars to a system, or fewer where the music asks
-    /// for a new one, and the pickup in front;
-    /// a note or rest that goes on over a barline is drawn once, before it; a rest for a whole bar
-    /// is in the middle of it, and one that is a skip is not drawn
-    ///
-    /// Each of its rules has a test of its own in one of the platinum projects
+    /// small 8 or 15 under or over it. Notes and chords that start at the same time stand in one
+    /// column, with dots, ties and rests as written, four bars to a system, or fewer where the
+    /// music asks for a new one, and the pickup in front. A note or rest that goes on over a
+    /// barline is drawn once, before it; a rest for a whole bar is in the middle of it, and one
+    /// that is a skip is not drawn
     ///
     /// None when the staves do not share their time signatures and pickup, when a key needs
     /// triple sharps or flats, when there is no music, when a note is on a staff that is not in the
@@ -290,7 +289,10 @@ impl Engraver {
         let page_breaks = page_breaks(&parts);
         let (mut no_breaks, no_page_breaks) = no_breaks(&parts);
         let whole_bars = meter.bars(total);
-        let bars = bar_parts(&meter, &parts, &barlines, &line_breaks, total);
+        // Also a repeat sign inside a bar is a barline where a line can break
+        let mut ends: BTreeSet<u32> = barlines.keys().copied().collect();
+        ends.extend(repeat_signs(&parts, meter.start()).keys());
+        let bars = bar_parts(&meter, &parts, &barlines, &ends, &line_breaks, total);
         let bars = join_rests(&mut parts, bars);
         no_breaks.extend(ends_under_music(&parts, &bars));
         let mut bars_go_on: BTreeSet<u32> = BTreeSet::new();
@@ -337,13 +339,13 @@ impl Engraver {
         let mut last_staff: Option<LastStaff> = None;
         let mut page_start = 0;
         let mut first_bar = 0;
-        let mut last_count = BARS_PER_SYSTEM;
         let mut index = 0;
         // The systems of this page after its first one, each as it was before it was drawn: the
         // page can end before one of them where the music asks it to go on later
         let mut backs: Vec<SystemStart> = Vec::new();
         // Where a page must start for that
         let mut page_starts: BTreeSet<u32> = BTreeSet::new();
+        let mut even_lines = LineMap::new();
         while first_bar < bars.len() {
             let mut before: Option<SystemStart> = None;
             if page.is_some() && last_staff.is_some() {
@@ -351,7 +353,6 @@ impl Engraver {
                     start: 0,
                     first_bar,
                     index,
-                    last_count,
                     canvas: canvas.clone(),
                     last_staff,
                     parts: parts.clone(),
@@ -410,9 +411,21 @@ impl Engraver {
             system.set_roles(all_roles.clone());
             let mut indent = 0.0;
             if let Some(page) = &page {
-                // The staves of all systems start at the same place, also where some are left out
+                // Up to the end or a forced new line, all lines are about equally full; the staves
+                // of all systems start at the same place, even where some are left out
+                if !even_lines.contains_key(&first_bar) {
+                    let mut later = system.clone();
+                    later.index += 1;
+                    let widths = LineWidths {
+                        first: page.width - self.indent(&system, &names)?,
+                        later: page.width - self.indent(&later, &names)?,
+                    };
+                    even_lines = self.even_lines(&system, &parts, first_bar, widths, &no_breaks)?;
+                }
+                let end = *even_lines.get(&first_bar)?;
+                system = system.with_bars(end - first_bar, &parts);
                 indent = self.indent(&system, &names)?;
-                system = self.fit(&system, &parts, page.width - indent, last_count, &no_breaks)?;
+                system = self.filled(&system, &parts, page.width - indent, index == 0)?;
             } else {
                 system.leave_out(&parts);
             }
@@ -437,7 +450,6 @@ impl Engraver {
                     page_starts.insert(back.start);
                     first_bar = back.first_bar;
                     index = back.index;
-                    last_count = back.last_count;
                     canvas = back.canvas;
                     last_staff = back.last_staff;
                     parts = back.parts;
@@ -478,8 +490,7 @@ impl Engraver {
                 }
             }
             last_staff = Some(last);
-            last_count = system.bars.len();
-            first_bar += last_count;
+            first_bar += system.bars.len();
             index += 1;
         }
 

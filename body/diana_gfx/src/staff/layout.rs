@@ -2,6 +2,7 @@
 
 use std::slice;
 
+use super::dynamic::before_middle;
 use super::ink::Ink;
 use diana_music::{
     Event, HeadShape, HeadSide, Omission, Pedal, Pitch, ShownAccidental, Side, Technique,
@@ -80,8 +81,7 @@ pub(super) struct Layout {
     pub(super) heads_end: f32,
     /// The second note of a trill that starts here; None without one
     pub(super) trill_head: Option<TrillHead>,
-    /// How far its heads, its accidentals and the fingers in front of these reach to the left of
-    /// its column
+    /// How far its heads, its accidentals and the fingers in front reach to the left of its column
     pub(super) reach: f32,
     /// None when no grace notes are in front of it, or until these have their places
     pub(super) grace: Option<GraceLayout>,
@@ -97,8 +97,7 @@ pub(super) struct Layout {
     /// How far its dynamic, its techniques, its tremolo, its slide, its fermata and the signs of
     /// the right pedal reach to the right of its column; 0 without them
     pub(super) marks_end: f32,
-    /// How far the shortest hairpin after it reaches that way, or the word in place of one; None
-    /// without any
+    /// How far the shortest hairpin after it reaches that way, or its word; None without any
     pub(super) hairpin_end: Option<f32>,
     /// The room of the sign of the middle pedal; None without one
     pub(super) sostenuto: Option<PedalReach>,
@@ -203,13 +202,14 @@ impl Engraver {
         if let Some(dynamic) = placed.event.dynamic() {
             let bounds = self.dynamic_bounds(dynamic)?;
             let width = scale * (bounds.x_max - bounds.x_min);
-            room = room.max((width - over) / 2.0);
-            marks_end = (width + over) / 2.0;
+            let start = over / 2.0 - before_middle(width, placed.event.dynamic_alignment());
+            room = room.max(-start);
+            marks_end = start + width;
         }
         let mut hairpin_end: Option<f32> = None;
         if let Some(hairpin) = HairpinStyle::of(&placed.event) {
             let is_after_letters = placed.event.dynamic().is_some();
-            let length = self.hairpin_room(lines, hairpin, scale, is_after_letters)?;
+            let length = self.hairpin_room(lines, &hairpin, scale, is_after_letters)?;
             hairpin_end = Some(marks_end + length);
         }
         let pedal = pedal_glyphs(&placed.event);
@@ -373,8 +373,7 @@ impl Engraver {
         }
     }
 
-    /// The heads of the event on its stem, with the accidentals; `tied_in` are the pitches that a
-    /// tie holds on
+    /// The heads on its stem, with their accidentals; `tied_in` are the pitches a tie holds on
     pub(super) fn heads_and_signs(
         &self,
         lines: LineGroup,
@@ -507,8 +506,7 @@ impl Engraver {
         Some(sign.scale * width)
     }
 
-    /// Draws an accidental, with its natural and its parentheses if it has them, for a head whose
-    /// column is at `at`
+    /// Draws an accidental, with any natural and parentheses, for a head in the column at `at`
     pub(super) fn draw_sign(
         &self,
         canvas: &mut Canvas,

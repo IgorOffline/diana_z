@@ -6,6 +6,7 @@ pub enum Barline {
     Double,
     /// A thin line and a thick one, where a piece ends
     Final,
+    ThickThick,
     Dashed,
     Dotted,
     /// A short stroke through the top line of the staff
@@ -24,8 +25,8 @@ pub enum Barline {
 }
 
 impl Barline {
-    /// Whether what is repeated ends and starts here, for those that are repeat signs; neither of
-    /// them for one without dots
+    /// Whether what is repeated ends and starts here, for those that are repeat signs; neither
+    /// for the one without dots, and None for all other barlines
     pub fn repeats(self) -> Option<(bool, bool)> {
         match self {
             Barline::RepeatStart => Some((false, true)),

@@ -1,12 +1,12 @@
 //! How much room hairpins need, or the words in place of them, beside their notes
 
-use diana_music::{Event, HairpinWord};
+use diana_music::Event;
 
 use super::canvas::Canvas;
 use super::event_box::SmallSign;
-use super::hairpin_style::HairpinStyle;
+use super::hairpin_style::{HairpinStyle, WrittenWord};
 use super::line::LineGroup;
-use super::text::{TextBox, text};
+use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
 /// All in staff spaces: between a hairpin and what is beside it
@@ -16,7 +16,7 @@ const LETTER_GAP: f32 = 0.95;
 const MIN_HAIRPIN: f32 = 1.8;
 const MIN_SMALL_HAIRPIN: f32 = 1.2;
 /// Words such as cresc. are this much larger than others
-pub(super) const WORD_SCALE: f32 = 1.12;
+const WORD_SCALE: f32 = 1.12;
 
 /// How much farther than the least a wedge of this length, which has letters at so many of its
 /// ends, can be from each of them
@@ -33,7 +33,7 @@ impl Engraver {
     pub(super) fn hairpin_room(
         &self,
         lines: LineGroup,
-        hairpin: HairpinStyle,
+        hairpin: &HairpinStyle,
         scale: f32,
         is_after_letters: bool,
     ) -> Option<f32> {
@@ -60,7 +60,7 @@ impl Engraver {
         if next.is_some_and(|next| next.dynamic().is_none() && next.hairpin().is_none()) {
             return Some(0.0);
         }
-        let mut end = self.small_hairpin_room(lines, hairpin)?;
+        let mut end = self.small_hairpin_room(lines, &hairpin)?;
         if let Some(dynamic) = event.dynamic() {
             end += self.letters(dynamic, head / 2.0, 1.0)?.right + HAIRPIN_GAP * lines.space;
         }
@@ -70,8 +70,8 @@ impl Engraver {
         Some(end)
     }
 
-    /// The same without what is around it, but for a gap at its end
-    fn small_hairpin_room(&self, lines: LineGroup, hairpin: HairpinStyle) -> Option<f32> {
+    /// The same without what is around it, except for a gap at its end
+    fn small_hairpin_room(&self, lines: LineGroup, hairpin: &HairpinStyle) -> Option<f32> {
         let length = match hairpin {
             HairpinStyle::Wedge { .. } => MIN_SMALL_HAIRPIN * lines.space,
             HairpinStyle::Word { word, .. } => self.hairpin_word(lines, word, 1.0)?.right,
@@ -79,8 +79,7 @@ impl Engraver {
         Some(length + HAIRPIN_GAP * lines.space)
     }
 
-    /// How far the words in place of hairpins at these grace notes reach to the right; None without
-    /// any
+    /// How far the words in place of hairpins at these grace notes reach right; None without any
     pub(super) fn small_word_end(
         &self,
         lines: LineGroup,
@@ -88,7 +87,7 @@ impl Engraver {
     ) -> Option<Option<f32>> {
         let mut end: Option<f32> = None;
         for sign in signs {
-            if let Some(hairpin @ HairpinStyle::Word { .. }) = sign.hairpin {
+            if let Some(hairpin @ HairpinStyle::Word { .. }) = &sign.hairpin {
                 let from = match sign.dynamic {
                     Some(dynamic) => {
                         self.letters(dynamic, sign.center, 1.0)?.right + HAIRPIN_GAP * lines.space
@@ -101,14 +100,30 @@ impl Engraver {
         Some(end)
     }
 
+    /// The room of a word that starts at 0
     pub(super) fn hairpin_word(
         &self,
         lines: LineGroup,
-        word: HairpinWord,
+        word: &WrittenWord,
         scale: f32,
     ) -> Option<TextBox> {
-        let font = self.fonts.italic_text.as_ref();
-        let space = scale * WORD_SCALE * lines.space;
-        text(&mut Canvas::new(), font, word.text(), 0.0, 0.0, space)
+        self.draw_hairpin_word(&mut Canvas::new(), lines.space, word, (0.0, 0.0), scale)
+    }
+
+    /// Draws a word from this place on, in letters that are `scale` times as large as usual
+    pub(super) fn draw_hairpin_word(
+        &self,
+        canvas: &mut Canvas,
+        staff_space: f32,
+        word: &WrittenWord,
+        (x, y): (f32, f32),
+        scale: f32,
+    ) -> Option<TextBox> {
+        let space = scale * WORD_SCALE * staff_space;
+        if word.text.is_empty() {
+            let font = self.fonts.italic_text.as_ref();
+            return text(canvas, font, word.word.text(), x, y, space);
+        }
+        self.parts(canvas, &word.text, x, y, TextSpace::new(space))
     }
 }

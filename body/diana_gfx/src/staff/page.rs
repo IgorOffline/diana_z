@@ -71,8 +71,7 @@ impl Page {
         })
     }
 
-    /// The whole page, where what is on the canvas starts at the top margin, and its music at the
-    /// tick `start`
+    /// The whole page, where the canvas starts at the top margin, and its music at tick `start`
     pub(super) fn sheet(&self, canvas: &Canvas, start: u32, px_per_mm: f32) -> Staff {
         let side = self.paper.side_margin_mm / self.mm_per_unit;
         let end = self.paper.end_margin_mm / self.mm_per_unit;
@@ -91,7 +90,7 @@ impl Page {
 }
 
 impl Engraver {
-    /// The score for a window, whose size `window` is: a single drawing, as `score` makes it, when
+    /// The score for a window of the size `window`: a single drawing, as `score` makes it, when
     /// all of it fits, and otherwise as many pages as it needs, each as large as the window
     pub fn window_pages(
         &self,
@@ -136,48 +135,22 @@ impl Engraver {
         Some(canvas.left_reach())
     }
 
-    /// This system with only as many of its bars as fit in `width`, but at least one, and spread
-    /// out to fill it; the last system of the music keeps its own width, unless that is too wide
-    ///
-    /// `likely` is how many bars may fit, such as those of the system before: the search starts
-    /// there. It does not end after a bar that ends at one of `no_breaks`, even when it must be too
-    /// wide for that
-    pub(super) fn fit(
+    /// This system with all its bars, spread out or drawn together to be as wide as the page; music
+    /// that has only this one keeps its own width, unless that is too wide
+    pub(super) fn filled(
         &self,
         system: &System,
         parts: &[Part],
         width: f32,
-        likely: usize,
-        no_breaks: &BTreeSet<u32>,
+        is_first: bool,
     ) -> Option<System> {
-        let mut fitting = system.with_bars(likely.clamp(1, system.bars.len()), parts);
-        let mut natural = self.staves_width(&fitting, parts)?;
-        while (natural > width || !can_end(system, fitting.bars.len(), no_breaks))
-            && fitting.bars.len() > 1
-        {
-            fitting = system.with_bars(fitting.bars.len() - 1, parts);
-            natural = self.staves_width(&fitting, parts)?;
+        let mut filled = system.clone();
+        let natural = self.staves_width(&filled, parts)?;
+        let is_only = is_first && filled.is_last;
+        if !is_only || natural > width {
+            self.stretch(&mut filled, parts, natural, width)?;
         }
-        while !can_end(system, fitting.bars.len(), no_breaks) {
-            fitting = system.with_bars(fitting.bars.len() + 1, parts);
-            natural = self.staves_width(&fitting, parts)?;
-        }
-        for count in fitting.bars.len() + 1..=system.bars.len() {
-            if !can_end(system, count, no_breaks) {
-                continue;
-            }
-            let longer = system.with_bars(count, parts);
-            let longer_width = self.staves_width(&longer, parts)?;
-            if longer_width > width {
-                break;
-            }
-            fitting = longer;
-            natural = longer_width;
-        }
-        if !fitting.is_last || natural > width {
-            self.stretch(&mut fitting, parts, natural, width)?;
-        }
-        Some(fitting)
+        Some(filled)
     }
 
     /// Gives its notes so much more or less room after them that the system is `width` wide;
@@ -205,25 +178,17 @@ impl Engraver {
         Some(())
     }
 
-    fn staves_width(&self, system: &System, parts: &[Part]) -> Option<f32> {
+    pub(super) fn staves_width(&self, system: &System, parts: &[Part]) -> Option<f32> {
         self.system(&mut Canvas::new(), system, &mut parts.to_vec())
     }
-}
-
-/// Whether a system with this many of the bars of `system` can end after the last of them
-fn can_end(system: &System, count: usize, no_breaks: &BTreeSet<u32>) -> bool {
-    count == system.bars.len() || !no_breaks.contains(&system.bars[count - 1].end)
 }
 
 /// A system as it was before it was drawn, after another one on its page: all that drawing it
 /// changes, so that the page can end before it instead
 pub(super) struct SystemStart {
-    /// The tick that it starts at
     pub(super) start: u32,
     pub(super) first_bar: usize,
     pub(super) index: usize,
-    /// How many bars the system before it has
-    pub(super) last_count: usize,
     pub(super) canvas: Canvas,
     pub(super) last_staff: Option<LastStaff>,
     pub(super) parts: Vec<Part>,
