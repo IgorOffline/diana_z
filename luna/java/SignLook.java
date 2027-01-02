@@ -29,8 +29,14 @@ final class SignLook {
   static final String VISIBILITY = "break-visibility";
   static final String DIRECTION = "direction";
 
+  /** These two do nothing to a mark here: its sign is a list with an s, and it has this width */
+  private static final String SYMBOL = "break-align-symbol";
+
+  private static final String WIDTH = "extra-spacing-width";
+  private static final Pattern NO_WIDTH =
+      Pattern.compile("#'\\(\\s*\\+inf\\.0\\s+\\.\\s+-inf\\.0\\s*\\)");
+
   private static final String STYLE = "style";
-  private static final String WORDS_LINE = "TextSpanner.style";
   private static final String HAIRPIN_LINE = "DynamicTextSpanner.style";
   private static final String TO_BARLINE = "Hairpin.to-barline";
   private static final String PADDING = "TextScript.padding";
@@ -114,7 +120,7 @@ final class SignLook {
   /** Whether it is for one voice, and not one of the marks of a score */
   static boolean isForVoice(String sign, String property) {
     String name = sign + "." + property;
-    boolean isLine = name.equals(WORDS_LINE) || name.equals(HAIRPIN_LINE);
+    boolean isLine = TextLine.is(name) || name.equals(HAIRPIN_LINE);
     boolean isOther = name.equals(TO_BARLINE) || name.equals(PADDING);
     boolean canBeForStaff =
         canBeForStaff(name.startsWith(STAFF) ? name.substring(STAFF.length()) : name);
@@ -127,8 +133,10 @@ final class SignLook {
         || name.equals(FINGER_SIZE)
         || name.equals(DYNAMIC_ALIGNMENT)
         || name.equals(DYNAMIC_START)
+        || PedalPlace.is(name)
         || name.equals(FONT)
         || LinePlace.is(name)
+        || ForcedPlace.is(name)
         || name.equals(TUPLET_TEXT)
         || name.equals(BAR_REST_LINE)
         || property.equals(OFFSET) && MOVED.contains(sign);
@@ -138,6 +146,7 @@ final class SignLook {
   static boolean canBeTweaked(String sign, String property) {
     String name = sign + "." + property;
     return property.equals(OFFSET) && MOVED.contains(sign)
+        || name.equals(LinePlace.BEAM)
         || name.equals(PADDING)
         || name.equals(FINGER_PADDING)
         || name.equals(SCRIPT_PADDING)
@@ -172,17 +181,18 @@ final class SignLook {
 
   static boolean isForMark(String sign, String property) {
     return sign.equals(MARK)
-        && Arrays.asList(OFFSET, ALIGNMENT, SYMBOLS, VISIBILITY, DIRECTION).contains(property);
+        && Arrays.asList(OFFSET, ALIGNMENT, SYMBOLS, SYMBOL, WIDTH, VISIBILITY, DIRECTION)
+            .contains(property);
   }
 
   void takeAll(SignLook other) {
     always.putAll(other.always);
   }
 
-  /** What an \override Staff.Hairpin.minimum-length = #8 says for a new voice too */
+  /** What an \override for the staff or the score says for a new voice too */
   void takeStaff(SignLook other) {
     for (Map.Entry<String, Token> one : other.always.entrySet()) {
-      if (one.getKey().startsWith(STAFF)) {
+      if (one.getKey().startsWith(STAFF) || TextLine.isForScore(one.getKey())) {
         always.put(one.getKey(), one.getValue());
       }
     }
@@ -198,6 +208,14 @@ final class SignLook {
 
   void change(Token direction, boolean isInVoices) {
     String name = name(direction);
+    if (TextLine.isForScore(name)) {
+      throw CompileError.at(
+          direction,
+          "this is for the voices of all staves: write it between the staves, as in score s <<"
+              + " \\new Staff { c'1 } \\override Score.TextSpanner.dash-period = #1 >>, or "
+              + name.substring(TextLine.SCORE.length())
+              + " for only this voice");
+    }
     if (name.startsWith(STAFF) && (isInVoices || DirectionRule.isOnce(direction))) {
       String voiceName = name.substring(STAFF.length());
       throw CompileError.at(
@@ -252,18 +270,23 @@ final class SignLook {
       SignTweak.checkSign(event, tweak);
       all.put(name(tweak), tweak);
     }
+    PedalPlace.addTo(event, all);
+    TextLine.addTo(event, all);
     for (Map.Entry<String, Token> one : all.entrySet()) {
       Token direction = one.getValue();
+      if (PedalPlace.is(one.getKey()) || TextLine.is(one.getKey()) || isHidden(one.getKey(), all)) {
+        continue;
+      }
       if (CurveShape.is(one.getKey())) {
         CurveShape.addTo(event, direction);
-      } else if (one.getKey().equals(WORDS_LINE)) {
-        event.wordsLineStyle = style(direction);
       } else if (one.getKey().equals(HAIRPIN_LINE)) {
         event.hairpinLineStyle = style(direction);
       } else if (one.getKey().equals(TO_BARLINE)) {
         event.hasHairpinOverBarline = DirectionRule.value(direction).equals("##f");
       } else if (LinePlace.is(one.getKey())) {
         LinePlace.addTo(event, one.getKey(), direction);
+      } else if (ForcedPlace.is(one.getKey())) {
+        ForcedPlace.addTo(event, one.getKey(), direction);
       } else if (one.getKey().equals(REST_LINE)) {
         boolean isRest = event instanceof Music.Rest;
         // One that is as high as a note says so itself
@@ -281,11 +304,11 @@ final class SignLook {
           event.restPlace = Optional.of(Integer.valueOf(restLine(direction)));
         }
       } else if (one.getKey().endsWith(FINGER_PADDING)) {
-        if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Fingering")) {
+        if (DirectionRule.canHave(event, "Fingering")) {
           event.fingerPadding = Optional.of(padding(direction));
         }
       } else if (isScriptPadding(one.getKey())) {
-        if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Script")) {
+        if (DirectionRule.canHave(event, "Script")) {
           event.scriptPadding = Optional.of(padding(direction));
         }
       } else if (one.getKey().endsWith(SCRIPT_PRIORITY)) {
@@ -304,7 +327,7 @@ final class SignLook {
         // That one has no letters, so the words are as usual
         continue;
       } else if (one.getKey().endsWith(HAIRPIN_LENGTH)) {
-        if (!isHidden(one.getKey(), all) && DirectionRule.canHave(event, "Hairpin")) {
+        if (DirectionRule.canHave(event, "Hairpin")) {
           event.hairpinLength = padding(direction);
         }
       } else if (one.getKey().endsWith(ROW_PADDING)) {
@@ -312,7 +335,7 @@ final class SignLook {
             event.marks.dynamic.isPresent()
                 || event.marks.hairpin.isPresent()
                 || event.marks.hairpinWord.isPresent();
-        if (!isHidden(one.getKey(), all) && hasRow) {
+        if (hasRow) {
           event.dynamicPadding = Optional.of(padding(direction));
         }
       } else if (one.getKey().equals(PADDING)) {
@@ -365,8 +388,13 @@ final class SignLook {
     return name.equals(SCRIPT_PADDING) || name.equals(STAFF + SCRIPT_PADDING);
   }
 
-  private static long hundredths(Token direction) {
-    return Math.round(100 * number(DirectionRule.value(direction)));
+  static long hundredths(Token direction) {
+    return hundredths(DirectionRule.value(direction));
+  }
+
+  /** 250 for #2.5 */
+  static long hundredths(String value) {
+    return Math.round(100 * number(value));
   }
 
   private static double number(String value) {
@@ -374,7 +402,7 @@ final class SignLook {
   }
 
   /** -100 for #LEFT or #-1, 0 for #CENTER and 100 for #RIGHT */
-  private static long share(Token direction) {
+  static long share(Token direction) {
     switch (DirectionRule.value(direction).toUpperCase(Locale.ROOT)) {
       case "#LEFT":
         return -100;
@@ -387,8 +415,22 @@ final class SignLook {
     }
   }
 
+  static boolean isNumber(String value) {
+    return DISTANCE.matcher(value).matches();
+  }
+
+  /** Whether it is #LEFT, #CENTER, #RIGHT or a number from -10 to 10 */
+  static boolean isShare(String value) {
+    return SHARE.matcher(value).matches()
+        && (!isNumber(value) || isBetween(value, -MOST_SHARE, MOST_SHARE));
+  }
+
   private static boolean isBetween(String value, double least, double most) {
     return DISTANCE.matcher(value).matches() && number(value) >= least && number(value) <= most;
+  }
+
+  static boolean isNumberUpTo(String value, double most) {
+    return isBetween(value, -most, most);
   }
 
   private static String restLine(Token direction) {
@@ -399,9 +441,10 @@ final class SignLook {
     return length >= 10 && length <= 1000;
   }
 
-  /** Whether it is for the whole staff, and the voice has one of its own */
+  /** Whether it is for the whole staff or score, and the voice has one of its own */
   private static boolean isHidden(String name, Map<String, Token> all) {
-    return name.startsWith(STAFF) && all.containsKey(name.substring(STAFF.length()));
+    boolean isForMore = name.startsWith(STAFF) || TextLine.isForScore(name);
+    return isForMore && all.containsKey(name.substring(name.indexOf('.') + 1));
   }
 
   /** Stops at one that only the first of these small notes has, or for a sign that they have */
@@ -414,11 +457,14 @@ final class SignLook {
       if (one.getKey().endsWith("." + OFFSET) || one.getKey().equals(PADDING)) {
         signs.put(one.getKey().substring(0, one.getKey().indexOf('.')), one.getValue());
       }
-      if (one.getKey().equals(REST_LINE) || LinePlace.is(one.getKey())) {
+      if (one.getKey().equals(REST_LINE) || LinePlace.isInVoice(one.getKey())) {
         signs.put(LinePlace.sign(one.getKey()), one.getValue());
       }
       if (one.getKey().endsWith(HAIRPIN_LENGTH) || one.getKey().endsWith(ROW_PADDING)) {
         signs.put("Hairpin", one.getValue());
+      }
+      if (ForcedPlace.isStems(one.getKey())) {
+        signs.put("Beam", one.getValue());
       }
       if (one.getKey().equals(FINGER_SIZE)) {
         signs.put("Fingering", one.getValue());
@@ -435,7 +481,6 @@ final class SignLook {
     DirectionRule.checkOmissions(signs, grace);
   }
 
-  /** Stops at a value that this property cannot have */
   static void check(Token token) {
     if (MarkFormat.is(token)) {
       MarkFormat.check(token);
@@ -493,8 +538,14 @@ final class SignLook {
               + " of the staff up, as in \\override Rest.staff-position = #0, and at most 99 of"
               + " them");
     }
+    if (TextLine.is(name)) {
+      TextLine.check(name, token);
+    }
     if (LinePlace.is(name)) {
       LinePlace.check(name, token);
+    }
+    if (ForcedPlace.is(name)) {
+      ForcedPlace.check(name, token);
     }
     if (name.equals(STEM_LENGTH) && (!isDistance(value) || !isStemLength(padding(token)))) {
       throw CompileError.at(
@@ -587,10 +638,18 @@ final class SignLook {
           "a dynamic starts at most 100 spaces between staff lines away from its note, as in"
               + " \\override DynamicText.X-offset = #-2");
     }
+    if (PedalPlace.is(name)) {
+      PedalPlace.check(token);
+      return;
+    }
+    if (name.equals(MARK + "." + WIDTH) && !NO_WIDTH.matcher(value).matches()) {
+      throw CompileError.at(
+          token,
+          "a rehearsal mark takes no room among the notes, as with #'(+inf.0 . -inf.0): other"
+              + " widths are not supported");
+    }
     if (name.equals(DYNAMIC_ALIGNMENT)) {
-      boolean isShare = SHARE.matcher(value).matches();
-      if (!isShare
-          || DISTANCE.matcher(value).matches() && !isBetween(value, -MOST_SHARE, MOST_SHARE)) {
+      if (!isShare(value)) {
         throw CompileError.at(
             token,
             "a dynamic starts at the middle of its note with #LEFT, ends there with #RIGHT, or has"
@@ -655,7 +714,7 @@ final class SignLook {
   }
 
   /** The LineStyle of diana_music */
-  private static String style(Token direction) {
+  static String style(Token direction) {
     switch (DirectionRule.value(direction)) {
       case "#'line":
         return "Solid";

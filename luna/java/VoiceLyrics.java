@@ -7,7 +7,7 @@ import org.antlr.v4.runtime.Token;
 /**
  * An \addlyrics in the << >> of a staff, which becomes a \new Lyrics for the voice before it: \new
  * Staff << { c4 } \addlyrics { la } >> -> \new Staff << \new Voice = "sung 1" { c4 } \new Lyrics
- * \lyricsto "sung 1" { la } >>
+ * \lyricsto "sung 1" { la } >>. In the { } of a staff it goes after them
  */
 final class VoiceLyrics {
   private final VoiceContext words;
@@ -25,12 +25,37 @@ final class VoiceLyrics {
     for (int i = 0; i < all.size(); i++) {
       if (type(i) == LunaLexer.SIM_START && words.kindBefore(i) == LunaLexer.STAFF) {
         placeIn(i + 1);
+      } else if (type(i) == LunaLexer.MUSIC_LBRACE && words.kindBefore(i) == LunaLexer.STAFF) {
+        moveOut(i);
       }
     }
   }
 
   private int type(int place) {
     return place < all.size() ? all.get(place).getType() : Token.EOF;
+  }
+
+  /**
+   * \new Staff { \new Voice { c4 } \addlyrics { la } } -> \new Staff { \new Voice { c4 } }
+   * \addlyrics { la }, when that is the only voice there
+   */
+  private void moveOut(int open) {
+    int close = TokenCheck.end(all, open);
+    int voice = open + 1;
+    while (voice < close && !words.isVoice(voice)) {
+      voice++;
+    }
+    if (voice >= close || ContextAgain.around(all, voice) != open) {
+      return;
+    }
+    int lyrics = words.afterMusic(words.afterName(voice + 2));
+    int end = lyrics;
+    while (type(end) == LunaLexer.ADD_LYRICS) {
+      end = TokenCheck.end(all, end) + 1;
+    }
+    if (end > lyrics && end == close) {
+      all.add(lyrics, all.remove(close));
+    }
   }
 
   /**

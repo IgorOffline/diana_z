@@ -21,9 +21,9 @@ final class CommandAlias {
   /** \once, \override or \revert, its sign with its context, the property, and the value if any */
   private static final Pattern OVERRIDE =
       Pattern.compile(
-          "(\\\\once\\s+)?\\\\(override|revert)\\s+([a-zA-Z.]+(?:\\.bound-details\\.right)?)"
-              + "(?:\\.|\\s+#')([a-zA-Z\\-]+)"
-              + "(?:\\s*=\\s*((?:#|\")[\\s\\S]*))?");
+          "(\\\\once\\s+)?\\\\(override|revert)\\s+"
+              + "([a-zA-Z.]+(?:\\.bound-details\\.(?:left|right))?)"
+              + "(?:\\.|\\s+#')([a-zA-Z\\-]+)(?:\\s*=\\s*((?:#|\")[\\s\\S]*))?");
 
   private static final Pattern SWITCH =
       Pattern.compile("\\\\set\\s+(?:([a-zA-Z]+)\\s*\\.\\s*)?([a-zA-Z]+)\\s*=\\s*##([tf])");
@@ -234,9 +234,14 @@ final class CommandAlias {
               + (isRevert ? "" : " = " + value.get()));
       return;
     }
+    if (ChordLook.has(sign, property)) {
+      token.setType(LunaLexer.CHORD_LOOK);
+      return;
+    }
     boolean isForMark = SignLook.isForMark(sign, property) || NoteSpacing.has(sign, property);
     isForMark |= OttavaPadding.has(sign, property);
-    if (isForMark || SignLook.isForVoice(sign, property)) {
+    boolean isIdle = ForcedPlace.isIdleRevert(sign + "." + property, isRevert);
+    if (isForMark || isIdle || SignLook.isForVoice(sign, property)) {
       token.setType(isForMark ? LunaLexer.MARK_LOOK : LunaLexer.SIGN_LOOK);
       token.setText(
           (isOnce ? "\\once " : "")

@@ -61,7 +61,6 @@ public class MusicReader {
   /** Every \mark that nothing is played at in its voice, by the tick it is at */
   final TreeMap<Integer, Token> endMarks = new TreeMap<Integer, Token>();
 
-  /** The tick at which the longest staff ends */
   int musicEnd = 0;
 
   final MarkLook markLook = new MarkLook();
@@ -184,6 +183,7 @@ public class MusicReader {
   public Score score(LunaParser.ScoreContext ctx) {
     StaffReader parts = new StaffReader(reader.staffPartReader);
     parts.read(ctx.scorePart());
+    parts.addSettings(ctx.scoreSetting(), Optional.of(ctx.scorePart(0)));
     if (Tree.has(ctx.barline())) {
       checkLastBarline(ctx.barline());
     }
@@ -201,6 +201,7 @@ public class MusicReader {
     for (PianoStaff piano : parts.pianos) {
       for (StaffSetup staff : settings.subList(piano.first, piano.last + 1)) {
         staff.isInPiano = true;
+        staff.pianoStyle = Optional.ofNullable(parts.pianoStyles.get(piano.first));
         staff.isInOnlyPiano = piano.first == 0 && piano.last == settings.size() - 1;
       }
     }
@@ -214,7 +215,9 @@ public class MusicReader {
     TreeMap<Integer, Item> endings = new TreeMap<Integer, Item>();
     Map<LunaParser.StaffContext, PassingStaff> passing =
         new HashMap<LunaParser.StaffContext, PassingStaff>();
+    parts.start.addTo(settings, reader);
     List<List<Item>> all = staffItems(written, parts.relatives, passing);
+    parts.start.addTo(written, all);
     SharedRepeat.addTo(all, written);
     List<List<Item>> music = new ArrayList<List<Item>>();
     for (int i = 0; i < written.size(); i++) {
@@ -278,6 +281,7 @@ public class MusicReader {
               .pickup(pickup)
               .versesOver(versesOver)
               .startsAt(startsAt)
+              .size(staff.size)
               .events(events)
               .build());
     }
@@ -312,6 +316,7 @@ public class MusicReader {
       List<Event> nearest = staves.get(staff).events;
       List<Event> chords =
           ChordReader.events(parts.chordNames.get(i), items, bars, staffTicks, nearest);
+      parts.start.chords.addTo(chords);
       chordLines.add(new ChordLine(staff, isUnder, chords));
     }
     List<Volta> repeats = new ArrayList<Volta>();
@@ -334,6 +339,8 @@ public class MusicReader {
         parts.groups,
         chordLines,
         figureLines,
+        GroupDistance.ofStaves(parts.pianos, parts.groups, staves.size()),
+        parts.lyricsPlaces(),
         spacing);
   }
 
@@ -363,6 +370,12 @@ public class MusicReader {
     }
     for (int i = 0; i < staves.size(); i++) {
       for (LyricsLine line : parts.lyrics(i)) {
+        if (line.nullVoice.isPresent()) {
+          List<Item> items = reader.items(line.nullVoice.get());
+          checkTotal(items, line.nullVoice.get().start);
+          line.nullEvents = eventReader.events(items, bars, new StaffSetup());
+          continue;
+        }
         LunaParser.StaffContext staff = written.get(line.staffOfSinger);
         reader.passingVoiceReader.findPlace(line, reader.staffPartReader.voices(staff));
       }
@@ -458,6 +471,7 @@ public class MusicReader {
   /** \clef bass \key d \major \time 7/4 \partial 4, in any order and each at most once */
   private static StaffSetup settings(LunaParser.StaffContext ctx) {
     StaffSetup settings = new StaffSetup();
+    settings.size = PassingStaff.isOne(ctx) ? StaffSize.of(Optional.ofNullable(ctx.with())) : 0;
     settings.isForDrums = StaffReader.isForDrums(ctx);
     settings.isRhythmic = StaffReader.isRhythmic(ctx);
     settings.isDynamics = StaffReader.isDynamics(ctx);

@@ -122,6 +122,15 @@ final class RustMark {
     if (event.beamPlace.isPresent()) {
       rust += ".with_beam_ends(" + event.beamPlace.get() + ")";
     }
+    if (event.beamGap.isPresent()) {
+      rust += ".with_beam_gap(" + event.beamGap.get() + ")";
+    }
+    if (event.beamGapCount > 0) {
+      rust += ".with_beam_gap_count(" + event.beamGapCount + ")";
+    }
+    if (event.tupletNumberPlace.isPresent()) {
+      rust += ".with_tuplet_number_place(" + event.tupletNumberPlace.get() + ")";
+    }
     if (event.trillPadding != 0) {
       rust += ".with_trill_padding(" + event.trillPadding + ")";
     }
@@ -133,6 +142,12 @@ final class RustMark {
     }
     if (event.stemLength != Music.Event.USUAL_STEM) {
       rust += ".with_stem_length(" + event.stemLength + ")";
+    }
+    if (!event.beamStems.isEmpty()) {
+      rust += ".with_beam_stems(&" + event.beamStems + ")";
+    }
+    if (event.forcedShift.isPresent()) {
+      rust += ".with_forced_shift(" + event.forcedShift.get() + ")";
     }
     if (event.restPlace.isPresent()) {
       rust += ".with_rest_place(" + event.restPlace.get() + ")";
@@ -196,8 +211,11 @@ final class RustMark {
     rust +=
         !marks.wordsWithLine.isPresent()
             ? ""
-            : ".words_line_start(\"" + marks.wordsWithLine.get() + "\")";
+            : ".words_line_start(\""
+                + event.textLine.words.orElse(marks.wordsWithLine.get())
+                + "\")";
     if (marks.wordsWithLine.isPresent()) {
+      rust += lineLook(event.textLine);
       rust += lineStyle("words", event.wordsLineStyle);
     }
     rust += marks.startsBeam ? ".beam_start()" : "";
@@ -218,9 +236,17 @@ final class RustMark {
       writer.imports.add("Pedal");
       rust += ".pedal_down(Pedal::" + pedal + ")";
     }
+    rust += pedalAlignment("Sustain", event.sustainAlignment);
+    rust += pedalAlignment("Soft", event.softAlignment);
     if (marks.dynamic.isPresent()) {
-      writer.imports.add("Dynamic");
-      rust += ".with_dynamic(Dynamic::" + marks.dynamic.get() + ")";
+      Loudness loudness = marks.dynamic.get();
+      if (loudness.level.isPresent()) {
+        writer.imports.add("Dynamic");
+        rust += ".with_dynamic(Dynamic::" + loudness.level.get() + ")";
+      }
+      if (!loudness.words.isEmpty()) {
+        rust += ".with_dynamic_text(" + textParts(loudness.words) + ")";
+      }
       Optional<Long> start =
           marks.dynamicStart.isPresent() ? marks.dynamicStart : event.dynamicStart;
       if (start.isPresent()) {
@@ -412,6 +438,19 @@ final class RustMark {
     return rust + ")";
   }
 
+  /** .with_words_line_look(LineLook { period: 100, ..LineLook::default() }), or nothing */
+  private String lineLook(TextLine line) {
+    String rust = line.text.isEmpty() ? "" : ".with_words_line_text(" + textParts(line.text) + ")";
+    if (line.fields.isEmpty()) {
+      return rust;
+    }
+    imports("LineLook");
+    return rust
+        + ".with_words_line_look(LineLook { "
+        + String.join(", ", line.fields)
+        + ", ..LineLook::default() })";
+  }
+
   /** .with_words_line_style(LineStyle::Solid), or nothing for the usual dashed one */
   private String lineStyle(String line, String style) {
     if (style.equals("Dashed")) {
@@ -554,5 +593,11 @@ final class RustMark {
       rust += ".held_in_verse(" + verse + ")";
     }
     return rust;
+  }
+
+  private static String pedalAlignment(String pedal, Optional<Long> alignment) {
+    return alignment.isPresent()
+        ? ".with_pedal_alignment(Pedal::" + pedal + ", " + alignment.get() + ")"
+        : "";
   }
 }

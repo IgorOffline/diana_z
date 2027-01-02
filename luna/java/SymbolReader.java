@@ -523,6 +523,22 @@ final class SymbolReader {
     }
   }
 
+  /** The same right inside the << >> of a piano, or of another group, which cannot have one */
+  static String pianoStyle(LunaParser.AccidentalStyleContext ctx, boolean isPiano) {
+    String name = ctx.getText().replace("\"", "").replaceFirst("\\\\accidentalStyle\\s+", "");
+    if (isPiano && name.equals("piano")) {
+      return "Piano";
+    }
+    if (isPiano && name.equals("piano-cautionary")) {
+      return "PianoCautionary";
+    }
+    throw CompileError.at(
+        ctx,
+        "before the staves of a \\new PianoStaff there can only be the style piano or"
+            + " piano-cautionary, and none before those of another group: write this in each"
+            + " staff");
+  }
+
   /**
    * \accidentalStyle modern-cautionary -> ModernCautionary
    *

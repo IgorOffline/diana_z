@@ -4,7 +4,7 @@ lexer grammar LunaLexer;
 // \override NoteHead.style = #'cross, \override TextScript.extra-offset = #'(1 . 0), \override
 // Score.RehearsalMark.self-alignment-X = #LEFT and the #'(a b) of a \tag #'(a b) become
 tokens { SIMULTANEOUS, STAFF_TIMES, PART_TEXTS, TUPLET_LOOK, HEAD_STYLE, SIGN_LOOK, MARK_LOOK,
-         TAG_LIST, JOINED, VOICE_TURNS, MEETING, PASSING }
+         TAG_LIST, JOINED, VOICE_TURNS, MEETING, PASSING, CHORD_LOOK }
 
 // A .luna file holds music: `music name { ... }` blocks and `score name << ... >>` scores
 MUSIC       : 'music' ;
@@ -30,7 +30,7 @@ VARIABLE : ANY_NAME [ \t\r\n]* '=' -> pushMode(VALUE_MODE) ;
 // VariablePiece.java reads what is after the =
 VARIABLE_PIECE : ANY_NAME [ \t\r\n]* '=' [ \t\r\n]*
                  ( [-_^]? [ \t]* '#'? '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* '"'
-                 | [-_^]? '\\' PIECE_COMMAND ~[a-zA-Z\r\n] ~[\r\n]* ) ;
+                 | [-_^]? '\\' PIECE_COMMAND ~[a-zA-Z\r\n] ~[\r\n]* | LOUDNESS_WORDS ) ;
 fragment ANY_NAME : [a-zA-Z_] [a-zA-Z0-9_-]* ;
 fragment PIECE_COMMAND : 'clef' | 'key' | 'time' | 'tempo' | 'partial' | 'bar' | 'mark'
                 | 'segnoMark' | 'codaMark' | 'textMark' | 'textEndMark' | 'sectionLabel' | 'jump'
@@ -75,8 +75,6 @@ ALTERNATIVE : '\\alternative' ;
 RELATIVE    : '\\relative' ;
 FIXED       : '\\fixed' ;
 TRANSPOSE   : '\\transpose' ;
-// \tag "part" c'4 is only for a player: \keepWithTag "score" { ... } leaves it out, and so does
-// \removeWithTag "part" { ... }
 TAG         : '\\tag' ;
 KEEP_TAG    : '\\keepWithTag' ;
 REMOVE_TAG  : '\\removeWithTag' ;
@@ -109,9 +107,9 @@ DRUMS       : '\\drums' [ \t\r\n]* '{' -> pushMode(MUSIC_MODE) ;
 WITH        : '\\with' [ \t\r\n]* '{' -> pushMode(FIELDS_MODE) ;
 // \new Staff { c'4 d } \addlyrics { Hel -- lo }: the words that are sung, one syllable a note
 ADD_LYRICS  : '\\addlyrics' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
-// \new Voice = "alto" { \voiceTwo e'4 }: a voice with a name, for the lyrics of
-// \new Lyrics \lyricsto "alto" { la }
 VOICE       : 'Voice' ;
+// \new NullVoice = "words" { e'4 }: notes that are neither drawn nor heard, only for lyrics
+NULL_VOICE  : 'NullVoice' ;
 LYRICS      : 'Lyrics' ;
 // \new Lyrics \lyricmode { la4 lo2 }: here each syllable has a length of its own, and no voice
 LYRIC_MODE  : '\\lyricmode' [ \t\r\n]* '{' -> pushMode(LYRICS_MODE) ;
@@ -222,8 +220,6 @@ PIANO_STAFF : 'PianoStaff' ;
 GRAND_STAFF : 'GrandStaff' ;  // The same, such as for a harp or an organ
 STAFF_GROUP : 'StaffGroup' ;  // Several staves with a bracket in front, such as those of strings
 CHOIR_STAFF : 'ChoirStaff' ;  // The same, but its barlines leave room for the words that are sung
-// \new ChordNames \chordmode { c1 g:7 }, or \chords { c1 g:7 }: the names of chords over the
-// staff after them, whose chords are played too
 CHORD_NAMES : 'ChordNames' ;
 // \new FretBoards { <c e g c' e'>1 }: small grids of where the fingers go, only drawn
 FRET_BOARDS : 'FretBoards' ;
@@ -231,8 +227,6 @@ CHORD_MODE  : '\\chordmode' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
 // \germanChords, in one of them: from here on B is H, and B flat is B; others have other names
 CHORD_STYLE : '\\' ( 'english' | 'french' | 'german' | 'italian' | 'semiGerman' ) 'Chords' ;
 CHORDS      : '\\chords' [ \t\r\n]* '{' -> pushMode(CHORD_MODE_NOTES) ;
-// \new FiguredBass \figuremode { <6 4>4 <5+> }, or \figures { <6 4>4 <5+> }: figured bass under
-// the staff before it, which is only drawn
 FIGURED_BASS : 'FiguredBass' ;
 FIGURE_MODE : '\\figuremode' [ \t\r\n]* '{' -> pushMode(FIGURE_MODE_BEATS) ;
 FIGURES     : '\\figures' [ \t\r\n]* '{' -> pushMode(FIGURE_MODE_BEATS) ;
@@ -291,6 +285,12 @@ HAIRPIN_STYLE : '\\' ( 'crescTextCresc' | 'crescHairpin' | 'dimTextDecresc' | 'd
               ( 'Spanner' | 'Text' ) ;
 // \set crescendoText = "molto": the word that each \< is written as, when it is not a wedge
 HAIRPIN_TEXT : '\\set' [ \t\r\n]+ SWITCH_OWNER? ( 'crescendoText' | 'decrescendoText' ) ;
+// \override TextSpanner.bound-details.left.text = \markup \bold "rit.": the words of each
+// \startTextSpan after it; with words between quotes it is an OVERRIDE
+LINE_TEXT   : ( '\\once' [ \t\r\n]* )? '\\override' [ \t\r\n]+
+              ( ( 'Voice' | 'Staff' | 'Score' ) '.' )? 'TextSpanner.bound-details.left.text' ;
+// \set Score.majorSevenSymbol = "maj7": what the names of chords have in place of a triangle
+MAJOR_SEVENTH : '\\set' [ \t\r\n]+ ( [a-zA-Z]+ [ \t\r\n]* '.' [ \t\r\n]* )? 'majorSevenSymbol' ;
 // From \autoBeamOff on only [ and ] make beams, as in songs, where each syllable has its own flag
 AUTO_BEAM   : '\\autoBeam' ( 'Off' | 'On' ) ;
 // How each \arpeggio from here on is drawn: with an arrow, or as a bracket or parenthesis instead
@@ -318,6 +318,11 @@ STAFF_LOOK  : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]* )? '\\' ( 'omit' | 'hide' ) 
               | 'BarLine' ) | 'Score.BarNumber' ) ;
 // From \stopStaff to \startStaff a staff has no lines
 STAFF_LINES : '\\' ( 'stopStaff' | 'startStaff' ) ;
+// \set Staff.keepAliveInterfaces = #'(rest-interface note-head-interface): from here on rests keep
+// the staff in a system too, up to an \unset
+KEEP_ALIVE  : '\\set' [ \t\r\n]+ KEEP_ALIVE_NAME [ \t\r\n]* '=' [ \t\r\n]* '#\'(' [ \t\r\na-z-]* ')'
+            | '\\unset' [ \t\r\n]+ KEEP_ALIVE_NAME ;
+fragment KEEP_ALIVE_NAME : 'Staff' [ \t\r\n]* '.' [ \t\r\n]* 'keepAliveInterfaces' ;
 // From \omit Stem on notes have no stems, up to an \undo \omit Stem, and from \hide Stem on they
 // only have the room for them; TokenCheck.java refuses the names of other signs
 OMIT        : ( '\\' ( 'once' | 'undo' ) [ \t\r\n]* )?
@@ -484,6 +489,11 @@ SIGN_TWEAK  : '\\tweak' [ \t\r\n]+ ( [a-zA-Z]+ '.' )?
               ( 'extra-offset' | 'padding' | 'font-size' | 'self-alignment-X' ) [ \t\r\n]*
               ( '#'? [+\-]? ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) | '#' [a-zA-Z]+
               | '#\'(' ~[(){}"%]* ')' ) ;
+// \tweak Beam.positions #'(1 . 0.5) c8 d e f: the same in front of the first note of a beam, and
+// \tweak TupletNumber.Y-offset #3.75 \tuplet 3/2 { c8 d e } in front of a tuplet
+BEFORE_TWEAK : '\\tweak' [ \t\r\n]+ ( ( 'Beam.' )? 'positions' | ( 'TupletNumber.' )? 'Y-offset' )
+              [ \t\r\n]* ( '#'? [+\-]? ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ )
+              | '#\'(' ~[(){}"%]* ')' ) -> type(SIGN_TWEAK) ;
 TWEAK       : '\\tweak' ( [ \t\r\n]+ [a-zA-Z.\-]+ )? ;  // any other one gets a clear error
 LINE_START  : '\\startTextSpan' ;
 LINE_END    : '\\stopTextSpan' ;
@@ -513,6 +523,11 @@ fragment LOUDNESS :
               '\\' ( 'ppppp' | 'pppp' | 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff'
             | 'ffff' | 'fffff' | 'sf' | 'sff' | 'sfz' | 'fz' | 'rfz' | 'fp' | 'sfp' | 'sp'
             | 'spp' | 'n' ) ;  // \n is niente: barely to be heard
+// c4#(make-dynamic-script (markup #:normal-text #:italic "dolce")) has words in place of a dynamic;
+// Loudness.java reads them
+DYNAMIC_WORDS : LOUDNESS_WORDS -> type(DYNAMIC) ;
+fragment LOUDNESS_WORDS : '#(' [ \t\r\n]* 'make-dynamic-script' PROGRAM* ')' ;
+fragment PROGRAM : '(' PROGRAM* ')' | '"' ( ~["\\] | '\\' . )* '"' | ~[()"] ;
 BREVE       : '\\breve' ;  // c\breve lasts as long as two whole notes
 LONGA       : '\\longa' ;  // and c\longa as long as four
 NUMBER      : [0-9]+ ;  // a duration (1 2 4 to 256), a repeat count, or beats a minute
@@ -593,14 +608,19 @@ FIELD_MARKUP    : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 // \override StaffSymbol.line-count = #2, or drumStyleTable = #timbales-style
 FIELD_OVERRIDE  : '\\override' ;
 // \omit TimeSignature, only in a \with; StaffLook.java refuses the names of other signs
-FIELD_LOOK      : '\\' ( 'omit' | 'hide' ) [ \t\r\n]+ [a-zA-Z.]+ ;
+// \remove Time_signature_engraver is the same as \omit TimeSignature
+FIELD_LOOK      : '\\' ( 'omit' | 'hide' ) [ \t\r\n]+ [a-zA-Z.]+
+                | '\\remove' ( [ \t\r\n]+ 'Time_signature_engraver'
+                             | [ \t\r\n]* '"Time_signature_engraver"' ) ;
 // \consists Span_arpeggio_engraver or \remove System_start_delimiter_engraver; ArpeggioReader.java
 // and GroupSign.java refuse all others
 FIELD_CONSISTS  : '\\' ( 'consists' | 'remove' ) ( [ \t\r\n]+ [a-zA-Z_]+ | [ \t\r\n]* '"' [a-zA-Z_]+ '"' )? ;
 // stringTunings = \stringTuning <c g d' a'>; Tuning.java reads its notes
 OWN_TUNING      : STRING_TUNING ;
 fragment STRING_TUNING : '\\stringTuning' ( [ \t\r\n]* '<' ~[<>{}"%\\]* '>' )? ;
-FIELD_CODE      : '#\'(' ~[(){}"=%]* ')' | '#' ~[ \t\r\n{}="%]* | [0-9]+ ;
+// Also the #(magstep -4) for the lines of a smaller staff
+FIELD_CODE      : '#\'(' ~[(){}"=%]* ')' | '#(' [ \t\r\n]* 'magstep' ~[(){}"=%]* ')'
+                | '#' ~[ \t\r\n{}="%]* | '-'? [0-9]+ ;
 // Anything else, also with braces of its own, so that Java can say what is wrong with it
 FIELD           : ~[ \t\r\n{}="%]+ ;
 FIELD_LBRACE    : [{] -> type(FIELD), pushMode(FIELDS_MODE) ;
@@ -624,15 +644,19 @@ LYRICS_UNCLOSED_STRING : '"' ( ~["\\\r\n] | '\\' ~[\r\n] )* -> type(UNCLOSED_STR
 // \set stanza = "1.": the number of a verse, in front of the syllable after it
 VERSE_NUMBER    : '\\set' [ \t\r\n]+ 'stanza' [ \t\r\n]* '=' ;
 // \once \override LyricText.self-alignment-X = #LEFT: this syllable starts where its note does;
-// \override LyricText.font-size = #2: those from here on are larger
+// \override LyricText.font-size = #2: those from here on are larger; the same for bold ones and so
+// on
 SYLLABLE_PLACE  : ( '\\once' [ \t\r\n]* )? '\\' ( 'override' | 'revert' ) [ \t\r\n]+
                   ( 'Lyrics' [ \t\r\n]* '.' [ \t\r\n]* )? 'LyricText'
                   ( [ \t\r\n]* '.' [ \t\r\n]* | [ \t\r\n]+ '#\'' )
-                  ( 'self-alignment-X' | 'font-size' )
+                  ( 'self-alignment-X' | 'font-size' | 'font-series' | 'font-shape' )
                   ( [ \t\r\n]* '=' [ \t\r\n]* '#' ~[ \t\r\n{}"%\\]+ )? ;
 LYRICS_MARKUP   : MARKUP -> type(MARKUP), pushMode(MARKUP_HEAD_MODE) ;
 // la4 | lo4: a bar must start here; la| is a syllable
 LYRICS_BAR_CHECK : '|' ;
+// \time 3/4 or \partial 4, which the music has too; LyricsTime.java refuses others
+LYRICS_TIME     : '\\time' [ \t\r\n]* [0-9]+ [ \t\r\n]* '/' [ \t\r\n]* [0-9]+ ;
+LYRICS_PARTIAL  : '\\partial' [ \t\r\n]* SYLLABLE_LENGTH ;
 SYLLABLE        : ~[ \t\r\n{}"%\\0-9|] ~[ \t\r\n{}"%\\0-9]* ;
 // \skip 1 is the same as _, and in a \lyricmode it lasts that long
 SYLLABLE_SKIP   : '\\skip' ;
@@ -874,6 +898,7 @@ VALUE_FRET_BOARDS: [F] 'retBoards' -> type(FRET_BOARDS) ;
 VALUE_LYRICS_LINE : [L] 'yrics' -> type(LYRICS) ;
 VALUE_FIGURED_BASS : [F] 'iguredBass' -> type(FIGURED_BASS) ;
 VALUE_VOICE     : [V] 'oice' -> type(VOICE) ;
+VALUE_NULL_VOICE: [N] 'ullVoice' -> type(NULL_VOICE) ;
 VALUE_DRUM_VOICE: [D] 'rumVoice' -> type(DRUM_VOICE) ;
 VALUE_TAB_VOICE : [T] 'abVoice' -> type(TAB_VOICE) ;
 VALUE_UNFOLD    : [u] 'nfold' -> type(UNFOLD) ;

@@ -111,7 +111,8 @@ final class HashValue {
     if (text.startsWith("#(") || text.startsWith("##")) {
       throw CompileError.at(
           token,
-          "a program after a # is not supported: write out the music that it makes, or leave it"
+          "a program after a # is not supported, except for the words of a dynamic, as in"
+              + " c4#(make-dynamic-script \"ffz\"): write out the music that it makes, or leave it"
               + " out");
     }
     throw CompileError.at(

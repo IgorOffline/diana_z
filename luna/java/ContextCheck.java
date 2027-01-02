@@ -17,6 +17,8 @@ final class ContextCheck {
   /** Its place in KINDS */
   private static final int VOICES = 1;
 
+  private static final int GROUPS = 2;
+
   static {
     KINDS.add(
         Arrays.asList(
@@ -111,9 +113,15 @@ final class ContextCheck {
 
   /**
    * Whether a \context of the first type goes on with one of the other: a \context Staff does so
-   * with any staff, but a \context RhythmicStaff only with a RhythmicStaff
+   * with any staff, but a \context RhythmicStaff only with a RhythmicStaff, and a \context
+   * ChoirStaff only with a ChoirStaff
    */
   private static boolean canBe(int type, int other) {
+    if (KINDS.get(GROUPS).contains(type)) {
+      // A PianoStaff is a GrandStaff too
+      boolean isPiano = type == LunaLexer.GRAND_STAFF && other == LunaLexer.PIANO_STAFF;
+      return type == other || isPiano;
+    }
     boolean isSpecial =
         type == LunaLexer.RHYTHMIC_STAFF
             || type == LunaLexer.DRUM_STAFF

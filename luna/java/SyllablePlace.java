@@ -8,7 +8,7 @@ import org.antlr.v4.runtime.Token;
 
 /**
  * Which part of a syllable is at its note, by each \override LyricText.self-alignment-X = #LEFT in
- * the lyrics before it: the start, the middle as usual, or the end; and how large it is
+ * the lyrics before it: the start, the middle as usual, or the end; and how it looks
  */
 final class SyllablePlace {
   private Optional<Token> always = Optional.empty();
@@ -21,11 +21,11 @@ final class SyllablePlace {
 
   private boolean isAfterUnderscore = false;
 
-  final SyllableSize size = new SyllableSize();
+  final SyllableStyle style = new SyllableStyle();
 
   void change(Token change) {
-    if (SyllableSize.isFor(change)) {
-      size.change(change);
+    if (SyllableStyle.isFor(change)) {
+      style.change(change);
       return;
     }
     String text = change.getText();
@@ -68,7 +68,7 @@ final class SyllablePlace {
     }
     once = Optional.empty();
     last = Optional.empty();
-    size.endOnce();
+    style.endOnce();
   }
 
   /** Next to a _ it is not clear which syllable it is for */

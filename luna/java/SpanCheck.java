@@ -25,6 +25,7 @@ final class SpanCheck {
   static void checkLines(List<Item> items) {
     for (int label : LineCheck.slurLabels(items, true)) {
       checkLine(items, Line.PHRASE, label);
+      SilentSlur.move(items, true, label);
     }
     checkLine(items, Line.TRILL, -1);
     checkLine(items, Line.WORDS, -1);

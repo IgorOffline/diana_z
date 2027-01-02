@@ -115,7 +115,6 @@ public final class Sheet {
 
     public boolean endsCadenza;
 
-    /** What is played just before it, if any */
     public Optional<Grace> grace = Optional.empty();
 
     /** The events of each other voice on the same staff that starts here; empty without any */
@@ -132,7 +131,6 @@ public final class Sheet {
 
     public Optional<Ending> ending = Optional.empty();
 
-    /** How many endings of repeats end after it */
     public int endingEnds;
 
     /** Whether its repeat starts, ends and endings belong to a \repeat segno */
@@ -145,10 +143,8 @@ public final class Sheet {
 
     public boolean hasPageBreak;
 
-    /** Whether the line goes on after it, after \noBreak */
     public boolean hasNoBreak;
 
-    /** Whether the page goes on after it, after \noPageBreak */
     public boolean hasNoPageBreak;
 
     /** The sign at the barline after it, if any; staves with one at the same time share it */
@@ -159,13 +155,11 @@ public final class Sheet {
 
     public Optional<List<TextPart>> endWords = Optional.empty();
 
-    /** The mark after it, where the music ends */
     public Optional<RehearsalMark> endMark = Optional.empty();
 
     /** The D.S. or D.C. under the staff that ends where it does, if any */
     public Optional<String> jumpWords = Optional.empty();
 
-    /** What is played at its end, if any */
     public Optional<Grace> afterGrace = Optional.empty();
 
     /** The diana_music BreathMark after it, such as Comma, if any */
@@ -454,6 +448,9 @@ public final class Sheet {
     /** The tick where a staff for only a part of the music comes; empty for all others */
     public final Optional<Integer> startsAt;
 
+    /** -4 for one that is four steps smaller than usual; 0 for all others */
+    public final int size;
+
     public final List<Event> events;
 
     private Staff(
@@ -467,6 +464,7 @@ public final class Sheet {
         Optional<Length> pickup,
         int versesOver,
         Optional<Integer> startsAt,
+        int size,
         List<Event> events) {
       this.name = name;
       this.kind = kind;
@@ -478,6 +476,7 @@ public final class Sheet {
       this.pickup = pickup;
       this.versesOver = versesOver;
       this.startsAt = startsAt;
+      this.size = size;
       this.events = events;
     }
 
@@ -492,6 +491,7 @@ public final class Sheet {
       private Optional<Length> pickup = Optional.empty();
       private Optional<Integer> versesOver = Optional.empty();
       private Optional<Integer> startsAt = Optional.empty();
+      private int size = 0;
       private Optional<List<Event>> events = Optional.empty();
 
       public Builder name(InstrumentName name) {
@@ -544,6 +544,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder size(int size) {
+        this.size = size;
+        return this;
+      }
+
       public Builder events(List<Event> events) {
         this.events = Optional.of(events);
         return this;
@@ -574,6 +579,7 @@ public final class Sheet {
             pickup,
             versesOver.get(),
             startsAt,
+            size,
             events.get());
       }
     }
@@ -604,8 +610,17 @@ public final class Sheet {
     /** Whether its staves are only left out together, as those of a GrandStaff are not */
     public final boolean staysTogether;
 
+    /** Those that its \with gives, see GroupDistance.java */
+    public final Map<String, Integer> distances;
+
     private PianoStaff(
-        int first, int last, InstrumentName name, String sign, boolean staysTogether) {
+        int first,
+        int last,
+        InstrumentName name,
+        String sign,
+        boolean staysTogether,
+        Map<String, Integer> distances) {
+      this.distances = distances;
       this.first = first;
       this.last = last;
       this.name = name;
@@ -619,6 +634,7 @@ public final class Sheet {
       private Optional<InstrumentName> name = Optional.empty();
       private Optional<String> sign = Optional.empty();
       private Optional<Boolean> staysTogether = Optional.empty();
+      private Map<String, Integer> distances = new HashMap<String, Integer>();
 
       public Builder first(int first) {
         this.first = Optional.of(first);
@@ -645,6 +661,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder distances(Map<String, Integer> distances) {
+        this.distances = distances;
+        return this;
+      }
+
       public PianoStaff build() {
         if (!first.isPresent()
             || !last.isPresent()
@@ -654,7 +675,8 @@ public final class Sheet {
           throw new IllegalStateException(
               "a PianoStaff needs its first, last, name, sign and staysTogether");
         }
-        return new PianoStaff(first.get(), last.get(), name.get(), sign.get(), staysTogether.get());
+        return new PianoStaff(
+            first.get(), last.get(), name.get(), sign.get(), staysTogether.get(), distances);
       }
     }
   }
@@ -671,8 +693,17 @@ public final class Sheet {
     /** Whether its barlines go from staff to staff, which those of a ChoirStaff do not */
     public final boolean joinsBarlines;
 
+    /** Those that its \with gives, see GroupDistance.java */
+    public final Map<String, Integer> distances;
+
     private StaffGroup(
-        int first, int last, InstrumentName name, String sign, boolean joinsBarlines) {
+        int first,
+        int last,
+        InstrumentName name,
+        String sign,
+        boolean joinsBarlines,
+        Map<String, Integer> distances) {
+      this.distances = distances;
       this.first = first;
       this.last = last;
       this.name = name;
@@ -686,6 +717,7 @@ public final class Sheet {
       private Optional<InstrumentName> name = Optional.empty();
       private Optional<String> sign = Optional.empty();
       private Optional<Boolean> joinsBarlines = Optional.empty();
+      private Map<String, Integer> distances = new HashMap<String, Integer>();
 
       public Builder first(int first) {
         this.first = Optional.of(first);
@@ -712,6 +744,11 @@ public final class Sheet {
         return this;
       }
 
+      public Builder distances(Map<String, Integer> distances) {
+        this.distances = distances;
+        return this;
+      }
+
       public StaffGroup build() {
         if (!first.isPresent()
             || !last.isPresent()
@@ -721,7 +758,8 @@ public final class Sheet {
           throw new IllegalStateException(
               "a StaffGroup needs its first, last, name, sign and joinsBarlines");
         }
-        return new StaffGroup(first.get(), last.get(), name.get(), sign.get(), joinsBarlines.get());
+        return new StaffGroup(
+            first.get(), last.get(), name.get(), sign.get(), joinsBarlines.get(), distances);
       }
     }
   }
@@ -758,6 +796,8 @@ public final class Sheet {
     public final List<StaffGroup> groups;
     public final List<ChordLine> chordLines;
     public final List<FigureLine> figureLines;
+    public final List<StaffDistance> staffDistances;
+    public final List<LyricsPlace> lyricsPlaces;
     public final NoteSpacing spacing;
 
     public Score(
@@ -768,6 +808,8 @@ public final class Sheet {
         List<StaffGroup> groups,
         List<ChordLine> chordLines,
         List<FigureLine> figureLines,
+        List<StaffDistance> staffDistances,
+        List<LyricsPlace> lyricsPlaces,
         NoteSpacing spacing) {
       this.name = name;
       this.header = header;
@@ -776,7 +818,39 @@ public final class Sheet {
       this.groups = groups;
       this.chordLines = chordLines;
       this.figureLines = figureLines;
+      this.staffDistances = staffDistances;
+      this.lyricsPlaces = lyricsPlaces;
       this.spacing = spacing;
+    }
+  }
+
+  /** How far under a staff the next one is, where that is not as usual; see diana_music */
+  public static class StaffDistance {
+    public final int staff;
+    public final boolean isAfterGroup;
+    public final int middles;
+    public final int clearance;
+
+    StaffDistance(int staff, boolean isAfterGroup, int middles, int clearance) {
+      this.staff = staff;
+      this.isAfterGroup = isAfterGroup;
+      this.middles = middles;
+      this.clearance = clearance;
+    }
+  }
+
+  /** A line of lyrics that is not at the staff over it, see diana_music */
+  public static class LyricsPlace {
+    public final int staff;
+    public final int verse;
+
+    /** A diana_music LyricsSide */
+    public final String side;
+
+    LyricsPlace(int staff, int verse, String side) {
+      this.staff = staff;
+      this.verse = verse;
+      this.side = side;
     }
   }
 
@@ -882,6 +956,9 @@ public final class Sheet {
     public Optional<String> bass = Optional.empty();
 
     public Optional<String> bassAccidental = Optional.empty();
+
+    /** How many steps of size larger it is than usual, in hundredths */
+    public long size = 0;
 
     private ChordName(Optional<String> root, Optional<String> accidental) {
       this.root = root;

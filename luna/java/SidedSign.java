@@ -9,7 +9,7 @@ import org.antlr.v4.runtime.Token;
 /**
  * Joins a ^, _ or - with the sign after it where that has no part in the grammar, before the parser
  * sees them: c4^ 1 is c4^1, and c4^~ has a tie token with the text ^~, whose side is over the note.
- * What ends something has no side, so c4^) is c4)
+ * What ends something has no side, so c4^) is c4), and neither has a pedal, which is always under
  */
 final class SidedSign {
 
@@ -107,10 +107,10 @@ final class SidedSign {
   /** Whether the side does nothing there; a - never does, as it leaves the side open */
   private static boolean hasNoSide(Token side, Token sign) {
     boolean isNeutral = side.getText().equals("-");
-    return isEnd(sign) || isNeutral && canHaveDash(sign);
+    return isWithoutSide(sign) || isNeutral && canHaveDash(sign);
   }
 
-  private static boolean isEnd(Token sign) {
+  private static boolean isWithoutSide(Token sign) {
     switch (sign.getType()) {
       case LunaLexer.SLUR_END:
       case LunaLexer.PHRASE_END:
@@ -119,6 +119,8 @@ final class SidedSign {
       case LunaLexer.LINE_END:
       case LunaLexer.HAIRPIN_END:
       case LunaLexer.NO_BEAM:
+      case LunaLexer.PEDAL_DOWN:
+      case LunaLexer.PEDAL_UP:
         return true;
       default:
         return false;
@@ -136,8 +138,6 @@ final class SidedSign {
       case LunaLexer.ARPEGGIO:
       case LunaLexer.HARMONIC:
       case LunaLexer.TREMOLO:
-      case LunaLexer.PEDAL_DOWN:
-      case LunaLexer.PEDAL_UP:
         return true;
       default:
         return false;

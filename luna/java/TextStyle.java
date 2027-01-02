@@ -19,10 +19,15 @@ final class TextStyle {
 
   boolean isDynamic;
 
-  /** Whether the words are numbers of fingers, for which bold and italic change nothing */
+  /** Whether the words are in letters of dynamics until a \normal-text, also after an \italic */
+  boolean isLoudness;
+
+  /**
+   * Whether the words are in the digits of fingers, of any size, for which bold and italic change
+   * nothing
+   */
   boolean isFinger;
 
-  /** Whether small letters are drawn as smaller capitals */
   boolean isSmallCapitals;
 
   int size;
@@ -47,11 +52,20 @@ final class TextStyle {
     return style;
   }
 
+  /** That of the words of a dynamic, which are in letters such as those of f */
+  static TextStyle ofLoudness() {
+    TextStyle style = new TextStyle();
+    style.isDynamic = true;
+    style.isLoudness = true;
+    return style;
+  }
+
   private TextStyle copy() {
     TextStyle style = new TextStyle();
     style.isBold = isBold;
     style.isItalic = isItalic;
     style.isDynamic = isDynamic;
+    style.isLoudness = isLoudness;
     style.isFinger = isFinger;
     style.isSmallCapitals = isSmallCapitals;
     style.size = size;
@@ -69,13 +83,14 @@ final class TextStyle {
   private TextStyle with(TextStyle style, String command, Token token) {
     switch (command) {
       case "\\bold":
-        style.isBold = true;
-        style.isDynamic = false;
+        style.isBold = !isLoudness;
+        style.isDynamic = isLoudness;
         return style;
       case "\\normal-text":
         style.isBold = false;
         style.isItalic = false;
         style.isDynamic = false;
+        style.isLoudness = false;
         style.isFinger = false;
         style.isSmallCapitals = false;
         return style;
@@ -83,8 +98,8 @@ final class TextStyle {
         style.isBold = false;
         return style;
       case "\\italic":
-        style.isItalic = true;
-        style.isDynamic = false;
+        style.isItalic = !isLoudness;
+        style.isDynamic = isLoudness;
         return style;
       case "\\upright":
         style.isItalic = false;
@@ -94,6 +109,10 @@ final class TextStyle {
         style.isItalic = false;
         style.isDynamic = true;
         style.isFinger = false;
+        return style;
+      case "\\number":
+        style.isDynamic = false;
+        style.isFinger = true;
         return style;
       case "\\finger":
         style.isDynamic = false;
@@ -129,9 +148,9 @@ final class TextStyle {
             token,
             command
                 + " is not supported in a \\markup: use \\bold, \\italic, \\dynamic, \\finger,"
-                + " \\normal-weight, \\normal-text, \\upright, \\smallCaps, \\teeny, \\tiny,"
-                + " \\small, \\normalsize, \\large, \\huge, \\smaller, \\larger, \\fontsize #3,"
-                + " \\super, \\sub, \\underline, \\with-color \"red\", \\box, \\rounded-box,"
+                + " \\number, \\normal-weight, \\normal-text, \\upright, \\smallCaps, \\teeny,"
+                + " \\tiny, \\small, \\normalsize, \\large, \\huge, \\smaller, \\larger, \\fontsize"
+                + " #3, \\super, \\sub, \\underline, \\with-color \"red\", \\box, \\rounded-box,"
                 + " \\circle, \\parenthesize, \\left-align, \\center-align, \\right-align, \\halign"
                 + " #-1, \\hspace #3, \\raise #1, \\lower #1, \\translate #'(1 . 2), \\line,"
                 + " \\concat, \\column, \\left-column, \\center-column or \\right-column, or signs"
@@ -139,7 +158,6 @@ final class TextStyle {
     }
   }
 
-  /** The same in the color of a \with-color "red" */
   TextStyle withColor(MarkupCommand command) {
     TextStyle style = copy();
     style.color = Optional.of(ColorName.rust(command.text, command.token));

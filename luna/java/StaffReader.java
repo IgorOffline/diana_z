@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import luna.Sheet.InstrumentName;
+import luna.Sheet.LyricsPlace;
 import luna.Sheet.PianoStaff;
 import luna.Sheet.StaffGroup;
 import org.antlr.v4.runtime.Token;
@@ -31,7 +32,6 @@ final class StaffReader {
   /** The place of the staff after each of them; too high for those that are under the last one */
   final List<Integer> stavesOfChords = new ArrayList<Integer>();
 
-  /** Every figured bass, from the top down */
   final List<LunaParser.FiguredBassContext> figuredBasses =
       new ArrayList<LunaParser.FiguredBassContext>();
 
@@ -48,14 +48,17 @@ final class StaffReader {
   /** The one around what is read now, if any */
   private Optional<LunaParser.RelativeStavesContext> relativeAround = Optional.empty();
 
-  /** Every \new Lyrics, from the top down */
   private final List<LyricsLine> lyricsLines = new ArrayList<LyricsLine>();
+
+  /** The accidental style of each piano that has one, by the place of its first staff */
+  final Map<Integer, String> pianoStyles = new HashMap<Integer, String>();
 
   /** What the \with of a piano or group says each of its staves sounds like, by its place */
   private final TreeMap<Integer, String> instruments = new TreeMap<Integer, String>();
 
-  /** The same for a staff that is left out where it is empty: a diana_music WhenEmpty */
-  private final TreeMap<Integer, String> whenEmpty = new TreeMap<Integer, String>();
+  /** The \with of each group around a staff, from the outside in, by the place of the staff */
+  private final Map<Integer, List<LunaParser.WithContext>> withsAround =
+      new HashMap<Integer, List<LunaParser.WithContext>>();
 
   /** Those for a part of the music that are under all others, and the staff that they start in */
   private final List<LunaParser.StaffContext> passingStaves =
@@ -68,6 +71,9 @@ final class StaffReader {
 
   /** The same for figured bass */
   private boolean isAfterFigures;
+
+  /** What is between the staves, and not in them */
+  final ScoreStart start = new ScoreStart();
 
   StaffReader(StaffPartReader partReader) {
     this.partReader = partReader;
@@ -133,14 +139,26 @@ final class StaffReader {
 
   /** Whether the staff at this place is left out where it is empty, a diana_music WhenEmpty */
   String whenEmpty(int staff) {
-    String around = whenEmpty.containsKey(staff) ? whenEmpty.get(staff) : "Kept";
-    return StaffOption.whenEmpty(Optional.ofNullable(staves.get(staff).with()), around);
+    List<LunaParser.WithContext> all = new ArrayList<LunaParser.WithContext>();
+    if (withsAround.containsKey(staff)) {
+      all.addAll(withsAround.get(staff));
+    }
+    if (Tree.has(staves.get(staff).with())) {
+      all.add(staves.get(staff).with());
+    }
+    return StaffOption.whenEmpty(all);
   }
 
-  private void addWhenEmpty(Optional<LunaParser.WithContext> with, int first) {
+  /** The groups inside of this one have been read before it */
+  private void addWith(Optional<LunaParser.WithContext> with, int first) {
+    if (!with.isPresent()) {
+      return;
+    }
     for (int i = first; i < staves.size(); i++) {
-      String inner = whenEmpty.containsKey(i) ? whenEmpty.get(i) : "Kept";
-      whenEmpty.put(i, StaffOption.whenEmpty(with, inner));
+      if (!withsAround.containsKey(i)) {
+        withsAround.put(i, new ArrayList<LunaParser.WithContext>());
+      }
+      withsAround.get(i).add(0, with.get());
     }
   }
 
@@ -153,7 +171,6 @@ final class StaffReader {
     }
   }
 
-  /** All parts of a score, or of a group */
   void read(List<LunaParser.ScorePartContext> parts) {
     for (LunaParser.ScorePartContext part : parts) {
       if (Tree.has(part.chordNames())) {
@@ -167,7 +184,13 @@ final class StaffReader {
       } else if (Tree.has(part.partsTogether())) {
         LunaParser.PartsTogetherContext inner = part.partsTogether();
         checkOneInBraces(Tree.has(inner.MUSIC_LBRACE()), inner.scorePart());
+        boolean isFirst = staves.isEmpty();
         read(inner.scorePart());
+        addSettings(
+            inner.scoreSetting(),
+            isFirst
+                ? Optional.of(inner.scorePart(0))
+                : Optional.<LunaParser.ScorePartContext>empty());
       } else if (Tree.has(part.relativeStaves())) {
         addRelative(part.relativeStaves());
       } else {
@@ -177,6 +200,19 @@ final class StaffReader {
           addPiano(part.pianoStaff());
         }
       }
+    }
+  }
+
+  /**
+   * @param first the first part of the << >> that these are in; empty in a group, or where there
+   *     are staves before it
+   */
+  void addSettings(
+      List<LunaParser.ScoreSettingContext> settings, Optional<LunaParser.ScorePartContext> first) {
+    for (LunaParser.ScoreSettingContext setting : settings) {
+      boolean isAfter =
+          first.isPresent() && setting.start.getTokenIndex() > first.get().start.getTokenIndex();
+      start.add(setting, isAfter ? first : Optional.<LunaParser.ScorePartContext>empty());
     }
   }
 
@@ -283,6 +319,7 @@ final class StaffReader {
                 .name(piano.name)
                 .sign(piano.sign)
                 .staysTogether(piano.staysTogether)
+                .distances(piano.distances)
                 .build());
       }
     }
@@ -299,6 +336,7 @@ final class StaffReader {
                 .name(group.name)
                 .sign(group.sign)
                 .joinsBarlines(group.joinsBarlines)
+                .distances(group.distances)
                 .build());
       }
     }
@@ -412,7 +450,6 @@ final class StaffReader {
     }
   }
 
-  /** The names of the voices that have a \lyricsto */
   Set<String> sungVoices() {
     Set<String> names = new HashSet<String>();
     for (LyricsLine line : lyricsLines) {
@@ -476,6 +513,18 @@ final class StaffReader {
     return lines;
   }
 
+  /** Those that are not at the staff over them, once each has its verse */
+  List<LyricsPlace> lyricsPlaces() {
+    List<LyricsPlace> places = new ArrayList<LyricsPlace>();
+    for (LyricsLine line : lyricsLines) {
+      Optional<String> side = line.side();
+      if (side.isPresent()) {
+        places.add(new LyricsPlace(line.staff, line.verse, side.get()));
+      }
+    }
+    return places;
+  }
+
   /** Finds the staves of the lyrics without a voice, once all staves are known */
   void placeLyrics() {
     Optional<LyricsLine> over = Optional.empty();
@@ -536,8 +585,9 @@ final class StaffReader {
     StaffLook.refuse(with);
     InstrumentName name = HeaderReader.instrumentName(with);
     addStart(piano.groupStart(), piano.kind, name, first);
+    addSettings(piano.scoreSetting(), Optional.<LunaParser.ScorePartContext>empty());
     addInstrument(InstrumentReader.instrument(with), first);
-    addWhenEmpty(with, first);
+    addWith(with, first);
     boolean staysTogether = Tree.has(piano.PIANO_STAFF());
     pianos.add(
         new PianoStaff.Builder()
@@ -546,6 +596,7 @@ final class StaffReader {
             .name(name)
             .sign(GroupSign.read(with, "Brace"))
             .staysTogether(staysTogether)
+            .distances(GroupDistance.read(with))
             .build());
   }
 
@@ -555,6 +606,18 @@ final class StaffReader {
     Optional<String> instrument = Optional.empty();
     for (LunaParser.GroupStartContext start : all) {
       if (Tree.has(start.LANGUAGE())) {
+        continue;
+      }
+      LunaParser.ScoreSettingContext setting = start.scoreSetting();
+      if (Tree.has(setting) && !Tree.has(setting.accidentalStyle())) {
+        addSettings(
+            Collections.singletonList(setting), Optional.<LunaParser.ScorePartContext>empty());
+        continue;
+      }
+      if (Tree.has(setting)) {
+        boolean isPiano =
+            kind.getType() == LunaLexer.PIANO_STAFF || kind.getType() == LunaLexer.GRAND_STAFF;
+        pianoStyles.put(first, SymbolReader.pianoStyle(setting.accidentalStyle(), isPiano));
         continue;
       }
       String owner = start.getText().substring("\\set".length()).split("\\.")[0].trim();
@@ -589,8 +652,9 @@ final class StaffReader {
     StaffLook.refuse(with);
     InstrumentName name = HeaderReader.instrumentName(with);
     addStart(group.groupStart(), group.kind, name, first);
+    addSettings(group.scoreSetting(), Optional.<LunaParser.ScorePartContext>empty());
     addInstrument(InstrumentReader.instrument(with), first);
-    addWhenEmpty(with, first);
+    addWith(with, first);
     groups.add(
         place,
         new StaffGroup.Builder()
@@ -599,6 +663,7 @@ final class StaffReader {
             .name(name)
             .sign(GroupSign.read(with, "Bracket"))
             .joinsBarlines(joinsBarlines)
+            .distances(GroupDistance.read(with))
             .build());
   }
 }

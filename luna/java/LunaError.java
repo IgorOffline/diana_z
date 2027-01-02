@@ -433,6 +433,7 @@ public final class LunaError implements CompileError.LexerErrorWording {
           isEquals
               && (is(before, LunaLexer.VOICE)
                   || is(before, LunaLexer.DRUM_VOICE)
+                  || is(before, LunaLexer.NULL_VOICE)
                   || is(before, LunaLexer.TAB_VOICE));
       isAfterStaffEquals = isEquals && before.isPresent() && TokenCheck.isStaff(before.get());
       boolean isAfterChordNames = is(before, LunaLexer.CHORD_NAMES);

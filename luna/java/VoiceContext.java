@@ -1,5 +1,6 @@
 package luna;
 
+import compiler.CompileError;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,6 +31,7 @@ final class VoiceContext {
 
   static List<Token> place(List<Token> tokens) {
     VoiceContext words = new VoiceContext(tokens);
+    words.checkNullVoices();
     new ScoreTime(words).place();
     new DynamicsAbove(words).place();
     new PianoInstrument(words).place();
@@ -52,6 +54,26 @@ final class VoiceContext {
     new VoiceTurns(words).place();
     words.addStaves();
     return words.all;
+  }
+
+  private void checkNullVoices() {
+    for (int i = 1; i < all.size(); i++) {
+      if (all.get(i).getType() != LunaLexer.NULL_VOICE) {
+        continue;
+      }
+      int around = ContextAgain.around(all, i - 1);
+      boolean isInStaff =
+          around >= 0
+              && all.get(around).getType() == LunaLexer.SIM_START
+              && kindBefore(around) == LunaLexer.STAFF;
+      if (!isInStaff || nameText(i - 1).isEmpty()) {
+        throw CompileError.at(
+            all.get(i),
+            "a \\new NullVoice has a name, and is between the << >> of a staff with a voice that"
+                + " can be seen, as in \\new Staff << { c'4 d' } \\new NullVoice = \"words\" { c'2"
+                + " } >> \\new Lyrics \\lyricsto \"words\" { la }");
+      }
+    }
   }
 
   /** \relative c'' \context Voice = "top" { c4 } -> \context Voice = "top" \relative c'' { c4 } */
@@ -87,7 +109,6 @@ final class VoiceContext {
         || type == LunaLexer.OCTAVE_DOWN;
   }
 
-  /** Whether a \new Voice or \context Voice is here */
   boolean isVoice(int place) {
     if (place < 0 || place + 2 >= all.size()) {
       return false;

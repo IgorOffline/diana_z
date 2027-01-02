@@ -423,12 +423,15 @@ final class VoiceItemReader {
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
     boolean wasInDrumMode = reader.isInDrumMode;
     int sideBefore = reader.sideAround;
+    int voicesBefore = reader.voicesAround;
     reader.sideAround = 0;
+    reader.voicesAround = 0;
     reader.staff = Optional.of(ctx);
     reader.tupletSpan = Optional.empty();
     reader.isInDrumMode = false;
     List<Item> items = reader.itemsOf(ctx);
     reader.staff = staffBefore;
+    reader.voicesAround = voicesBefore;
     reader.sideAround = sideBefore;
     reader.tupletSpan = spanBefore;
     reader.isInDrumMode = wasInDrumMode;
@@ -604,6 +607,11 @@ final class VoiceItemReader {
   private void checkVoice(ParseTree tree, boolean isInner) {
     if (tree instanceof LunaParser.VoicesContext && !isOneVoice((LunaParser.VoicesContext) tree)) {
       LunaParser.VoicesContext voices = (LunaParser.VoicesContext) tree;
+      if (!voices.staff().isEmpty()) {
+        // The staves next to the music of the voice have voices of their own
+        checkVoice(voices.body(), isInner);
+        return;
+      }
       boolean isPassing = !voices.voice().isEmpty();
       if (!isInner && isPassing) {
         checkInside(tree, isInner);

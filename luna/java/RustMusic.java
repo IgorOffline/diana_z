@@ -26,11 +26,13 @@ import luna.Sheet.Ending;
 import luna.Sheet.Header;
 import luna.Sheet.InstrumentName;
 import luna.Sheet.Key;
+import luna.Sheet.LyricsPlace;
 import luna.Sheet.NameChange;
 import luna.Sheet.PianoStaff;
 import luna.Sheet.RaisedStep;
 import luna.Sheet.Score;
 import luna.Sheet.Staff;
+import luna.Sheet.StaffDistance;
 import luna.Sheet.StaffGroup;
 import luna.Sheet.Time;
 import luna.Timing.BeamRule;
@@ -133,9 +135,53 @@ public class RustMusic {
       lines.add("        ],");
     }
     lines.addAll(new RustFigure(imports, this).lines(score.figureLines));
+    List<String> distances = new ArrayList<String>();
+    for (StaffDistance distance : score.staffDistances) {
+      imports.add("StaffDistance");
+      distances.add(
+          "StaffDistance { staff: "
+              + distance.staff
+              + ", is_after_group: "
+              + distance.isAfterGroup
+              + ", middles: "
+              + distance.middles
+              + ", clearance: "
+              + distance.clearance
+              + " }");
+    }
+    lines.addAll(field("staff_distances", distances));
+    List<String> places = new ArrayList<String>();
+    for (LyricsPlace place : score.lyricsPlaces) {
+      imports.add("LyricsPlace");
+      imports.add("LyricsSide");
+      places.add(
+          "LyricsPlace { staff: "
+              + place.staff
+              + ", verse: "
+              + place.verse
+              + ", side: LyricsSide::"
+              + place.side
+              + " }");
+    }
+    lines.addAll(field("lyrics_places", places));
     lines.add("        spacing: " + spacing(score.spacing) + ",");
     lines.add("    }");
     lines.add("}");
+    return lines;
+  }
+
+  /** A field of a score with all of these, each on a line of its own */
+  private static List<String> field(String name, List<String> all) {
+    List<String> lines = new ArrayList<String>();
+    if (all.isEmpty()) {
+      lines.add("        " + name + ": Vec::new(),");
+      return lines;
+    }
+    lines.add("        " + name + ": vec![");
+    for (String one : all) {
+      lines.add("            " + one + ",");
+    }
+    lines.add("        ],");
     return lines;
   }
 
@@ -151,8 +197,9 @@ public class RustMusic {
   /** ChordName::of("D", Accidental::Natural).with_quality("m").with_raised_words("7") */
   String chordName(ChordName name) {
     imports.add("ChordName");
+    String size = name.size == 0 ? "" : ".with_size(" + name.size + ")";
     if (!name.root.isPresent()) {
-      return "ChordName::no_chord()";
+      return "ChordName::no_chord()" + size;
     }
     imports.add("Accidental");
     String rust =
@@ -176,7 +223,7 @@ public class RustMusic {
     if (name.bass.isPresent()) {
       rust += ".over(\"" + name.bass.get() + "\", Accidental::" + name.bassAccidental.get() + ")";
     }
-    return rust;
+    return rust + size;
   }
 
   /**
@@ -237,7 +284,7 @@ public class RustMusic {
 
   /**
    * Staff { name, kind, when_empty, instrument, clef, key, time, pickup, verses_over, starts_at,
-   * events }
+   * size, events }
    */
   private List<String> staff(Staff staff, String indent) {
     imports.addAll(
@@ -267,6 +314,7 @@ public class RustMusic {
     lines.add(indent + "    verses_over: " + staff.versesOver + ",");
     String startsAt = staff.startsAt.isPresent() ? "Some(" + staff.startsAt.get() + ")" : "None";
     lines.add(indent + "    starts_at: " + startsAt + ",");
+    lines.add(indent + "    size: " + staff.size + ",");
     lines.addAll(eventVec(indent + "    ", "events: ", staff.events));
     lines.set(lines.size() - 1, lines.get(lines.size() - 1) + ",");
     lines.add(indent + "},");

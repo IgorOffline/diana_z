@@ -45,6 +45,7 @@ final class ChordReader {
       diagrams = FretBoardReader.diagrams(ctx, items);
     }
     Set<Integer> starts = new HashSet<Integer>();
+    // After these events it is where the staff ends: later chords may start anywhere
     int start = bars.start;
     for (Event event : nearest) {
       starts.add(start);
@@ -85,6 +86,7 @@ final class ChordReader {
         event = new Skip(item.event.get().length, marks);
       }
       if ((marks.chordName.isPresent() || marks.diagram.isPresent())
+          && position < start
           && !starts.contains(position)
           && bars.intoBar(position) != 0) {
         throw CompileError.at(
