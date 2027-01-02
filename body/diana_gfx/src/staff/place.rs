@@ -15,6 +15,8 @@ const SYSTEM_DISTANCE: f32 = 11.0;
 const STAFF_CLEARANCE: f32 = 0.8;
 /// The same between a row of signs and what is around it
 const ROW_CLEARANCE: f32 = 0.5;
+/// A clearance that is asked for does not count the thickness of the staff lines
+const LINE_THICKNESS: f32 = 0.1;
 /// From the outer line of a staff to a row of dynamics that has no staff on its other side
 const ROW_DISTANCE: f32 = 3.0;
 
@@ -36,6 +38,14 @@ impl LastStaff {
     }
 }
 
+/// A staff that lyrics over it may be moved to
+#[derive(Clone, Copy)]
+pub(super) struct LowerStaff {
+    pub(super) middle: f32,
+    /// How high it reaches, with all that is around it
+    pub(super) top: f32,
+}
+
 /// A staff or row, and how far over another one it is
 #[derive(Clone, Copy)]
 struct PlacedRow {
@@ -52,6 +62,7 @@ impl System {
         let lines = self.lines_of(top);
         let rows = rows_between(parts, 0, top);
         let (over_top, over) = self.rows_over(parts, top, &rows);
+        self.lower_staves.fill(None);
         let mut last = LastStaff {
             y: match above {
                 Some(above) => above.y - above.to_next(over, SYSTEM_DISTANCE, lines),
@@ -134,11 +145,6 @@ impl System {
         staff: usize,
         last: LastStaff,
     ) -> LastStaff {
-        let distance = if self.groups.are_apart(upper, staff) {
-            GROUP_DISTANCE
-        } else {
-            STAFF_DISTANCE
-        };
         let lines = self.lines_of(staff);
         let rows = rows_between(parts, upper + 1, staff);
         // How far each of them is over the staff when all of them are as near to it as they can be
@@ -147,7 +153,7 @@ impl System {
             let y = self.rise(parts, row, &rises);
             rises.push(PlacedRow { staff: row, y });
         }
-        let mut down = last.to_next(parts[staff].over, distance, lines);
+        let mut down = self.distance_down(parts, upper, staff, last);
         if !rows.is_empty() {
             down = down.max(self.rise(parts, upper, &rises));
         }
@@ -155,6 +161,12 @@ impl System {
         self.staves[staff] = y;
 
         let top_line = y + lines.height();
+        if rows.is_empty() {
+            self.lower_staves[upper] = Some(LowerStaff {
+                middle: y + lines.height() / 2.0,
+                top: top_line + parts[staff].over,
+            });
+        }
         let mut centered = 0;
         for &row in &rows {
             if self.roles[row] == StaffRole::Signs {
@@ -194,6 +206,34 @@ impl System {
             under: parts[staff].under,
             height: lines.height(),
         }
+    }
+
+    /// How far down from `last`, the staff at `upper`, the next one is when no row is between them
+    fn distance_down(&self, parts: &[Part], upper: usize, staff: usize, last: LastStaff) -> f32 {
+        let lines = self.lines_of(staff);
+        let (above, below) = (&parts[upper], &parts[staff]);
+        let Some(asked) = self.groups.distance(upper, staff) else {
+            let distance = if self.groups.are_apart(upper, staff) {
+                GROUP_DISTANCE
+            } else {
+                STAFF_DISTANCE
+            };
+            return last.to_next(below.over, distance, lines);
+        };
+        // The clearance is between the staves, not between them and the lyrics there; the staff
+        // lines count too when nothing reaches over them
+        let bare = LastStaff {
+            under: above.staff_under.max(0.0),
+            ..last
+        };
+        let clearance = asked.clearance as f32 / 100.0 + LINE_THICKNESS;
+        let more = (clearance - STAFF_CLEARANCE) * lines.space;
+        let distance = asked.middles as f32 / 100.0;
+        let down = bare.to_next(below.staff_over.max(0.0) + more, distance, lines);
+        if above.under > above.staff_under || below.over > below.staff_over {
+            return down.max(last.to_next(below.over, 0.0, lines));
+        }
+        down
     }
 
     /// How far a staff or row must be over the bottom one of these, which are all under it

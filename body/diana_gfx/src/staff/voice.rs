@@ -279,12 +279,35 @@ impl Engraver {
                 before = index;
             }
         }
+        self.force_aside(notes, up.first().copied(), down.first().copied())?;
         let mut left = f32::INFINITY;
         for note in notes.iter() {
             left = left.min(note.x);
         }
         for note in notes {
             note.x -= left;
+        }
+        Some(())
+    }
+
+    /// Moves the notes that the music places by hand: the place counts from the middle between
+    /// the first note with its stem up and the first one with its stem down, in widths of a head of
+    /// the lower one
+    fn force_aside(
+        &self,
+        notes: &mut [&mut Layout],
+        up: Option<usize>,
+        down: Option<usize>,
+    ) -> Option<()> {
+        let (Some(first), Some(second)) = (up.or(down), down.or(up)) else {
+            return Some(());
+        };
+        let middle = (notes[first].x + notes[second].x) / 2.0;
+        let head = self.head_width(&notes[second].placed.event)?;
+        for note in notes {
+            if let Some(shift) = note.placed.event.forced_shift() {
+                note.x = middle + shift as f32 / 100.0 * head;
+            }
         }
         Some(())
     }
@@ -368,7 +391,7 @@ impl Engraver {
             if has_stem_here && event.length().duration.has_stem() {
                 let flags = event.length().duration.beams();
                 let usual = own_stem_length(flags, event.tremolo_lines());
-                let stem = 2.0 * stem_scale(event) * usual / lines.spread;
+                let stem = 2.0 * stem_scale(event) * usual * lines.scale / lines.spread;
                 // That of a note far from the staff goes on to the middle line
                 end = (toward * nearest as f32 + stem).max(0.0) + REST_FROM_STEM;
             }

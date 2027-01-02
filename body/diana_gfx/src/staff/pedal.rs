@@ -73,7 +73,7 @@ impl Engraver {
                 continue;
             }
             let width = self.pedal_width(lines, &event.pedal)?;
-            let left = event.dynamic_center() - width / 2.0;
+            let left = event.pedal_left(width, event.sustain_alignment);
             let right = left + width;
             above = above.min(lowest(events, changes, left, right));
             marks.push(PedalMark {

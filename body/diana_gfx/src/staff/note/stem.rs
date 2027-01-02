@@ -1,11 +1,12 @@
 //! The stems of notes and chords, and the strokes of their tremolos
 
 use crate::staff::ink::Ink;
-use diana_music::{BeamPlace, Duration, HeadShape, Omission, TremoloPlace};
+use diana_music::{BeamPlace, Duration, Event, HeadShape, Omission, TremoloPlace};
 
 use crate::staff::beam::{
-    BeamCut, BeamCutPair, BeamedNote, STEM_LENGTH, STEM_THICKNESS, TREMOLO_FROM_HEAD, beam_group,
-    draw_stem, extra_stem, own_stem_length, stem_scale, tremolo_from_end,
+    AskedStem, BeamCut, BeamCutPair, BeamSize, BeamedNote, STEM_LENGTH, STEM_THICKNESS,
+    TREMOLO_FROM_HEAD, beam_group, draw_stem, extra_stem, own_stem_length, stem_scale,
+    tremolo_from_end,
 };
 use crate::staff::canvas::Canvas;
 use crate::staff::event_box::is_across;
@@ -43,6 +44,7 @@ impl Engraver {
         let is_one_glyph = is_plain
             && duration != Duration::Longa
             && scale == 1.0
+            && lines.scale == 1.0
             && is_whole
             && stem_scale(event) == 1.0
             && layout.heads[0].ink == Ink::PLAIN
@@ -122,19 +124,26 @@ impl Engraver {
         let first_lines = system.lines_of(first.staff);
         let first_middle = system.staves[first.staff] + first_lines.height() / 2.0;
         let fixed = voice.beam_ends.map(|(left, right)| {
-            let hundredth = lines.space / 100.0;
+            let hundredth = first_lines.scale * lines.space / 100.0;
             (
                 first_middle + left as f32 * hundredth,
                 first_middle + right as f32 * hundredth,
             )
         });
-        let ends = beam_group(canvas, lines.space, middle, &voice.beam, cuts, fixed);
+        let ends = beam_group(
+            canvas,
+            BeamSize::on(lines),
+            middle,
+            &voice.beam,
+            cuts,
+            fixed,
+        );
         for (note, end) in voice.beam.iter().zip(ends) {
             if !(is_across && system.is_trial) {
                 voice.boxes[note.event_box].include(end);
             }
             canvas.hide(note.is_hidden);
-            self.tremolo_on_stem(canvas, lines, note, (end, true), 1.0)?;
+            self.tremolo_on_stem(canvas, lines, note, (end, true), lines.scale)?;
         }
         canvas.hide(false);
         voice.beam.clear();
@@ -153,7 +162,7 @@ impl Engraver {
     ) -> Option<f32> {
         let middle = at.staff + lines.height() / 2.0;
         let usual = own_stem_length(stem.beams, stem.tremolo_lines);
-        let length = stem.stem_scale * usual * lines.space;
+        let length = stem.stem_scale * usual * lines.scale * lines.space;
         let end = if layout.stem_up {
             (stem.stem_y + length).max(middle)
         } else {
@@ -182,7 +191,7 @@ impl Engraver {
             reach = canvas.scaled_glyph(self, flag, stem.stem_x, flag_y, scale)?;
         }
         canvas.hide(event.is_hidden());
-        let tremolo = self.tremolo_on_stem(canvas, lines, &stem, (end, false), 1.0)?;
+        let tremolo = self.tremolo_on_stem(canvas, lines, &stem, (end, false), lines.scale)?;
         Some(stem.stem_x + reach.max(tremolo) - at.x)
     }
 
@@ -229,15 +238,16 @@ impl Engraver {
             return Some(0.0);
         };
         let bounds = self.outline(glyph)?.bounds;
-        let height = bounds.y_max - bounds.y_min;
-        let away = TREMOLO_FROM_HEAD * lines.space + height / 2.0;
+        let scale = lines.scale;
+        let height = scale * (bounds.y_max - bounds.y_min);
+        let away = TREMOLO_FROM_HEAD * scale * lines.space + height / 2.0;
         let y = if layout.stem_up {
             lines.y(at.staff, layout.heads[layout.heads.len() - 1].position) + away
         } else {
             lines.y(at.staff, layout.heads[0].position) - away
         };
         let head = self.head_width(&layout.placed.event)?;
-        self.tremolo(canvas, glyph, (at.x + head / 2.0, y), 1.0)?;
+        self.tremolo(canvas, glyph, (at.x + head / 2.0, y), scale)?;
         let event_box = voice.boxes.last_mut()?;
         event_box.include(y - height / 2.0);
         event_box.include(y + height / 2.0);
@@ -273,6 +283,16 @@ pub(super) fn beams_on_stems(written: Duration, each: Duration) -> u32 {
     }
 }
 
+/// How many more beams of a tremolo do not touch the stems, as the music says: only between half
+/// notes, as elsewhere all do that the notes do not have anyway
+fn gap_count(event: &Event, written: Duration) -> u32 {
+    if written == Duration::Half {
+        event.beam_gap_count()
+    } else {
+        0
+    }
+}
+
 /// Where the stem of a beamed note or a chord starts; `head` is how wide its heads are,
 /// and `event_box` the index of its box in the part
 pub(super) fn stem(
@@ -300,9 +320,16 @@ pub(super) fn stem(
     let stem_ink = Ink::of(event, Omission::Stem).hidden_if(event.is_hidden());
     let beam_ink = Ink::of(event, Omission::Beam).hidden_if(event.omits(Omission::Beam));
     let (beams, joined_beams) = match (event.tremolo_place(), event.tremolo()) {
-        (Some(_), Some(each)) => (each.beams(), beams_on_stems(duration, each)),
+        (Some(_), Some(each)) => {
+            let joined = beams_on_stems(duration, each);
+            (
+                each.beams(),
+                joined.saturating_sub(gap_count(event, duration)),
+            )
+        }
         _ => (duration.beams(), duration.beams()),
     };
+    let beam_gap = event.beam_gap().map(|gap| gap as f32 / 100.0);
     let tremolo_lines = layout.placed.event.tremolo_lines();
     let place = match layout.placed.beam {
         Some(role) => role.place,
@@ -330,12 +357,14 @@ pub(super) fn stem(
             stem_y: highest + to_head,
             beams,
             joined_beams,
+            beam_gap,
             has_stem,
             omits_stem,
             stem_ink,
             is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
             stem_scale: stem_scale(event),
+            asked_stem: AskedStem::of(event, beams),
             place,
             event_box,
         }
@@ -351,12 +380,14 @@ pub(super) fn stem(
             stem_y: lowest - to_head,
             beams,
             joined_beams,
+            beam_gap,
             has_stem,
             omits_stem,
             stem_ink,
             is_double: is_fret && duration == Duration::Half,
             tremolo_lines,
             stem_scale: stem_scale(event),
+            asked_stem: AskedStem::of(event, beams),
             place,
             event_box,
         }

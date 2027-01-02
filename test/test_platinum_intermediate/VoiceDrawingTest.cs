@@ -4,6 +4,8 @@ using NUnit.Framework;
 [TestFixture]
 public partial class VoiceDrawingTest : DrawingTest
 {
+    private const string Force = @"\once \override NoteColumn.force-hshift = ";
+
     // Of two voices on one staff the first one has stems up, and the second one stems down, however
     // high the notes are; rests make room for the other voice
     [TestCase(@"<< { f4 g } \\ { c, d, } >> r2", "2 quarter stem up, 2 quarter stem down")]
@@ -142,6 +144,20 @@ public partial class VoiceDrawingTest : DrawingTest
     [TestCase(@"<< { a1 } \\ { c, } \\ { f } >>", "0: -4 6 8", Description = "without stems")]
     [TestCase(@"<< { f1 } \\ { c, } \\ { a } >>", "0: -4 6, 0.5: 8")]
     public void ShiftedVoices(string notes, string expected)
+    {
+        Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
+    }
+
+    // So many heads from the middle between the first two voices, where the others stay
+    [TestCase(@"<< { " + Force + @"#2 a4 } \\ { c, } >> r4 r2", "0: -4, 2: 8")]
+    [TestCase(@"<< { " + Force + @"#-1 a4 } \\ { c, } >> r4 r2", "0: 8, 1: -4")]
+    [TestCase(@"<< { " + Force + @"#2 f4 } \\ { e } >> r4 r2", "0: 5, 1.5: 6")]
+    [TestCase(@"<< { " + Force + @"#0.5 f4 } \\ { e } >> r4 r2", "0: 5 6")]
+    [TestCase(@"<< { f4 } \\ { " + Force + "#-1 e } >> r4 r2", "0: 5, 0.5: 6")]
+    [TestCase(@"<< { a4 } \\ { c, } \\ { " + Force + "#1.7 f } >> r4 r2", "0: -4 8, 1.7: 6")]
+    [TestCase(@"<< { " + Force + @"#2 a4 } \\ { " + Force + "#1 c, } >> r4 r2", "0: -4, 1: 8")]
+    [TestCase(Force + "#2 a4 r r2", "0: 8", Description = "alone")]
+    public void VoicesForcedAside(string notes, string expected)
     {
         Assert.That(Draw(new HeadColumnReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }

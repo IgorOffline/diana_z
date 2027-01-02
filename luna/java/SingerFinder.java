@@ -37,11 +37,37 @@ final class SingerFinder {
       }
     }
     if (line.voice < 0) {
+      findNullVoice(line, name);
+    }
+    if (!line.hasSinger()) {
       findInside(line, name);
     }
     int found = line.staffOfSinger;
     line.isOver = !isInPlace && (found == line.stavesBefore || line.stavesBefore == 0);
     line.staff = line.isOver ? line.stavesBefore : line.stavesBefore - 1;
+  }
+
+  /** The same for a \new NullVoice in the << >> of a staff */
+  private void findNullVoice(LyricsLine line, String name) {
+    for (int i = 0; i < staves.size(); i++) {
+      for (LunaParser.NullVoiceContext voice : staves.get(i).nullVoice()) {
+        if (!voice.name.getText().equals(name)) {
+          continue;
+        }
+        if (line.nullVoice.isPresent()) {
+          throw CompileError.at(
+              voice.name,
+              "the \\new NullVoice on line "
+                  + line.nullVoice.get().start.getLine()
+                  + " is "
+                  + name
+                  + " already: each needs a name of its own");
+        }
+        line.nullVoice = Optional.of(voice);
+        line.staffOfSinger = i;
+        LyricsLine.checkIsAfter(line.written.get(), voice);
+      }
+    }
   }
 
   /** The same for a voice in << { } \new Voice = "alto" { } >> inside the music of a staff */

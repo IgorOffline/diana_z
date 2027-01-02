@@ -541,6 +541,22 @@ public class LunaSettingTest : LunaTranslatorTest
     [TestCase(
         @"\new PianoStaff << \new Staff { \accidentalStyle Staff.piano c1 } \new Staff { c1 } >>",
         "1:44: a piano style is for all staves of its piano: write it without the Staff.")]
+    // Before the staves it is for all of them, except one that has a style of its own
+    [TestCase(
+        @"\new PianoStaff << \accidentalStyle piano \new Staff { c1 } \new Staff { c1 } >>",
+        InC + "accidentals Piano C3 Whole\n" + InC
+            + "accidentals Piano C3 Whole\npiano from 0 to 1")]
+    [TestCase(
+        @"\new PianoStaff << \accidentalStyle piano-cautionary"
+            + @" \new Staff { \accidentalStyle modern c1 } \new Staff { c1 } >>",
+        InC + "accidentals Modern C3 Whole\n" + InC
+            + "accidentals PianoCautionary C3 Whole\npiano from 0 to 1")]
+    [TestCase(
+        @"\new PianoStaff << \accidentalStyle modern \new Staff { c1 } \new Staff { c1 } >>",
+        "1:31: " + StyleBeforeStaves)]
+    [TestCase(
+        @"\new StaffGroup << \accidentalStyle piano \new Staff { c1 } \new Staff { c1 } >>",
+        "1:31: " + StyleBeforeStaves)]
     // For the whole score is the same only where it has no other staves
     [TestCase(
         @"\new PianoStaff << \new Staff { \accidentalStyle Score.piano-cautionary c1 }"
@@ -565,6 +581,10 @@ public class LunaSettingTest : LunaTranslatorTest
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    private const string StyleBeforeStaves =
+        @"before the staves of a \new PianoStaff there can only be the style piano or"
+        + " piano-cautionary, and none before those of another group: write this in each staff";
 
     private const string OnlyScoreStyle =
         "a style for the whole Score is only supported for a piano without other staves, as in"

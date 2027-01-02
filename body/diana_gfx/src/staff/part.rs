@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::ink::Ink;
 use diana_music::{
-    AccidentalStyle, Bar, BreathMark, Clef, Event, Grace, Key, Omission, Pedal, TimeStyle,
+    AccidentalStyle, Bar, BreathMark, Clef, Event, Grace, Key, LyricsPlace, Omission, Pedal,
+    TimeStyle,
 };
 
 use super::AfterBarline;
@@ -81,7 +82,6 @@ impl Voice {
         staves.all(|staff| system.lines_of(staff).is_row())
     }
 
-    /// The same for staves that are left out
     pub(super) fn is_left_out(&self, system: &System, own: usize) -> bool {
         if self.boxes.is_empty() {
             return system.is_left_out(own);
@@ -117,7 +117,6 @@ pub(super) struct ClefChange {
     pub(super) left: f32,
 }
 
-/// One staff's music, and what is still open while it is drawn
 #[derive(Clone)]
 pub(super) struct Part {
     pub(super) readings: ReadingGroup,
@@ -149,6 +148,8 @@ pub(super) struct Part {
     pub(super) figure_rows: Vec<FigureRows>,
     pub(super) figure_columns: Vec<FigureColumn>,
     pub(super) verses_over: usize,
+    /// The verses under it that are not as near to it as they can be
+    pub(super) lyrics_places: Vec<LyricsPlace>,
     /// The syllables of the system that come while a note goes on, or at a rest for a whole bar
     pub(super) sung: Vec<SungBox>,
     /// Those with a line that are down where the next system starts
@@ -156,6 +157,9 @@ pub(super) struct Part {
     /// How far the system that was drawn last reaches over the top line and under the bottom one
     pub(super) over: f32,
     pub(super) under: f32,
+    /// The same without its lyrics, chord names and figured bass
+    pub(super) staff_over: f32,
+    pub(super) staff_under: f32,
     /// All on the staff in that system, from its bottom line; empty for an empty row
     pub(super) outline: Vec<ChangeBox>,
 }

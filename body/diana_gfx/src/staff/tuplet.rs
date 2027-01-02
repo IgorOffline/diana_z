@@ -131,7 +131,14 @@ impl Engraver {
             line.slope = 0.0;
         }
         canvas.dip(look.number_ink);
-        let base = line.at(middle) - half_digit;
+        let number_y = match look.place {
+            Some(place) => {
+                let staff = system.staves[notes[0].staff];
+                staff + system.lines_of(notes[0].staff).height() / 2.0 + place * space
+            }
+            None => line.at(middle),
+        };
+        let base = number_y - half_digit;
         sized_text(
             canvas,
             font,
@@ -142,8 +149,17 @@ impl Engraver {
             size,
         )?;
         canvas.hide(false);
+        if look.place.is_some() && has_number {
+            // Slurs and words stay where they are without it
+            notes[0].room_between.push(ChangeBox {
+                left: middle - width / 2.0,
+                right: middle + width / 2.0,
+                low: number_y - half_digit,
+                high: number_y + half_digit,
+            });
+        }
         for note in notes.iter_mut() {
-            if is_across {
+            if is_across || look.place.is_some() && !has_bracket {
                 break;
             }
             let y = line.at(note.center());
@@ -199,10 +215,8 @@ impl Engraver {
     }
 }
 
-/// The line that the bracket and the number of a tuplet are on
 struct TupletLine {
     left: f32,
-    /// How high it is there
     y: f32,
     slope: f32,
 }
@@ -290,10 +304,11 @@ fn beyond_staff(system: &System, note: &EventBox, above: bool) -> f32 {
 /// How a tuplet looks, as the music says where it starts
 #[derive(Clone, Copy)]
 pub(super) struct TupletLook {
-    /// How large its number is
     scale: f32,
     /// Where its number is, if the music says so
     side: Option<Side>,
+    /// How far the middle of its number is over the middle line, in staff spaces
+    place: Option<f32>,
     omits_number: bool,
     omits_bracket: bool,
     /// When it has one otherwise
@@ -307,6 +322,9 @@ impl TupletLook {
         TupletLook {
             scale,
             side: event.side(Sign::Tuplet),
+            place: event
+                .tuplet_number_place()
+                .map(|place| place as f32 / 100.0),
             omits_number: event.omits(Omission::TupletNumber),
             omits_bracket: event.omits(Omission::TupletBracket),
             bracket: event.tuplet_bracket(),

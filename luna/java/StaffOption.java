@@ -2,6 +2,7 @@ package luna;
 
 import compiler.CompileError;
 import compiler.Tree;
+import java.util.List;
 import java.util.Optional;
 import org.antlr.v4.runtime.Token;
 
@@ -17,9 +18,14 @@ final class StaffOption {
   private static final String REMOVE_EMPTY = "\\RemoveEmptyStaves";
   private static final String REMOVE_ALL_EMPTY = "\\RemoveAllEmptyStaves";
 
+  /** The same two as an \override; the second one is only for the first system */
+  private static final String REMOVES_EMPTY = "VerticalAxisGroup.remove-empty";
+
+  private static final String REMOVES_FIRST = "VerticalAxisGroup.remove-first";
+
   /** Whether this is not one of the words of a staff, such as its instrumentName */
   static boolean isOption(LunaParser.FieldContext field) {
-    return Tree.has(field.FIELD_OVERRIDE()) || isPlain(field);
+    return Tree.has(field.FIELD_OVERRIDE()) && !isWhenEmpty(field) || isPlain(field);
   }
 
   private static boolean isPlain(LunaParser.FieldContext field) {
@@ -37,34 +43,57 @@ final class StaffOption {
 
   static boolean isWhenEmpty(LunaParser.FieldContext field) {
     String name = field.name.getText();
-    return name.equals(REMOVE_EMPTY) || name.equals(REMOVE_ALL_EMPTY);
+    boolean isOverride = Tree.has(field.FIELD_OVERRIDE());
+    return isOverride
+        ? name.equals(REMOVES_EMPTY) || name.equals(REMOVES_FIRST)
+        : name.equals(REMOVE_EMPTY) || name.equals(REMOVE_ALL_EMPTY);
   }
 
   /**
-   * \with { \RemoveEmptyStaves } -> LeftOut, a diana_music WhenEmpty; Kept without one. Where a
-   * staff and a group around it have one each, that for all systems counts, which is the later of
-   * them
+   * \with { \RemoveEmptyStaves } -> LeftOut, a diana_music WhenEmpty; Kept without one
+   *
+   * @param all those of the groups around the staff, from the outside in, and then its own: the
+   *     last one that says something counts
    */
-  static String whenEmpty(Optional<LunaParser.WithContext> with, String around) {
-    String found = around;
-    if (!with.isPresent()) {
-      return found;
+  static String whenEmpty(List<LunaParser.WithContext> all) {
+    boolean isLeftOut = false;
+    boolean isLeftOutAtStart = false;
+    for (LunaParser.WithContext with : all) {
+      for (LunaParser.FieldContext field : with.field()) {
+        if (!isWhenEmpty(field)) {
+          continue;
+        }
+        String name = field.name.getText();
+        if (Tree.has(field.FIELD_OVERRIDE())) {
+          boolean isOn = isOn(field);
+          isLeftOut = name.equals(REMOVES_EMPTY) ? isOn : isLeftOut;
+          isLeftOutAtStart = name.equals(REMOVES_FIRST) ? isOn : isLeftOutAtStart;
+          continue;
+        }
+        if (Tree.has(field.EQUALS())) {
+          throw CompileError.at(field, name + " has nothing after it: write it without the =");
+        }
+        isLeftOut = true;
+        isLeftOutAtStart = isLeftOutAtStart || name.equals(REMOVE_ALL_EMPTY);
+      }
     }
-    for (LunaParser.FieldContext field : with.get().field()) {
-      if (!isWhenEmpty(field)) {
-        continue;
-      }
-      String name = field.name.getText();
-      if (Tree.has(field.EQUALS())) {
-        throw CompileError.at(field, name + " has nothing after it: write it without the =");
-      }
-      if (name.equals(REMOVE_ALL_EMPTY)) {
-        found = "LeftOutAtStartToo";
-      } else if (found.equals("Kept")) {
-        found = "LeftOut";
-      }
+    if (!isLeftOut) {
+      return "Kept";
     }
-    return found;
+    return isLeftOutAtStart ? "LeftOutAtStartToo" : "LeftOut";
+  }
+
+  private static boolean isOn(LunaParser.FieldContext field) {
+    String value = Tree.has(field.code) ? field.code.getText() : "";
+    if (!value.matches("##?[tf]")) {
+      throw CompileError.at(
+          field,
+          field.name.getText()
+              + " is ##t or ##f, as in \\override "
+              + field.name.getText()
+              + " = ##t");
+    }
+    return value.endsWith("t");
   }
 
   /** A \new Dynamics has no name, no lines and no clef, and does not sound */
@@ -100,7 +129,8 @@ final class StaffOption {
       return;
     }
     for (LunaParser.FieldContext field : with.get().field()) {
-      if (isOption(field) || TabOption.isName(field.name.getText())) {
+      boolean isOfStaff = isOption(field) && !GroupDistance.isField(field);
+      if (isOfStaff || TabOption.isName(field.name.getText())) {
         throw CompileError.at(
             field, name(field) + " is for a single staff: write it in the \\with of that one");
       }
@@ -218,6 +248,8 @@ final class StaffOption {
     }
     for (LunaParser.FieldContext field : staff.with().field()) {
       boolean isSought = isOption(field) && !isOfVoices(field.name.getText());
+      // One for its whole size is read elsewhere
+      isSought &= !PassingStaff.isOne(staff) || !StaffSize.isField(field);
       if (isSought && Tree.has(field.FIELD_OVERRIDE()) == isOverride) {
         return Optional.of(field);
       }

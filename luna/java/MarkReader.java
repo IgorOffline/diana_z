@@ -42,7 +42,6 @@ final class MarkReader {
   /** The numbers after a : */
   private static final List<String> TREMOLOS = Arrays.asList("8", "16", "32", "64");
 
-  /** Whether a tremolo can have strokes this long */
   static boolean isTremolo(String duration) {
     for (String number : TREMOLOS) {
       if (Music.DURATIONS.get(number).equals(duration)) {
@@ -143,7 +142,8 @@ final class MarkReader {
     marks.endsTrillLine = tokens.trill.end.isPresent();
     addSide(marks.sides, "TrillLine", tokens.side(tokens.trill.start));
     if (tokens.words.start.isPresent()) {
-      marks.wordsWithLine = Optional.of(SymbolReader.words(tokens.wordsWithLine.get()));
+      Optional<Token> words = tokens.wordsWithLine;
+      marks.wordsWithLine = Optional.of(words.isPresent() ? SymbolReader.words(words.get()) : "");
     }
     marks.endsWordsLine = tokens.words.end.isPresent();
     addSide(marks.sides, "WordsLine", tokens.side(tokens.words.start));
@@ -155,7 +155,7 @@ final class MarkReader {
     addSide(marks.sides, "Dynamic", tokens.side(tokens.dynamic));
     addSide(marks.sides, "Hairpin", tokens.side(tokens.hairpin));
     if (tokens.dynamic.isPresent()) {
-      marks.dynamic = Optional.of(dynamic(tokens.dynamic.get()));
+      marks.dynamic = Optional.of(Loudness.of(tokens.dynamic.get()));
       if (tokens.dynamicStart.isPresent()) {
         marks.dynamicStart = Optional.of(DynamicStart.hundredths(tokens.dynamicStart.get()));
       }
@@ -334,6 +334,14 @@ final class MarkReader {
     }
   }
 
+  static void removeSide(List<SignSide> sides, String sign) {
+    for (int i = sides.size() - 1; i >= 0; i--) {
+      if (sides.get(i).sign.equals(sign)) {
+        sides.remove(i);
+      }
+    }
+  }
+
   /** ^ or ^1 -> true, _ or _1 -> false, and empty for anything else, such as -1 */
   static Optional<Boolean> isAbove(Token token) {
     switch (token.getText().charAt(0)) {
@@ -365,14 +373,10 @@ final class MarkReader {
     return !Tree.has(mark.sided()) ? mark.wordsWithLine() : mark.sided().wordsWithLine();
   }
 
-  /** The string in front of this \startTextSpan */
-  static Token wordsBefore(LunaParser.MarkContext mark, Token lineStart) {
+  /** The string in front of a \startTextSpan, if any */
+  static Optional<Token> wordsBefore(LunaParser.MarkContext mark) {
     LunaParser.WordsWithLineContext ctx = wordsWithLine(mark);
-    if (!Tree.has(ctx.STRING())) {
-      throw CompileError.at(
-          lineStart, "a \\startTextSpan needs words in front of it, like c4" + WORDS_LINE_EXAMPLE);
-    }
-    return ctx.STRING().getSymbol();
+    return Tree.has(ctx.STRING()) ? Optional.of(ctx.STRING().getSymbol()) : Optional.<Token>empty();
   }
 
   /** \5 -> 5, for the note at this place in its chord */
@@ -413,12 +417,6 @@ final class MarkReader {
       throw CompileError.at(token, "a finger is 0 to " + MAX_FINGER + ", like c4-1, not " + text);
     }
     return finger;
-  }
-
-  /** \mf -> Mf */
-  private static String dynamic(Token token) {
-    String name = token.getText().substring(1);
-    return name.substring(0, 1).toUpperCase() + name.substring(1);
   }
 
   /** \dim -> Diminuendo */

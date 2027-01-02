@@ -35,6 +35,9 @@ public class LunaOwnPlaceTest : LunaTranslatorTest
     [TestCase(@"c1 \override Score.RehearsalMark.direction = #LEFT \mark ""a"" c1",
         "1:14: a mark is over the staves with #UP, or under them with #DOWN, as in \\once"
             + @" \override Score.RehearsalMark.direction = #DOWN")]
+    [TestCase(@"c1 \override Score.RehearsalMark.extra-spacing-width = #'(0 . 1) \mark ""a"" c1",
+        "1:14: a rehearsal mark takes no room among the notes, as with #'(+inf.0 . -inf.0): other"
+            + " widths are not supported")]
     public void ValueThatIsNotRight(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -47,6 +50,10 @@ public class LunaOwnPlaceTest : LunaTranslatorTest
             + @" \mark ""b"" d'1",
         "with_mark_under()")]
     [TestCase(@"c'1 \once \override Score.RehearsalMark.direction = #-1 \mark ""a""", ".under()")]
+    // These two do nothing
+    [TestCase(@"c'1 \override Score.RehearsalMark.break-align-symbol = #'time-signature"
+            + @" \override Score.RehearsalMark.extra-spacing-width = #'(+inf.0 . -inf.0)"
+            + @" \once \override Score.RehearsalMark.direction = #-1 \mark ""a""", ".under()")]
     public void OnlyTheFirstOne(string music, string expected)
     {
         string staff = @"\new Staff { " + music + " }";

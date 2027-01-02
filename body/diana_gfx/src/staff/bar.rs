@@ -208,7 +208,6 @@ impl Engraver {
             if cursor.before != Before::Note {
                 staff_ends.fill(cursor.least);
             }
-            // What is in front of the notes may start here
             let least = cursor.least;
             let mut room = 0.0_f32;
             let mut layouts: Vec<Vec<Option<Layout>>> = Vec::new();
@@ -326,7 +325,8 @@ impl Engraver {
                     if let Some(hairpin_end) = layout.hairpin_end {
                         part.hairpin_end = part.hairpin_end.max(x + hairpin_end);
                     } else if let Some(grace) = &layout.grace {
-                        let signs = grace.small_signs(x + layout.x);
+                        let lines = system.lines_of(layout.placed.staff);
+                        let signs = grace.small_signs(lines, x + layout.x);
                         if let Some(word_end) = self.small_word_end(system.lines, &signs)? {
                             part.hairpin_end = word_end;
                         }
@@ -426,7 +426,8 @@ impl Engraver {
             // not come too early
             for part in parts.iter() {
                 if next == system.end || part.ends_hairpin_at(next) {
-                    cursor.push(part.hairpin_end);
+                    let words = self.loudness_reach(system.lines, part, next)?;
+                    cursor.push(part.hairpin_end + words);
                 }
                 if next == system.end {
                     cursor.push(part.pedal_end);

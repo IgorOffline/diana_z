@@ -88,7 +88,7 @@ public partial class LunaSignTest
     }
 
     private const string OtherCommands =
-        @" is not supported in a \markup: use \bold, \italic, \dynamic, \finger,"
+        @" is not supported in a \markup: use \bold, \italic, \dynamic, \finger, \number,"
         + @" \normal-weight, \normal-text, \upright, \smallCaps, \teeny, \tiny, \small, \normalsize,"
         + @" \large, \huge, \smaller, \larger,"
         + @" \fontsize #3, \super, \sub, \underline, \with-color ""red"", \box, \rounded-box,"
@@ -145,7 +145,7 @@ public partial class LunaSignTest
         + @" one that goes down, as in c4^\markup \note { 4. } #1";
 
     [TestCase(@"c4^\markup \finger ""1a""",
-        @"1:14: a \finger has only digits, spaces and the signs - + . and , as in \finger ""1 - 2""")]
+        @"1:14: a \finger or \number has only digits, spaces and the signs - + . and , as in \finger ""1 - 2""")]
     [TestCase(@"c4^\markup \note { 4 }", "1:22: " + OneLength)]
     [TestCase(@"c4^\markup \note { 4 8 } #1", "1:22: " + OneLength)]
     [TestCase(@"c4^\markup \note { 4 } #0.5", "1:22: " + OneLength)]
@@ -329,7 +329,7 @@ public partial class LunaSignTest
         @"\appoggiatura c8^( d4)", "1:28: \\appoggiatura has a slur already: leave out this (")]
     [TestCase("c4^d", NoSideOver)]
     [TestCase("c4^~ c", "C3 Quarter~ tie (above), C3 Quarter")]
-    [TestCase(@"c4^\sustainOn", NoSideOver)]
+    [TestCase(@"c4^\sustainOn", "C3 Quarter Sustain down", Description = "under it in any case")]
     [TestCase("c8^[ d]", "C3 Eighth stem (above) [, D3 Eighth stem (above) ]")]
     [TestCase(
         "c4_",

@@ -2,8 +2,10 @@ package luna;
 
 import compiler.CompileError;
 import compiler.Tree;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import luna.Music.Event;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -16,6 +18,8 @@ final class LyricsLine {
   private static final String EXAMPLE =
       ", as in \\new Lyrics = \"top\" \\new Staff \\new Voice = \"alto\" { e'4 } \\context Lyrics ="
           + " \"top\" \\lyricsto \"alto\" { la }";
+
+  private static final String AFFINITY = "VerticalAxisGroup.staff-affinity";
 
   private static final String IN_STAFF =
       " \\new Voice = \"alto\" { e'4 f' } \\new Lyrics \\lyricsto \"alto\" { Hel -- lo } >>";
@@ -37,7 +41,6 @@ final class LyricsLine {
   /** The staff that it is next to, by its place in the score */
   int staff;
 
-  /** Whether it is over that staff, not under it */
   boolean isOver;
 
   /**
@@ -47,6 +50,15 @@ final class LyricsLine {
 
   /** The name of the voice that sings it when that is inside the music of a staff */
   Optional<String> nameInside = Optional.empty();
+
+  /** Its place among those of its staff, from 0 */
+  int verse;
+
+  /** The \new NullVoice that sings it, if that is no voice of a staff */
+  Optional<LunaParser.NullVoiceContext> nullVoice = Optional.empty();
+
+  /** Its notes, once they are read */
+  List<Event> nullEvents = new ArrayList<Event>();
 
   /** The staff with the voice that sings it, by its place; only for a \lyricsto */
   int staffOfSinger;
@@ -71,7 +83,7 @@ final class LyricsLine {
 
   /** Whether it is for the notes of a voice, and not a \lyricmode with lengths of its own */
   boolean hasSinger() {
-    return voice >= 0 || nameInside.isPresent();
+    return voice >= 0 || nameInside.isPresent() || nullVoice.isPresent();
   }
 
   /** Between the << and >> of a staff there is no place for syllables that come later */
@@ -103,11 +115,64 @@ final class LyricsLine {
     }
   }
 
-  static CompileError withoutOptions(Token with) {
+  /**
+   * \new Lyrics \with { \override VerticalAxisGroup.staff-affinity = #CENTER }: a diana_music
+   * LyricsSide, or empty for lyrics that are at the staff over them as usual
+   */
+  Optional<String> side() {
+    if (!Tree.has(place.with())) {
+      return Optional.empty();
+    }
+    if (!place.with().looks.isEmpty()) {
+      throw withoutOption(place.with().looks.get(0));
+    }
+    Optional<String> side = Optional.empty();
+    for (LunaParser.FieldContext field : place.with().field()) {
+      if (!Tree.has(field.FIELD_OVERRIDE()) || !field.name.getText().equals(AFFINITY)) {
+        throw withoutOption(field.start);
+      }
+      side = side(field);
+    }
+    // Those over the top staff have no other one to go to
+    if (!isOver || staff == 0) {
+      return isOver ? Optional.<String>empty() : side;
+    }
+    if (side.isPresent() && side.get().equals("Middle")) {
+      throw CompileError.at(
+          place.with(),
+          "lyrics between two staves are only in the middle when they are for the upper one: write"
+              + " them after that staff");
+    }
+    return Optional.empty();
+  }
+
+  private static Optional<String> side(LunaParser.FieldContext field) {
+    switch (Tree.has(field.code) ? field.code.getText() : "") {
+      case "#UP":
+      case "#1":
+        return Optional.empty();
+      case "#CENTER":
+      case "#0":
+        return Optional.of("Middle");
+      case "#DOWN":
+      case "#-1":
+        return Optional.of("Lower");
+      default:
+        throw CompileError.at(
+            field,
+            "lyrics are at the staff over them with #UP, at the one under them with #DOWN, or in"
+                + " the middle with #CENTER, as in \\override "
+                + AFFINITY
+                + " = #CENTER");
+    }
+  }
+
+  private static CompileError withoutOption(Token option) {
     return CompileError.at(
-        with,
-        "a \\with is not supported for \\new Lyrics: for one over a staff, write it before that"
-            + " staff"
+        option,
+        "the \\with of a \\new Lyrics can only have an \\override "
+            + AFFINITY
+            + " = #CENTER: for lyrics over a staff, write them before that staff"
             + EXAMPLE);
   }
 
@@ -134,6 +199,13 @@ final class LyricsLine {
               + place.name.getText()
               + " has its syllables already, on line "
               + written.get().start.getLine());
+    }
+    if (Tree.has(context.with())) {
+      throw CompileError.at(
+          context.with(),
+          "these lyrics go on with the \\new Lyrics on line "
+              + place.start.getLine()
+              + ": write the \\with there");
     }
     written = Optional.of(context);
   }

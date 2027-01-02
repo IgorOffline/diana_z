@@ -65,8 +65,6 @@ public class LunaShorterVoiceTest : LunaTranslatorTest
     [TestCase(@"<< { c4 } \\ \\ \\ \\ { e4 } >>",
         @"1:11: a staff can have two, three or four voices here, like << { c'4 } \\ { e4 } >>,"
             + " no more and no fewer")]
-    [TestCase(@"<< { c2 } \\ { e4~ } >>",
-        "1:28: this ~ ties to a rest: a note of the same pitch must follow")]
     [TestCase(@"<< { c2 } \\ { e4( } >>",
         "1:28: this slur never ends: a later note needs a ), like d4( e)")]
     public void VoicesThatCannotBe(string music, string expected)

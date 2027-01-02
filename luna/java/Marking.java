@@ -18,7 +18,6 @@ public final class Marking {
 
   private Marking() {}
 
-  /** One syllable of lyrics, sung to a note */
   public static class Syllable {
     /** Which \addlyrics it is in, from 0 */
     public final int verse;
@@ -594,7 +593,6 @@ public final class Marking {
           && color.equals(other.color);
     }
 
-    /** How many groups are inside each other here */
     int depth() {
       int most = 0;
       for (TextPart part : parts) {
@@ -663,6 +661,12 @@ public final class Marking {
     public boolean hasTie() {
       return isTied || !tiedNotes.isEmpty();
     }
+
+    /** Whether a ~ at it was left out, which still holds its syllable over the next note */
+    boolean hasLostTie;
+
+    /** Whether a slur started at the silence before it, so that it has no syllable of its own */
+    boolean isHeldBySlur;
 
     public boolean slides;
 
@@ -738,8 +742,8 @@ public final class Marking {
     /** Keeps its flag */
     public boolean hasNoBeam;
 
-    /** How loud it is from here on, a diana_music Dynamic such as Mf, if any */
-    public Optional<String> dynamic = Optional.empty();
+    /** How loud it is from here on, or the words that say so, if any */
+    Optional<Loudness> dynamic = Optional.empty();
 
     /** Each \tweak of its signs, as an \override */
     final List<Token> tweaks = new ArrayList<Token>();

@@ -231,6 +231,7 @@ final class StaffPartReader {
     List<ParserRuleContext> noteParts = new ArrayList<ParserRuleContext>();
     List<ParserRuleContext> numbered = new ArrayList<ParserRuleContext>();
     List<List<Item>> joined = new ArrayList<List<Item>>();
+    PartStart starts = new PartStart();
     boolean isSideEmpty = true;
     boolean hasLoneDirection = false;
     for (ParseTree child : staff.children) {
@@ -262,17 +263,23 @@ final class StaffPartReader {
             PartStart.checkIsNew(part, voices.get(0));
           }
         } else if (isNumbered) {
-          addOwnVoice(part, voices, numbered);
+          addOwnVoice(part, voices, numbered, starts);
         } else {
           reader.sideAround = voices.size() + 1;
           reader.voiceItemReader.addVoice(part, voices);
           reader.sideAround = 0;
         }
       } else if (child instanceof LunaParser.EventContext) {
-        settings.add(part((LunaParser.EventContext) child));
+        List<Item> setting = part((LunaParser.EventContext) child);
+        starts.addSetting(setting);
+        settings.add(setting);
         settingParts.add((ParserRuleContext) child);
       } else if (child instanceof LunaParser.StaffStartContext) {
-        LaterClef.apply(voices, noteParts, (LunaParser.StaffStartContext) child);
+        LunaParser.StaffStartContext start = (LunaParser.StaffStartContext) child;
+        LaterClef.apply(voices, noteParts, start);
+        if (Tree.has(start.setting()) && Tree.has(start.setting().keySignature())) {
+          starts.addKey();
+        }
       } else if (isToken(child, LunaLexer.NEXT_VOICE) || isToken(child, LunaLexer.SIM_END)) {
         // A side without notes is a silent voice
         if (isSideEmpty && !isNumbered && !written.isEmpty()) {
@@ -345,13 +352,16 @@ final class StaffPartReader {
     // At the start of a staff that has nothing else, each part is a voice of its own
     boolean areVoices = !goesOn && !isInVoice && ctx.voicePart().size() > settingParts.size() + 1;
     Optional<LunaParser.LengthContext> spanBefore = reader.tupletSpan;
+    PartStart starts = new PartStart();
     for (LunaParser.VoicePartContext part : ctx.voicePart()) {
       ParserRuleContext music = partOf(part, isInVoice);
       if (settingParts.contains(music)) {
-        settings.add(itemsOf(part));
+        List<Item> setting = itemsOf(part);
+        starts.addSetting(setting);
+        settings.add(setting);
       } else if (areVoices) {
         reader.tupletSpan = Optional.empty();
-        addOwnVoice(music, voices, noteParts);
+        addOwnVoice(music, voices, noteParts, starts);
       } else if (voices.isEmpty()) {
         voices.add(itemsOf(part));
         noteParts.add(music);
@@ -384,11 +394,12 @@ final class StaffPartReader {
 
   /** Reads a part that is a voice next to these, and may have a \voiceOne and so on */
   private void addOwnVoice(
-      ParserRuleContext part, List<List<Item>> voices, List<ParserRuleContext> written) {
+      ParserRuleContext part,
+      List<List<Item>> voices,
+      List<ParserRuleContext> written,
+      PartStart starts) {
     List<Item> voice = reader.voiceItemReader.numbered(part);
-    if (!voices.isEmpty()) {
-      PartStart.checkIsNew(part, voice);
-    }
+    starts.add(part, voice);
     VoiceItemReader.checkCount(part, voices);
     voices.add(voice);
     written.add(part);

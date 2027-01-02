@@ -6,7 +6,8 @@ use std::slice;
 
 use super::ink::Ink;
 use diana_music::{
-    Clef, Event, Key, Meter, Omission, Pitch, Side, Sign, beam_groups_from, beam_places,
+    Clef, Duration, Event, Key, Length, Meter, Omission, Pitch, Side, Sign, beam_groups_from,
+    beam_places,
 };
 
 use super::beam::{BeamRole, beams_between};
@@ -55,6 +56,24 @@ pub(super) struct PlacedEvent {
     pub(super) voice: usize,
     /// The verses of lyrics whose syllable is held over the event after it, also in the next system
     pub(super) held_after: Vec<usize>,
+}
+
+impl PlacedEvent {
+    /// Silence of so many ticks in the first voice
+    fn skip(ticks: u32, staff: usize, reading: Reading) -> PlacedEvent {
+        PlacedEvent {
+            event: Event::skip(Length::new(Duration::Quarter, 0).lasting(ticks)),
+            staff,
+            reading,
+            tied_in: Vec::new(),
+            slur_starts: Vec::new(),
+            sides_beyond_slurs: Vec::new(),
+            beam: None,
+            side: None,
+            voice: 0,
+            held_after: Vec::new(),
+        }
+    }
 }
 
 /// Neighboring events of one voice, and what is known about each of them
@@ -224,6 +243,33 @@ impl Placed {
             if let Some(first) = self.events.get_mut(start) {
                 first.event.take_pedals(&mut placed.event);
             }
+        }
+    }
+
+    /// Adds the names or grids of the chords that start after the music of this staff has ended,
+    /// each at a skip; `end` stays where the music ends
+    pub(super) fn add_late_labels(
+        &mut self,
+        chords: &[Event],
+        line: usize,
+        staff: usize,
+        readings: &ReadingGroup,
+        start: u32,
+    ) {
+        let mut position = start;
+        for chord in chords {
+            if position >= self.end
+                && let Some(label) = chord.chord_label()
+            {
+                let placed = self.events.entry(position).or_insert_with(|| {
+                    PlacedEvent::skip(chord.ticks(), staff, readings.at(position))
+                });
+                placed.event = placed
+                    .event
+                    .clone()
+                    .with_chord_label_in(line, label.clone());
+            }
+            position += chord.ticks();
         }
     }
 

@@ -100,6 +100,16 @@ public class DynamicDrawingTest : DrawingTest
             Is.EqualTo("under"));
     }
 
+    [TestCase("SustainPedal.self-alignment-X = #LEFT", "0")]
+    [TestCase("SustainPedal.self-alignment-X = #CENTER", "-150")]
+    [TestCase("SustainPedal.self-alignment-X = #RIGHT", "-300")]
+    public void PedalAtItsNote(string place, string expected)
+    {
+        string staves = @"\new Staff { c'1 } \new Dynamics { \override " + place
+            + @" s1\sustainOn }";
+        Assert.That(DrawScore(new PedalPlaceReader(), staves), Is.EqualTo(expected));
+    }
+
     [TestCase(@"c4\unaCorda c\treCorde r2", "under", Description = "una corda and tre corde")]
     [TestCase(
         @"c1\unaCorda c c\treCorde",
@@ -454,4 +464,49 @@ public class DynamicDrawingTest : DrawingTest
     {
         Assert.That(Draw(new DynamicSideReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
     }
+
+    // Words in place of a dynamic have their middle under the note, and may be under its neighbors
+    [TestCase(@"d4 d? d d", "2.9 spaces", Description = "words")]
+    [TestCase(@"d4 d d d", "2.9 spaces", Description = "none")]
+    public void WordsInPlaceOfADynamicDoNotMoveTheNotes(string notes, string expected)
+    {
+        Assert.That(
+            Draw(new DistanceReader(), CMajor, "4/4", notes.Replace("?", Words("poco allarg."))),
+            Is.EqualTo(expected));
+    }
+
+    [TestCase(@"d4? r r2", "under all")]
+    [TestCase(@"c,4? r r2", "under all", Description = "under a low note")]
+    [TestCase(@"d4_""b""? r r2", "over", Description = "over other words")]
+    public void WordsInPlaceOfADynamicAreUnderTheirNote(string notes, string expected)
+    {
+        string drawn = notes.Replace("?", Words("a"));
+        string found = expected == "over"
+            ? Draw(
+                new HeightReader.Builder().Name("letter a").Other("letter b").Build(),
+                CMajor,
+                "4/4",
+                drawn)
+            : Draw(new UnderReader("letter a"), CMajor, "4/4", drawn);
+        Assert.That(found, Is.EqualTo(expected));
+    }
+
+    // Those that do not fit next to each other are under each other, but not after a hairpin
+    [TestCase(@"d4#a d#b d d", "under")]
+    [TestCase(@"d4#a d d d#b", "same height")]
+    [TestCase(@"d4#a\< d#b d d", "same height")]
+    public void WordsInPlaceOfDynamicsNextToEachOther(string notes, string expected)
+    {
+        string drawn = notes.Replace("#a", Words("annnnn")).Replace("#b", Words("bnnnnn"));
+        Assert.That(
+            Draw(
+                new HeightReader.Builder().Name("letter b").Other("letter a").Build(),
+                CMajor,
+                "4/4",
+                drawn),
+            Is.EqualTo(expected));
+    }
+
+    private static string Words(string words) =>
+        "#(make-dynamic-script (markup #:normal-text \"" + words + "\"))";
 }

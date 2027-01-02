@@ -298,7 +298,7 @@ public class LunaDrumTest : LunaTranslatorTest
     [TestCase("sn4~ sn", "Snare Quarter~, Snare Quarter")]
     [TestCase("sn4~ <sn bd>", "Snare Quarter~, <Snare BassDrum> Quarter")]
     [TestCase("<hh~ sn>4 <hh sn>", "<HiHat~ Snare> Quarter, <HiHat Snare> Quarter")]
-    [TestCase("sn4~ bd", "1:42: this ~ ties sn to bd: a tie needs the same drum on both sides")]
+    [TestCase("sn4~ bd", "Snare Quarter, BassDrum Quarter")]
     [TestCase(
         "<hh sn>4~ <sn hh>",
         "1:47: a ~ holds a drum on in the same place of the next chord, where hh"

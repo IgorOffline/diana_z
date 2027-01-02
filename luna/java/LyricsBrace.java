@@ -25,7 +25,7 @@ final class LyricsBrace {
 
   /** What may be in the << >> of a \lyricsto */
   private static final List<Integer> IN_LYRICS_TO =
-      Arrays.asList(LunaLexer.LYRICS_START, LunaLexer.LYRIC_MODE);
+      Arrays.asList(LunaLexer.LYRICS_START, LunaLexer.LYRIC_MODE, LunaLexer.MUSIC_NAME);
 
   /** What may come between a { around staves and the first of them */
   private static final List<Integer> AROUND_STAVES =
@@ -53,9 +53,9 @@ final class LyricsBrace {
       if (i > 0) {
         checkIsAlone(tokens.get(i - 1), token);
       }
-      int end = token.getType() == LunaLexer.LYRICS_TO_NAMED ? endOfOnly(tokens, i + 1) : -1;
+      int end = token.getType() == LunaLexer.LYRICS_TO_NAMED ? endOfAll(tokens, i + 1) : -1;
       if (end >= 0) {
-        addOnly(tokens.subList(i, end), all);
+        addEach(tokens, i, end, all);
         i = end;
       } else if (token.getType() == LunaLexer.LYRICS_START) {
         all.add(as(token, LunaLexer.NEW, "\\new"));
@@ -69,18 +69,20 @@ final class LyricsBrace {
   }
 
   /**
-   * The place of the >> in \lyricsto "alto" << \lyrics { la } >>, where the << is at this one, when
-   * nothing else is in them; -1 otherwise
+   * The place of the >> in \lyricsto "alto" << \lyrics { la } \lyrics { lo } >>, where the << is at
+   * this one, when nothing else is in them; -1 otherwise
    */
-  private static int endOfOnly(List<Token> tokens, int start) {
+  private static int endOfAll(List<Token> tokens, int start) {
     if (typeAt(tokens, start) != LunaLexer.SIM_START) {
       return -1;
     }
-    int type = typeAt(tokens, start + 1);
-    if (type != LunaLexer.MUSIC_NAME && !IN_LYRICS_TO.contains(type)) {
+    int end = start + 1;
+    while (IN_LYRICS_TO.contains(typeAt(tokens, end))) {
+      end = next(tokens, end);
+    }
+    if (end == start + 1) {
       return -1;
     }
-    int end = next(tokens, start + 1);
     if (typeAt(tokens, end) == LunaLexer.SIM_END) {
       return end;
     }
@@ -90,20 +92,30 @@ final class LyricsBrace {
     }
     throw CompileError.at(
         tokens.get(end),
-        "the << >> of a \\lyricsto have only one \\lyrics { }: write a \\new Lyrics \\lyricsto"
-            + " for each verse");
+        "the << >> of a \\lyricsto have only a \\lyrics { } for each verse: write a \\new Lyrics"
+            + " \\lyricsto for anything else");
   }
 
-  /** Writes it as \lyricsto "alto" { la }, or as \lyricsto "alto" \words for a variable */
-  private static void addOnly(List<Token> tokens, List<Token> all) {
-    Token lyricsTo = tokens.get(0);
-    if (tokens.get(2).getType() == LunaLexer.MUSIC_NAME) {
-      all.add(lyricsTo);
-      all.add(tokens.get(2));
-      return;
+  /**
+   * Writes each of them as \lyricsto "alto" { la }, or as \lyricsto "alto" \words for a variable,
+   * with a \new Lyrics of its own after the first one
+   */
+  private static void addEach(List<Token> tokens, int start, int end, List<Token> all) {
+    Token lyricsTo = tokens.get(start);
+    for (int i = start + 2; i < end; i = next(tokens, i)) {
+      Token first = tokens.get(i);
+      if (i > start + 2) {
+        all.add(as(first, LunaLexer.NEW, "\\new"));
+        all.add(as(first, LunaLexer.LYRICS, "Lyrics"));
+      }
+      if (first.getType() == LunaLexer.MUSIC_NAME) {
+        all.add(lyricsTo);
+        all.add(first);
+      } else {
+        all.add(as(lyricsTo, LunaLexer.LYRICS_TO, lyricsTo.getText() + " {"));
+        all.addAll(tokens.subList(i + 1, next(tokens, i)));
+      }
     }
-    all.add(as(lyricsTo, LunaLexer.LYRICS_TO, lyricsTo.getText() + " {"));
-    all.addAll(tokens.subList(3, tokens.size()));
   }
 
   /** Refuses \lyricsto "alto" \lyricmode { la } and the like, with one command too many */
@@ -143,12 +155,8 @@ final class LyricsBrace {
       if (type == LunaLexer.LYRIC_MODE) {
         checkPlace(all.subList(0, i), all.get(i));
       }
-      boolean isOpen = type == LunaLexer.MUSIC_LBRACE || type == LunaLexer.WITH;
-      if (!isOpen || !isAfterLyrics(all.subList(0, i))) {
+      if (type != LunaLexer.MUSIC_LBRACE || !isAfterLyrics(all.subList(0, i))) {
         continue;
-      }
-      if (type == LunaLexer.WITH) {
-        throw LyricsLine.withoutOptions(all.get(i));
       }
       int close = TokenCheck.end(all, i);
       // LunaError.java refuses braces that do not end
@@ -271,15 +279,30 @@ final class LyricsBrace {
     return !other.isPresent();
   }
 
-  /** Whether these end with a \new Lyrics or \new Lyrics = "one" */
+  /** Whether these end with a \new Lyrics or \new Lyrics = "one", also with a \with after it */
   static boolean isAfterLyrics(List<Token> tokens) {
-    int last = tokens.size() - 1;
+    int last = beforeWith(tokens, tokens.size() - 1);
     if (last >= 1 && tokens.get(last).getType() == LunaLexer.BARE_NAME) {
       last--;
     } else if (last >= 2 && tokens.get(last - 1).getType() == LunaLexer.EQUALS) {
       last -= 2;
     }
     return last >= 0 && tokens.get(last).getType() == LunaLexer.LYRICS;
+  }
+
+  /** The place before the \with { } that ends at this one, or this one without a \with */
+  private static int beforeWith(List<Token> tokens, int end) {
+    if (end < 0 || tokens.get(end).getType() != LunaLexer.RBRACE) {
+      return end;
+    }
+    int depth = 0;
+    for (int i = end; i >= 0; i--) {
+      depth += TokenCheck.depthChange(tokens.get(i));
+      if (depth == 0) {
+        return tokens.get(i).getType() == LunaLexer.WITH ? i - 1 : end;
+      }
+    }
+    return end;
   }
 
   private static Token as(Token place, int type, String text) {

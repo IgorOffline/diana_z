@@ -44,7 +44,6 @@ const OMITTED_NUMBERS: [StaffSignChange; 2] = [
     },
 ];
 
-/// The looks of all signs of a score
 #[derive(Clone)]
 pub(super) struct LookMap {
     /// Those of each staff, from its first tick to its last
@@ -55,7 +54,6 @@ pub(super) struct LookMap {
     passing: Vec<Option<Passing>>,
 }
 
-/// What holds for one sign at some place in the music
 #[derive(Clone, Copy)]
 struct SignState {
     is_omitted: bool,
@@ -99,10 +97,13 @@ fn passing(parts: &[Part], score: &Score, start: u32) -> Vec<Option<Passing>> {
     }
     let music_end = ends.iter().copied().max().unwrap_or(start);
     let mut last_notes = ends.clone();
-    for voice in parts.iter().flat_map(|part| &part.voices) {
-        for (tick, placed) in &voice.placed.events {
-            let end = tick + placed.event.ticks();
-            last_notes[placed.staff] = last_notes[placed.staff].max(end);
+    for (part, &part_end) in parts.iter().zip(&ends) {
+        for voice in &part.voices {
+            // After that there are only the names of chords, which need no staff
+            for (tick, placed) in voice.placed.events.range(..part_end) {
+                let end = tick + placed.event.ticks();
+                last_notes[placed.staff] = last_notes[placed.staff].max(end);
+            }
         }
     }
     let mut passing: Vec<Option<Passing>> = Vec::new();
@@ -141,10 +142,13 @@ impl LookMap {
             let mut looks: Vec<LookFrom> = Vec::new();
             for sign in [
                 StaffSign::Clef,
+                StaffSign::FirstClef,
                 StaffSign::KeySignature,
                 StaffSign::KeyCancellation,
                 StaffSign::TimeSignature,
                 StaffSign::BarLine,
+                StaffSign::EmptyRest,
+                StaffSign::EmptyBarRest,
             ] {
                 looks.extend(looks_of(sign, &changes));
             }
@@ -188,7 +192,6 @@ impl LookMap {
         self.passing[staff].is_none_or(|part| part.from < Some(end) && start < part.to)
     }
 
-    /// Whether this staff comes at this tick, after others
     pub(super) fn comes_at(&self, staff: usize, tick: u32) -> bool {
         self.passing[staff].is_some_and(|part| part.from == Some(tick))
     }

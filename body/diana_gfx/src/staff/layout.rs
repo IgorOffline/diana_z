@@ -4,6 +4,7 @@ use std::slice;
 
 use super::dynamic::before_middle;
 use super::ink::Ink;
+use super::loudness_sign::LoudnessSign;
 use diana_music::{
     Event, HeadShape, HeadSide, Omission, Pedal, Pitch, ShownAccidental, Side, Technique,
     TremoloPlace,
@@ -47,7 +48,6 @@ pub(super) const NATURAL_GAP: f32 = 0.1;
 /// Accidentals this many staff positions apart fit above each other
 pub(super) const ACCIDENTAL_HEIGHT: i32 = 6;
 
-/// The heads of a note or chord and its accidentals
 pub(super) struct HeadGroup {
     pub(super) heads: Vec<Head>,
     /// Those in front of the heads
@@ -199,24 +199,31 @@ impl Engraver {
         } else {
             head
         };
-        if let Some(dynamic) = placed.event.dynamic() {
-            let bounds = self.dynamic_bounds(dynamic)?;
-            let width = scale * (bounds.x_max - bounds.x_min);
+        let mut dynamic_end = 0.0;
+        if let Some(sign) = LoudnessSign::of(&placed.event) {
+            let width = self.loudness_box(lines.space, &sign, scale)?.right;
             let start = over / 2.0 - before_middle(width, placed.event.dynamic_alignment());
-            room = room.max(-start);
-            marks_end = start + width;
+            dynamic_end = start + width;
+            if sign.has_room() {
+                room = room.max(-start);
+                marks_end = dynamic_end;
+            }
         }
         let mut hairpin_end: Option<f32> = None;
         if let Some(hairpin) = HairpinStyle::of(&placed.event) {
-            let is_after_letters = placed.event.dynamic().is_some();
+            let is_after_letters = placed.event.has_dynamic();
             let length = self.hairpin_room(lines, &hairpin, scale, is_after_letters)?;
-            hairpin_end = Some(marks_end + length);
+            hairpin_end = Some(dynamic_end + length);
         }
         let pedal = pedal_glyphs(&placed.event);
         if !pedal.is_empty() {
             let width = self.pedal_width(lines, &pedal)?;
-            room = room.max((width - over) / 2.0);
-            marks_end = marks_end.max((width + over) / 2.0);
+            let before = match placed.event.pedal_alignment(Pedal::Sustain) {
+                Some(alignment) => before_middle(width, alignment),
+                None => (width - over) / 2.0,
+            };
+            room = room.max(before);
+            marks_end = marks_end.max(width - before);
         }
         let sostenuto = match PedalMove::of(&placed.event, Pedal::Sostenuto) {
             Some(moves) => Some(self.sostenuto_reach(lines, moves, over)?),

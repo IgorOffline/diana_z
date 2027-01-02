@@ -3,12 +3,14 @@
 use super::fret::is_on_string;
 use super::head::STEM_FROM_FRET;
 use super::ink::Ink;
+use super::loudness_sign::LoudnessSign;
 use diana_music::{
-    Articulation, ChordLabel, Dynamic, Event, Fermata, Omission, Pedal, Pitch, Side, Sign,
-    Syllable, Tempo, TextPart, Tuplet, VerseNumber,
+    Articulation, ChordLabel, Event, Fermata, Omission, Pedal, Pitch, Side, Sign, Syllable, Tempo,
+    TextPart, Tuplet, VerseNumber,
 };
 
 use super::beam::{BeamRole, STEM_THICKNESS, own_stem_length, stem_scale};
+use super::dynamic::before_middle;
 use super::hairpin_style::HairpinStyle;
 use super::head::beyond_head;
 use super::layout::{Head, Layout};
@@ -139,7 +141,7 @@ pub(super) struct SmallSign {
     pub(super) left: f32,
     pub(super) center: f32,
     pub(super) right: f32,
-    pub(super) dynamic: Option<Dynamic>,
+    pub(super) dynamic: Option<LoudnessSign>,
     pub(super) dynamic_side: Option<Side>,
     /// Where the music says it starts, from the left end of the heads, in hundredths of a space
     pub(super) dynamic_start: Option<i32>,
@@ -159,7 +161,6 @@ pub(super) struct SmallSign {
 /// One event of the system that is being drawn
 #[derive(Clone)]
 pub(super) struct EventBox {
-    /// The place of its staff in the score, from 0
     pub(super) staff: usize,
     /// How large its signs are: smaller than 1 for a small note
     pub(super) scale: f32,
@@ -227,7 +228,7 @@ pub(super) struct EventBox {
     /// Whether that starts here, with a bracket of its own
     pub(super) starts_octaves: bool,
     /// None when it is as loud as what comes before it
-    pub(super) dynamic: Option<Dynamic>,
+    pub(super) dynamic: Option<LoudnessSign>,
     /// Where the music says that it starts, from `start`, in hundredths of a staff space
     pub(super) dynamic_start: Option<i32>,
     /// Which point of it is at the middle of the heads otherwise: -100 is its start, 100 its end
@@ -247,6 +248,10 @@ pub(super) struct EventBox {
     /// What the middle pedal and the left one do
     pub(super) sostenuto_pedal: Option<PedalMove>,
     pub(super) soft_pedal: Option<PedalMove>,
+    /// Which point of the sign of the right pedal and of the left one is where the event starts, if
+    /// the music says so: -100 is its start, 100 its end
+    pub(super) sustain_alignment: Option<i32>,
+    pub(super) soft_alignment: Option<i32>,
     /// The articulations at the end of its stem, from the nearest to the farthest
     pub(super) stem_marks: Vec<Articulation>,
     /// The signs over it, such as fingers, from the nearest to the farthest
@@ -328,7 +333,7 @@ impl EventBox {
             grace_notes: Vec::new(),
             small_notes: Vec::new(),
             signs_before: match &layout.grace {
-                Some(grace) => grace.small_signs(at.x),
+                Some(grace) => grace.small_signs(lines, at.x),
                 None => Vec::new(),
             },
             signs_after: Vec::new(),
@@ -362,7 +367,7 @@ impl EventBox {
             octaves: layout.placed.reading.octaves,
             octaves_padding: layout.placed.reading.octaves_padding,
             starts_octaves: event.ottava().is_some(),
-            dynamic: event.dynamic(),
+            dynamic: LoudnessSign::of(event),
             dynamic_start: event.dynamic_start(),
             dynamic_alignment: event.dynamic_alignment(),
             dynamic_side: event.side(Sign::Dynamic),
@@ -375,6 +380,8 @@ impl EventBox {
             sustain_line: sustain_line(event),
             sostenuto_pedal: PedalMove::of(event, Pedal::Sostenuto),
             soft_pedal: PedalMove::of(event, Pedal::Soft),
+            sustain_alignment: event.pedal_alignment(Pedal::Sustain),
+            soft_alignment: event.pedal_alignment(Pedal::Soft),
             stem_marks: if is_stem_side_beyond {
                 Vec::new()
             } else {
@@ -412,7 +419,7 @@ impl EventBox {
             && layout.placed.beam.is_none()
             && (has_flag || !event.omits(Omission::Stem));
         let usual = own_stem_length(event.length().duration.beams(), event.tremolo_lines());
-        let mut stem = stem_scale(event) * usual * lines.space;
+        let mut stem = stem_scale(event) * usual * lines.scale * lines.space;
         if layout.heads.iter().any(|head| is_on_string(head.shape)) {
             // It starts beyond the number
             stem += scale * STEM_FROM_FRET * lines.space;
@@ -476,6 +483,14 @@ impl EventBox {
     /// Where the middle of its dynamic is: at a rest in the middle of a bar, the start of the bar
     pub(super) fn dynamic_center(&self) -> f32 {
         self.start + (self.right - self.left) / 2.0
+    }
+
+    /// Where the sign of a pedal starts that is this wide
+    pub(super) fn pedal_left(&self, width: f32, alignment: Option<i32>) -> f32 {
+        match alignment {
+            Some(alignment) => self.start - before_middle(width, alignment),
+            None => self.dynamic_center() - width / 2.0,
+        }
     }
 }
 

@@ -73,6 +73,9 @@ final class EventReader {
     SpanCheck.checkPedals(items, "\\unaCorda", "\\treCorde");
     List<Event> checked = new ArrayList<Event>();
     ChangeGroup changes = new ChangeGroup();
+    if (!settings.isDynamics) {
+      changes.accidentalStyle = settings.pianoStyle;
+    }
     int position = 0;
     Optional<Token> lastMark = Optional.empty();
     Optional<Token> lastWords = Optional.empty();
@@ -287,7 +290,9 @@ final class EventReader {
           last.barline = Optional.of(SymbolReader.barline(item.barline.get()));
         }
       } else if (item.direction.isPresent()) {
-        directions.change(item.direction.get(), item.goesOn);
+        if (!PedalPlace.isWithoutEffect(item.direction.get(), settings)) {
+          directions.change(item.direction.get(), item.goesOn);
+        }
       } else if (item.beamChange.isPresent() && BeamReader.isForVoice(item.beamChange.get())) {
         directions.changeBeams(item.beamChange.get());
       } else if (item.event.isPresent()) {
@@ -421,7 +426,9 @@ final class EventReader {
         events.get(events.size() - 1).changes.afterGrace =
             Optional.of(directions.withLook(item.afterGrace.get()));
       } else if (item.direction.isPresent()) {
-        directions.change(item.direction.get(), item.goesOn);
+        if (!PedalPlace.isWithoutEffect(item.direction.get(), settings)) {
+          directions.change(item.direction.get(), item.goesOn);
+        }
       } else if (item.beamChange.isPresent() && BeamReader.isForVoice(item.beamChange.get())) {
         directions.changeBeams(item.beamChange.get());
       } else if (item.event.isPresent()) {

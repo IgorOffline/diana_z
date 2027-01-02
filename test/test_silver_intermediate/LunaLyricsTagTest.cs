@@ -81,9 +81,9 @@ public class LunaLyricsTagTest : LunaTranslatorTest
         @"1:91: lyrics have only syllables such as la or \markup \italic la, --, __, _, |, \skip 1,"
             + @" \repeat unfold 2 { la lo }, \tag ""part"" la, \keepWithTag ""part"" { la } and"
             + @" \set stanza = ""1."": other commands are not supported there")]
-    [TestCase(@"\new Lyrics \lyricsto mel << \lyrics { la } \lyrics { lo } >>",
-        @"1:107: the << >> of a \lyricsto have only one \lyrics { }: write a \new Lyrics \lyricsto"
-            + " for each verse")]
+    [TestCase(@"\new Lyrics \lyricsto mel << \lyrics { la } { lo } >>",
+        @"1:107: the << >> of a \lyricsto have only a \lyrics { } for each verse: write a \new"
+            + @" Lyrics \lyricsto for anything else")]
     public void Mistakes(string lyrics, string expected)
     {
         Assert.That(TranslateScore(Sung + lyrics), Is.EqualTo(expected));

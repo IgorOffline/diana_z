@@ -51,6 +51,19 @@ public class LunaLyricsTest : LunaTranslatorTest
         InC + "C3 Quarter \\=1( sings 'a', D3 Quarter \\=2(, E3 Quarter \\=1),"
             + " F3 Quarter \\=2), G3 Quarter\\( sings 'b', A3 Quarter\\) sings 'c',"
             + " B3 Half sings 'd'")]
+    // So does a ~ that goes to another note, and a slur that starts at a rest or an s
+    [TestCase(
+        @"\new Staff { c4~ d e~ r } \addlyrics { a b }",
+        InC + "C3 Quarter sings 'a', D3 Quarter, E3 Quarter sings 'b', - Quarter")]
+    [TestCase(
+        @"\new Staff { r4( c d) e } \addlyrics { a }",
+        InC + "- Quarter(, C3 Quarter, D3 Quarter), E3 Quarter sings 'a'")]
+    [TestCase(
+        @"\new Staff { s4( c d) e } \addlyrics { a }",
+        InC + "s Quarter, C3 Quarter(, D3 Quarter), E3 Quarter sings 'a'")]
+    [TestCase(
+        @"\new Staff { c4( d r) e } \addlyrics { a b }",
+        InC + "C3 Quarter( sings 'a', D3 Quarter, - Quarter), E3 Quarter sings 'b'")]
     // Rests and grace notes get none, and a chord gets one
     [TestCase(
         @"\new Staff { c4 r \grace d8 e4 <f a> } \addlyrics { a b c }",
@@ -318,9 +331,10 @@ public class LunaLyricsTest : LunaTranslatorTest
         @"\new Lyrics = ""top"" { c1 } \new Staff { c1 }",
         @"1:34: this place for lyrics can only have skips, as in \new Lyrics = ""top"" { s1 }")]
     [TestCase(
-        @"\new Lyrics \with { alignAboveContext = ""up"" } \new Staff { c1 }",
-        @"1:24: a \with is not supported for \new Lyrics: for one over a staff, write it before that"
-            + " staff" + ForLater)]
+        @"\new Lyrics \with { alignAboveContext = ""up"" } \lyricmode { a1 } \new Staff { c1 }",
+        @"1:32: the \with of a \new Lyrics can only have an \override"
+            + " VerticalAxisGroup.staff-affinity = #CENTER: for lyrics over a staff, write them"
+            + " before that staff" + ForLater)]
     [TestCase(
         @"\new Lyrics \lyricmode { a1 } \new ChordNames \chordmode { c1 } \new Staff { c1 }",
         "1:12: lyrics over a staff are between its chord names and the staff: write them after the"

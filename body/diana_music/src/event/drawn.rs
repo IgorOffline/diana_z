@@ -82,6 +82,7 @@ impl Event {
         self.has_hairpin_end = self.ends_hairpin();
         if self.omits(Omission::DynamicText) {
             self.dynamic = None;
+            self.dynamic_text.clear();
         }
         if self.omits(Omission::Hairpin) && self.hairpin_word.is_none() {
             self.hairpin = None;

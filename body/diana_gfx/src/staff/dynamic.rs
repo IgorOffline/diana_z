@@ -10,6 +10,7 @@ use super::event_box::{ChangeBox, EventBox, SmallSign, highest, lowest};
 use super::hairpin_room::{HAIRPIN_GAP, gap_to_letters};
 use super::hairpin_style::{HairpinStyle, WrittenWord};
 use super::line::LineGroup;
+use super::loudness_sign::LoudnessSign;
 use crate::{Engraver, smufl};
 
 /// All in staff spaces: from the bottom line of the staff down to the line the letters stand on;
@@ -43,12 +44,13 @@ pub(super) struct OpenHairpin {
 }
 
 pub(super) struct DynamicText {
-    dynamic: Dynamic,
+    sign: LoudnessSign,
     scale: f32,
     pub(super) left: f32,
     pub(super) right: f32,
     /// How far they reach under the line they stand on, so below 0
     low: f32,
+    high: f32,
     ink: Ink,
 }
 
@@ -119,9 +121,16 @@ struct Open {
     scale: f32,
     from_x: f32,
     is_from_before: bool,
-    /// Whether the letters of a dynamic are right in front of it
     is_after_letters: bool,
     ink: Ink,
+}
+
+/// The room that one of them takes, from the line that its row stands on
+struct Thing {
+    left: f32,
+    right: f32,
+    low: f32,
+    high: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -137,7 +146,7 @@ struct Stop {
     staff: usize,
     /// How large its dynamic and a word in place of a hairpin are
     scale: f32,
-    dynamic: Option<Dynamic>,
+    dynamic: Option<LoudnessSign>,
     dynamic_ink: Ink,
     dynamic_side: Option<Side>,
     /// Where its letters are from `start`, in hundredths of a staff space, when the music says so;
@@ -160,7 +169,6 @@ struct Stop {
 }
 
 impl Stop {
-    /// Those of an event, from left to right
     fn all_of(event: &EventBox) -> Vec<Stop> {
         let mut stops: Vec<Stop> = Vec::new();
         for sign in &event.signs_before {
@@ -170,7 +178,7 @@ impl Stop {
         stops.push(Stop {
             staff: event.staff,
             scale: event.scale,
-            dynamic: event.dynamic,
+            dynamic: event.dynamic.clone(),
             dynamic_ink: event.dynamic_ink,
             dynamic_side: event.dynamic_side,
             dynamic_start: event.dynamic_start,
@@ -202,7 +210,7 @@ impl Stop {
         Stop {
             staff: event.staff,
             scale: sign.scale,
-            dynamic: sign.dynamic,
+            dynamic: sign.dynamic.clone(),
             dynamic_ink: sign.dynamic_ink,
             dynamic_side: sign.dynamic_side,
             dynamic_start: sign.dynamic_start,
@@ -273,9 +281,9 @@ impl Engraver {
             if stop.hairpin.is_some() {
                 row_on(hairpin_side, &mut over, &mut under).include(stop.staff, stop.padding);
             }
-            let letters = match stop.dynamic {
-                Some(dynamic) => {
-                    let mut letters = self.letters(dynamic, stop.center, stop.scale)?;
+            let letters = match &stop.dynamic {
+                Some(sign) => {
+                    let mut letters = self.letters(space, sign, stop.center, stop.scale)?;
                     if let Some(from) = stop.dynamic_start {
                         letters.start_at(stop.start + from as f32 / 100.0 * space);
                     } else if stop.dynamic_alignment != 0 {
@@ -389,7 +397,7 @@ impl Engraver {
     ) -> Option<()> {
         match &open.hairpin {
             HairpinStyle::Wedge { hairpin, .. } => {
-                let wedge = wedge(open, *hairpin, to_x, ends_here, lines.space);
+                let wedge = wedge(open, *hairpin, to_x, ends_here, lines.scale * lines.space);
                 row.wedges.push((wedge, open.ink));
             }
             HairpinStyle::Word { line, .. } if open.is_from_before => row.dashed.push(Dashed {
@@ -437,15 +445,22 @@ impl Engraver {
         all
     }
 
-    pub(super) fn letters(&self, dynamic: Dynamic, center: f32, scale: f32) -> Option<DynamicText> {
-        let bounds = self.dynamic_bounds(dynamic)?;
-        let half_width = scale * (bounds.x_max - bounds.x_min) / 2.0;
+    pub(super) fn letters(
+        &self,
+        staff_space: f32,
+        sign: &LoudnessSign,
+        center: f32,
+        scale: f32,
+    ) -> Option<DynamicText> {
+        let size = self.loudness_box(staff_space, sign, scale)?;
+        let half_width = (size.right - size.left) / 2.0;
         Some(DynamicText {
-            dynamic,
+            sign: sign.clone(),
             scale,
             left: center - half_width,
             right: center + half_width,
-            low: scale * bounds.y_min,
+            low: size.low,
+            high: size.high,
             ink: Ink::PLAIN,
         })
     }
@@ -470,15 +485,30 @@ impl Engraver {
         let tallest = self.dynamic_bounds(Dynamic::F)?;
         let letter_height = tallest.y_max;
         let wedge_low = (HAIRPIN_MIDDLE - HAIRPIN_OPEN / 2.0) * space;
-        let mut things: Vec<(f32, f32, f32)> = Vec::new();
+        let mut things: Vec<Thing> = Vec::new();
         for letters in &row.letters {
-            things.push((letters.left, letters.right, letters.low));
+            things.push(Thing {
+                left: letters.left,
+                right: letters.right,
+                low: letters.low,
+                high: letters.high.max(letter_height),
+            });
         }
         for (wedge, _) in &row.wedges {
-            things.push((wedge.from_x, wedge.to_x, wedge_low));
+            things.push(Thing {
+                left: wedge.from_x,
+                right: wedge.to_x,
+                low: wedge_low,
+                high: letter_height,
+            });
         }
         for dashed in &row.dashed {
-            things.push((dashed.from_x, dashed.to_x.max(dashed.word_end), dashed.low));
+            things.push(Thing {
+                left: dashed.from_x,
+                right: dashed.to_x.max(dashed.word_end),
+                low: dashed.low,
+                high: letter_height,
+            });
         }
 
         let bottom_line = system.staves[staff];
@@ -491,34 +521,35 @@ impl Engraver {
             (Side::Below, Some(_)) => bottom_line - clearance - letter_height,
         };
         let is_row = system.lines_of(staff).is_row();
+        let has_words = row.letters.iter().any(|letters| !letters.sign.has_room());
         if is_row {
-            // There all of them are at one height, whatever else is there
+            // There all of them are at one height, whatever else is there, except for words
             y = bottom_line - HAIRPIN_MIDDLE * space;
         }
-        for &(left, right, _) in &things {
-            if is_row {
+        for thing in &things {
+            if is_row && !has_words {
                 break;
             }
             y = match row.side {
                 Side::Above => {
-                    let high = highest(&[], &room[staff], left, right);
-                    y.max(high + clearance - tallest.y_min)
+                    let high = highest(&[], &room[staff], thing.left, thing.right);
+                    y.max(high + clearance - thing.low.min(tallest.y_min))
                 }
                 Side::Below => {
-                    let low = lowest(&[], &room[staff], left, right);
-                    y.min(low - clearance - letter_height)
+                    let low = lowest(&[], &room[staff], thing.left, thing.right);
+                    y.min(low - clearance - thing.high)
                 }
             };
         }
         for letters in &row.letters {
-            let bounds = self.dynamic_bounds(letters.dynamic)?;
-            let scale = letters.scale;
-            let mut x = letters.left - scale * bounds.x_min;
             canvas.dip(letters.ink);
-            for glyph in smufl::dynamic(letters.dynamic).chars() {
-                canvas.scaled_glyph(self, glyph, x, y, scale)?;
-                x += scale * self.advance(glyph)?;
-            }
+            self.draw_loudness(
+                canvas,
+                space,
+                &letters.sign,
+                (letters.left, y),
+                letters.scale,
+            )?;
             canvas.hide(false);
         }
         for (wedge, ink) in &row.wedges {
@@ -543,21 +574,21 @@ impl Engraver {
             }
         }
         for event in events.iter_mut() {
-            for &(left, right, low) in &things {
-                if event.staff == staff && event.left < right && event.right > left {
+            for thing in &things {
+                if event.staff == staff && event.left < thing.right && event.right > thing.left {
                     event.include(match row.side {
-                        Side::Above => y + letter_height,
-                        Side::Below => y + low,
+                        Side::Above => y + thing.high,
+                        Side::Below => y + thing.low,
                     });
                 }
             }
         }
-        for (left, right, low) in things {
+        for thing in things {
             room[staff].push(ChangeBox {
-                left,
-                right,
-                low: y + low,
-                high: y + letter_height,
+                left: thing.left,
+                right: thing.right,
+                low: y + thing.low,
+                high: y + thing.high,
             });
         }
         Some(())

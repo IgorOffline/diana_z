@@ -45,6 +45,7 @@ final class LyricsReader {
     for (LyricsLine line : lines) {
       if (line.isOver) {
         addLine(verse, line, events, all, severalVoices, bars);
+        line.verse = verse;
         verse++;
       }
     }
@@ -61,6 +62,7 @@ final class LyricsReader {
     for (LyricsLine line : lines) {
       if (!line.isOver) {
         addLine(verse, line, events, all, severalVoices, bars);
+        line.verse = verse;
         verse++;
       }
     }
@@ -86,9 +88,12 @@ final class LyricsReader {
       addTimed(verse, written, events, bars);
       return;
     }
+    boolean isUnseen = line.nullVoice.isPresent();
     Singer singer =
-        singer(line, all.get(line.staffOfSinger), severalVoices.get(line.staffOfSinger));
-    boolean isElsewhere = line.staffOfSinger != line.staff;
+        isUnseen
+            ? Singer.first(line.nullEvents, true)
+            : singer(line, all.get(line.staffOfSinger), severalVoices.get(line.staffOfSinger));
+    boolean isElsewhere = isUnseen || line.staffOfSinger != line.staff;
     if (isElsewhere) {
       singer.useSilences();
     }
@@ -128,6 +133,10 @@ final class LyricsReader {
       }
       if (Tree.has(syllable.verseNumber())) {
         number = Optional.ofNullable(syllable.verseNumber());
+        continue;
+      }
+      if (LyricsTime.is(syllable)) {
+        LyricsTime.check(syllable.start, bars.start + position, bars);
         continue;
       }
       if (Tree.has(syllable.LYRICS_BAR_CHECK())) {
@@ -170,7 +179,7 @@ final class LyricsReader {
       }
       lineAfter = Optional.empty();
       if (!isAfterSkip) {
-        Syllable sung = new Syllable(verse, parts(syllable, side.size.style()));
+        Syllable sung = new Syllable(verse, parts(syllable, side.style.style()));
         side.addTo(sung);
         event.syllables.add(sung);
         last = Optional.of(sung);
@@ -257,6 +266,7 @@ final class LyricsReader {
       isInMelisma = !event.marks.endsMelisma && (isInMelisma || event.marks.startsMelisma);
       if (!(event instanceof Note)) {
         isTiedIn = false;
+        followSlurs(event, slurs);
         continue;
       }
       boolean isSung = singer.isOneOfSeveral || !event.isInVoices;
@@ -268,7 +278,8 @@ final class LyricsReader {
           followSlurs(note, slurs);
         }
       }
-      boolean isHeld = !slursBefore.isEmpty() || isTiedIn || wasInMelisma || event.isHeldByBeam;
+      boolean isInSlur = !slursBefore.isEmpty() || event.marks.isHeldBySlur;
+      boolean isHeld = isInSlur || isTiedIn || wasInMelisma || event.isHeldByBeam;
       if (isSung && !isHeld) {
         sung.add(i);
       }
@@ -278,7 +289,7 @@ final class LyricsReader {
           followSlurs(note, slurs);
         }
       }
-      isTiedIn = event.marks.hasTie();
+      isTiedIn = event.marks.hasTie() || event.marks.hasLostTie;
     }
     return sung;
   }
@@ -326,13 +337,17 @@ final class LyricsReader {
         number = Optional.ofNullable(syllable.verseNumber());
         continue;
       }
-      if (Tree.has(syllable.LYRICS_BAR_CHECK())) {
+      if (LyricsTime.is(syllable) || Tree.has(syllable.LYRICS_BAR_CHECK())) {
         // The bar starts at the next note that is sung, if any
         if (places.size() < sung.size()) {
-          int position = singer.positions.get(sung.get(places.size()));
-          BarCheck.checkBar(token, bars.start + position, bars);
+          int position = bars.start + singer.positions.get(sung.get(places.size()));
+          if (LyricsTime.is(syllable)) {
+            LyricsTime.check(token, position, bars);
+          } else {
+            BarCheck.checkBar(token, position, bars);
+          }
         }
-        isAfterSkip = true;
+        isAfterSkip = isAfterSkip || Tree.has(syllable.LYRICS_BAR_CHECK());
         continue;
       }
       if (Tree.has(syllable.HYPHEN()) || Tree.has(syllable.EXTENDER())) {
@@ -366,7 +381,7 @@ final class LyricsReader {
         continue;
       }
       hyphen = Optional.empty();
-      last = Optional.of(new Syllable(verse, parts(syllable, side.size.style())));
+      last = Optional.of(new Syllable(verse, parts(syllable, side.style.style())));
       side.addTo(last.get());
       side.endOnce(syllable);
       syllables.add(last);

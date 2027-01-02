@@ -78,7 +78,7 @@ impl Engraver {
                 &mut room,
             )?;
             parts[each.staff].graces.push(room.around);
-            let signs = each.grace.small_signs(at.x);
+            let signs = each.grace.small_signs(system.lines_of(each.staff), at.x);
             if let Some(word_end) = self.small_word_end(system.lines, &signs)? {
                 parts[each.staff].hairpin_end = word_end;
             }
@@ -95,7 +95,6 @@ impl Engraver {
     }
 }
 
-/// The small notes of one event
 struct AfterGrace {
     part: usize,
     voice: usize,

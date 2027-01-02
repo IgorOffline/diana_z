@@ -50,7 +50,7 @@ public partial class LunaLineTest
     [TestCase(
         @"c4\=1\( d\=1\( e\=1\) f",
         @"1:23: this \=1\( is inside the one from line 1: that one must end with a \=1\) first")]
-    [TestCase(@"c4\=1(\=1( d\=1)", @"1:20: a note has at most one \=1(")]
+    [TestCase(@"c4\=1(\=1( d\=1)", @"C3 Quarter \=1(, D3 Quarter \=1)")]
     [TestCase(
         @"<c\=1( e\=1(>4 d\=1)",
         @"1:22: a chord has at most one \=1(, whether it is inside its < > or after them")]
@@ -69,7 +69,7 @@ public partial class LunaLineTest
     [TestCase(
         @"\acciaccatura c8\=1( d4\=1)",
         @"1:30: \acciaccatura has a slur already: leave out this \=1(")]
-    [TestCase(@"r4\=1( d\=1)", @"1:13: a rest cannot have a \=1(, only a note can")]
+    [TestCase(@"r4\=1( d\=1)", @"- Quarter \=1(, D3 Quarter \=1)")]
     // Only slurs have them, and they are numbers
     [TestCase(
         @"c4\=1~ c",
@@ -174,17 +174,16 @@ public partial class LunaLineTest
     [TestCase(
         @"c4\( << { d'4 } \\ { e } >> f2\)",
         @"C3 Quarter\(, D4 Quarter with {E3 Quarter}, F3 Half\)")]
-    [TestCase(
-        @"c4\(\( d\)",
-        @"1:15: a note has at most one \(; overlapping ones need labels, like \=1\( and \=2\(")]
+    [TestCase(@"c4\(\( d\)", @"C3 Quarter\(, D3 Quarter\)")]
     [TestCase(
         @"c4\( d\( e\) f\)",
         @"1:17: this \( is inside the one from line 1: that one must end with a \) first"
             + @"; overlapping ones need labels, like \=1\( and \=2\(")]
     [TestCase(@"c4\( d", @"1:13: this \( never ends: a later note needs a \), like d4\( e\)")]
     [TestCase(@"c4 d\)", @"1:15: this \) ends nothing: an earlier note needs a \(, like d4\( e\)")]
-    [TestCase(@"r4\( c\)", @"1:13: a rest cannot have a \(, only a note can")]
-    [TestCase(@"c4\( r\)", @"1:17: a rest cannot have a \), only a note can")]
+    [TestCase(@"r4\( c\)", @"- Quarter\(, C3 Quarter\)")]
+    [TestCase(@"c4\( r\)", @"C3 Quarter\(, - Quarter\)")]
+    [TestCase(@"c4\( d s\)", @"C3 Quarter\(, D3 Quarter\), s Quarter")]
     [TestCase(
         @"\grace c8\( d4\) \grace { e16_\( f( } g4) a\)",
         @"{C3 Eighth\(} D3 Quarter\), {E3 Sixteenth\( (below), F3 Sixteenth(} G3 Quarter),"
@@ -398,8 +397,7 @@ public partial class LunaLineTest
             @"1:51: an R cannot have a \startTextSpan: write it after a note, or after an r or s"),
         new TestCaseData(
             @"c4\startTextSpan d\stopTextSpan",
-            @"1:13: a \startTextSpan needs words in front of it, like c4\tweak bound-details.left.text "
-            + @"""rit."" \startTextSpan"),
+            "C3 Quarter '' - - -, D3 Quarter dashes end"),
         new TestCaseData(
             @"c4 \tweak bound-details.left.text ""rit."" d",
             @"1:14: these words need a \startTextSpan after them, like c4\tweak bound-details.left.text "
@@ -477,27 +475,21 @@ public partial class LunaLineTest
     [TestCase(@"\grace <c~ e>8 <c g>4", "{<C3~ E3> Eighth} <C3 G3> Quarter")]
     [TestCase(
         @"\grace { <c~ e>16 <c f> } d4", "{<C3~ E3> Sixteenth, <C3 F3> Sixteenth} D3 Quarter")]
-    [TestCase(
-        @"\grace <c~ e>8 <d g>4",
-        "1:20: this ~ ties C3 to <D3 G3>: a tie needs the same pitch on both sides")]
+    [TestCase(@"\grace <c~ e>8 <d g>4", "{<C3 E3> Eighth} <D3 G3> Quarter")]
     [TestCase(@"\grace { c16~ c } d4", "{C3 Sixteenth~, C3 Sixteenth} D3 Quarter")]
     [TestCase(
         @"\afterGrace c4 { d16~ } d4", "C3 Quarter ends with {D3 Sixteenth~}, D3 Quarter")]
     [TestCase(
         @"\repeat unfold 2 { \grace c8~ c4 }",
         "{C3 Eighth~} C3 Quarter, {C3 Eighth~} C3 Quarter")]
-    [TestCase(
-        @"\grace c8~ d4",
-        "1:20: this ~ ties C3 to D3: a tie needs the same pitch on both sides")]
+    [TestCase(@"\grace c8~ d4", "{C3 Eighth} D3 Quarter")]
     [TestCase(
         @"\grace { c16~ d } c4",
-        "1:23: this ~ ties C3 to D3: a tie needs the same pitch on both sides")]
+        "{C3 Sixteenth, D3 Sixteenth} C3 Quarter")]
     [TestCase(
         @"\afterGrace c4 { d16~ } r4",
-        "1:31: this ~ ties to a rest: a note of the same pitch must follow")]
-    [TestCase(
-        @"\afterGrace c4 { d16~ }",
-        "1:31: this ~ ties to nothing: a note of the same pitch must follow")]
+        "C3 Quarter ends with {D3 Sixteenth}, - Quarter")]
+    [TestCase(@"\afterGrace c4 { d16~ }", "C3 Quarter ends with {D3 Sixteenth}")]
     [TestCase(
         @"\afterGrace c4 { d16~ } \grace d8 d4",
         "1:31: a ~ from one group of grace notes to another is not supported")]

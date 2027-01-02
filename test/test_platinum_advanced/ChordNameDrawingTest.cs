@@ -20,6 +20,31 @@ public class ChordNameDrawingTest : DrawingTest
             Is.EqualTo("at its note"));
     }
 
+    // The names go on after the music of their staff has ended, and may start inside a note then
+    [TestCase(@"\chords { c2 e4 f } \new Staff { c'2 } \new Staff { c'4 d' e' f' }", "letter F", 3)]
+    [TestCase(
+        @"\new Staff { c'2 } \chords { c2 e4 f } \new Staff { c'4 d' e' f' }", "letter E", 2)]
+    [TestCase(
+        @"\new Staff { c'4 d' e' f' } \new Staff { c'2 } \chords { c2 e4 f }", "letter F", 3)]
+    public void ChordNameIsThereAfterItsStaff(string staves, string letter, int note)
+    {
+        Assert.That(
+            DrawScore(new ChordStartReader(letter, note), staves),
+            Is.EqualTo("at its note"));
+    }
+
+    [TestCase(@"\chords { c1 f2 g e1 }", "1 letter C, 1 letter F, 1 letter G, 1 letter E")]
+    [TestCase(@"\chords { c1 f g } \chords { a1 b2 d e1 }",
+        "1 letter C, 1 letter F, 1 letter G, 1 letter A, 1 letter B, 1 letter D, 1 letter E")]
+    public void AllNamesAfterTheStaffAreThere(string chords, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new CountReader(expected),
+                chords + @" \new Staff { c'1 } \new Staff { c'1 c' \break c' }"),
+            Is.EqualTo(expected));
+    }
+
     // The note after a long name moves over, so that the names do not touch
     [Test]
     public void LongNameMakesRoom()

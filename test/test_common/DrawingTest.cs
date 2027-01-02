@@ -25,7 +25,6 @@ public abstract class DrawingTest : BatchedTest
         return DrawInClefs(reader, BassClefs(parts.Length), key, meter, parts);
     }
 
-    /// <summary>The same with a clef for each part</summary>
     protected string DrawInClefs(
         IDrawingReader reader, string[] clefs, string key, string meter, params string[] parts)
     {
@@ -176,6 +175,7 @@ public abstract class DrawingTest : BatchedTest
                 pickup: meter.pickup,
                 verses_over: 0,
                 starts_at: None,
+                size: 0,
                 events: events.to_vec(),
             }).collect();
             let pianos = pianos.iter().map(|&(first, last)| PianoStaff {
@@ -192,6 +192,8 @@ public abstract class DrawingTest : BatchedTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                staff_distances: Vec::new(),
+                lyrics_places: Vec::new(),
                 spacing: NoteSpacing::USUAL,
             })
         }

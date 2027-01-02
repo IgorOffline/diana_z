@@ -244,8 +244,18 @@ impl Event {
                 } else {
                     None
                 },
+                words_line_text: if is_first {
+                    self.words_line_text.clone()
+                } else {
+                    Vec::new()
+                },
                 ends_words_line: self.ends_words_line && is_first,
                 dynamic: if is_first { self.dynamic } else { None },
+                dynamic_text: if is_first {
+                    self.dynamic_text.clone()
+                } else {
+                    Vec::new()
+                },
                 hairpin: if is_first { self.hairpin } else { None },
                 hairpin_word: if is_first { self.hairpin_word } else { None },
                 hairpin_text: if is_first {
@@ -382,6 +392,7 @@ impl Event {
         }
         self.add_syllables(marks);
         self.dynamic = marks.dynamic;
+        self.dynamic_text = marks.dynamic_text.clone();
         self.hairpin = marks.hairpin;
         self.hairpin_word = marks.hairpin_word;
         self.hairpin_text = marks.hairpin_text.clone();

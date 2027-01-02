@@ -32,10 +32,16 @@ event     : note | sameNote | chord | emptyChord | sameChord | rest | skipRest |
           | chordMode | chordStyle | tagged | filtered | retrograde | inversion | modal
           | figureEvent  // Only in figured bass, where the lexer leaves out most of the others
           | octaveCheck | headMerge | autoChange | markLook
-          | partCombine | partTexts | LANGUAGE | block | joined | passing | meeting | hairpinText ;
+          | partCombine | partTexts | LANGUAGE | block | joined | passing | meeting | hairpinText
+          | lineText | chordLook ;
 // \set crescendoText = "molto" or \set decrescendoText = \markup { \italic "morendo" }, for each \<
 // or \> after it that is not a wedge, as after a \set crescendoSpanner = #'text
 hairpinText : HAIRPIN_TEXT EQUALS ( STRING | markup ) ;
+// \override TextSpanner.bound-details.left.text = \markup { \circle \number 2 }
+lineText  : LINE_TEXT EQUALS ( STRING | markup ) ;
+// \override Score.ChordName.font-size = #0 or \set Score.majorSevenSymbol = "maj7", only between
+// the staves of a score: in music it gets a clear error
+chordLook : CHORD_LOOK | MAJOR_SEVENTH EQUALS ( STRING | markup ) ;
 // \set Staff.printPartCombineTexts = ##f: no Solo or a2 over each \partCombine after it
 partTexts : PART_TEXTS ;
 block     : MUSIC_LBRACE event* RBRACE ;  // { c4 { d e } f } is the same as { c4 d e f }
@@ -104,6 +110,7 @@ mark      : slurSign | TIE | BEND | OPEN_TIE_AFTER | OPEN_TIE_BEFORE | GLISSANDO
           | SLUR_LABEL  // Only in front of a slur, and else it gets a clear error
           | PLACED_REST ;  // Only right after a note and its length, and else it gets a clear error
 // c4\tweak bound-details.left.text "rit." \startTextSpan; one without the other gets a clear error
+// A \startTextSpan alone has the words of an \override before it, or only a line
 wordsWithLine : LINE_WORDS STRING LINE_START? | LINE_START ;
 // c4( d) or c4\( d\), over the notes in c4^( d); overlapping ones need labels, as in
 // c4\=1( d\=2( e\=1) f\=2), where a ^ is before or after the label
@@ -164,7 +171,11 @@ unfolded  : UNFOLD_REPEATS kind=( VOLTA | PERCENT | TREMOLO_REPEAT )?
 named     : MUSIC_NAME mark* ;
 // Staves played at the same time; a \language may be between them
 // A \bar "|." after the staves comes at the start of the music, where no barline is drawn
-score     : SCORE name=ID header? SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ barline? SIM_END ;
+score     : SCORE name=ID header? SIM_START ( LANGUAGE | scoreSetting )*
+            ( scorePart ( LANGUAGE | scoreSetting )* )+ ( barline scoreSetting* )? SIM_END ;
+// Also after the staves these are at the start of the music; ScoreStart.java says what can be here
+scoreSetting : emptyBars | staffLook | timeStyle | accidentalStyle | markLook | lineText | chordLook
+             | SIGN_LOOK ;
 // \header { title = "Little Waltz" composer = "Anna Example" }
 header    : HEADER ( field | looks+=FIELD_LOOK )* RBRACE ;
 // Without words between quotes it gets a clear error; only the names of a \with may have a \markup
@@ -175,7 +186,8 @@ scorePart : staff | pianoStaff | staffGroup | chordNames | figuredBass | lyricsL
           | relativeStaves ;
 // << \new Staff { } \new Staff { } >> inside other << >>, which is the same as without its own; and
 // { \new PianoStaff << >> }, where only one part can be in the braces
-partsTogether : SIM_START LANGUAGE* ( scorePart LANGUAGE* )+ SIM_END
+partsTogether : SIM_START ( LANGUAGE | scoreSetting )*
+            ( scorePart ( LANGUAGE | scoreSetting )* )+ SIM_END
           | MUSIC_LBRACE LANGUAGE* ( scorePart LANGUAGE* )+ RBRACE ;
 // \relative c' << \new Staff { c4 } \new Staff { e4 } >>: the first note of a staff is near the
 // last one of the staff before it, as in one \relative for the music of both
@@ -201,13 +213,15 @@ figureSign  : FIGURE_ALTERATION | FIGURE_SLASH | FIGURE_BACKSLASH | FIGURE_PLUS 
 chordStyle : CHORD_STYLE ;  // \germanChords, only for the names of chords
 // Staves joined by a brace
 pianoStaff : ( NEW | CONTEXT ) kind=( PIANO_STAFF | GRAND_STAFF ) groupName? with?
-             ( SIM_START groupStart* ( staff LANGUAGE* )+ SIM_END
-             | MUSIC_LBRACE groupStart* SIM_START groupStart* ( staff LANGUAGE* )+ SIM_END RBRACE ) ;
+             ( SIM_START groupStart* ( staff ( LANGUAGE | scoreSetting )* )+ SIM_END
+             | MUSIC_LBRACE groupStart* SIM_START groupStart*
+               ( staff ( LANGUAGE | scoreSetting )* )+ SIM_END RBRACE ) ;
 // \set PianoStaff.instrumentName = "Piano", before the staves, is the same as in a \with
-groupStart : LANGUAGE | nameChange | instrument ;
+// The settings for the whole score can be there too
+groupStart : LANGUAGE | nameChange | instrument | scoreSetting ;
 // \new ChoirStaff << \new Staff { ... } \new Staff { ... } >>, joined by a bracket, also nested
 staffGroup : ( NEW | CONTEXT ) kind=( STAFF_GROUP | CHOIR_STAFF ) groupName? with?
-             ( SIM_START groupStart* ( scorePart LANGUAGE* )+ SIM_END
+             ( SIM_START groupStart* ( scorePart ( LANGUAGE | scoreSetting )* )+ SIM_END
              | MUSIC_LBRACE groupStart* ( scorePart LANGUAGE* )+ RBRACE ) ;
 // With a name, such as \new Staff = "left" { ... }, notes of other staves can go to it
 // It may have one \new Voice in its braces, or several that come one after the other, as in
@@ -225,7 +239,8 @@ staff     : ( ( NEW | CONTEXT ) kind=( STAFF | DRUM_STAFF | RHYTHMIC_STAFF | TAB
             | unfoldedBody
             | MUSIC_LBRACE staffStart* ( voice | event* ) RBRACE
             | VOICE_TURNS staffStart* voiceTurn+ RBRACE
-            | SIM_START ( staffStart | voice | event | NEXT_VOICE | lyricsLine )+ SIM_END )
+            | SIM_START ( staffStart | voice | event | NEXT_VOICE | lyricsLine | nullVoice )+
+              SIM_END )
           | DRUMS event* RBRACE ) lyrics* ;
 // One of several voices, or groups of them, that come one after the other in the braces of a staff;
 // VoiceTurns.java says which braces these are
@@ -238,6 +253,8 @@ staffStart : setting | tempo | timeStyle | accidentalStyle | staffLook | headMer
 // \new DrumVoice on another staff
 voice     : ( NEW | CONTEXT ) kind=( VOICE | DRUM_VOICE | TAB_VOICE )
             ( EQUALS name=STRING | name=BARE_NAME )? body ;
+// Only for a \new Lyrics \lyricsto with the same name; VoiceContext.java says where it can be
+nullVoice : ( NEW | CONTEXT ) NULL_VOICE ( EQUALS name=STRING | name=BARE_NAME )? body ;
 // A \context Voice = "alto" { g'4 } beside the "alto" or in another voice beside it, which plays
 // with it; JoinedVoice.java says which ones these are
 joined    : JOINED VOICE ( EQUALS name=STRING | name=BARE_NAME ) body ;
@@ -253,12 +270,13 @@ voiceNumber : VOICE_NUMBER ;
 // \lyricmode { la4 lo2 }; LyricsBrace.java makes longer forms the same. A \new Lyrics = "top" may
 // also be empty, or have only skips: its syllables are then in a \context Lyrics = "top" after it,
 // and are over the staff that it is right before
-lyricsLine : kind=( NEW | CONTEXT ) LYRICS ( EQUALS name=STRING | name=BARE_NAME )?
+lyricsLine : kind=( NEW | CONTEXT ) LYRICS ( EQUALS name=STRING | name=BARE_NAME )? with?
              ( ( LYRICS_TO | LYRIC_MODE ) syllable* RBRACE | MUSIC_LBRACE event* RBRACE )? ;
 // \addlyrics { Twin -- kle twin -- kle }: one for each verse, under the one before
 lyrics    : ADD_LYRICS syllable* RBRACE ;
 syllable  : ( SYLLABLE | STRING | markup | LYRICS_SKIP | SYLLABLE_SKIP ) SYLLABLE_LENGTH?
           | HYPHEN | EXTENDER | verseNumber | SYLLABLE_PLACE | LYRICS_BAR_CHECK
+          | LYRICS_TIME | LYRICS_PARTIAL
           | LYRICS_REPEAT syllable
           | LYRICS_TAG syllable
           | LYRICS_LBRACE syllable* RBRACE ;
@@ -287,7 +305,7 @@ timeSignature : TIME ( FRACTION | groups+=NUMBER ( OCTAVE_DOWN groups+=NUMBER )*
 timeStyle : NUMERIC_TIMES | DEFAULT_TIMES | STAFF_TIMES ;
 accidentalStyle : ACCIDENTAL_STYLE ;
 // \omit Staff.Clef, \once \hide Staff.BarLine, \omit Score.BarNumber, \stopStaff or \startStaff
-staffLook : STAFF_LOOK | STAFF_LINES ;
+staffLook : STAFF_LOOK | STAFF_LINES | KEEP_ALIVE ;
 // \set Staff.midiInstrument = "violin", for all voices of the staff
 instrument : SET_INSTRUMENT EQUALS name=STRING ;
 transposition : TRANSPOSITION pitch ;  // \transposition bes, for all voices of the staff too

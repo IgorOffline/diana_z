@@ -1,12 +1,12 @@
 //! Words with a dashed line up to the note that ends it, such as rit. - - -
 
-use diana_music::{Event, LineStyle, Side, Sign};
+use diana_music::{Event, LineLook, LineStyle, Side, Sign, TextPart};
 
 use super::System;
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
-use super::size::scale_of;
-use super::text::text;
+use super::size::{hundredth_scale, scale_of};
+use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
 /// All in staff spaces: between them and what is next to them
@@ -14,10 +14,9 @@ const CLEARANCE: f32 = 0.5;
 /// How far a tall letter reaches over the line it stands on, and a p under it
 const ASCENT: f32 = 1.6;
 const DESCENT: f32 = 0.5;
+/// The same for a line alone, and for words centered on their line or not in plain letters
+const LEAST_REACH: f32 = 0.3;
 const DASH_HEIGHT: f32 = 0.05;
-const DASH: f32 = 0.6;
-/// From one dash to the next, at most: they are spread out so that the last one ends the line
-const DASH_GAP: f32 = 2.4;
 const WORDS_GAP: f32 = 0.6;
 /// The same in front of a line without gaps
 const SOLID_GAP: f32 = 0.2;
@@ -31,8 +30,11 @@ const BEFORE_END: f32 = 0.4;
 #[derive(Clone)]
 pub(super) struct WordsLine {
     words: String,
+    /// What is written in place of their letters; empty when those are used
+    text: Vec<TextPart>,
     side: Side,
     style: LineStyle,
+    look: LineLook,
     scale: f32,
 }
 
@@ -40,8 +42,10 @@ impl WordsLine {
     pub(super) fn of(event: &Event) -> Option<WordsLine> {
         event.words_with_line().map(|words| WordsLine {
             words: words.to_string(),
+            text: event.words_line_text().to_vec(),
             side: event.side(Sign::WordsLine).unwrap_or(Side::Above),
             style: event.words_line_style(),
+            look: event.words_line_look(),
             scale: scale_of(event),
         })
     }
@@ -84,18 +88,16 @@ impl Engraver {
             if event.ends_words_line
                 && let Some(open) = open.take()
             {
-                parts.push(Part {
-                    open,
-                    left,
-                    right: event.right,
-                });
+                let middle = (event.head_left + event.head_right) / 2.0;
+                let right = middle - hundredths(open.line.look.end_padding) * space;
+                parts.push(Part { open, left, right });
             }
             if let Some(line) = &event.words_line {
                 open = Some(OpenText {
                     line: line.clone(),
                     staff: event.staff,
                 });
-                left = event.start;
+                left = event.start + hundredths(line.look.start_padding) * space;
             }
         }
         if let Some(open) = &open {
@@ -121,55 +123,111 @@ impl Engraver {
         room: &[ChangeBox],
     ) -> Option<ChangeBox> {
         let space = system.lines.space;
-        let font = self.fonts.italic_text.as_ref();
         let line = &part.open.line;
-        let letters = line.scale * space;
-        let size = text(
-            &mut Canvas::new(),
-            font,
-            &line.words,
-            part.left,
-            0.0,
-            letters,
-        )?;
+        let size = self.line_words(&mut Canvas::new(), line, part.left, 0.0, space)?;
+        let has_words = !line.words.is_empty() || !line.text.is_empty();
+        let lift = if !has_words {
+            0.0
+        } else if line.look.is_centered {
+            -(size.low + size.high) / 2.0
+        } else {
+            -DASH_HEIGHT * space
+        };
+        let is_plain = !line.words.is_empty() && !line.look.is_centered;
+        let least_up = if is_plain { ASCENT } else { LEAST_REACH };
+        let least_down = if is_plain { DESCENT } else { LEAST_REACH };
         let right = part.right.max(size.right);
-        let ascent = size.high.max(ASCENT * space);
-        let descent = (-size.low).max(DESCENT * space);
+        let up = (size.high + lift).max(least_up * space);
+        let down = (-size.low - lift).max(least_down * space);
 
         let bottom_line = system.staves[part.open.staff];
-        let base = match line.side {
+        let top_line = system.top_line(part.open.staff);
+        let padding = line
+            .look
+            .staff_padding
+            .map(|padding| padding as f32 / 100.0 * space);
+        let middle = match line.side {
             Side::Above => {
-                let top_line = system.top_line(part.open.staff);
                 let edge = highest(&[], room, part.left, right).max(top_line);
-                edge + CLEARANCE * space + descent
+                let least = padding.map_or(edge, |padding| top_line + padding);
+                (edge + CLEARANCE * space + down).max(least)
             }
             Side::Below => {
                 let edge = lowest(&[], room, part.left, right).min(bottom_line);
-                edge - CLEARANCE * space - ascent
+                let most = padding.map_or(edge, |padding| bottom_line - padding);
+                (edge - CLEARANCE * space - up).min(most)
             }
         };
-        text(canvas, font, &line.words, part.left, base, letters)?;
-        let middle = base + DASH_HEIGHT * space;
-        let solid_from = size.right + SOLID_GAP * space;
+        self.line_words(canvas, line, part.left, middle + lift, space)?;
+        let solid_from = part
+            .left
+            .max(size.right + gap_after(has_words, SOLID_GAP) * space);
         if line.style == LineStyle::Solid && part.right > solid_from {
             canvas.line(solid_from, part.right, middle, THICKNESS * space);
         }
-        let from = size.right + WORDS_GAP * space;
-        let dash = DASH * space;
-        if line.style == LineStyle::Dashed && part.right >= from + dash {
-            let run = part.right - from - dash;
-            let gaps = (run / ((DASH + DASH_GAP) * space)).ceil();
-            let step = if gaps > 0.0 { run / gaps } else { 0.0 };
-            for index in 0..=gaps as usize {
-                let x = from + index as f32 * step;
-                canvas.line(x, x + dash, middle, THICKNESS * space);
-            }
+        if line.style == LineStyle::Dashed {
+            let from = part
+                .left
+                .max(size.right + gap_after(has_words, WORDS_GAP) * space);
+            dashes(canvas, line.look, from, part.right, middle, space);
         }
         Some(ChangeBox {
             left: part.left,
             right,
-            low: base - descent,
-            high: base + ascent,
+            low: middle - down,
+            high: middle + up,
         })
+    }
+
+    /// Draws the words of a line from `x`, standing at `base`
+    fn line_words(
+        &self,
+        canvas: &mut Canvas,
+        line: &WordsLine,
+        x: f32,
+        base: f32,
+        space: f32,
+    ) -> Option<TextBox> {
+        let letters = line.scale * hundredth_scale(line.look.size) * space;
+        if line.text.is_empty() {
+            let font = self.fonts.italic_text.as_ref();
+            return text(canvas, font, &line.words, x, base, letters);
+        }
+        let measure = TextSpace {
+            staff_space: space,
+            ..TextSpace::new(letters)
+        };
+        self.parts(canvas, &line.text, x, base, measure)
+    }
+}
+
+fn hundredths(number: i32) -> f32 {
+    number as f32 / 100.0
+}
+
+/// A line without words has no gap in front of it
+const fn gap_after(has_words: bool, gap: f32) -> f32 {
+    if has_words { gap } else { 0.0 }
+}
+
+/// Draws the dashes of a line, closer together or farther apart than the look says, so that the
+/// last one ends the line
+fn dashes(canvas: &mut Canvas, look: LineLook, from: f32, to: f32, middle: f32, space: f32) {
+    let period = hundredths(look.period) * space;
+    let fraction = look.fraction as f32 / 100.0;
+    let length = to - from;
+    if period <= 0.0 || length <= 0.0 || length < fraction * period {
+        return;
+    }
+    let count = (length / period - fraction).round().max(0.0);
+    if count + fraction <= 0.0 {
+        return;
+    }
+    let step = length / (count + fraction);
+    // One without any length is a dot
+    let dash = (fraction * step).max(THICKNESS * space);
+    for index in 0..=count as usize {
+        let x = from + index as f32 * step;
+        canvas.line(x, x + dash, middle, THICKNESS * space);
     }
 }

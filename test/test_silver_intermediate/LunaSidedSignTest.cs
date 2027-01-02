@@ -36,7 +36,7 @@ public class LunaSidedSignTest : LunaTranslatorTest
     // In this one the - - is a sign already, and the 4 another note
     [TestCase("c''4- -4", "a - must be right in front of words or a sign")]
     [TestCase(@"\grace { c''16^[ d''] } c''4", "a grace note cannot have a ^[")]
-    [TestCase(@"c''4_\sustainOn", "a _ must be right in front of words or a sign")]
+    [TestCase(@"c''4_\arpeggio", "a _ must be right in front of words or a sign")]
     [TestCase(@"\retrograde { c''4^~ c'' }", "a ^~ cannot be turned around")]
     [TestCase(@"\retrograde { c''8_[ d''] }", "a _[ cannot be turned around")]
     public void SignsWithoutThatSide(string music, string expected)

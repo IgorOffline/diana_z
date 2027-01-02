@@ -15,6 +15,9 @@ final class StaffSetup {
 
   int index = 0;
 
+  /** How many steps smaller its notes and lines are, see StaffSize.java: -4, or 0 as usual */
+  int size = 0;
+
   /** Whether it is a \new DrumStaff or \drums, which has only drums and the clef for them */
   boolean isForDrums = false;
 
@@ -51,7 +54,9 @@ final class StaffSetup {
 
   boolean isInPiano = false;
 
-  /** Whether all staves of the score are in that piano */
+  /** The accidental style of that piano, as in PianoStaff << \accidentalStyle piano ... >> */
+  Optional<String> pianoStyle = Optional.empty();
+
   boolean isInOnlyPiano = false;
 
   /** The places of all staves that have a name; none in a music block */

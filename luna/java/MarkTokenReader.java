@@ -42,7 +42,15 @@ final class MarkTokenReader {
       if (Tree.has(mark.slurSign())) {
         SlurToken slur = MarkReader.slur(mark.slurSign(), -1);
         SlurPoint point = slur.point;
-        if (marks.slur(point.isStart, point.isPhrase, point.label).isPresent()) {
+        Optional<SlurToken> same = marks.slur(point.isStart, point.isPhrase, point.label);
+        if (same.isPresent() && point.isStart && isOneSlur(same.get().point, point)) {
+          // The second ( of a (( does nothing, but it may say on which side the slur is
+          if (point.isAbove.isPresent()) {
+            marks.slurs.set(marks.slurs.indexOf(same.get()), slur);
+          }
+          continue;
+        }
+        if (same.isPresent()) {
           throw CompileError.at(
               slur.token,
               "a " + owner + " has at most one " + slur.text() + MarkReader.labelHint(slur));
@@ -78,6 +86,13 @@ final class MarkTokenReader {
       }
     }
     return marks;
+  }
+
+  /** Two slurs from one note are only different ones when they are on both sides of it */
+  private static boolean isOneSlur(SlurPoint one, SlurPoint other) {
+    return !one.isAbove.isPresent()
+        || !other.isAbove.isPresent()
+        || one.isAbove.equals(other.isAbove);
   }
 
   /** The sign of this kind that the group has already, which there may be only one of */
@@ -176,7 +191,6 @@ final class MarkTokenReader {
     }
   }
 
-  /** Puts the sign into its place in the group */
   private static void add(MarkTokenGroup marks, LunaParser.MarkContext mark, Token token) {
     switch (token.getType()) {
       case LunaLexer.TIE:
@@ -208,7 +222,7 @@ final class MarkTokenReader {
         return;
       case LunaLexer.LINE_START:
         marks.words.start = Optional.of(token);
-        marks.wordsWithLine = Optional.of(MarkReader.wordsBefore(mark, token));
+        marks.wordsWithLine = MarkReader.wordsBefore(mark);
         return;
       case LunaLexer.LINE_END:
         marks.words.end = Optional.of(token);
@@ -340,6 +354,7 @@ final class MarkTokenReader {
     for (LunaParser.MarkContext mark : marks) {
       Token sign = MarkReader.sign(mark);
       boolean isOther = isJumpSign(sign) || Tree.has(mark.PLACED_REST());
+      isOther |= Tree.has(mark.slurSign());
       if (!isForRests(sign) && !isOther && !(isDrawn && isForPlayer(sign))) {
         throw CompileError.at(mark, "a rest cannot have a " + mark.getText() + ", only a note can");
       }

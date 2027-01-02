@@ -28,6 +28,12 @@ public class LunaBeamTest : LunaTranslatorTest
     [TestCase(
         @"\set Timing.beatBase = #1/8 \set Timing.beatStructure = 3,1 c8 r2.. \time 4/4 d8",
         "C3 Eighth beamed by 3, 1 of Eighth, - Half.., D3 Eighth in 4/4")]
+    // Without a beatStructure they are as many as usual; a \time ends both for all staves, but not
+    // the length for a voice
+    [TestCase(@"\set beatBase = #1/8 c8 d4", "C3 Eighth of Eighth, D3 Quarter")]
+    [TestCase(
+        @"\set beatBase = #1/8 \set Timing.beatStructure = 3,1 c1 \time 4/4 c8",
+        "C3 Whole, C3 Eighth of Eighth in 4/4")]
     // A \time ends the beats for all staves, but no others
     [TestCase(
         @"\set Timing.beatStructure = 3,1 \set Timing.subdivideBeams = ##t c8 r2.. \time 4/4 d8",
@@ -80,10 +86,6 @@ public class LunaBeamTest : LunaTranslatorTest
     private const string BeatLength =
         @"write how long the beats of the beatStructure are, as in \set Timing.beatBase = #1/8";
 
-    private const string NoStructure = "a beatBase needs a beatStructure, which says how many of"
-        + @" these beats each beam goes over, as in \set Timing.beatStructure = 3,3,2; a \time ends"
-        + " the one for all staves";
-
     [TestCase(@"\set beatStructure = 4 c8", "1:32: " + Beats)]
     [TestCase(@"\set beatStructure 3,1 c8", "1:30: " + Beats)]
     [TestCase(@"\set beatStructure = 3,65 c8", "1:34: a beam goes over 1 to 64 beats, not 65")]
@@ -93,10 +95,6 @@ public class LunaBeamTest : LunaTranslatorTest
     [TestCase(
         @"\set beatBase = #3/8 c8",
         "1:27: a beat is as long as a note without dots, such as #1/4, #1/8 or #1/16, not #3/8")]
-    [TestCase(@"\set beatBase = #1/8 c8", "1:27: " + NoStructure)]
-    [TestCase(
-        @"\set beatBase = #1/8 \set Timing.beatStructure = 3,1 c1 \time 4/4 c8",
-        "1:27: " + NoStructure)]
     [TestCase(
         @"\set beatLength = \musicLength 8 c8",
         @"1:11: this has another name now: write \set Timing.beatBase = #1/8, and a \set"

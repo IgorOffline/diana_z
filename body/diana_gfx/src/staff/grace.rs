@@ -5,6 +5,7 @@ mod column;
 mod note;
 
 use super::ink::Ink;
+use super::loudness_sign::LoudnessSign;
 use diana_music::{BeamGroup, BeamPlace, Event, HeadSide, Length, Pitch, Side, Technique};
 
 use super::System;
@@ -114,7 +115,7 @@ fn make_front_room(lines: LineGroup, voices: &mut [Option<GraceLayout>], column:
         fronts.push(Front {
             heads: &note.heads,
             event: &note.event,
-            arpeggio: ArpeggioPlace::of(&note.event, &note.heads, SCALE),
+            arpeggio: ArpeggioPlace::of(&note.event, &note.heads, lines.small_scale()),
         });
     }
     join_arpeggios(&mut fronts);
@@ -129,7 +130,7 @@ fn make_front_room(lines: LineGroup, voices: &mut [Option<GraceLayout>], column:
         let mut front = schleifer_room(&note.event);
         if let Some(place) = arpeggio {
             // In spaces as small as these notes
-            front += place.room() / SCALE;
+            front += place.room() / lines.small_scale();
         }
         note.room = note.reach.max(note.marks_reach);
         if front > 0.0 {
@@ -139,18 +140,25 @@ fn make_front_room(lines: LineGroup, voices: &mut [Option<GraceLayout>], column:
     }
 }
 
+impl LineGroup {
+    /// How large grace notes are on this staff
+    fn small_scale(&self) -> f32 {
+        SCALE * self.scale
+    }
+}
+
 impl GraceLayout {
     /// The dynamics and words of these notes, which belong to an event at `x`
-    pub(super) fn small_signs(&self, x: f32) -> Vec<SmallSign> {
+    pub(super) fn small_signs(&self, lines: LineGroup, x: f32) -> Vec<SmallSign> {
         let mut signs: Vec<SmallSign> = Vec::new();
         for note in &self.notes {
             let left = x + note.x;
             signs.push(SmallSign {
-                scale: 1.0,
+                scale: lines.scale,
                 left,
-                center: left + SCALE * note.head_width / 2.0,
-                right: left + SCALE * note.head_width,
-                dynamic: note.event.dynamic(),
+                center: left + lines.small_scale() * note.head_width / 2.0,
+                right: left + lines.small_scale() * note.head_width,
+                dynamic: LoudnessSign::of(&note.event),
                 dynamic_side: note.event.side(diana_music::Sign::Dynamic),
                 dynamic_start: note.event.dynamic_start(),
                 dynamic_alignment: 0,
@@ -168,7 +176,6 @@ impl GraceLayout {
     }
 }
 
-/// The room that grace notes take once they are drawn
 pub(super) struct GraceRoom {
     pub(super) around: ChangeBox,
     pub(super) notes: Vec<SmallNote>,
@@ -264,7 +271,7 @@ impl Engraver {
                     GracePlace::AtEnd => None,
                 };
                 let next = events[index].get(note + 1).or(main);
-                let small_head = SCALE * head_width;
+                let small_head = lines.small_scale() * head_width;
                 let mut line_end = self.small_hairpin_end(lines, event, small_head, next)?;
                 if event.has_room_for_words() {
                     for words in [event.texts_over(), event.texts_under()] {
@@ -278,7 +285,7 @@ impl Engraver {
                 if event.has_tie() && (is_chord(event) || next.is_some_and(is_chord)) {
                     let mut right = 0.0_f32;
                     for head in &heads {
-                        right = right.max(SCALE * (head.x + head_width));
+                        right = right.max(lines.small_scale() * (head.x + head_width));
                     }
                     line_end = line_end.max(right + TIE_ROOM * lines.space);
                 }
@@ -317,16 +324,16 @@ impl Engraver {
         at: Spot,
     ) -> Option<Option<(f32, f32)>> {
         let mut front = Spot {
-            x: at.x - SCALE * (note.reach + note.front_gap),
+            x: at.x - lines.small_scale() * (note.reach + note.front_gap),
             staff: at.staff,
         };
         let low = lines.y(at.staff, note.heads[0].position);
         let mut reach: Option<(f32, f32)> = None;
         if note.event.techniques().contains(&Technique::Schleifer) {
             let heads = schleifer_heads(&note.event, &note.heads);
-            let (left, top) = self.schleifer(canvas, lines, heads, front, SCALE)?;
+            let (left, top) = self.schleifer(canvas, lines, heads, front, lines.small_scale())?;
             front.x = left;
-            reach = Some((low - SCALE * lines.space, top));
+            reach = Some((low - lines.small_scale() * lines.space, top));
         }
         if let Some(place) = note.arpeggio
             && place.is_drawn
@@ -390,7 +397,7 @@ impl Engraver {
             for (grace, note) in graces.voices.iter().zip(&column.notes) {
                 if let (Some(grace), Some(note)) = (grace, *note) {
                     width = width.max(self.grace_width(lines, grace, note)?);
-                    room = room.max(SCALE * grace.notes[note].room);
+                    room = room.max(lines.small_scale() * grace.notes[note].room);
                 }
             }
             for (index, &place) in places.iter().enumerate() {
@@ -442,33 +449,38 @@ impl Engraver {
     /// From the left of the head of a grace note to where the next one may start
     fn grace_width(&self, lines: LineGroup, grace: &GraceLayout, index: usize) -> Option<f32> {
         let note = &grace.notes[index];
-        let right = SCALE * heads_right(note);
+        let right = lines.small_scale() * heads_right(note);
         let mut width = right + AFTER_HEAD * lines.space;
         if let Some(flag) = smufl::flag(note.length.duration, grace.stem_up)
             && !grace.is_beamed(index)
         {
             let head = note.head_width;
             let stem = if grace.stem_up { head } else { 0.0 };
-            let end = SCALE * (stem + self.width(flag)?);
+            let end = lines.small_scale() * (stem + self.width(flag)?);
             width = width.max(end + AFTER_FLAG * lines.space);
         }
         if note.length.dots > 0 {
             let dots = DOT_GAP + DOT_ADVANCE * f32::from(note.length.dots);
-            width = width.max(right + (SCALE * dots + AFTER_FLAG) * lines.space);
+            width = width.max(right + (lines.small_scale() * dots + AFTER_FLAG) * lines.space);
         }
         if let Some(glyph) = smufl::tremolo(note.event.tremolo_lines()) {
             let stem = if grace.stem_up { note.head_width } else { 0.0 };
-            let end = SCALE * (stem + self.width(glyph)? / 2.0);
+            let end = lines.small_scale() * (stem + self.width(glyph)? / 2.0);
             width = width.max(end + AFTER_FLAG * lines.space);
         }
         for pair in self.grace_parentheses(lines, note)? {
-            width = width.max(SCALE * pair.end + AFTER_HEAD * lines.space);
+            width = width.max(lines.small_scale() * pair.end + AFTER_HEAD * lines.space);
         }
-        width = width.max(right + SCALE * note.marks_reach + AFTER_FLAG * lines.space);
+        width =
+            width.max(right + lines.small_scale() * note.marks_reach + AFTER_FLAG * lines.space);
         if note.event.slides() {
             width = width.max(self.slide_start(lines, grace, index)? + SLIDE_ROOM * lines.space);
         }
-        Some(width.max(SCALE * note.after.end).max(note.line_end))
+        Some(
+            width
+                .max(lines.small_scale() * note.after.end)
+                .max(note.line_end),
+        )
     }
 
     /// How far after the left of its head a slide of the grace note at `index` may start: after its
@@ -482,7 +494,7 @@ impl Engraver {
         {
             end = end.max(note.head_width + self.width(flag)?);
         }
-        Some(SCALE * end)
+        Some(lines.small_scale() * end)
     }
 
     /// Draws the grace notes of the event at `at`, if it has any, with the slide that comes to
@@ -564,7 +576,7 @@ impl Engraver {
         for (note, small_note) in grace.notes.iter().zip(&mut room.notes) {
             let own = &mut small_note.room;
             let marks = (&note.event, grace.stem_up, &note.outside[..]);
-            self.small_marks(canvas, lines, at.staff, own, marks, SCALE)?;
+            self.small_marks(canvas, lines, at.staff, own, marks, lines.small_scale())?;
             room.around.include(own.low);
             room.around.include(own.high);
         }

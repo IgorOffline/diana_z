@@ -328,7 +328,6 @@ public final class Music {
     /** The MarkLine for where it is between two lines; empty when it is on the second one */
     Optional<String> line = Optional.empty();
 
-    /** Whether it is under all staves, and not over them */
     boolean isUnder;
 
     /** The \set that says how its number is written; empty when it is a letter as usual */
@@ -452,6 +451,15 @@ public final class Music {
     /** How far the two ends of its beam are over the middle line, such as 200, 150 */
     Optional<String> beamPlace = Optional.empty();
 
+    /** How far beams that do not touch its stem are from it, in hundredths; empty when as usual */
+    Optional<Long> beamGap = Optional.empty();
+
+    /** How many beams do not touch its stem though they would */
+    int beamGapCount = 0;
+
+    /** How far the number of a tuplet from here is over the middle line, in hundredths */
+    Optional<Long> tupletNumberPlace = Optional.empty();
+
     /** How much earlier the line of its trill ends, in hundredths of a space */
     long trillPadding = 0;
 
@@ -482,6 +490,12 @@ public final class Music {
     /** How its \sustainOn or \sustainOff is written; empty for a Ped. and a star */
     Optional<String> pedalStyle = Optional.empty();
 
+    /** Which point of its Ped. or star is where it starts, as in dynamicAlignment */
+    Optional<Long> sustainAlignment = Optional.empty();
+
+    /** The same for its una corda or tre corde */
+    Optional<Long> softAlignment = Optional.empty();
+
     /** Whether its trill, fermata and bow stroke are nearer to it than its other signs */
     boolean hasScriptsFirst = false;
 
@@ -493,6 +507,12 @@ public final class Music {
     /** In hundredths of the usual length */
     long stemLength = USUAL_STEM;
 
+    /** How long its stem is at one beam, at two and so on, in hundredths of a staff space */
+    List<Long> beamStems = new ArrayList<Long>();
+
+    /** How far it stands to the side of the other voices, in hundredths of a head's width */
+    Optional<Long> forcedShift = Optional.empty();
+
     /** The line or space right under an R, counted from the middle; empty for the usual one */
     Optional<Integer> restPlace = Optional.empty();
 
@@ -501,6 +521,9 @@ public final class Music {
 
     /** The LineStyle of the line after words such as rit. that start here */
     String wordsLineStyle = "Dashed";
+
+    /** What else about those words and their line is not as usual */
+    TextLine textLine = new TextLine();
 
     /** The same after a word such as cresc. */
     String hairpinLineStyle = "Dashed";
@@ -754,7 +777,6 @@ public final class Music {
 
     private final int ticks;
 
-    /** An R as it is written, for one bar or several */
     BarRest(int ticks, boolean isCompressed, MarkGroup marks) {
       this(ticks, Optional.empty(), isCompressed, false, marks, new ChangeGroup());
     }

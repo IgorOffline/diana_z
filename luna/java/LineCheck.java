@@ -18,10 +18,10 @@ final class LineCheck {
   static final String MELISMA = ", like d4\\melisma e f\\melismaEnd";
 
   /**
-   * A tied note must be followed by a note of the same pitch; only what is between events, such as
-   * a bar check, may sit in between. After a chord one pitch that both have is enough, and only
-   * what both have is held on; but a ~ inside the chord, as in <c~ e>4, needs its own pitch. Drums
-   * go by their order instead, as DrumReader.checkTies says
+   * A tie goes to a note of the same pitch right after it; only what is between events, such as a
+   * bar check, may sit in between. After a chord one pitch that both have is enough, and only what
+   * both have is held on; but a ~ inside the chord, as in <c~ e>4, needs its own pitch. One that
+   * goes to no such note is left out. Drums go by their order too, as DrumReader.checkTies says
    */
   static void checkTies(List<Item> items) {
     for (int i = 0; i < items.size(); i++) {
@@ -36,9 +36,11 @@ final class LineCheck {
       if (item.marks.openTieAfter.isPresent()) {
         throw tiedAlready(item.marks.openTieAfter.get(), "to", "to the next one");
       }
-      Item after = noteAfter(items, i, tie);
+      Optional<Item> after = noteAfter(items, i, tie);
       checkTies(item, after);
-      checkOpenTies(item, after);
+      if (item.marks.anyTie().isPresent()) {
+        checkOpenTies(item, after.get());
+      }
     }
   }
 
@@ -89,10 +91,10 @@ final class LineCheck {
       }
       Token tie = notes.get(i).marks.anyTie().get();
       if (i + 1 < notes.size()) {
-        checkTies(notes.get(i), notes.get(i + 1));
+        checkTies(notes.get(i), Optional.of(notes.get(i + 1)));
         continue;
       }
-      Item after = noteAfter(items, index, tie);
+      Optional<Item> after = noteAfter(items, index, tie);
       for (Item between : items.subList(index + 1, nextEvent(items, index))) {
         if (between.grace.isPresent()) {
           throw CompileError.at(
@@ -103,50 +105,41 @@ final class LineCheck {
     }
   }
 
-  /** The note or rest that this ~ of the item at this index goes to */
-  private static Item noteAfter(List<Item> items, int index, Token tie) {
+  /** The note or rest that this ~ of the item at this index goes to; empty at the end */
+  private static Optional<Item> noteAfter(List<Item> items, int index, Token tie) {
     int next = nextEvent(items, index);
     if (next == items.size()) {
-      throw CompileError.at(tie, "this ~ ties to nothing: a note of the same pitch must follow");
+      return Optional.empty();
     }
     checkNoVoicesEdge(items.subList(index, next), tie);
-    return items.get(next);
+    return Optional.of(items.get(next));
   }
 
-  /** The ~ after this item, and each one inside it, going to `after` */
-  static void checkTies(Item item, Item after) {
-    if (item.marks.tie.isPresent()) {
-      checkTie(item.marks.tie.get(), item.pitches(), after);
+  /** The ~ after this item, and each one inside it, going to `after`, if anything */
+  private static void checkTies(Item item, Optional<Item> after) {
+    List<Pitch> pitches = after.isPresent() ? after.get().pitches() : new ArrayList<Pitch>();
+    MarkGroup marks = item.event.get().marks;
+    if (item.marks.tie.isPresent() && !SpanCheck.haveOneTogether(item.pitches(), pitches)) {
+      item.marks.tie = Optional.empty();
+      marks.isTied = false;
+      marks.hasLostTie = true;
     }
-    List<Integer> tied = item.event.get().marks.tiedNotes;
-    for (int i = 0; i < tied.size(); i++) {
-      List<Pitch> one = new ArrayList<Pitch>();
-      one.add(item.pitches().get(tied.get(i)));
-      checkTie(item.marks.noteTies.get(i), one, after);
+    for (int i = marks.tiedNotes.size() - 1; i >= 0; i--) {
+      if (!SpanCheck.isIn(pitches, item.pitches().get(marks.tiedNotes.get(i)))) {
+        item.marks.noteTies.remove(i);
+        marks.tiedNotes.remove(i);
+        marks.hasLostTie = true;
+      }
+    }
+    if (!item.marks.anyTie().isPresent()) {
+      MarkReader.removeSide(marks.sides, "Tie");
+      return;
+    }
+    if (after.get().marks.openTieBefore.isPresent() && !after.get().marks.isUnfolded) {
+      throw tiedAlready(after.get().marks.openTieBefore.get(), "from", "to the one before");
     }
     if (DrumReader.areDrums(item.pitches())) {
-      DrumReader.checkTies(item, after);
-    }
-  }
-
-  /** A ~ that holds these pitches on into `after`, which must have one of them at least */
-  private static void checkTie(Token tie, List<Pitch> pitches, Item after) {
-    if (after.pitches().isEmpty()) {
-      throw CompileError.at(tie, "this ~ ties to a rest: a note of the same pitch must follow");
-    }
-    if (!SpanCheck.haveOneTogether(pitches, after.pitches())) {
-      throw CompileError.at(
-          tie,
-          "this ~ ties "
-              + SpanCheck.show(pitches)
-              + " to "
-              + SpanCheck.show(after.pitches())
-              + ": a tie needs the same "
-              + (DrumReader.areDrums(pitches) ? "drum" : "pitch")
-              + " on both sides");
-    }
-    if (after.marks.openTieBefore.isPresent() && !after.marks.isUnfolded) {
-      throw tiedAlready(after.marks.openTieBefore.get(), "from", "to the one before");
+      DrumReader.checkTies(item, after.get());
     }
   }
 
@@ -239,6 +232,7 @@ final class LineCheck {
   static void checkSlurs(List<Item> items) {
     for (int label : slurLabels(items, false)) {
       checkSlurs(items, label);
+      SilentSlur.move(items, false, label);
     }
   }
 

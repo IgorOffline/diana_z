@@ -2,6 +2,7 @@
 
 use super::dynamic::before_middle;
 use super::ink::Ink;
+use super::loudness_sign::LoudnessSign;
 use diana_music::{Event, Later, Omission, Sign};
 
 use super::event_box::SmallSign;
@@ -14,7 +15,6 @@ use crate::{Engraver, smufl};
 
 /// The marks of one voice at a column, and the room that they need there
 pub(super) struct LaterLayout {
-    /// The place of the voice in its part
     pub(super) voice: usize,
     marks: Event,
     /// The width of a quarter note head: they are centered under one
@@ -35,7 +35,7 @@ pub(super) struct LaterLayout {
 impl LaterLayout {
     /// Whether it has more than syllables
     pub(super) fn has_dynamic(&self) -> bool {
-        self.marks.dynamic().is_some()
+        self.marks.has_dynamic()
             || HairpinStyle::of(&self.marks).is_some()
             || self.marks.ends_hairpin()
     }
@@ -53,7 +53,7 @@ impl LaterLayout {
             left: x,
             center: x + self.head / 2.0,
             right,
-            dynamic: self.marks.dynamic(),
+            dynamic: LoudnessSign::of(&self.marks),
             dynamic_start: self.marks.dynamic_start(),
             dynamic_alignment: self.marks.dynamic_alignment(),
             dynamic_side: self.marks.side(Sign::Dynamic),
@@ -112,16 +112,17 @@ impl Engraver {
                 layout.syllables = syllables.reaches;
             }
             let mut dynamic_end = 0.0;
-            if let Some(dynamic) = later.marks.dynamic() {
-                let bounds = self.dynamic_bounds(dynamic)?;
-                let width = scale * (bounds.x_max - bounds.x_min);
+            if let Some(sign) = LoudnessSign::of(&later.marks) {
+                let width = self.loudness_box(lines.space, &sign, scale)?.right;
                 let start = head / 2.0 - before_middle(width, later.marks.dynamic_alignment());
-                layout.room = layout.room.max(-start);
                 dynamic_end = start + width;
-                layout.marks_end = layout.marks_end.max(dynamic_end);
+                if sign.has_room() {
+                    layout.room = layout.room.max(-start);
+                    layout.marks_end = layout.marks_end.max(dynamic_end);
+                }
             }
             if let Some(hairpin) = HairpinStyle::of(&later.marks) {
-                let is_after_letters = later.marks.dynamic().is_some();
+                let is_after_letters = later.marks.has_dynamic();
                 let length = self.hairpin_room(lines, &hairpin, scale, is_after_letters)?;
                 layout.hairpin_end = Some(dynamic_end + length);
             }

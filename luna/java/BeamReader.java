@@ -146,7 +146,6 @@ final class BeamReader {
       // How a beam that is set by hand is divided is up to what it starts at, which may be a rest
       if ((event instanceof Note || event.marks.startsBeam) && SpanCheck.isShort(event)) {
         event.beamRule = event.beamRule.within(around);
-        checkHasBeats(event.beamRule);
       } else {
         event.beamRule = new BeamRule();
       }
@@ -201,17 +200,6 @@ final class BeamReader {
       rule.isDivided = Optional.of(ctx.ON_OR_OFF().getText().equals("##t"));
     } else {
       rule.isOnlyByBeat = Optional.of(true);
-    }
-  }
-
-  /** Without a beatStructure of its own a beatBase would make groups that nobody expects */
-  private static void checkHasBeats(BeamRule rule) {
-    if (rule.beatBase.isPresent() && !rule.beats.isPresent()) {
-      throw CompileError.at(
-          rule.beatBase.get(),
-          "a beatBase needs a beatStructure, which says how many of these beats each beam goes"
-              + " over, as in \\set Timing.beatStructure = 3,3,2; a \\time ends the one for all"
-              + " staves");
     }
   }
 

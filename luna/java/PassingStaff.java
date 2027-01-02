@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import luna.Marking.MarkGroup;
 import luna.Music.Skip;
 import luna.Timing.Length;
@@ -17,10 +18,15 @@ final class PassingStaff {
   /** The name in \with { alignAboveContext = "melody" } */
   private static final String ABOVE = "alignAboveContext";
 
-  private static final String ONLY_ABOVE =
+  /** In firstClef = ##f, which leaves out the clef that it starts with inside a line */
+  private static final String FIRST_CLEF = "firstClef";
+
+  private static final String ONLY_THESE =
       "a staff in the middle of the music has only "
           + ABOVE
-          + " and \\omit or \\hide in its \\with";
+          + ", "
+          + FIRST_CLEF
+          + ", fontSize, \\override StaffSymbol.staff-space and \\omit or \\hide in its \\with";
 
   final LunaParser.StaffContext ctx;
 
@@ -88,9 +94,17 @@ final class PassingStaff {
     if (!Tree.has(ctx.with())) {
       return;
     }
+    HeaderReader.checkOnce(ctx.with().field(), "\\with");
     for (LunaParser.FieldContext field : ctx.with().field()) {
-      if (!field.name.getText().equals(ABOVE)) {
-        throw CompileError.at(field, ONLY_ABOVE);
+      if (StaffSize.isField(field)) {
+        continue;
+      }
+      if (isNamed(field, FIRST_CLEF)) {
+        hasFirstClef(field);
+        continue;
+      }
+      if (!isNamed(field, ABOVE)) {
+        throw CompileError.at(field, ONLY_THESE);
       }
       if (!Tree.has(field.value)) {
         throw CompileError.at(
@@ -99,12 +113,41 @@ final class PassingStaff {
     }
   }
 
+  private static boolean isNamed(LunaParser.FieldContext field, String name) {
+    return !Tree.has(field.FIELD_OVERRIDE()) && field.name.getText().equals(name);
+  }
+
+  private static Optional<LunaParser.FieldContext> find(LunaParser.StaffContext ctx, String name) {
+    if (Tree.has(ctx.with())) {
+      for (LunaParser.FieldContext field : ctx.with().field()) {
+        if (isNamed(field, name)) {
+          return Optional.of(field);
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static boolean hasFirstClef(LunaParser.FieldContext field) {
+    String value = Tree.has(field.code) ? field.code.getText() : "";
+    if (!value.matches("##?[tf]")) {
+      throw CompileError.at(field, FIRST_CLEF + " is ##t or ##f, as in " + FIRST_CLEF + " = ##f");
+    }
+    return value.endsWith("t");
+  }
+
+  static boolean hasFirstClef(LunaParser.StaffContext ctx) {
+    Optional<LunaParser.FieldContext> field = find(ctx, FIRST_CLEF);
+    return !field.isPresent() || hasFirstClef(field.get());
+  }
+
   /** Whether it is over the staff that it starts in, and not under all staves */
   static boolean isAbove(LunaParser.StaffContext ctx, LunaParser.StaffContext around) {
-    if (!Tree.has(ctx.with()) || ctx.with().field().isEmpty()) {
+    Optional<LunaParser.FieldContext> found = find(ctx, ABOVE);
+    if (!found.isPresent()) {
       return false;
     }
-    LunaParser.FieldContext field = ctx.with().field(0);
+    LunaParser.FieldContext field = found.get();
     if (!Tree.has(around.name) || !around.name.getText().equals(field.value.getText())) {
       throw CompileError.at(
           field.value,
@@ -115,7 +158,10 @@ final class PassingStaff {
     return true;
   }
 
-  /** These << >> are right in the music of a staff, or in a \relative or \fixed there */
+  /**
+   * These << >> are in the music of a staff, or in one of its voices, and not in anything that
+   * would play them another time by itself; a \repeat volta only has its signs
+   */
   static void checkPlace(LunaParser.VoicesContext ctx) {
     ParserRuleContext around = ctx.getParent();
     while (around instanceof LunaParser.EventContext
@@ -123,7 +169,11 @@ final class PassingStaff {
         || around instanceof LunaParser.BodyContext
         || around instanceof LunaParser.WrappedContext
         || around instanceof LunaParser.RelativeContext
-        || around instanceof LunaParser.FixedContext) {
+        || around instanceof LunaParser.FixedContext
+        || around instanceof LunaParser.VoiceContext
+        || around instanceof LunaParser.VoicesContext
+        || around instanceof LunaParser.VoicePartContext
+        || isVolta(around)) {
       around = around.getParent();
     }
     if (around instanceof LunaParser.StaffContext && !isOne((LunaParser.StaffContext) around)) {
@@ -131,15 +181,28 @@ final class PassingStaff {
     }
     throw CompileError.at(
         ctx.staff(0),
-        "a staff can only start right in the music of a \\new Staff of the score, or in a"
-            + " \\relative or \\fixed there, but not inside of anything else, such as a \\repeat or"
-            + " a music block");
+        "a staff can only start in the music of a \\new Staff of the score, or in a \\relative,"
+            + " \\fixed, \\repeat volta or voice there, but not inside of anything else, such as a"
+            + " \\repeat unfold or a music block");
+  }
+
+  private static boolean isVolta(ParserRuleContext ctx) {
+    return ctx instanceof LunaParser.RepeatContext
+        && ((LunaParser.RepeatContext) ctx).kind.getType() == LunaLexer.VOLTA;
   }
 
   /** Adds those among the items of a staff, each with silence up to where it starts */
   static void addAll(List<Item> items, Map<LunaParser.StaffContext, PassingStaff> all) {
-    int position = 0;
+    addAll(items, 0, all);
+  }
+
+  /** The same in one voice, or a part of it, which starts at this position */
+  private static void addAll(
+      List<Item> items, int position, Map<LunaParser.StaffContext, PassingStaff> all) {
     for (Item item : items) {
+      for (List<Item> voice : item.otherVoices) {
+        addAll(voice, position, all);
+      }
       if (item.passingStaff.isPresent()) {
         PassingStaff staff = item.passingStaff.get();
         List<Item> whole = silence(position);

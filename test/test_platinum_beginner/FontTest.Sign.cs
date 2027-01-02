@@ -310,6 +310,7 @@ public partial class FontTest
                 pickup: None,
                 verses_over: 0,
                 starts_at: None,
+                size: 0,
                 events: events.to_vec(),
             };
             Score {
@@ -319,6 +320,8 @@ public partial class FontTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                staff_distances: Vec::new(),
+                lyrics_places: Vec::new(),
                 spacing: NoteSpacing::USUAL,
             }
         }

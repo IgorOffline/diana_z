@@ -81,6 +81,25 @@ public class EmptyStaffDrawingTest : DrawingTest
             Is.EqualTo(expected));
     }
 
+    private const string Keep = @"\set Staff.keepAliveInterfaces = #'(rhythmic-grob-interface";
+
+    // From there on rests keep the staff, in whichever voice that is written
+    [TestCase(Keep + ") r1", "G C F G C F")]
+    [TestCase(Keep + ") R1", "G C F G F")]
+    [TestCase(Keep + " multi-measure-rest-interface) R1", "G C F G C F")]
+    [TestCase(Keep + " multi-measure-rest-interface) s1", "G C F G F")]
+    [TestCase(Keep + @") \unset Staff.keepAliveInterfaces r1", "G C F G F")]
+    [TestCase(@"<< r1 \\ { " + Keep + ") s1 } >>", "G C F G C F")]
+    public void RestsMayKeepAStaff(string second, string expected)
+    {
+        Assert.That(
+            DrawScore(
+                new ClefsReader(),
+                @"\new Staff { c'1 \break c' } \new Staff " + LeavesOut
+                    + @"{ \clef alto c'1 \break " + second + @" } \new Staff { \clef bass c1 c }"),
+            Is.EqualTo(expected));
+    }
+
     // Those of a piano go together, and those of a grand staff one by one
     [TestCase("PianoStaff", "c1", "G C F G C F")]
     [TestCase("PianoStaff", "R1", "G C F G")]

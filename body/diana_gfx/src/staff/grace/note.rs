@@ -8,7 +8,8 @@ use crate::staff::System;
 use crate::staff::arpeggio::schleifer_room;
 use crate::staff::articulation::{ArticulationRow, HEAD_EDGE, articulations_on, is_small};
 use crate::staff::beam::{
-    BeamCutPair, BeamedNote, STEM_THICKNESS, beam_group, draw_stem, extra_stem, own_stem_length,
+    BeamCutPair, BeamSize, BeamedNote, STEM_THICKNESS, beam_group, draw_stem, extra_stem,
+    own_stem_length,
 };
 use crate::staff::canvas::{Canvas, Curve};
 use crate::staff::event_box::{ChangeBox, SlurHeads, SmallNote};
@@ -24,8 +25,8 @@ use crate::staff::tie::{SmallTieNote, TieStart, small_ties};
 use crate::{Engraver, smufl};
 
 use super::{
-    GraceLayout, GraceNote, GraceRoom, MAX_SLUR_SLANT, SCALE, SLASH_FROM_END, SLUR_CLEARANCE,
-    SLUR_HEIGHT, SLUR_HEIGHT_PER_SPACE,
+    GraceLayout, GraceNote, GraceRoom, MAX_SLUR_SLANT, SLASH_FROM_END, SLUR_CLEARANCE, SLUR_HEIGHT,
+    SLUR_HEIGHT_PER_SPACE,
 };
 
 impl Engraver {
@@ -42,7 +43,7 @@ impl Engraver {
     ) -> Option<GraceRoom> {
         let lines = system.lines_of(staff);
         let mut ties: Vec<TieStart> = Vec::new();
-        let small = SCALE * lines.space;
+        let small = lines.small_scale() * lines.space;
         let mut around = ChangeBox {
             left: at.x - grace.room,
             right: at.x + grace.notes[grace.notes.len() - 1].x + small,
@@ -56,16 +57,18 @@ impl Engraver {
             let spot = Spot { x, staff: at.staff };
             let is_hidden = note.event.is_hidden();
             self.grace_heads(canvas, lines, note, grace.stem_up, spot)?;
-            self.draw_beside(canvas, lines, &note.after, spot, SCALE)?;
-            if let Some((_, high)) = self.draw_beside(canvas, lines, &note.before, spot, SCALE)? {
+            self.draw_beside(canvas, lines, &note.after, spot, lines.small_scale())?;
+            if let Some((_, high)) =
+                self.draw_beside(canvas, lines, &note.before, spot, lines.small_scale())?
+            {
                 around.include(high);
             }
             if let Some((low, high)) = self.grace_front(canvas, lines, note, spot)? {
                 around.include(low);
                 around.include(high);
             }
-            around.right = around.right.max(x + SCALE * note.after.end);
-            let marks_right = SCALE * (heads_right(note) + note.marks_reach);
+            around.right = around.right.max(x + lines.small_scale() * note.after.end);
+            let marks_right = lines.small_scale() * (heads_right(note) + note.marks_reach);
             around.right = around.right.max(x + marks_right);
             let tied = SmallTieNote {
                 event: &note.event,
@@ -74,14 +77,14 @@ impl Engraver {
                 x,
                 lines,
                 staff: at.staff,
-                head: SCALE * note.head_width,
-                right: SCALE * dots_right(lines, note),
+                head: lines.small_scale() * note.head_width,
+                right: lines.small_scale() * dots_right(lines, note),
             };
             small_ties(canvas, system, &tied, &mut ties);
             let has_front = note.event.arpeggio().is_some() || schleifer_room(&note.event) > 0.0;
             let front = if has_front { note.room } else { note.reach };
             let slide_end = SlideEnd {
-                x: x - SCALE * front,
+                x: x - lines.small_scale() * front,
                 heads: heights(lines, &note.event, &note.heads),
                 rising: note.event.rising_slides().to_vec(),
                 staff: at.staff,
@@ -108,7 +111,7 @@ impl Engraver {
             let half = half_head(note.heads[0].shape) * small;
             let mut room = ChangeBox {
                 left: x,
-                right: x + SCALE * heads_right(note),
+                right: x + lines.small_scale() * heads_right(note),
                 low: lines.y(at.staff, note.heads[0].position) - half,
                 high: lines.y(at.staff, highest) + half,
             };
@@ -122,8 +125,8 @@ impl Engraver {
                     signs: &signs,
                     heads: &note.heads,
                     head_edge: HEAD_EDGE,
-                    x: x + SCALE * note.head_width / 2.0,
-                    scale: SCALE,
+                    x: x + lines.small_scale() * note.head_width / 2.0,
+                    scale: lines.small_scale(),
                     padding: note.event.script_padding(),
                 };
                 if let Some(reach) = self.articulation_row(canvas, lines, at.staff, &row, side)? {
@@ -148,7 +151,7 @@ impl Engraver {
                     &note.heads,
                     Spot { x, staff: at.staff },
                     note.head_width,
-                    SCALE,
+                    lines.small_scale(),
                 ),
             });
         }
@@ -159,9 +162,16 @@ impl Engraver {
             } else {
                 f32::INFINITY
             };
-            let ends = beam_group(canvas, small, middle, beamed, BeamCutPair::NONE, None);
+            let ends = beam_group(
+                canvas,
+                BeamSize::all(small),
+                middle,
+                beamed,
+                BeamCutPair::NONE,
+                None,
+            );
             for (stem, &end) in beamed.iter().zip(&ends) {
-                self.tremolo_on_stem(canvas, lines, stem, (end, true), SCALE)?;
+                self.tremolo_on_stem(canvas, lines, stem, (end, true), lines.small_scale())?;
             }
             for (note, end) in notes[beam.start..beam.end].iter_mut().zip(ends) {
                 around.include(end);
@@ -184,36 +194,44 @@ impl Engraver {
         stem_up: bool,
         at: Spot,
     ) -> Option<()> {
-        let head = SCALE * note.head_width;
+        let head = lines.small_scale() * note.head_width;
         for pair in self.grace_parentheses(lines, note)? {
-            self.draw_parentheses(canvas, lines, &pair, at, SCALE)?;
+            self.draw_parentheses(canvas, lines, &pair, at, lines.small_scale())?;
         }
         canvas.hide(note.event.is_hidden());
         for sign in &note.signs {
-            self.draw_sign(canvas, lines, sign, at, SCALE)?;
+            self.draw_sign(canvas, lines, sign, at, lines.small_scale())?;
         }
         let column = HeadColumn {
             duration: note.length.duration,
             stem_up,
             widest: note.head_width,
-            scale: SCALE,
+            scale: lines.small_scale(),
         };
         for each in &note.heads {
-            let x = at.x + SCALE * each.x;
-            ledger_lines(canvas, lines, x, at.staff, each.position, head, SCALE);
+            let x = at.x + lines.small_scale() * each.x;
+            ledger_lines(
+                canvas,
+                lines,
+                x,
+                at.staff,
+                each.position,
+                head,
+                lines.small_scale(),
+            );
             let y = lines.y(at.staff, each.position);
             canvas.dip(each.ink.hidden_if(note.event.is_hidden()));
             self.head(canvas, &column, each, (x, y))?;
             canvas.hide(note.event.is_hidden());
         }
         if note.length.dots > 0 {
-            let from = at.x + SCALE * (heads_right(note) + DOT_GAP * lines.space);
+            let from = at.x + lines.small_scale() * (heads_right(note) + DOT_GAP * lines.space);
             for position in dot_positions(&note.heads) {
                 let y = lines.y(at.staff, position);
                 for dot in 0..note.length.dots {
-                    let x = from + SCALE * f32::from(dot) * DOT_ADVANCE * lines.space;
+                    let x = from + lines.small_scale() * f32::from(dot) * DOT_ADVANCE * lines.space;
                     let before = canvas.dip_unless_hidden(Ink::of(&note.event, Omission::Dots));
-                    canvas.scaled_glyph(self, AUGMENTATION_DOT, x, y, SCALE)?;
+                    canvas.scaled_glyph(self, AUGMENTATION_DOT, x, y, lines.small_scale())?;
                     canvas.dip(before);
                 }
             }
@@ -238,14 +256,15 @@ impl Engraver {
         } else {
             &note.heads[note.heads.len() - 1]
         };
-        let mut from_head =
-            SCALE * stem_from_head(note.length.duration, first.shape, grace.stem_up) * lines.space;
-        let mut to_head = SCALE
+        let mut from_head = lines.small_scale()
+            * stem_from_head(note.length.duration, first.shape, grace.stem_up)
+            * lines.space;
+        let mut to_head = lines.small_scale()
             * stem_length_from_head(note.length.duration, first.shape, grace.stem_up)
             * lines.space;
         let mut stem_x = at.x + note.x;
         let is_fret = is_on_string(first.shape);
-        let beside = SCALE * (head - STEM_THICKNESS * lines.space);
+        let beside = lines.small_scale() * (head - STEM_THICKNESS * lines.space);
         if is_fret {
             stem_x += beside / 2.0;
         } else if grace.stem_up {
@@ -271,12 +290,14 @@ impl Engraver {
             stem_y: lines.y(at.staff, to) + to_head,
             beams: note.length.duration.beams(),
             joined_beams: note.length.duration.beams(),
+            beam_gap: None,
             has_stem: true,
             omits_stem: false,
             stem_ink: Ink::of(&note.event, Omission::Stem),
             is_double: is_fret && note.length.duration == Duration::Half,
             tremolo_lines: note.event.tremolo_lines(),
             stem_scale: 1.0,
+            asked_stem: None,
             place: grace.beam_place(index),
             event_box: 0,
         })
@@ -291,7 +312,7 @@ impl Engraver {
         index: usize,
         stem: BeamedNote,
     ) -> Option<f32> {
-        let small = SCALE * lines.space;
+        let small = lines.small_scale() * lines.space;
         let toward = if grace.stem_up { 1.0 } else { -1.0 };
         let end = stem.stem_y + toward * own_stem_length(stem.beams, stem.tremolo_lines) * small;
         let thickness = STEM_THICKNESS * small;
@@ -301,18 +322,19 @@ impl Engraver {
         canvas.dip_unless_hidden(Ink::of(&grace.notes[index].event, Omission::Flag));
         if let Some(flag) = smufl::flag(grace.notes[index].length.duration, grace.stem_up) {
             let flag_y = end - toward * extra_stem(stem.beams) * small;
-            canvas.scaled_glyph(self, flag, stem.stem_x, flag_y, SCALE)?;
+            canvas.scaled_glyph(self, flag, stem.stem_x, flag_y, lines.small_scale())?;
             if grace.is_slashed {
                 let glyph = grace_slash(grace.stem_up);
                 let slash = self.outline(glyph)?.bounds;
-                let x = stem.stem_x + thickness - SCALE * (slash.x_min + slash.x_max) / 2.0;
-                let middle = SCALE * (slash.y_min + slash.y_max) / 2.0;
+                let x = stem.stem_x + thickness
+                    - lines.small_scale() * (slash.x_min + slash.x_max) / 2.0;
+                let middle = lines.small_scale() * (slash.y_min + slash.y_max) / 2.0;
                 let y = end - toward * SLASH_FROM_END * small - middle;
-                canvas.scaled_glyph(self, glyph, x, y, SCALE)?;
+                canvas.scaled_glyph(self, glyph, x, y, lines.small_scale())?;
             }
         }
         canvas.dip(before);
-        self.tremolo_on_stem(canvas, lines, &stem, (end, false), SCALE)?;
+        self.tremolo_on_stem(canvas, lines, &stem, (end, false), lines.small_scale())?;
         Some(end)
     }
 
@@ -338,7 +360,7 @@ impl Engraver {
             Side::Above => note.room.high + SLUR_CLEARANCE * space,
             Side::Below => SLUR_CLEARANCE * space - note.room.low,
         };
-        let head_middle = SCALE * grace.notes[0].head_width / 2.0;
+        let head_middle = lines.small_scale() * grace.notes[0].head_width / 2.0;
         let from_x = at.x + grace.notes[0].x + head_middle;
         let from_y = edge(&notes[0]);
         let half = half_head(layout.heads[0].shape);
@@ -393,7 +415,7 @@ impl Engraver {
         let space = lines.space;
         let grace = layout.grace.as_ref()?;
         let head = self.head_width(&layout.placed.event)?;
-        let small_head = SCALE * grace.notes[0].head_width;
+        let small_head = lines.small_scale() * grace.notes[0].head_width;
         let from_x = at.x + grace.notes[0].x + small_head / 2.0;
         let (toward, nearest, stems, to_x) = match side {
             Side::Above => {

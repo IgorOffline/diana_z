@@ -49,7 +49,6 @@ final class HandDirection {
   /** What a \set subdivideBeams or the like says for this voice */
   private BeamRule beamRule = new BeamRule();
 
-  /** How an \arpeggio is drawn: Wave, ArrowUp, ArrowDown, Bracket or Parenthesis */
   private String arpeggio = "Wave";
 
   /** The HairpinWord that is written for each \< and each \>; empty for a wedge */
@@ -70,6 +69,9 @@ final class HandDirection {
 
   /** The \tiny or the like that notes and rests go by; empty after a \normalsize, as before any */
   private Optional<Token> size = Optional.empty();
+
+  /** That of the whole staff, which they have without one of those; 0 in a usual staff */
+  private int staffSize = 0;
 
   /** The \omit for each sign that is left out, by the name of that sign */
   private final Map<String, Token> omitted = new TreeMap<String, Token>();
@@ -94,9 +96,9 @@ final class HandDirection {
     this.isInVoices = isInVoices;
   }
 
-  /** For the first voice of this staff */
   static HandDirection ofStaff(StaffSetup staff) {
     HandDirection first = new HandDirection(false);
+    first.staffSize = staff.size;
     first.fingers.takeStaff(staff.fingers);
     first.switches.takeStaff(staff.switches);
     first.looks.takeStaff(staff.looks);
@@ -104,9 +106,9 @@ final class HandDirection {
     return first;
   }
 
-  /** For a new voice in the staff of this one */
   HandDirection newVoice() {
     HandDirection voice = new HandDirection(true);
+    voice.staffSize = staffSize;
     voice.beams = beams.newVoice();
     voice.fingers.takeStaff(fingers);
     voice.looks.takeStaff(looks);
@@ -118,6 +120,7 @@ final class HandDirection {
   /** For the voices of a \partCombine in the staff of this one */
   HandDirection newPart() {
     HandDirection part = new HandDirection(false);
+    part.staffSize = staffSize;
     part.beams = beams.newVoice();
     part.fingers.takeStaff(fingers);
     part.looks.takeStaff(looks);
@@ -138,6 +141,7 @@ final class HandDirection {
 
   private HandDirection goOn(boolean isInVoices) {
     HandDirection music = new HandDirection(isInVoices);
+    music.staffSize = staffSize;
     music.beams = beams.goOn();
     music.arpeggio = arpeggio;
     music.heads.take(heads);
@@ -438,8 +442,8 @@ final class HandDirection {
     switches.addTo(event);
     event.beamRule = beamRule;
     event.isHidden = isHidden && (event instanceof Note || event instanceof Rest);
-    event.size = DirectionRule.steps(onceSize.isPresent() ? onceSize : size);
-    event.laterSize = DirectionRule.steps(size);
+    event.laterSize = size.isPresent() ? DirectionRule.steps(size) : staffSize;
+    event.size = onceSize.isPresent() ? DirectionRule.steps(onceSize) : event.laterSize;
     event.louder = louder;
     event.softer = softer;
     Optional<Token> laterDynamics = table.laterSide("\\dynamic");

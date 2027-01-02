@@ -207,6 +207,7 @@ final class SyllableList {
         || Tree.has(syllable.verseNumber())
         || Tree.has(syllable.SYLLABLE_PLACE())
         || Tree.has(syllable.LYRICS_BAR_CHECK())
+        || LyricsTime.is(syllable)
         || Tree.has(syllable.SYLLABLE_SKIP());
   }
 

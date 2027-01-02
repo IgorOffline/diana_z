@@ -91,7 +91,6 @@ final class ItemReader {
   /** How many repeats the music that is read now is in, and how many << >> of voices */
   int repeatsAround = 0;
 
-  /** Whether an unfoldRepeats writes out all repeats here */
   boolean isUnfolding = false;
 
   int voicesAround = 0;
@@ -120,13 +119,11 @@ final class ItemReader {
 
   boolean isInAfterGrace = false;
 
-  /** Whether names are those of drums here, in a \drummode { } */
   boolean isInDrumMode = false;
 
   /** The staff that is read now; empty in a music block, which may be for any kind of staff */
   Optional<LunaParser.StaffContext> staff = Optional.empty();
 
-  /** The music of the file by its name, for the places that use it, such as \melody */
   private final MusicTable music;
 
   /** The names whose music is read now, from the outside in */
@@ -156,7 +153,6 @@ final class ItemReader {
 
   boolean isInChordNames;
 
-  /** Whether its chords are shown as grids */
   boolean isInFretBoards;
 
   final OctaveReader octaveReader = new OctaveReader(this);
@@ -181,12 +177,24 @@ final class ItemReader {
     return items;
   }
 
+  /** The notes of a \new NullVoice, which its staff does not have */
+  List<Item> items(LunaParser.NullVoiceContext ctx) {
+    tupletSpan = Optional.empty();
+    forgetLast();
+    List<Item> items = items(ctx.body());
+    emptyChord.checkEnd();
+    return items;
+  }
+
   /** What is in a staff after its settings, but the last length and so on are as before */
   List<Item> itemsOf(LunaParser.StaffContext ctx) {
     // These may also be before, between or after the settings
     List<Item> items = new ArrayList<Item>();
     for (StaffLook look : StaffLook.read(Optional.ofNullable(ctx.with()))) {
       items.add(Item.staffLook(look));
+    }
+    if (PassingStaff.isOne(ctx) && !PassingStaff.hasFirstClef(ctx)) {
+      items.add(Item.staffLook(StaffLook.withoutFirstClef(ctx.with())));
     }
     for (LunaParser.StaffStartContext start : ctx.staffStart()) {
       staffPartReader.addStart(start, items);
@@ -251,7 +259,6 @@ final class ItemReader {
     isMultiplied = false;
   }
 
-  /** The chords of a \new ChordNames { } or \chords { } */
   List<Item> chordNames(LunaParser.ChordNamesContext ctx) {
     staff = Optional.empty();
     tupletSpan = Optional.empty();
@@ -440,6 +447,10 @@ final class ItemReader {
         items.add(Item.direction(event.direction().start));
       } else if (Tree.has(event.hairpinText())) {
         items.add(Item.direction(HairpinText.read(event.hairpinText())));
+      } else if (Tree.has(event.lineText())) {
+        items.add(Item.direction(TextLine.read(event.lineText())));
+      } else if (Tree.has(event.chordLook())) {
+        throw ChordLook.misplaced(event.start);
       } else if (Tree.has(event.timeSignature())) {
         items.add(Item.time(event.timeSignature()));
       } else if (Tree.has(event.pickup())) {

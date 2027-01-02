@@ -1,13 +1,17 @@
 //! The lyrics under and over a staff: a line of syllables for each verse, with a hyphen between two
 //! of one word, and a line under the notes that a syllable is held for
 
-use diana_music::{Event, Syllable, SyllableEnd, TextPart, VerseNumber};
+use diana_music::{
+    Event, LyricsPlace, LyricsSide, Score, Syllable, SyllableEnd, TextPart, VerseNumber,
+};
 
 use super::canvas::Canvas;
 use super::event_box::{ChangeBox, EventBox, highest, lowest};
 use super::line::LineGroup;
 use super::part::Part;
+use super::place::LowerStaff;
 use super::placed::PlacedEvent;
+use super::system::System;
 use super::text::{TextBox, TextSpace, text};
 use crate::Engraver;
 
@@ -15,6 +19,9 @@ use crate::Engraver;
 /// verse to the next
 const CLEARANCE: f32 = 0.8;
 const VERSE_HEIGHT: f32 = 2.6;
+/// From the middle of a staff to the line that lyrics over it stand on, when they belong to it and
+/// not to the staff over them
+const LOWER_DISTANCE: f32 = 5.5;
 /// How far a tall letter reaches over the line it stands on, and a p under it
 const ASCENT: f32 = 1.8;
 const DESCENT: f32 = 0.5;
@@ -135,7 +142,6 @@ struct Drawn {
     held_to: Option<f32>,
 }
 
-/// A line of syllables
 struct Verse<'a> {
     spots: Vec<Spot<'a>>,
     /// Where a line under the first notes starts and ends, for a syllable of the system before
@@ -224,28 +230,33 @@ impl Engraver {
         Some(size.right + NUMBER_GAP * lines.space)
     }
 
-    /// Draws the lyrics of the staff whose bottom line is at `staff`, under and over all that is
-    /// there in this system up to `end`, and adds their room to `room`
+    /// Draws the lyrics of the staff at this place, under and over all that is there in this system
+    /// up to `end`, and adds their room to `room`
     pub(super) fn lyrics(
         &self,
         canvas: &mut Canvas,
-        lines: LineGroup,
-        staff: f32,
-        part: &Part,
+        system: &System,
+        (index, part): (usize, &Part),
         room: &mut Vec<ChangeBox>,
         end: f32,
     ) -> Option<()> {
         let Some((first, last)) = verses(part) else {
             return Some(());
         };
+        let lines = system.lines_of(index);
+        let staff = system.staves[index];
         let space = lines.space;
         let mut over: Vec<Verse> = Vec::new();
         let mut under: Vec<Verse> = Vec::new();
-        for index in first.min(part.verses_over)..=last {
-            let verse = self.verse(lines, part, index, end)?;
-            if index >= part.verses_over {
+        let mut sides: Vec<Option<LyricsSide>> = Vec::new();
+        for number in first.min(part.verses_over)..=last {
+            let verse = self.verse(lines, part, number, end)?;
+            if number >= part.verses_over {
                 under.push(verse);
-            } else if index >= first {
+                let mut places = part.lyrics_places.iter();
+                let place = places.find(|place| place.verse == number);
+                sides.push(place.map(|place| place.side));
+            } else if number >= first {
                 over.push(verse);
             }
         }
@@ -256,13 +267,22 @@ impl Engraver {
             }
             let high = edge - CLEARANCE * space;
             let mut base = high - under[0].ascent;
+            let mut bases: Vec<f32> = Vec::new();
             for (place, verse) in under.iter().enumerate() {
                 if place > 0 {
                     base -= skip(lines, &under[place - 1], verse);
                 }
+                bases.push(base);
+            }
+            let descent = under[under.len() - 1].descent;
+            if let Some(lower) = system.lower_staves[index] {
+                let middle = staff + lines.height() / 2.0;
+                move_down(&mut bases, &sides, middle, &lower, descent, space);
+            }
+            for (verse, &base) in under.iter().zip(&bases) {
                 self.draw_verse(canvas, lines, verse, base, end)?;
             }
-            let low = base - under[under.len() - 1].descent;
+            let low = bases[bases.len() - 1] - descent;
             room.push(ChangeBox {
                 left: 0.0,
                 right: end,
@@ -462,6 +482,11 @@ impl Engraver {
     }
 }
 
+pub(super) fn lyrics_places(score: &Score, staff: usize) -> Vec<LyricsPlace> {
+    let all = score.lyrics_places.iter();
+    all.filter(|place| place.staff == staff).copied().collect()
+}
+
 /// Whether these events have a syllable or the number of this verse, or hold a syllable on, or
 /// the one after them does
 fn sings(events: &[EventBox], verse: usize) -> bool {
@@ -482,6 +507,39 @@ fn syllable_of(syllables: &[Syllable], verse: usize) -> Option<&Syllable> {
 
 fn number_of(numbers: &[VerseNumber], verse: usize) -> Option<&VerseNumber> {
     numbers.iter().find(|each| each.verse == verse)
+}
+
+/// Moves the lines that verses stand on, which are as near to their staff as they can be, down to
+/// where they are asked to be over the `lower` staff: the last ones to that staff, or all of them
+/// to the middle between it and the `middle` of their own one
+fn move_down(
+    bases: &mut [f32],
+    sides: &[Option<LyricsSide>],
+    middle: f32,
+    lower: &LowerStaff,
+    descent: f32,
+    space: f32,
+) {
+    let last = bases.len() - 1;
+    let lowest = lower.top + CLEARANCE * space + descent;
+    let (first, wanted) = match sides[last] {
+        Some(LyricsSide::Middle) => {
+            let half = (bases[0] - bases[last]) / 2.0;
+            (0, (middle + lower.middle) / 2.0 - half)
+        }
+        Some(LyricsSide::Lower) => {
+            let others = sides
+                .iter()
+                .rposition(|&side| side != Some(LyricsSide::Lower));
+            let first = others.map_or(0, |place| place + 1);
+            (first, lower.middle + LOWER_DISTANCE * space)
+        }
+        None => return,
+    };
+    let down = (bases[last] - wanted.max(lowest)).max(0.0);
+    for base in &mut bases[first..] {
+        *base -= down;
+    }
 }
 
 /// From the line that a verse stands on to that of the next one: more when their letters are large

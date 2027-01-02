@@ -359,7 +359,8 @@ final class MarkupReader {
     if (style.isFinger && !FINGER_WORDS.matcher(words).matches()) {
       throw CompileError.at(
           token,
-          "a \\finger has only digits, spaces and the signs - + . and , as in \\finger \"1 - 2\"");
+          "a \\finger or \\number has only digits, spaces and the signs - + . and , as in \\finger"
+              + " \"1 - 2\"");
     }
     String drawable = SymbolReader.drawable(words, token);
     if (style.isSmallCapitals && !style.isDynamic) {
@@ -401,7 +402,11 @@ final class MarkupReader {
     for (char letter : words.toCharArray()) {
       if (DYNAMIC_LETTERS.indexOf(letter) < 0) {
         throw CompileError.at(
-            token, "a \\dynamic has only the letters f, m, n, p, r, s and z, as in \\dynamic sfz");
+            token,
+            style.isLoudness
+                ? "the words of a make-dynamic-script are in letters of dynamics, which are only f,"
+                    + " m, n, p, r, s and z: write #:normal-text in front of other words"
+                : "a \\dynamic has only the letters f, m, n, p, r, s and z, as in \\dynamic sfz");
       }
     }
   }

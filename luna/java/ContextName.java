@@ -23,6 +23,7 @@ final class ContextName {
           LunaLexer.DYNAMICS,
           LunaLexer.VOICE,
           LunaLexer.DRUM_VOICE,
+          LunaLexer.NULL_VOICE,
           LunaLexer.TAB_VOICE,
           LunaLexer.LYRICS,
           LunaLexer.PIANO_STAFF,

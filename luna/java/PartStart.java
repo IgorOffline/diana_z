@@ -7,40 +7,69 @@ import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
 /**
- * How a part of \new Staff << { c''4 } { e'4 } >> starts that is not the first one: with a note or
- * rest it is a voice of its own, but with a \stemUp or the like it goes on in the voice that is
- * there, which is refused
+ * How each part of \new Staff << { \key c \major } { c''4 } { \voiceTwo e'4 } >> starts: with a
+ * note or rest it is a voice of its own, but with a \stemUp or the like it goes on in the first
+ * voice that is there. A part without notes that starts with a \key or a skip makes an empty voice,
+ * so the first one after it that goes on has that voice for itself; in a voice with notes it is
+ * refused
  */
 final class PartStart {
+  private boolean hasVoice = false;
+  private boolean isFirstVoiceEmpty = false;
 
-  private PartStart() {}
+  /** One without notes, which is for all voices of the staff */
+  void addSetting(List<Item> items) {
+    if (hasVoice || items.isEmpty()) {
+      return;
+    }
+    Item first = items.get(0);
+    isFirstVoiceEmpty = first.key.isPresent() || first.event.isPresent();
+    hasVoice = isFirstVoiceEmpty || isForVoice(first);
+  }
 
-  static void checkIsNew(ParserRuleContext part, List<Item> items) {
-    if (part instanceof LunaParser.VoiceContext) {
-      LunaParser.VoiceContext voice = (LunaParser.VoiceContext) part;
-      if (!Tree.has(voice.NEW()) && !Tree.has(voice.name)) {
+  /** A \key without braces around it */
+  void addKey() {
+    isFirstVoiceEmpty |= !hasVoice;
+    hasVoice = true;
+  }
+
+  /** One with notes, after all those before it */
+  void add(ParserRuleContext part, List<Item> items) {
+    if (goesOn(part, items)) {
+      if (hasVoice && !isFirstVoiceEmpty) {
         throw needsVoice(part);
       }
-      return;
+      isFirstVoiceEmpty = false;
+    }
+    hasVoice = true;
+  }
+
+  static void checkIsNew(ParserRuleContext part, List<Item> items) {
+    if (goesOn(part, items)) {
+      throw needsVoice(part);
+    }
+  }
+
+  private static boolean goesOn(ParserRuleContext part, List<Item> items) {
+    if (part instanceof LunaParser.VoiceContext) {
+      LunaParser.VoiceContext voice = (LunaParser.VoiceContext) part;
+      return !Tree.has(voice.NEW()) && !Tree.has(voice.name);
     }
     for (int i = 0; i < items.size(); i++) {
       Item item = items.get(i);
       if (isForVoice(item)) {
-        throw needsVoice(part);
+        return true;
       }
       if (item.event.isPresent()) {
         // An \after or \afterGrace is in front of its note
         boolean hasLater = !item.marks.laters.isEmpty();
-        boolean hasGrace = i + 1 < items.size() && items.get(i + 1).afterGrace.isPresent();
-        if (hasLater || hasGrace) {
-          throw needsVoice(part);
-        }
-        return;
+        return hasLater || i + 1 < items.size() && items.get(i + 1).afterGrace.isPresent();
       }
       if (item.grace.isPresent() || item.key.isPresent()) {
-        return;
+        return false;
       }
     }
+    return false;
   }
 
   private static boolean isForVoice(Item item) {
