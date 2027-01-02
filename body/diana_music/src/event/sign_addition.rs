@@ -267,9 +267,15 @@ impl Event {
     }
 
     /// The same, with these words, such as rit., and a dashed line from it to the next event that
-    /// ends one; they do not change the tempo
+    /// ends one; they do not change the tempo, and without any there is only the line
     pub fn words_line_start(mut self, words: &str) -> Event {
         self.words_with_line = Some(words.to_string());
+        self
+    }
+
+    /// The same, with this in place of the words of [`Event::words_line_start`]
+    pub fn with_words_line_text(mut self, text: Vec<TextPart>) -> Event {
+        self.words_line_text = text;
         self
     }
 
@@ -282,6 +288,13 @@ impl Event {
     /// one: see [`Dynamic::is_sudden`]
     pub fn with_dynamic(mut self, dynamic: Dynamic) -> Event {
         self.dynamic = Some(dynamic);
+        self
+    }
+
+    /// The same with these words in place of the letters of its dynamic, such as più f; when it has
+    /// none, it is as loud as before
+    pub fn with_dynamic_text(mut self, text: Vec<TextPart>) -> Event {
+        self.dynamic_text = text;
         self
     }
 
@@ -365,6 +378,8 @@ impl Event {
         if other.look.pedal_style != PedalStyle::Text {
             self.look.pedal_style = other.look.pedal_style;
         }
+        let alignments = &mut other.look.pedal_alignments;
+        self.look.pedal_alignments.append(alignments);
         for pedal in other.lifted_pedals.drain(..) {
             if !self.lifted_pedals.contains(&pedal) {
                 self.lifted_pedals.push(pedal);

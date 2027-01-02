@@ -139,8 +139,12 @@ pub struct Event {
     trill_note: Option<TrillNote>,
     ends_trill_line: bool,
     words_with_line: Option<String>,
+    /// What is written in place of their letters; empty when those are used
+    words_line_text: Vec<TextPart>,
     ends_words_line: bool,
     dynamic: Option<Dynamic>,
+    /// Words written in place of the letters of that dynamic; empty when those are used
+    dynamic_text: Vec<TextPart>,
     hairpin: Option<Hairpin>,
     hairpin_word: Option<HairpinWord>,
     /// Words written in place of the usual letters of that word; empty when those are used
@@ -283,8 +287,10 @@ impl Event {
             trill_note: None,
             ends_trill_line: false,
             words_with_line: None,
+            words_line_text: Vec::new(),
             ends_words_line: false,
             dynamic: None,
+            dynamic_text: Vec::new(),
             hairpin: None,
             hairpin_word: None,
             hairpin_text: Vec::new(),

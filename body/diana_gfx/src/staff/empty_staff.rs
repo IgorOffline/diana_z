@@ -1,9 +1,10 @@
 //! Which staves are left out of a system, as they have nothing but rests there
 
-use diana_music::{Event, Score, StaffKind, WhenEmpty};
+use diana_music::{Event, Score, StaffKind, StaffSign, WhenEmpty};
 
 use super::group::StaffRange;
 use super::part::{Part, Voice};
+use super::sign_look::Look;
 use super::system::System;
 
 /// What a staff of the score is in one system
@@ -107,14 +108,16 @@ impl EmptyStaffMap {
 }
 
 /// Whether anything in this system keeps the staff there: notes, also those of a voice that visits
-/// it, percent signs and dynamics, but not a fermata or words over a rest
+/// it, percent signs and dynamics, but not a fermata or words over a rest, nor usually the rest
 fn has_music(system: &System, parts: &[Part], staff: usize) -> bool {
     let from = system.bars[0].start;
     for (index, part) in parts.iter().enumerate() {
         for voice in &part.voices {
             let mut events = voice.placed.events.range(from..system.end);
-            for (_, placed) in events.clone() {
-                if placed.staff == staff && is_music(&placed.event) {
+            for (&tick, placed) in events.clone() {
+                let event = &placed.event;
+                let counts = is_music(event) || keeps_staff(system, staff, tick, event);
+                if placed.staff == staff && counts {
                     return true;
                 }
             }
@@ -129,6 +132,19 @@ fn has_music(system: &System, parts: &[Part], staff: usize) -> bool {
     false
 }
 
+/// Whether it is a rest where the music asks that such rests keep the staff there
+fn keeps_staff(system: &System, staff: usize, tick: u32, event: &Event) -> bool {
+    if !event.is_rest() || event.is_skip() {
+        return false;
+    }
+    let sign = if event.fills_bar() {
+        StaffSign::EmptyBarRest
+    } else {
+        StaffSign::EmptyRest
+    };
+    system.looks.at(staff, sign, tick) == Look::Omitted
+}
+
 fn is_music(event: &Event) -> bool {
     let is_played = !event.is_rest() || event.again_sign().is_some();
     if is_played || has_dynamic(event) {
@@ -141,7 +157,7 @@ fn is_music(event: &Event) -> bool {
 }
 
 fn has_dynamic(event: &Event) -> bool {
-    event.dynamic().is_some() || event.hairpin().is_some() || event.hairpin_word().is_some()
+    event.has_dynamic() || event.hairpin().is_some() || event.hairpin_word().is_some()
 }
 
 /// Whether the lyrics, chord names or figured bass of this staff have something in this system

@@ -81,7 +81,7 @@ impl Engraver {
             None => clearance,
         };
         // Between two strings there is only room for numbers
-        let has_spaces = lines.spread == 1.0;
+        let has_spaces = lines.spread == lines.scale;
 
         for &articulation in row.signs {
             let glyph = smufl::articulation(articulation, above);
@@ -120,7 +120,6 @@ pub(super) struct ArticulationRow<'a> {
     pub(super) heads: &'a [Head],
     /// From the middle of the nearest head to its edge or its tie, in staff positions
     pub(super) head_edge: f32,
-    /// Where their middles are
     pub(super) x: f32,
     /// Smaller than 1 for grace notes and other small ones
     pub(super) scale: f32,

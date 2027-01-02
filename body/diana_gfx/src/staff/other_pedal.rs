@@ -26,7 +26,6 @@ const SOSTENUTO: &str = "Sost. Ped.";
 const SOFT: &str = "una corda";
 const NOT_SOFT: &str = "tre corde";
 
-/// What a pedal does at an event
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PedalMove {
     Down,
@@ -125,7 +124,7 @@ impl Engraver {
                 Some(PedalMove::Again) | None => continue,
             };
             let size = self.pedal_words(lines, words)?;
-            let centered = event.dynamic_center() - size.right / 2.0;
+            let centered = event.pedal_left(size.right, event.soft_alignment);
             let left = centered.min(end - size.right).max(0.0);
             let right = left + size.right;
             let gap = SIDE_GAP * space;
@@ -209,7 +208,11 @@ impl Engraver {
                     open = Some(x);
                 }
                 PedalMove::Down => {
-                    let left = event.dynamic_center() - size.right / 2.0;
+                    let alignment = match pedal {
+                        Pedal::Sustain => event.sustain_alignment,
+                        _ => None,
+                    };
+                    let left = event.pedal_left(size.right, alignment);
                     let right = left + size.right;
                     row.words.push((left, right));
                     open = Some(right + GAP * space);

@@ -7,6 +7,7 @@ use super::canvas::Canvas;
 use super::event_box::ChangeBox;
 use super::line::LineGroup;
 use super::part::Part;
+use super::size::hundredth_scale;
 use super::text::{TextBox, sized_text};
 use crate::{Engraver, smufl};
 
@@ -30,7 +31,6 @@ const GAP: f32 = 0.15;
 const SYLLABLE_GAP: f32 = 0.35;
 const SYLLABLE_RAISED_BY: f32 = 0.4;
 const AFTER_SYLLABLE: f32 = 0.4;
-/// Between a name and the next one
 const NAME_GAP: f32 = 0.8;
 
 /// Over and under a grid
@@ -178,12 +178,12 @@ impl Engraver {
         x: f32,
         base: f32,
     ) -> Option<TextBox> {
-        let space = lines.space;
+        let space = lines.space * hundredth_scale(name.size);
         let font = self.fonts.text.as_ref();
         let Some((root, accidental)) = &name.root else {
             return sized_text(canvas, font, "N.C.", x, base, space, LETTER_SIZE);
         };
-        let mut right = self.note_name(canvas, lines, root, *accidental, x, base)?;
+        let mut right = self.note_name(canvas, space, root, *accidental, x, base)?;
         if !name.quality.is_empty() {
             if is_syllable(root) && *accidental == Accidental::Natural {
                 right += AFTER_SYLLABLE * space;
@@ -221,7 +221,7 @@ impl Engraver {
         }
         if let Some((bass, accidental)) = &name.bass {
             right = sized_text(canvas, font, "/", right, base, space, LETTER_SIZE)?.right;
-            right = self.note_name(canvas, lines, bass, *accidental, right, base)?;
+            right = self.note_name(canvas, space, bass, *accidental, right, base)?;
         }
         Some(TextBox {
             left: x,
@@ -235,13 +235,12 @@ impl Engraver {
     fn note_name(
         &self,
         canvas: &mut Canvas,
-        lines: LineGroup,
+        space: f32,
         name: &str,
         accidental: Accidental,
         x: f32,
         base: f32,
     ) -> Option<f32> {
-        let space = lines.space;
         let font = self.fonts.text.as_ref();
         let right = sized_text(canvas, font, name, x, base, space, LETTER_SIZE)?.right;
         if !is_syllable(name) || accidental == Accidental::Natural {
@@ -311,7 +310,8 @@ const fn sign_glyph(sign: ChordSign) -> char {
 }
 
 /// The events of a staff with the names or grids of the chords in the line at this place, each on
-/// the event that starts where its chord does; one that starts where no event does is left out
+/// the event that starts where its chord does; one that starts where no event does is left out, and
+/// those after the last event are for [`Placed::add_late_labels`](super::Placed::add_late_labels)
 pub(super) fn with_chord_labels(events: &[Event], chords: &[Event], line: usize) -> Vec<Event> {
     let mut named: Vec<Event> = Vec::new();
     let mut at = 0;

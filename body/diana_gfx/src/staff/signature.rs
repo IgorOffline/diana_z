@@ -8,7 +8,7 @@ use diana_music::{
 
 use super::canvas::Canvas;
 use super::event_box::ChangeBox;
-use super::line::Reading;
+use super::line::{LineGroup, Reading};
 use super::sign_look::Look;
 use super::{Part, System};
 use crate::smufl::{
@@ -221,29 +221,36 @@ impl Engraver {
     ) -> Option<ChangeBox> {
         let clef = reading.clef;
         let look = look(clef, is_small);
+        let scale = system.lines_of(staff).scale;
         let y = system
             .lines_of(staff)
             .y(system.staves[staff], reading.clef_position());
-        let width = canvas.scaled_glyph(self, look.sign, x, y, look.scale)?;
+        let width = canvas.scaled_glyph(self, look.sign, x, y, scale * look.scale)?;
         let mut right = x + width;
         if clef.sign == ClefSign::TenorG {
-            let space = if is_small { SMALL_CLEF } else { 1.0 } * system.lines.space;
+            let space = if is_small { SMALL_CLEF } else { 1.0 } * scale * system.lines.space;
             right = tenor_sign(canvas, (x, right), y, space);
         }
         let (low, high) = self.clef_reach(system, reading, is_small, staff)?;
         if let Some(number) = look.number {
             let bounds = self.outline(number)?.bounds;
-            let middle = (bounds.x_min + bounds.x_max) / 2.0;
+            let middle = scale * (bounds.x_min + bounds.x_max) / 2.0;
             let number_y = if clef.octaves < 0 {
-                low - bounds.y_min
+                low - scale * bounds.y_min
             } else {
-                high - bounds.y_max
+                high - scale * bounds.y_max
             };
             let number_x = x + look.number_middle * width - middle;
-            canvas.glyph(self, number, number_x, number_y)?;
-            let from = (number_x + bounds.x_min, number_y + bounds.y_min);
-            let to = (number_x + bounds.x_max, number_y + bounds.y_max);
-            self.around_number(canvas, clef.number, from, to, system.lines.space)?;
+            canvas.scaled_glyph(self, number, number_x, number_y, scale)?;
+            let from = (
+                number_x + scale * bounds.x_min,
+                number_y + scale * bounds.y_min,
+            );
+            let to = (
+                number_x + scale * bounds.x_max,
+                number_y + scale * bounds.y_max,
+            );
+            self.around_number(canvas, clef.number, from, to, scale * system.lines.space)?;
         }
         Some(ChangeBox {
             left: x,
@@ -267,7 +274,7 @@ impl Engraver {
             ClefNumber::Plain => {}
             ClefNumber::InParentheses => {
                 let y = (low + high) / 2.0;
-                let scale = NUMBER_PARENTHESIS;
+                let scale = NUMBER_PARENTHESIS * space / self.staff_space();
                 let width = scale * self.width(LEFT_PARENTHESIS)?;
                 canvas.scaled_glyph(self, LEFT_PARENTHESIS, left - gap - width, y, scale)?;
                 canvas.scaled_glyph(self, RIGHT_PARENTHESIS, right + gap, y, scale)?;
@@ -295,15 +302,16 @@ impl Engraver {
         let clef = reading.clef;
         let look = look(clef, is_small);
         let sign = self.outline(look.sign)?.bounds;
+        let scale = system.lines_of(staff).scale;
         let y = system
             .lines_of(staff)
             .y(system.staves[staff], reading.clef_position());
-        let mut low = y + look.scale * sign.y_min;
-        let mut high = y + look.scale * sign.y_max;
+        let mut low = y + scale * look.scale * sign.y_min;
+        let mut high = y + scale * look.scale * sign.y_max;
         if let Some(number) = look.number {
             let bounds = self.outline(number)?.bounds;
-            let height = bounds.y_max - bounds.y_min;
-            let from_staff = CLEF_NUMBER_FROM_STAFF * system.lines.space;
+            let height = scale * (bounds.y_max - bounds.y_min);
+            let from_staff = CLEF_NUMBER_FROM_STAFF * scale * system.lines.space;
             if clef.octaves < 0 {
                 low = low.min(system.staves[staff] - from_staff) - height;
             } else {
@@ -335,7 +343,7 @@ impl Engraver {
             let signs = key_signs(part.clef, part.key);
             let sign_x = self.signs(canvas, system, &signs, (index, look), x)?;
             if !signs.is_empty() {
-                end = end.max(sign_x - KEY_ACCIDENTAL_GAP * space);
+                end = end.max(sign_x - KEY_ACCIDENTAL_GAP * system.lines_of(index).scale * space);
             }
         }
         Some(end)
@@ -358,7 +366,8 @@ impl Engraver {
         }
         for sign in key_signs(top.clef, top.key) {
             let bounds = self.outline(sign.glyph)?.bounds;
-            reach = reach.max(system.lines.y(staff, sign.step) + bounds.y_max);
+            let lines = system.lines_of(index);
+            reach = reach.max(lines.y(staff, sign.step) + lines.scale * bounds.y_max);
         }
         Some(reach)
     }
@@ -374,11 +383,12 @@ impl Engraver {
         x: f32,
     ) -> Option<f32> {
         let mut end = x;
+        let lines = system.lines_of(staff);
         canvas.hide(look == Look::Hidden);
         for sign in signs {
-            let y = system.lines.y(system.staves[staff], sign.step);
-            let width = canvas.glyph(self, sign.glyph, end, y)?;
-            end += width + KEY_ACCIDENTAL_GAP * system.lines.space;
+            let y = lines.y(system.staves[staff], sign.step);
+            let width = canvas.scaled_glyph(self, sign.glyph, end, y, lines.scale)?;
+            end += width + KEY_ACCIDENTAL_GAP * lines.scale * lines.space;
         }
         canvas.hide(false);
         Some(end)
@@ -394,7 +404,6 @@ impl Engraver {
         tick: u32,
         x: f32,
     ) -> Option<f32> {
-        let space = system.lines.space;
         let mut end = x;
         for (staff, part) in parts.iter_mut().enumerate() {
             let mut key = part.key_at(tick);
@@ -405,6 +414,7 @@ impl Engraver {
             let Some(key) = key else {
                 continue;
             };
+            let space = system.lines_of(staff).scale * system.lines.space;
             let naturals_look = system.look(staff, StaffSign::KeyCancellation, tick);
             let look = system.look(staff, StaffSign::KeySignature, tick);
             let mut naturals = naturals(part.clef, part.key, key);
@@ -431,10 +441,11 @@ impl Engraver {
                 high: f32::NEG_INFINITY,
             };
             for sign in naturals.iter().chain(&signs) {
-                let y = system.lines.y(system.staves[staff], sign.step);
+                let lines = system.lines_of(staff);
+                let y = lines.y(system.staves[staff], sign.step);
                 let bounds = self.outline(sign.glyph)?.bounds;
-                change.low = change.low.min(y + bounds.y_min);
-                change.high = change.high.max(y + bounds.y_max);
+                change.low = change.low.min(y + lines.scale * bounds.y_min);
+                change.high = change.high.max(y + lines.scale * bounds.y_max);
             }
             end = end.max(change.right);
             part.changes.push(change);
@@ -454,7 +465,6 @@ impl Engraver {
         tick: u32,
         x: f32,
     ) -> Option<f32> {
-        let space = system.lines.space;
         let mut looks = system.looks(StaffSign::TimeSignature, tick);
         if system.time_at(tick).is_none() {
             // It is only new for the staves that come here
@@ -469,10 +479,11 @@ impl Engraver {
         }
         let mut widest = 0.0_f32;
         for (index, &staff) in system.staves.iter().enumerate() {
-            let middle = staff + system.lines_of(index).height() / 2.0;
+            let lines = system.lines_of(index);
+            let middle = staff + lines.height() / 2.0;
             canvas.hide(looks[index] != Look::Shown);
             let style = system.time_style(index, tick);
-            widest = widest.max(self.staff_time(canvas, time, style, (x, middle), space)?);
+            widest = widest.max(self.staff_time(canvas, time, style, (x, middle), lines)?);
         }
         canvas.hide(false);
         Some(x + widest)
@@ -485,24 +496,26 @@ impl Engraver {
         time: Time,
         style: TimeStyle,
         (x, middle): (f32, f32),
-        space: f32,
+        lines: LineGroup,
     ) -> Option<f32> {
+        let scale = lines.scale;
         if style == TimeStyle::Letters
             && let Some(sign) = time_sign(time)
         {
-            canvas.glyph(self, sign, x, middle)?;
-            return self.width(sign);
+            canvas.scaled_glyph(self, sign, x, middle, scale)?;
+            return Some(scale * self.width(sign)?);
         }
         let beats = smufl::time_signature_digits(time.beats);
-        let mut widest = self.digits_width(&beats)?;
+        let mut widest = scale * self.digits_width(&beats)?;
         if style == TimeStyle::BeatsOnly {
-            self.centered_digits(canvas, &beats, x, widest, middle)?;
+            self.centered_digits(canvas, &beats, (x, widest), middle, scale)?;
             return Some(widest);
         }
         let beat = smufl::time_signature_digits(time.beat.number());
-        widest = widest.max(self.digits_width(&beat)?);
-        self.centered_digits(canvas, &beats, x, widest, middle + space)?;
-        self.centered_digits(canvas, &beat, x, widest, middle - space)?;
+        widest = widest.max(scale * self.digits_width(&beat)?);
+        let space = scale * lines.space;
+        self.centered_digits(canvas, &beats, (x, widest), middle + space, scale)?;
+        self.centered_digits(canvas, &beat, (x, widest), middle - space, scale)?;
         Some(widest)
     }
 
@@ -519,13 +532,13 @@ impl Engraver {
         &self,
         canvas: &mut Canvas,
         digits: &[char],
-        x: f32,
-        widest: f32,
+        (x, widest): (f32, f32),
         y: f32,
+        scale: f32,
     ) -> Option<()> {
-        let mut digit_x = x + (widest - self.digits_width(digits)?) / 2.0;
+        let mut digit_x = x + (widest - scale * self.digits_width(digits)?) / 2.0;
         for &digit in digits {
-            digit_x += canvas.glyph(self, digit, digit_x, y)?;
+            digit_x += canvas.scaled_glyph(self, digit, digit_x, y, scale)?;
         }
         Some(())
     }

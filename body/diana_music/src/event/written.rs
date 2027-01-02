@@ -338,9 +338,16 @@ impl Event {
         self.ends_trill_line
     }
 
-    /// The words that start here with a dashed line; None without any
+    /// The words that start here with a dashed line, which are empty for only a line; None where no
+    /// line starts
     pub fn words_with_line(&self) -> Option<&str> {
         self.words_with_line.as_deref()
+    }
+
+    /// What is written in place of the letters of [`Event::words_with_line`]; empty when those are
+    /// used
+    pub fn words_line_text(&self) -> &[TextPart] {
+        &self.words_line_text
     }
 
     pub fn ends_words_line(&self) -> bool {
@@ -352,6 +359,16 @@ impl Event {
         self.dynamic
     }
 
+    /// What is written in place of the letters of its dynamic; empty when those are used
+    pub fn dynamic_text(&self) -> &[TextPart] {
+        &self.dynamic_text
+    }
+
+    /// Whether a dynamic or words in place of one are written here
+    pub fn has_dynamic(&self) -> bool {
+        self.dynamic.is_some() || !self.dynamic_text.is_empty()
+    }
+
     pub fn hairpin(&self) -> Option<Hairpin> {
         self.hairpin
     }
@@ -361,14 +378,14 @@ impl Event {
         self.hairpin_word
     }
 
-    /// What is written in place of the letters of that word; empty for those
+    /// What is written in place of the letters of that word; empty when those are used
     pub fn hairpin_text(&self) -> &[TextPart] {
         &self.hairpin_text
     }
 
     /// Whether a hairpin that is still open ends here: a dynamic and the next hairpin end it too
     pub fn ends_hairpin(&self) -> bool {
-        self.has_hairpin_end || self.dynamic.is_some() || self.hairpin.is_some()
+        self.has_hairpin_end || self.has_dynamic() || self.hairpin.is_some()
     }
 
     /// The dynamics and hairpins that come while it goes on, in order

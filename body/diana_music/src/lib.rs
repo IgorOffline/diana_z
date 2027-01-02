@@ -127,7 +127,7 @@ pub use key_change::KeyChange;
 pub use later::Later;
 pub use length::{Length, Tuplet};
 pub use letter::Letter;
-pub use line_style::LineStyle;
+pub use line_style::{LineLook, LineStyle};
 pub use mark::{EndMark, Mark};
 pub use mark_format::{MarkFigure, MarkFormat, MarkFrame};
 pub use mark_look::{MarkLine, MarkLook, MarkSide};
@@ -147,7 +147,9 @@ pub use pedal::Pedal;
 pub use pedal_change::{PedalChange, pedal_changes};
 pub use pedal_style::PedalStyle;
 pub use pitch::Pitch;
-pub use score::{ChordLine, GroupSign, PianoStaff, Score, StaffGroup};
+pub use score::{
+    ChordLine, GroupSign, LyricsPlace, LyricsSide, PianoStaff, Score, StaffDistance, StaffGroup,
+};
 pub use shape_note::{ScaleStep, ShapeNotes};
 pub use shown_accidental::ShownAccidental;
 pub use side::Side;

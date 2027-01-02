@@ -17,7 +17,7 @@ use super::line::LineGroup;
 use super::merge::MergeMap;
 use super::outer_mark::MarkChoice;
 use super::part::{Part, note_barlines, room_of_staves};
-use super::place::outline;
+use super::place::{LowerStaff, outline};
 use super::repeat::RepeatSign;
 use super::sign_look::{Look, LookMap};
 use super::spacing::{Before, Cursor, Spacing};
@@ -45,6 +45,9 @@ pub(super) struct System {
     pub(super) roles: Vec<StaffRole>,
     /// The height of each staff's bottom line, from the top staff down
     pub(super) staves: Vec<f32>,
+    /// By the place of a staff, the one right under it, which has no row of signs over it; known
+    /// once the staves have their heights
+    pub(super) lower_staves: Vec<Option<LowerStaff>>,
     pub(super) groups: GroupMap,
     /// The lines and groups when no staff is left out
     pub(super) all_lines: Vec<LineGroup>,
@@ -86,12 +89,10 @@ pub(super) struct System {
 /// The bars of a line as they are drawn, and where they are from left to right
 pub(super) struct BarRow {
     pub(super) places: PlaceMap,
-    /// How far the clef of each staff reaches down and up
     clef_reaches: Vec<(f32, f32)>,
     clefs_end: f32,
     /// Where the music starts after the signs at the start
     pub(super) music_left: f32,
-    /// Where the last barline ends
     pub(super) end: f32,
     last_barline: f32,
     /// The same with a new key or time after that barline
@@ -112,7 +113,6 @@ impl System {
         self.top_line(staff) + self.lines_of(staff).beyond()
     }
 
-    /// The same down
     pub(super) fn barline_bottom(&self, staff: usize) -> f32 {
         self.staves[staff] - self.lines_of(staff).beyond()
     }
@@ -235,6 +235,13 @@ impl System {
             return Look::WithoutLines;
         }
         if sign != StaffSign::BarLine && !self.looks.is_there(staff, tick) {
+            return Look::Omitted;
+        }
+        let starts_line = tick == self.start && self.index > 0;
+        if sign == StaffSign::Clef
+            && !starts_line
+            && self.looks.at(staff, StaffSign::FirstClef, tick) == Look::Omitted
+        {
             return Look::Omitted;
         }
         self.looks.at(staff, sign, tick)
@@ -508,7 +515,9 @@ impl Engraver {
         for (staff, room) in room.iter_mut().enumerate() {
             let y = system.staves[staff];
             let lines = system.lines_of(staff);
-            self.lyrics(canvas, lines, y, &parts[staff], room, end)?;
+            let reach = reach(room, system, staff, clef_reaches[staff]);
+            (parts[staff].staff_over, parts[staff].staff_under) = reach;
+            self.lyrics(canvas, system, (staff, &parts[staff]), room, end)?;
             self.figures(
                 canvas,
                 system,
@@ -520,29 +529,7 @@ impl Engraver {
         }
         self.marks_under(canvas, system, parts, &places, &mut room[system.bottom()])?;
         for (staff, (part, room)) in parts.iter_mut().zip(room).enumerate() {
-            let y = system.staves[staff];
-            let (low, high) = clef_reaches[staff];
-            let lines = system.lines_of(staff);
-            let top = system.top_line(staff);
-            part.over = high - top;
-            part.under = y - low;
-            if lines.is_row() {
-                (part.over, part.under) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-            }
-            // The other signs at the start are as high as on five lines, also where there are fewer
-            let beyond = lines.signs_beyond();
-            if beyond > 0.0 {
-                part.over = part.over.max(beyond);
-                part.under = part.under.max(beyond);
-            }
-            for each in &room {
-                // A skip in a row takes no room
-                if lines.is_row() && each.high <= each.low {
-                    continue;
-                }
-                part.over = part.over.max(each.high - top);
-                part.under = part.under.max(y - each.low);
-            }
+            (part.over, part.under) = reach(&room, system, staff, clef_reaches[staff]);
             part.changes = room;
         }
         // Over all of that, then what players jump by with the tempo marks in between, and the
@@ -589,4 +576,33 @@ impl Engraver {
         system.staff_lines(canvas, &places.line_turns, end, lines_end);
         Some(lines_end)
     }
+}
+
+/// How far all of this room of a staff, with the clef that is `clef` low and high, reaches over its
+/// top line and under its bottom one
+fn reach(room: &[ChangeBox], system: &System, staff: usize, clef: (f32, f32)) -> (f32, f32) {
+    let y = system.staves[staff];
+    let (low, high) = clef;
+    let lines = system.lines_of(staff);
+    let top = system.top_line(staff);
+    let mut over = high - top;
+    let mut under = y - low;
+    if lines.is_row() {
+        (over, under) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    }
+    // The other signs at the start are as high as on five lines, also where there are fewer
+    let beyond = lines.signs_beyond();
+    if beyond > 0.0 {
+        over = over.max(beyond);
+        under = under.max(beyond);
+    }
+    for each in room {
+        // A skip in a row takes no room
+        if lines.is_row() && each.high <= each.low {
+            continue;
+        }
+        over = over.max(each.high - top);
+        under = under.max(y - each.low);
+    }
+    (over, under)
 }

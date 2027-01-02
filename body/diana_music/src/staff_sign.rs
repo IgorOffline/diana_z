@@ -3,6 +3,8 @@
 pub enum StaffSign {
     /// Also those at the start of each system
     Clef,
+    /// Only that of a staff that comes inside a system, or at the start of the music
+    FirstClef,
     KeySignature,
     /// The naturals for what an earlier key had
     KeyCancellation,
@@ -19,6 +21,11 @@ pub enum StaffSign {
     LineEndNumber,
     /// The lines of the staff: where these are omitted it has no barlines either, but all else
     Lines,
+    /// What a staff that is left out where it is empty has there, and what is not drawn itself:
+    /// where these are omitted, rests no longer count as empty, and keep the staff in its system
+    EmptyRest,
+    /// The same for the rests that fill whole bars
+    EmptyBarRest,
 }
 
 /// How a sign is not drawn

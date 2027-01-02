@@ -28,6 +28,9 @@ pub struct Staff {
     /// For a staff that is only there for a part of the music: how many ticks after the start of
     /// the music it comes, with skips up to there; it goes again after its last event
     pub starts_at: Option<u32>,
+    /// How much smaller than others it is, in the steps of [`Event::size`]: -4 for about five
+    /// eighths as large; its events have that size too, unless they have another one
+    pub size: i8,
     pub events: Vec<Event>,
 }
 

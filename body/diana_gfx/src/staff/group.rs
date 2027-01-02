@@ -1,7 +1,7 @@
 //! What joins the staves of a piano, a choir or other players: barlines without gaps, and a brace
 //! or a bracket in front
 
-use diana_music::{GroupSign, Score};
+use diana_music::{GroupSign, Score, StaffDistance};
 
 use super::System;
 use super::accidental::{AccidentalMemory, share_notes};
@@ -90,6 +90,8 @@ pub(super) struct GroupMap {
     pianos: Vec<Group>,
     /// One that is inside of another one is after it
     groups: Vec<Group>,
+    /// Those that the music asks for, in no order
+    distances: Vec<StaffDistance>,
 }
 
 impl GroupMap {
@@ -141,6 +143,7 @@ impl GroupMap {
             barlines: with_staves_alone(&joined, count),
             pianos,
             groups,
+            distances: score.staff_distances.clone(),
         })
     }
 
@@ -150,6 +153,7 @@ impl GroupMap {
             barlines: ranges_without_rows(&self.barlines, system),
             pianos: without_rows(&self.pianos, system),
             groups: without_rows(&self.groups, system),
+            distances: self.distances.clone(),
         }
     }
 
@@ -159,6 +163,7 @@ impl GroupMap {
             barlines: self.barlines.clone(),
             pianos: at_start(&self.pianos, system),
             groups: at_start(&self.groups, system),
+            distances: self.distances.clone(),
         }
     }
 
@@ -184,6 +189,13 @@ impl GroupMap {
         }
     }
 
+    /// How far apart the music asks these two staves to be, if it does; they are as in `are_apart`
+    pub(super) fn distance(&self, upper: usize, lower: usize) -> Option<&StaffDistance> {
+        let is_after_group = self.are_apart(upper, lower);
+        let mut all = self.distances.iter();
+        all.find(|each| each.staff == upper && each.is_after_group == is_after_group)
+    }
+
     /// The place of the smallest range that this staff is in, in groups, then pianos
     fn innermost(&self, staff: usize) -> Option<usize> {
         let mut innermost: Option<usize> = None;
@@ -195,7 +207,6 @@ impl GroupMap {
         innermost
     }
 
-    /// Whether the top staff has the upper end of a bracket in front of it
     pub(super) fn starts_with_bracket(&self, top: usize) -> bool {
         self.groups.iter().chain(&self.pianos).any(|group| {
             group.range.first == top && group.has_sign() && group.sign == GroupSign::Bracket
@@ -258,7 +269,6 @@ impl Engraver {
     /// Returns how far to the left they reach, and None when the font does not have them
     pub(super) fn group_signs(&self, canvas: &mut Canvas, system: &System) -> Option<f32> {
         let groups = &system.groups.at_start(system);
-        // The staves of each one that is drawn, and its left edge
         let mut drawn: Vec<(StaffRange, f32)> = Vec::new();
         let mut left = 0.0_f32;
         for group in groups.groups.iter().chain(&groups.pianos) {
@@ -299,7 +309,6 @@ impl Engraver {
         Some(x + scale * bounds.x_min)
     }
 
-    /// The same for a bracket
     fn bracket(
         &self,
         canvas: &mut Canvas,

@@ -3,11 +3,15 @@
 use diana_music::Event;
 
 use super::canvas::Canvas;
+use super::dynamic::before_middle;
 use super::event_box::SmallSign;
 use super::hairpin_style::{HairpinStyle, WrittenWord};
 use super::line::LineGroup;
+use super::loudness_sign::LoudnessSign;
+use super::part::Part;
+use super::size::scale_of;
 use super::text::{TextBox, TextSpace, text};
-use crate::Engraver;
+use crate::{Engraver, smufl};
 
 /// All in staff spaces: between a hairpin and what is beside it
 pub(super) const HAIRPIN_GAP: f32 = 0.4;
@@ -45,6 +49,33 @@ impl Engraver {
         Some(length + gaps * HAIRPIN_GAP * lines.space)
     }
 
+    /// How far the words of a dynamic at this tick are in front of their note, where the hairpin
+    /// before them ends; letters have room of their own there already
+    pub(super) fn loudness_reach(&self, lines: LineGroup, part: &Part, tick: u32) -> Option<f32> {
+        let mut reach = 0.0_f32;
+        for voice in &part.voices {
+            let own = voice.placed.events.get(&tick).map(|placed| &placed.event);
+            let Some(event) = own.or(voice.later_at(tick).map(|later| &later.marks)) else {
+                continue;
+            };
+            let Some(sign) = LoudnessSign::of(event).filter(|sign| !sign.has_room()) else {
+                continue;
+            };
+            let width = self
+                .loudness_box(lines.space, &sign, scale_of(event))?
+                .right;
+            let before = match event.dynamic_start() {
+                Some(start) => -start as f32 / 100.0 * lines.space,
+                None => {
+                    let middle = self.width(smufl::NOTEHEAD_BLACK)? / 2.0;
+                    before_middle(width, event.dynamic_alignment()) - middle
+                }
+            };
+            reach = reach.max(before);
+        }
+        Some(reach)
+    }
+
     /// How far the hairpin that starts at a grace note reaches from the left of its head, which is
     /// `head` wide, when a dynamic or another hairpin comes right after it at `next`
     pub(super) fn small_hairpin_end(
@@ -57,15 +88,16 @@ impl Engraver {
         let Some(hairpin) = HairpinStyle::of(event) else {
             return Some(0.0);
         };
-        if next.is_some_and(|next| next.dynamic().is_none() && next.hairpin().is_none()) {
+        if next.is_some_and(|next| !next.has_dynamic() && next.hairpin().is_none()) {
             return Some(0.0);
         }
         let mut end = self.small_hairpin_room(lines, &hairpin)?;
-        if let Some(dynamic) = event.dynamic() {
-            end += self.letters(dynamic, head / 2.0, 1.0)?.right + HAIRPIN_GAP * lines.space;
+        let space = lines.space;
+        if let Some(sign) = LoudnessSign::of(event) {
+            end += self.letters(space, &sign, head / 2.0, 1.0)?.right + HAIRPIN_GAP * space;
         }
-        if let Some(dynamic) = next.and_then(Event::dynamic) {
-            end += (-self.letters(dynamic, head / 2.0, 1.0)?.left).max(0.0);
+        if let Some(sign) = next.and_then(LoudnessSign::of) {
+            end += (-self.letters(space, &sign, head / 2.0, 1.0)?.left).max(0.0);
         }
         Some(end)
     }
@@ -88,9 +120,10 @@ impl Engraver {
         let mut end: Option<f32> = None;
         for sign in signs {
             if let Some(hairpin @ HairpinStyle::Word { .. }) = &sign.hairpin {
-                let from = match sign.dynamic {
+                let from = match &sign.dynamic {
                     Some(dynamic) => {
-                        self.letters(dynamic, sign.center, 1.0)?.right + HAIRPIN_GAP * lines.space
+                        let letters = self.letters(lines.space, dynamic, sign.center, 1.0)?;
+                        letters.right + HAIRPIN_GAP * lines.space
                     }
                     None => sign.left,
                 };

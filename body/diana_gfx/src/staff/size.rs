@@ -19,10 +19,18 @@ pub(super) fn scale(size: i8) -> f32 {
     (f32::from(size) / STEPS_TO_DOUBLE).exp2()
 }
 
+/// The same for a size in hundredths of a step
+pub(super) fn hundredth_scale(size: i32) -> f32 {
+    if size == 0 {
+        return 1.0;
+    }
+    (size as f32 / 100.0 / STEPS_TO_DOUBLE).exp2()
+}
+
 /// How large the fingers of this event are next to its other signs
 pub(super) fn finger_scale(event: &Event) -> f32 {
     match event.finger_size() {
-        Some(size) => ((size - USUAL_FINGER) as f32 / 100.0 / STEPS_TO_DOUBLE).exp2(),
+        Some(size) => hundredth_scale(size - USUAL_FINGER),
         None => 1.0,
     }
 }

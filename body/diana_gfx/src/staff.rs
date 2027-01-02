@@ -37,6 +37,7 @@ mod jump;
 mod later;
 mod layout;
 mod line;
+mod loudness_sign;
 mod lyrics;
 mod mark;
 mod merge;
@@ -91,6 +92,7 @@ use group::GroupMap;
 use hairpin_length::HairpinSpan;
 use heading::{NameColumn, foot_words};
 use line::{LineGroup, PlaceOnLines};
+use lyrics::lyrics_places;
 use merge::MergeMap;
 pub use page::Paper;
 use page::{Page, SystemStart, earlier_page_end};
@@ -102,6 +104,7 @@ use place::LastStaff;
 use placed::{Placed, ReadingGroup};
 use repeat::{RepeatSign, repeat_signs};
 use sign_look::LookMap;
+use size::scale;
 use spacing::Spacing;
 use staff_lines::LineTurn;
 use system::System;
@@ -128,17 +131,14 @@ pub struct Staff {
 struct PlaceMap {
     /// How high the clef and the key at the start of the top staff reach
     start_reach: f32,
-    /// The same for only the key
     key_reach: f32,
     /// Where the key at the start ends or, without one, the clef; 0 without both
     start: f32,
-    /// The repeat sign at the start, if any
     start_barline: Option<Edge>,
     /// By its tick, where each time signature starts
     times: BTreeMap<u32, f32>,
     /// By its tick, every barline, and every column that has none in front of it
     edges: BTreeMap<u32, Edge>,
-    /// Every column that has a barline or a repeat sign right in front of it
     after_barlines: Vec<AfterBarline>,
     /// Where the lines of staves stop and start again, from left to right
     line_turns: Vec<LineTurn>,
@@ -199,6 +199,7 @@ impl Engraver {
         let lines = LineGroup {
             space,
             spread: 1.0,
+            scale: 1.0,
             thickness: rastral.line_thickness_mm / mm_per_unit,
             count: rastral.line_count,
         };
@@ -232,7 +233,7 @@ impl Engraver {
             readings.push(ReadingGroup::new(
                 &split, staff.clef, staff.key, place, &meter,
             ));
-            staff_lines.push(lines.of_kind(staff.kind));
+            staff_lines.push(lines.of_kind(staff.kind).scaled(scale(staff.size)));
             music.push(split);
         }
         let mut parts: Vec<Part> = Vec::new();
@@ -255,6 +256,10 @@ impl Engraver {
                 others.push(Voice::new(other));
             }
             total = total.max(placed.end);
+            for row in &chord_rows[index] {
+                let chords = &score.chord_lines[row.place].events;
+                placed.add_late_labels(chords, row.place, index, &readings[index], meter.start());
+            }
             let mut voices = vec![Voice::new(placed)];
             voices.append(&mut others);
             parts.push(Part {
@@ -275,10 +280,13 @@ impl Engraver {
                 figure_rows: figure_rows(score, index, meter.start()),
                 figure_columns: Vec::new(),
                 verses_over: staff.verses_over,
+                lyrics_places: lyrics_places(score, index),
                 sung: Vec::new(),
                 pedals_down: Vec::new(),
                 over: 0.0,
                 under: 0.0,
+                staff_over: 0.0,
+                staff_under: 0.0,
                 outline: Vec::new(),
             });
         }
@@ -343,7 +351,6 @@ impl Engraver {
         // The systems of this page after its first one, each as it was before it was drawn: the
         // page can end before one of them where the music asks it to go on later
         let mut backs: Vec<SystemStart> = Vec::new();
-        // Where a page must start for that
         let mut page_starts: BTreeSet<u32> = BTreeSet::new();
         let mut even_lines = LineMap::new();
         while first_bar < bars.len() {
@@ -384,6 +391,7 @@ impl Engraver {
                 staff_lines: staff_lines.clone(),
                 roles: all_roles.clone(),
                 staves: vec![0.0; parts.len()],
+                lower_staves: vec![None; parts.len()],
                 groups: groups.clone(),
                 all_lines: staff_lines.clone(),
                 all_groups: groups.clone(),

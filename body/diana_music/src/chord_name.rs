@@ -19,6 +19,8 @@ pub struct ChordName {
     pub raised: Vec<ChordRaised>,
     /// The note in the bass, after a slash
     pub bass: Option<(String, Accidental)>,
+    /// How many steps of size larger it is than usual, in hundredths; six steps are twice as large
+    pub size: i32,
 }
 
 /// What is written smaller and higher after the root of a chord name
@@ -51,6 +53,7 @@ impl ChordName {
             quality: String::new(),
             raised: Vec::new(),
             bass: None,
+            size: 0,
         }
     }
 
@@ -60,7 +63,13 @@ impl ChordName {
             quality: String::new(),
             raised: Vec::new(),
             bass: None,
+            size: 0,
         }
+    }
+
+    pub fn with_size(mut self, size: i32) -> ChordName {
+        self.size = size;
+        self
     }
 
     pub fn with_quality(mut self, quality: &str) -> ChordName {

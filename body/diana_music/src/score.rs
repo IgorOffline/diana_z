@@ -43,6 +43,39 @@ pub struct StaffGroup {
     pub joins_barlines: bool,
 }
 
+/// How far under a staff the next one is, where the music says so
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StaffDistance {
+    /// The place of the upper staff, from 0, which is in a piano or a group
+    pub staff: usize,
+    /// Whether the next staff is not in the same piano or group, or is in one inside of it
+    pub is_after_group: bool,
+    /// From the middle of one staff to that of the other, in hundredths of the distance between two
+    /// staff lines; more where they would touch
+    pub middles: u32,
+    /// At least this much is between what the two staves have around them, in the same hundredths:
+    /// usually 100. Lyrics between them do not count
+    pub clearance: i32,
+}
+
+/// A line of lyrics between two staves that is not at the upper one
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LyricsPlace {
+    /// The place of the staff that it is under, from 0
+    pub staff: usize,
+    /// Its place among the verses of that staff, from 0
+    pub verse: usize,
+    pub side: LyricsSide,
+}
+
+/// Where a line of lyrics between two staves is when there is more room than it needs
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LyricsSide {
+    Middle,
+    /// At the lower staff
+    Lower,
+}
+
 /// The names of chords over or under a staff, whose chords are played too, or grids that show where
 /// the fingers go, which are only drawn
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -79,6 +112,10 @@ pub struct Score {
     pub chord_lines: Vec<ChordLine>,
     /// From the top down, those of each staff too
     pub figure_lines: Vec<FigureLine>,
+    /// Only for the staves that have other distances than usual
+    pub staff_distances: Vec<StaffDistance>,
+    /// Only for the lyrics that are not where they usually are
+    pub lyrics_places: Vec<LyricsPlace>,
     pub spacing: NoteSpacing,
 }
 

@@ -181,8 +181,10 @@ impl Event {
         self.slur_starts.retain(|point| !point.sign.is_phrase());
         self.slur_ends.retain(|point| !point.sign.is_phrase());
         self.words_with_line = None;
+        self.words_line_text.clear();
         self.ends_words_line = false;
         self.dynamic = None;
+        self.dynamic_text.clear();
         self.hairpin = None;
         self.hairpin_word = None;
         self.hairpin_text.clear();

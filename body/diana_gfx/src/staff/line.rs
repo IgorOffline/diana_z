@@ -19,8 +19,11 @@ const TAB_SPREAD: f32 = 1.5;
 #[derive(Clone, Copy)]
 pub(super) struct LineGroup {
     pub(super) space: f32,
-    /// How much farther its lines are apart than others: more than 1 when there are numbers on them
+    /// How much farther its lines are apart than others: more than 1 when there are numbers on
+    /// them, and less on a smaller staff
     pub(super) spread: f32,
+    /// How large the staff is next to others, with its signs, stems and beams: 1 for most of them
+    pub(super) scale: f32,
     pub(super) thickness: f32,
     /// 0 for a row of signs without lines
     pub(super) count: usize,
@@ -41,6 +44,15 @@ impl LineGroup {
                 ..self
             },
             None => self,
+        }
+    }
+
+    /// The same for a staff of this size, where 1 is as large as others
+    pub(super) fn scaled(self, scale: f32) -> LineGroup {
+        LineGroup {
+            spread: scale * self.spread,
+            scale: scale * self.scale,
+            ..self
         }
     }
 

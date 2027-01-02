@@ -215,6 +215,10 @@ pub(crate) fn starts_beat(place: u32, time: Time, rule: BeamRule) -> bool {
     place == time.bar_ticks() || starts_group(place_in_beats(place, beats), time, beats)
 }
 
+/// The beats of a time signature that does not say how they are grouped
+static SINGLE_BEATS: [u32; 64] = [1; 64];
+static TRIPLE_BEATS: [u32; 64] = [3; 64];
+
 /// How many beats each beam goes over, and how long a beat is
 #[derive(Clone, Copy)]
 struct Beats {
@@ -224,16 +228,32 @@ struct Beats {
 }
 
 fn beats(time: Time, rule: BeamRule) -> Beats {
-    if rule.beats.is_empty() {
-        Beats {
-            counts: time.groups,
-            ticks: time.beat.ticks(),
+    let counts = match rule.beat {
+        _ if !rule.beats.is_empty() => rule.beats,
+        Some(_) => usual_counts(time),
+        None => time.groups,
+    };
+    Beats {
+        counts,
+        ticks: rule.beat.unwrap_or(time.beat).ticks(),
+    }
+}
+
+/// How many beats each beam goes over by the time signature alone: in 6/8 it is three and three,
+/// however long the music says that they are
+fn usual_counts(time: Time) -> &'static [u32] {
+    if !time.groups.is_empty() {
+        return time.groups;
+    }
+    let count = time.beats as usize;
+    match (time.beats, time.beat) {
+        (4, Duration::Eighth) => &[2, 2],
+        (5, Duration::Eighth) => &[3, 2],
+        (8, Duration::Eighth) => &[3, 3, 2],
+        (beats, _) if beats > 3 && beats.is_multiple_of(3) => {
+            &TRIPLE_BEATS[..(count / 3).min(TRIPLE_BEATS.len())]
         }
-    } else {
-        Beats {
-            counts: rule.beats,
-            ticks: rule.beat.unwrap_or(time.beat).ticks(),
-        }
+        _ => &SINGLE_BEATS[..count.min(SINGLE_BEATS.len())],
     }
 }
 

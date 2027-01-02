@@ -17,6 +17,8 @@ fn main() -> Result<(), String> {
         groups: Vec::new(),
         chord_lines: Vec::new(),
         figure_lines: Vec::new(),
+        staff_distances: Vec::new(),
+        lyrics_places: Vec::new(),
         spacing: NoteSpacing::USUAL,
     };
     show_and_play(&score, &["rhythm"])
@@ -44,6 +46,7 @@ fn bass_staff(events: Vec<Event>) -> Staff {
         pickup: None,
         verses_over: 0,
         starts_at: None,
+        size: 0,
         events,
     }
 }

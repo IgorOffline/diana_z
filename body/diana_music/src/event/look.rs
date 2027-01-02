@@ -2,8 +2,8 @@
 
 use super::Event;
 use crate::{
-    CurveShape, LineStyle, MarkLine, MarkLook, MarkSide, Omission, PedalStyle, Sign, SignOffset,
-    TimeMark,
+    CurveShape, LineLook, LineStyle, MarkLine, MarkLook, MarkSide, Omission, Pedal, PedalStyle,
+    Sign, SignOffset, TimeMark,
 };
 
 const USUAL_STEM: u32 = 100;
@@ -14,6 +14,7 @@ pub(super) struct Look {
     curve_shapes: Vec<(Omission, CurveShape)>,
     mark: MarkLook,
     words_line: LineStyle,
+    words_line_look: LineLook,
     hairpin_line: LineStyle,
     has_hairpin_over_barline: bool,
     joins_arpeggio: bool,
@@ -27,13 +28,19 @@ pub(super) struct Look {
     dynamic_alignment: i32,
     script_padding: Option<u32>,
     pub(super) pedal_style: PedalStyle,
+    pub(super) pedal_alignments: Vec<(Pedal, i32)>,
     ottava_padding: Option<u32>,
     hairpin_length: u32,
     stem_length: Option<u32>,
+    beam_stems: Vec<u32>,
+    forced_shift: Option<i32>,
     curve_limits: Vec<(Omission, u32)>,
     /// The left and the right end of each
     curve_ends: Vec<(Omission, i32, i32)>,
     beam_ends: Option<(i32, i32)>,
+    beam_gap: Option<u32>,
+    beam_gap_count: u32,
+    tuplet_number_place: Option<i32>,
     trill_padding: i32,
     rest_place: Option<i32>,
     finger_padding: Option<u32>,
@@ -142,6 +149,41 @@ impl Event {
         self.look.beam_ends
     }
 
+    /// The same, where the beams of a tremolo from here that do not touch the stems are so far from
+    /// them, in hundredths of the space between two staff lines
+    pub fn with_beam_gap(mut self, gap: u32) -> Event {
+        self.look.beam_gap = Some(gap);
+        self
+    }
+
+    /// None when it is as usual
+    pub fn beam_gap(&self) -> Option<u32> {
+        self.look.beam_gap
+    }
+
+    /// The same, where so many beams of a tremolo from here do not touch the stems though they
+    /// would, as those between two half notes do
+    pub fn with_beam_gap_count(mut self, count: u32) -> Event {
+        self.look.beam_gap_count = count;
+        self
+    }
+
+    pub fn beam_gap_count(&self) -> u32 {
+        self.look.beam_gap_count
+    }
+
+    /// The same, where the middle of the number of a tuplet that starts here is so far over the
+    /// middle line of the staff, in hundredths of the space between two staff lines
+    pub fn with_tuplet_number_place(mut self, place: i32) -> Event {
+        self.look.tuplet_number_place = Some(place);
+        self
+    }
+
+    /// None when its notes say where it is, as usual
+    pub fn tuplet_number_place(&self) -> Option<i32> {
+        self.look.tuplet_number_place
+    }
+
     /// The same, where the line of the trill that starts here ends so much earlier, or later below
     /// 0, in hundredths of the space between two staff lines
     pub fn with_trill_padding(mut self, padding: i32) -> Event {
@@ -221,6 +263,34 @@ impl Event {
         self.look.stem_length.unwrap_or(USUAL_STEM)
     }
 
+    /// The same, where its stem is so long when it is under one beam, under two beams and so on, in
+    /// hundredths of the space between two staff lines, or a bit longer where the beams need that;
+    /// the last one also counts for more beams
+    pub fn with_beam_stems(mut self, lengths: &[u32]) -> Event {
+        self.look.beam_stems = lengths.to_vec();
+        self
+    }
+
+    /// From the head nearest to them up to the end of its stem under so many beams; None when it is
+    /// as long as usual
+    pub fn beam_stem(&self, beams: u32) -> Option<u32> {
+        let last = self.look.beam_stems.len().checked_sub(1)?;
+        let index = beams.saturating_sub(1) as usize;
+        Some(self.look.beam_stems[index.min(last)])
+    }
+
+    /// The same, standing this far to the right of where the voices of its staff meet, or to the
+    /// left below 0, in hundredths of the width of a head; alone it is where it always is
+    pub fn with_forced_shift(mut self, shift: i32) -> Event {
+        self.look.forced_shift = Some(shift);
+        self
+    }
+
+    /// None when its voice and the notes of the others say where it stands
+    pub fn forced_shift(&self) -> Option<i32> {
+        self.look.forced_shift
+    }
+
     /// The same, where its articulations, fermata and the like are this far from the note and from
     /// each other, in hundredths of the space between two staff lines
     pub fn with_script_padding(mut self, padding: u32) -> Event {
@@ -265,6 +335,20 @@ impl Event {
 
     pub fn pedal_style(&self) -> PedalStyle {
         self.look.pedal_style
+    }
+
+    /// The same, where this point of the sign of this pedal is where the event starts: from -100,
+    /// its start, to 100, its end, and also beyond them; it may be given for several pedals
+    pub fn with_pedal_alignment(mut self, pedal: Pedal, alignment: i32) -> Event {
+        self.look.pedal_alignments.push((pedal, alignment));
+        self
+    }
+
+    /// None when its middle is at that of the heads, as usual
+    pub fn pedal_alignment(&self, pedal: Pedal) -> Option<i32> {
+        let mut all = self.look.pedal_alignments.iter();
+        all.find(|(each, _)| *each == pedal)
+            .map(|&(_, alignment)| alignment)
     }
 
     /// The same, where its fingers have this size, in hundredths of a step: -500 is the usual one,
@@ -355,6 +439,16 @@ impl Event {
 
     pub fn words_line_style(&self) -> LineStyle {
         self.look.words_line
+    }
+
+    /// The same, with the words and the line of [`Event::words_line_start`] drawn this way
+    pub fn with_words_line_look(mut self, look: LineLook) -> Event {
+        self.look.words_line_look = look;
+        self
+    }
+
+    pub fn words_line_look(&self) -> LineLook {
+        self.look.words_line_look
     }
 
     /// The same, with this line after the word of [`Event::hairpin_word_start`]

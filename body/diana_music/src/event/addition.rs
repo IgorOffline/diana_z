@@ -251,6 +251,7 @@ impl Event {
         silent.bar_rest = self.bar_rest;
         silent.again = self.again;
         silent.dynamic = self.dynamic;
+        silent.dynamic_text = self.dynamic_text.clone();
         silent.hairpin = self.hairpin;
         silent.hairpin_word = self.hairpin_word;
         silent.hairpin_text = self.hairpin_text.clone();
