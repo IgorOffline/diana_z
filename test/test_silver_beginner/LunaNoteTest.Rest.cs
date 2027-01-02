@@ -166,7 +166,7 @@ public partial class LunaNoteTest
         "C4 Quarter with {- at A2 Quarter, E3 Quarter}, - at B3 Quarter")]
     [TestCase(@"c8[ d\rest e]", "C3 Eighth [, - at D3 Eighth, E3 Eighth ]")]
     [TestCase(@"c4\rest-.", "1:18: a rest cannot have a -., only a note can")]
-    [TestCase(@"c4~ c\rest", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
+    [TestCase(@"c4~ c\rest", "C3 Quarter, - at C3 Quarter")]
     [TestCase("c!4\\rest", "1:12: a rest has no accidental, so leave out this !")]
     [TestCase(@"<c e>4\rest", "1:17: " + MisplacedRest)]
     [TestCase(@"r4\rest", "1:13: " + MisplacedRest)]
@@ -187,7 +187,6 @@ public partial class LunaNoteTest
         @"a \rest makes one note a rest at its height, so it comes right after that note and its"
         + @" length, like c4\rest or c4\rest\p";
 
-    // s: time in which no rest is drawn
     [TestCase(
         @"c4 s s8. s16\p s4^""a""\< | s1\! d",
         "C3 Quarter, s Quarter, s Eighth., s Sixteenth p, s Quarter < over 'a', s Whole !,"
@@ -200,7 +199,7 @@ public partial class LunaNoteTest
         @"s1*2 c",
         @"1:16: 'c' needs a length, like c4: the one before it has a *, which is not repeated")]
     [TestCase(@"s4~ c", @"1:13: a rest cannot have a ~, only a note can")]
-    [TestCase(@"c4~ s c", @"1:13: this ~ ties to a rest: a note of the same pitch must follow")]
+    [TestCase(@"c4~ s c", "C3 Quarter, s Quarter, C3 Quarter")]
     [TestCase(@"s1*0 c1", "C3 Whole")]
     // As few of them as possible, from the longest to the shortest
     [TestCase(
@@ -366,9 +365,7 @@ public partial class LunaNoteTest
     [TestCase(@"c4 \transpose c ees { \key a \minor a }", "C3 Quarter, C4 Quarter in C minor")]
     // A tie holds the note on, whether it is written the same or not
     [TestCase(@"\transpose c d { c4~ } d", "D3 Quarter~, D3 Quarter")]
-    [TestCase(
-        @"\transpose c d { c4~ } c",
-        "1:30: this ~ ties D3 to C3: a tie needs the same pitch on both sides")]
+    [TestCase(@"\transpose c d { c4~ } c", "D3 Quarter, C3 Quarter")]
     [TestCase(
         @"\transpose c cis { cisis4 }",
         @"1:30: \transpose gives this cisis 3 sharps, but a note has at most 2: transpose to the"
@@ -404,9 +401,6 @@ public partial class LunaNoteTest
     [TestCase("d64 d32 |", "1:19: bar check failed: this | comes 3/64 into a 4/4 bar")]
     [TestCase("d64. |", "1:16: bar check failed: this | comes 3/128 into a 4/4 bar")]
     [TestCase("d64.. |", "1:17: bar check failed: this | comes 7/256 into a 4/4 bar")]
-    [TestCase("d4~", "1:13: this ~ ties to nothing: a note of the same pitch must follow")]
-    [TestCase("d4~ r", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
-    [TestCase("d4~ d'", "1:13: this ~ ties D3 to D4: a tie needs the same pitch on both sides")]
     [TestCase(
         @"d4 \repeat unfold 2",
         @"1:29: nothing comes after this \repeat unfold 2: write what it repeats, as in"
@@ -419,7 +413,6 @@ public partial class LunaNoteTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Without braces only what comes right after it is repeated
     [TestCase(@"\repeat unfold 2 d8-. e", "D3 Eighth Staccato, D3 Eighth Staccato, E3 Eighth")]
     [TestCase(@"\repeat unfold 2 <d f>8 e", "<D3 F3> Eighth, <D3 F3> Eighth, E3 Eighth")]
     [TestCase(@"d8 \repeat unfold 2 4 e", "D3 Eighth, D3 Quarter, D3 Quarter, E3 Quarter")]

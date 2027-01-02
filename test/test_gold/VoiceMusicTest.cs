@@ -22,7 +22,6 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo(new[] { "c1 c1 d1 g1 on 0", "r1 r1 e2 f2 on 1" }));
     }
 
-    // Nor is what is sung to one syllable
     [Test]
     public void MelismaIsNotHeard()
     {
@@ -38,7 +37,6 @@ public class VoiceMusicTest : MusicTest
             Is.EqualTo("c8 d8[ with (d4.) e8 f8] g8[ a8 b8 c8]"));
     }
 
-    // A \repeat percent plays all voices again, or only the one that it is in
     [TestCase(
         @"\repeat percent 2 { << { d2 } \\ { a,2 } >> }", "d2 with (a,2) d2 with (a,2)")]
     [TestCase(@"<< { \repeat percent 2 { d2 } } \\ { a,1 } >>", "d2 with (a,1) d2")]
@@ -98,6 +96,15 @@ public class VoiceMusicTest : MusicTest
     public void VoiceRestsWhileItIsOnAnotherStaff(string staves, params string[] expected)
     {
         Assert.That(VoicesOfScore(staves), Is.EqualTo(expected));
+    }
+
+    [TestCase(
+        @"\new Staff { \repeat volta 2 { c1 << { d1 } \new Staff { e1 } >> } f1 }",
+        "c1 d1 c1 d1 f1 on 0",
+        "r1 e1 r1 e1 on 1")]
+    public void StaffInARepeatIsPlayedEachTime(string staves, params string[] expected)
+    {
+        Assert.That(PlayedVoicesOfScore(staves), Is.EqualTo(expected));
     }
 
     [Test]

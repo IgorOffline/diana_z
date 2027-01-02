@@ -158,6 +158,15 @@ public class LunaStructureTest : LunaTranslatorTest
         @"\context PianoStaff << \context Staff = ""up"" { c'1 } \context Staff = ""down"" { a1 }"
             + " >>",
         InC + "C4 Whole\n" + InC + "A3 Whole\n" + "piano from 0 to 1")]
+    // A group only goes on with one of its own kind
+    [TestCase(
+        @"\context ChoirStaff << \new Staff { c'1 } >> \context PianoStaff <<"
+            + @" \new Staff { e'1 } >>",
+        InC + "C4 Whole\n" + InC + "E4 Whole\n" + "piano from 1 to 1\n" + "choir from 0 to 0")]
+    [TestCase(
+        @"\new PianoStaff << \new Staff { c'1 } >> \context GrandStaff << \new Staff { e'1 } >>",
+        @"1:62: a \context GrandStaff goes on with what started on line 1: write all of its"
+            + @" music there, or \new GrandStaff for another one")]
     [TestCase(
         @"\new Staff { c'1 } \context Staff = ""b"" { e'1 }",
         InC + "C4 Whole\n" + InC + "E4 Whole")]

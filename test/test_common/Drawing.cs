@@ -72,7 +72,6 @@ public class Drawing
     /// <summary>Between two staff lines, in the 1000 units per em of the test's font</summary>
     public const double StaffSpace = 250;
 
-    /// <summary>All of it, with its colors</summary>
     public readonly string Svg;
 
     public readonly List<Tie> Ties = new List<Tie>();
@@ -102,6 +101,14 @@ public class Drawing
 
     /// <summary>How long each dash after a word such as cresc. is, and where they start</summary>
     public const double DashLength = 0.6 * StaffSpace;
+
+    /// <summary>Whether a dash is about that long: a short line stretches or shrinks its dashes so
+    /// that the last one ends it</summary>
+    public static bool IsDashLength(double width)
+    {
+        return Math.Abs(width - DashLength) <= 0.25 * StaffSpace;
+    }
+
     public readonly List<double> Dashes = new List<double>();
 
     /// <summary>Where the brackets for the middle pedal start, which are under the staff</summary>
@@ -130,7 +137,6 @@ public class Drawing
     /// <summary>Where the music of a page ends when it fills its line: as far from the edge as
     /// where it starts</summary>
     public readonly double RightMargin;
-    /// <summary>How high the bottom of the page is</summary>
     public readonly double Bottom;
 
     public readonly List<double> LineEnds = new List<double>();
@@ -374,7 +380,7 @@ public class Drawing
                 OctaveHooks.Add(Number(match, 1));
                 continue;
             }
-            bool isDash = Math.Abs(Number(match, 2) - DashLength) < 0.01
+            bool isDash = IsDashLength(Number(match, 2))
                 && Math.Abs(Number(match, 3) - 0.11 * StaffSpace) < 0.01;
             if (isDash) Dashes.Add(Number(match, 1));
             if (Number(match, 3) <= Number(match, 2)) continue;
@@ -468,7 +474,6 @@ public class Drawing
         return NamedCode(name);
     }
 
-    // The code of a glyph whose whole name is known
     static string NamedCode(string name)
     {
         switch (name)

@@ -28,6 +28,27 @@ public class BeamTest : MusicTest
         "4/4",
         @"\set Timing.beatBase = #1/8 \set Timing.beatStructure = 3,3,2 \repeat unfold 8 d8",
         "d8[ d8 d8 d8] d8[ d8 d8 d8]")]
+    // Without a beatStructure there are as many as usual, and they start again after the last one
+    [TestCase(
+        "3/4",
+        @"\set Timing.beatBase = #1/8 d8 d d d d d",
+        "d8[ d8 d8] d8[ d8 d8]")]
+    [TestCase(
+        "3/4",
+        @"\set Timing.beatBase = #1/8 \repeat unfold 12 d16",
+        "d16[ d16 d16 d16] d16[ d16] d16[ d16 d16 d16] d16[ d16]")]
+    [TestCase(
+        "6/8",
+        @"\set Timing.beatBase = #1/16 \repeat unfold 12 d16",
+        "d16[ d16 d16] d16[ d16 d16] d16[ d16 d16] d16[ d16 d16]")]
+    [TestCase("6/8", @"\set Timing.beatBase = #1/2 d8 d d d d d", "d8[ d8 d8 d8 d8 d8]")]
+    [TestCase(
+        "5/8",
+        @"\set Timing.beatBase = #1/16 \repeat unfold 10 d16",
+        "d16[ d16 d16] d16[ d16] d16[ d16 d16] d16[ d16]")]
+    [TestCase("7/8", @"\set Timing.beatBase = #1/2 d8 d d d d d d", "d8[ d8 d8 d8] d8[ d8 d8]")]
+    [TestCase(
+        "4/4", @"\set Timing.beatBase = #1/8 \repeat unfold 8 d8", "d8[ d8 d8 d8] d8[ d8 d8 d8]")]
     // Until this says otherwise
     [TestCase("4/4", @"\set Timing.beamExceptions = #'() d8 d d d d2", "d8[ d8] d8[ d8] d2")]
     [TestCase(
@@ -51,6 +72,10 @@ public class BeamTest : MusicTest
     [TestCase("4/4", "d16[ d d d d d d d] d2", "2 2 2 2 2 2 2", Description = "not divided")]
     [TestCase("4/4", @"\set subdivideBeams = ##t d16[ d d d d d d d] d2", "2 1 2 1 2 1 2")]
     [TestCase("4/4", @"\set subdivideBeams = ##t \repeat unfold 8 { d32 } d2.", "3 2 3 1 3 2 3")]
+    [TestCase(
+        "4/4",
+        @"\set subdivideBeams = ##t \set beatBase = #1/8 \repeat unfold 8 { d32 } d2.",
+        "3 2 3 1 3 2 3")]
     [TestCase("6/8", @"\set subdivideBeams = ##t d16 d d d d d d4.", "2 1 2 1 2")]
     // A part that the bar has no more room for is none
     [TestCase(

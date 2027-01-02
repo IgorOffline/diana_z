@@ -9,8 +9,9 @@ public class LunaHashValueTest : LunaTranslatorTest
         + @" command that takes one, as in \tag #'part c4, \ottava #1 or \scaleDurations"
         + " #'(2 . 3) { c4 d }";
 
-    private const string NoProgram = "a program after a # is not supported: write out the music"
-        + " that it makes, or leave it out";
+    private const string NoProgram = "a program after a # is not supported, except for the words of"
+        + " a dynamic, as in c4#(make-dynamic-script \"ffz\"): write out the music that it makes, or"
+        + " leave it out";
 
     [TestCase(@"\ottava #1 c'''4 \ottava #0 c''", @"\ottava 1 c'''4 \ottava 0 c''")]
     [TestCase(@"\ottava #-1 c4 \ottava #0 c'", @"\ottava -1 c4 \ottava 0 c'")]

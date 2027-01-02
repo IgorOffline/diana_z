@@ -91,8 +91,8 @@ public partial class LunaNoteTest : LunaTranslatorTest
     // The octave is that of the letter, though ces' sounds like b
     [TestCase("ces'4 bis", "Cb4 Quarter, B#3 Quarter")]
     [TestCase("ees4~ es", "Eb3 Quarter~, Eb3 Quarter")]
-    [TestCase(
-        "cis4~ des", "1:15: this ~ ties C#3 to Db3: a tie needs the same pitch on both sides")]
+    // They sound the same, but a tie needs the same letter, and is left out without one
+    [TestCase("cis4~ des", "C#3 Quarter, Db3 Quarter")]
     public void SharpsAndFlats(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -129,11 +129,9 @@ public partial class LunaNoteTest : LunaTranslatorTest
     [TestCase(@"\relative c' { <e g c,>4 a }", "<E4 G4 C4> Quarter, A4 Quarter")]
     [TestCase("<c e>4~ <c g>", "<C3 E3> Quarter~, <C3 G3> Quarter")]
     [TestCase("c4~ <c e>", "C3 Quarter~, <C3 E3> Quarter")]
-    [TestCase(
-        "<c e>4~ <d f>",
-        "1:17: this ~ ties <C3 E3> to <D3 F3>: a tie needs the same pitch on both sides")]
-    [TestCase("<c e>4~ r", "1:17: this ~ ties to a rest: a note of the same pitch must follow")]
-    // A ~ inside a chord holds only its own note on, and that note must come next
+    [TestCase("<c e>4~ <d f>", "<C3 E3> Quarter, <D3 F3> Quarter")]
+    [TestCase("<c e>4~ r", "<C3 E3> Quarter, - Quarter")]
+    // A ~ inside a chord holds only its own note on, if that note comes next
     [TestCase("<c~ e>4 <c f>", "<C3~ E3> Quarter, <C3 F3> Quarter")]
     [TestCase("<c e~ g>4 <d e f>", "<C3 E3~ G3> Quarter, <D3 E3 F3> Quarter")]
     [TestCase(
@@ -148,14 +146,10 @@ public partial class LunaNoteTest : LunaTranslatorTest
     // q and a length alone repeat the notes, but not their ties
     [TestCase("<c~ e>4 q q", "<C3~ E3> Quarter, <C3 E3> Quarter, <C3 E3> Quarter")]
     [TestCase("<c~ e>4 8 8", "<C3~ E3> Quarter, <C3 E3> Eighth, <C3 E3> Eighth")]
-    [TestCase(
-        "<c~ e>4 <d f>",
-        "1:13: this ~ ties C3 to <D3 F3>: a tie needs the same pitch on both sides")]
-    [TestCase(
-        "<c~ e~>4 <c f>",
-        "1:16: this ~ ties E3 to <C3 F3>: a tie needs the same pitch on both sides")]
-    [TestCase("<c~ e>4 r", "1:13: this ~ ties to a rest: a note of the same pitch must follow")]
-    [TestCase("<c~ e>4", "1:13: this ~ ties to nothing: a note of the same pitch must follow")]
+    [TestCase("<c~ e>4 <d f>", "<C3 E3> Quarter, <D3 F3> Quarter")]
+    [TestCase("<c~ e~>4 <c f>", "<C3~ E3> Quarter, <C3 F3> Quarter")]
+    [TestCase("<c~ e>4 r", "<C3 E3> Quarter, - Quarter")]
+    [TestCase("<c~ e>4", "<C3 E3> Quarter")]
     [TestCase("<c~~ e>4 <c e>", "1:14: a note in a chord has at most one ~")]
     [TestCase(
         @"<c~ e>4\laissezVibrer <c e>",

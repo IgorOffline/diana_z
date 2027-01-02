@@ -48,6 +48,7 @@ public class LunaFileTest : LunaTranslatorTest
                         pickup: None,
                         verses_over: 0,
                         starts_at: None,
+                        size: 0,
                         events: vec![
                             Event::note(Pitch::new(Letter::D, Accidental::Natural, 3), Length::new(Duration::Quarter, 0)),
                             Event::rest(Length::new(Duration::Quarter, 0)),
@@ -58,6 +59,8 @@ public class LunaFileTest : LunaTranslatorTest
                 groups: Vec::new(),
                 chord_lines: Vec::new(),
                 figure_lines: Vec::new(),
+                staff_distances: Vec::new(),
+                lyrics_places: Vec::new(),
                 spacing: NoteSpacing::USUAL,
             }
         }
@@ -252,7 +255,6 @@ public class LunaFileTest : LunaTranslatorTest
         Assert.That(TranslateLastBlock(file), Is.EqualTo(expected));
     }
 
-    // A \partial can be anywhere before the first note or rest
     [TestCase(@"music x { \partial 4 c4 | d1 | }", "C3 Quarter, D3 Whole")]
     [TestCase(
         @"music x { \relative { \key d \major \partial 4 c4 } | d1 | }",

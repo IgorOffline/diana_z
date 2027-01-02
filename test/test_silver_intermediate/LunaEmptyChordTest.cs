@@ -73,7 +73,7 @@ public class LunaEmptyChordTest : LunaTranslatorTest
     [TestCase("<>:32 c4", "1:13: a :32" + NotForNote)]
     [TestCase(@"<>\5 c4", @"1:13: a \5" + NotForNote)]
     [TestCase(@"<>\harmonic c4", @"1:13: a \harmonic" + NotForNote)]
-    [TestCase("<>( r4 c", "1:13: a rest cannot have a (, only a note can")]
+    [TestCase("<>-. r4 c", "1:13: a rest cannot have a -., only a note can")]
     [TestCase(@"<>\p <>\f c4",
         @"1:18: a note has at most one dynamic, and this one has \p already")]
     [TestCase(@"\retrograde { c4 <>\p d }",

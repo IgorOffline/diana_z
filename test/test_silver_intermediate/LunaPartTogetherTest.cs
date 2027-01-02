@@ -41,6 +41,27 @@ public class LunaPartTogetherTest : LunaTranslatorTest
         Assert.That(rust.Split(".alone()").Length - 1, Is.EqualTo(alone), rust);
     }
 
+    // The \key or skip before the notes makes an empty voice, which the next part goes on in
+    [TestCase(@"{ \key c \major \time 4/4 } { c''1 } { \voiceTwo e'1 }")]
+    [TestCase(@"\key c \major { c''1 } \relative c' { \voiceTwo e1 }")]
+    [TestCase(@"{ s1 } { c''1 } { \stemDown e'1 }")]
+    [TestCase(@"{ \key c \major } \new Voice { \voiceOne c''1 } { \voiceTwo e'1 }")]
+    public void PartInAnEmptyVoice(string parts)
+    {
+        string rust = TranslateScore(@"\new Staff << " + parts + " >>");
+        Assert.That(rust, Does.Contain("C5 Whole").And.Contain("with {E4 Whole"));
+    }
+
+    // Two parts go on in that voice, or it is not empty, or there is none
+    [TestCase(@"{ \key c \major } { \voiceOne c''1 } { \voiceTwo e'1 }", "1:63: ")]
+    [TestCase(@"{ \key c \major } { c''1 } { \voiceTwo e'1 } { \voiceThree g'1 }", "1:71: ")]
+    [TestCase(@"{ c''1 } { \key c \major } { \voiceTwo e'1 }", "1:53: ")]
+    [TestCase(@"{ \time 4/4 \key c \major } { c''1 } { \voiceTwo e'1 }", "1:63: ")]
+    public void PartThatGoesOnInAVoice(string parts, string place)
+    {
+        Assert.That(TranslateScore(@"\new Staff << " + parts + " >>"), Is.EqualTo(place + Joins));
+    }
+
     [TestCase(@"\new Staff << { c''1 } { \voiceTwo e'1 } >>", "1:35: " + Joins)]
     [TestCase(@"\new Staff << { c''1 } { \time 4/4 \stemUp e'1 } >>", "1:35: " + Joins)]
     [TestCase(@"\new Staff << { c''1 } { \afterGrace e'1 f'8 } >>", "1:35: " + Joins)]

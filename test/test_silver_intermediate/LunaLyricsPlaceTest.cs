@@ -1,109 +1,140 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 
-namespace Diana.Test;
-
-/// Lyrics for a voice inside the music of a staff, or for one of another staff
+/// <summary>Lyrics that are not at the staff over them, each \time and \partial among syllables,
+/// and other places of \addlyrics and \lyrics</summary>
 [TestFixture]
 public class LunaLyricsPlaceTest : LunaTranslatorTest
 {
-    // What another staff sings has the same places as syllables with lengths of their own
-    [TestCase(@"c''4 d'' e'' f''", @"c'2 d'", "la le li lo", "la4 le li lo")]
-    [TestCase(@"c''4 r e''2", @"c'1", @"\set stanza = #""1."" #""la"" -- le",
-        @"\set stanza = ""1."" la2 -- le")]
-    [TestCase(@"c''4 r e''2", @"c'1", @"\set stanza = ""1."" la -- le",
-        @"\set stanza = ""1."" la2 -- le")]
-    [TestCase(@"c''4( d'') e''2", @"r2 c'2", "la le", "la2 le")]
-    [TestCase(@"c''8 d'' e''4 f''2", @"c'2 d'", "la _ le lo", "la8 _ le4 lo2")]
-    public void ForAnotherStaff(string sung, string staff, string lyrics, string timed)
-    {
-        string staves =
-            @"\new Staff \new Voice = ""a"" { " + sung + @" } \new Staff { " + staff + " }";
-        CheckSame(
-            staves + @" \new Lyrics \lyricsto ""a"" { " + lyrics + " }",
-            staves + @" \new Lyrics \lyricmode { " + timed + " }");
-    }
+    private const string Staff = @"\new Staff { c'1 } ";
+    private const string Affinity = @"\override VerticalAxisGroup.staff-affinity = ";
 
-    // Over the first staff, for the voice of the second one
-    [Test]
-    public void OverAnotherStaff()
+    [TestCase("#CENTER", "0 0 Middle")]
+    [TestCase("#0", "0 0 Middle")]
+    [TestCase("#DOWN", "0 0 Lower")]
+    [TestCase("#UP", "")]
+    public void SideOfLyrics(string side, string expected)
     {
-        const string Staves =
-            @" \new Staff { c''1 } \new Staff \new Voice = ""a"" { c'2 d' }";
-        CheckSame(
-            @"\new Lyrics = ""top""" + Staves
-                + @" \context Lyrics = ""top"" \lyricsto ""a"" { la le }",
-            @"\new Lyrics \lyricmode { la2 le }" + Staves);
-    }
-
-    // The voice in the music may as well be all of its staff
-    [Test]
-    public void ForAVoiceInTheMusic()
-    {
-        const string First = @"\new Voice { \voiceOne d''4 e'' }";
-        const string Second = @"\new Voice = ""b"" { \voiceTwo b'4 a' }";
-        const string Lyrics = @" \new Staff { c'2 } \new Lyrics \lyricsto ""b"" { la -- le }";
-        string[] both = TranslateTwo(
-            @"\new Staff { << " + First + " " + Second + " >> }" + Lyrics,
-            @"\new Staff << " + First + " " + Second + " >>" + Lyrics);
-        string syllables = Syllables(both[0]);
-        Assert.That(syllables, Is.EqualTo(Syllables(both[1])).And.Contain("\"le\""));
-    }
-
-    private static string Syllables(string rust)
-    {
-        return rust.Substring(rust.LastIndexOf("events: vec![", System.StringComparison.Ordinal));
-    }
-
-    [Test]
-    public void OnlyTheNotesOfTheVoiceAreSung()
-    {
-        string music =
-            @"\new Staff { c''4 << { \voiceOne d''4 e'' } \new Voice = low { \voiceTwo b'4 a' } >>"
-            + @" \oneVoice f''4 } \new Lyrics \lyricsto low { la le }";
         Assert.That(
-            TranslateScore(music), Does.Contain("{B4 Quarter sings 'la', A4 Quarter sings 'le'}"));
+            Places(
+                Staff + @"\new Lyrics \with { " + Affinity + side + @" } { \lyricmode { la1 } } "
+                    + Staff),
+            Is.EqualTo(expected));
     }
 
-    // The line of a held syllable goes on under the notes and rests of the other staff
+    // Each has its place among the verses of its staff; over the top staff there is no other one
+    [TestCase(
+        Staff + @"\new Lyrics \lyricmode { la1 } \new Lyrics = ""low"" \with { " + Affinity
+            + @"#DOWN } \lyricmode { la1 } " + Staff,
+        "0 1 Lower")]
+    [TestCase(
+        @"\new Lyrics \with { " + Affinity + @"#CENTER } \lyricmode { la1 } " + Staff, "")]
+    public void PlaceAmongVerses(string staves, string expected)
+    {
+        Assert.That(Places(staves), Is.EqualTo(expected));
+    }
+
+    private string Places(string staves)
+    {
+        string rust = Answer("score s << " + staves + " >>");
+        Assert.That(rust, Does.Contain("lyrics_places: "));
+        Match place = Regex.Match(
+            rust, @"LyricsPlace \{ staff: (\d+), verse: (\d+), side: LyricsSide::(\w+) \}");
+        return string.Join(
+            " ", place.Groups[1].Value, place.Groups[2].Value, place.Groups[3].Value).Trim();
+    }
+
     [Test]
-    public void HeldSyllable()
+    public void SideThatIsNone()
     {
-        string[] both = TranslateTwo(
-            @"\new Staff \new Voice = ""a"" { c''2( d'') } \new Staff { c'4 c' c' c' }"
-                + @" \new Lyrics \lyricsto ""a"" { la __ }",
-            @"\new Staff \new Voice = ""a"" { c''2( d'') } \new Staff { c'1 }"
-                + @" \new Lyrics \lyricsto ""a"" { la __ }");
-        Assert.That(both[0].Split(".held_in_verse(0)").Length - 1, Is.EqualTo(2));
-        Assert.That(both[1], Does.Contain(
-            ".with_syllables_later(40320, Event::skip(Length::new(Duration::Quarter, 0))"
-                + ".held_in_verse(0))"));
+        Assert.That(
+            TranslateScore(
+                Staff + @"\new Lyrics \with { " + Affinity + @"#LEFT } \lyricmode { a1 }"),
+            Is.EqualTo(
+                "1:51: lyrics are at the staff over them with #UP, at the one under them with"
+                    + @" #DOWN, or in the middle with #CENTER, as in \override"
+                    + " VerticalAxisGroup.staff-affinity = #CENTER"));
     }
 
-    private void CheckSame(string one, string other)
+    private const string Pickup = @"\new Staff { \time 3/4 \partial 4 c'4 d'2. \time 2/4 e'2 } ";
+
+    // They change nothing where the music has the same ones
+    [TestCase(@"\time 3/4 \partial 4 la4 la2. \time 2/4 lo2")]
+    [TestCase(@"\partial4 la4 \partial 2. la2. \time 2 / 4 lo2")]
+    [TestCase("la4 la2. lo2")]
+    public void TimesOfTheMusic(string lyrics)
     {
-        string[] both = TranslateTwo(one, other);
-        Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("with_syllable"));
+        string inThree = "clef: Clef::TREBLE, key: Key { letter: Letter::C, accidental:"
+            + " Accidental::Natural, mode: Mode::Major }, time: Time { beats: 3, beat:"
+            + " Duration::Quarter, groups: &[] }, pickup:"
+            + " Some(Length::new(Duration::Quarter, 0)), ";
+        Assert.That(
+            TranslateScore(Pickup + @"\new Lyrics \lyricmode { " + lyrics + " }"),
+            Does.StartWith(inThree + "C4 Quarter sings 'la', D4 Half. sings 'la', "));
     }
 
-    private const string Inside =
-        @"{ << { \voiceOne d''2 } \new Voice = ""b"" { \voiceTwo b'2 } >> \oneVoice }";
-
-    [TestCase(@"\new Staff { \repeat unfold 2 " + Inside + @" } \new Lyrics \lyricsto ""b"" { la }",
-        @"the \new Voice = ""b"" is played more than once: give one a name that no other has,"
-            + @" outside of a \repeat unfold")]
-    [TestCase(@"\new Staff " + Inside + @" \new Staff " + Inside
-        + @" \new Lyrics \lyricsto ""b"" { la }",
-        @"the \new Voice = ""b"" is played more than once: give one a name that no other has,"
-            + @" outside of a \repeat unfold")]
-    [TestCase(@"\new Staff \new Voice = ""a"" { c'2 d' e' } \new Staff { c'1 }"
-        + @" \new Lyrics \lyricsto ""a"" { la le li }",
-        "the staff that these lyrics are at ends before they do: fill it up with rests, or with s"
-            + " for silence")]
-    [TestCase(@"\new Staff << \new Lyrics \lyricsto ""b"" { la } " + Inside + " >>",
-        @"a \lyricsto comes after its voice, as in \new Staff << \new Voice = ""alto"" { e'4 f' }"
-            + @" \new Lyrics \lyricsto ""alto"" { Hel -- lo } >>")]
-    public void LyricsThatCannotBe(string staves, string expected)
+    [TestCase(@"\time 4/4 la4",
+        @"a \time in lyrics only says again what the music has there, which is a \time 3/4: write"
+            + " this one in a staff")]
+    [TestCase(@"la4 la2 \time 3/4 la4",
+        @"a \time in lyrics only says again what the music has there, which is no start of a bar:"
+            + " write this one in a staff")]
+    [TestCase(@"\partial 2 la4",
+        @"a \partial in lyrics only says again how much is left of the bar in the music, and a bar"
+            + " does not end that much later there: write it in a staff")]
+    public void OtherTimes(string lyrics, string expected)
     {
-        Assert.That(TranslateScore(staves), Does.EndWith(": " + expected));
+        Assert.That(
+            TranslateScore(Pickup + @"\new Lyrics \lyricmode { " + lyrics + " }"),
+            Does.EndWith(expected));
+    }
+
+    private const string InC = "clef: Clef::TREBLE, key: Key { letter: Letter::C, accidental:"
+        + " Accidental::Natural, mode: Mode::Major }, time: Time { beats: 4, beat:"
+        + " Duration::Quarter, groups: &[] }, pickup: None, ";
+
+    [TestCase(@"\new Staff { \new Voice { c'2 d' } \addlyrics { la lo } }",
+        "C4 Half sings 'la', D4 Half sings 'lo'")]
+    [TestCase(@"\new Staff { \new Voice { c'2 d' } \addlyrics { la lo } \addlyrics { a b } }",
+        "C4 Half sings 'la' sings 2 'a', D4 Half sings 'lo' sings 2 'b'")]
+    [TestCase(
+        @"\new Staff \new Voice = ""a"" { c'2 d' } \new Lyrics \lyricsto ""a"" << \lyrics { la lo }"
+            + @" \lyrics { a b } >>",
+        "C4 Half sings 'la' sings 2 'a', D4 Half sings 'lo' sings 2 'b'")]
+    public void VersesInOtherPlaces(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(InC + expected));
+    }
+
+    // A \new NullVoice has the notes that are sung, and is neither drawn nor heard
+    [TestCase("c'2 d'", "la lo", "C4 Quarter sings 'la', D4 Quarter, E4 Half sings 'lo'")]
+    [TestCase("c'4( d') e'2", "la lo", "C4 Quarter sings 'la', D4 Quarter, E4 Half sings 'lo'")]
+    public void UnseenVoice(string notes, string lyrics, string expected)
+    {
+        Assert.That(
+            TranslateScore(
+                @"\new Staff << \new Voice { c'4 d' e'2 } \new NullVoice = ""n"" { " + notes
+                    + @" } \new Lyrics \lyricsto ""n"" { " + lyrics + " } >>"),
+            Is.EqualTo(InC + expected));
+    }
+
+    private const string NullPlace = @"a \new NullVoice has a name, and is between the << >> of a"
+        + @" staff with a voice that can be seen, as in \new Staff << { c'4 d' } \new NullVoice ="
+        + @" ""words"" { c'2 } >> \new Lyrics \lyricsto ""words"" { la }";
+
+    [TestCase(@"\new Staff { \new NullVoice = ""n"" { c'1 } }", "1:30: " + NullPlace)]
+    [TestCase(@"\new Staff << { c'1 } \new NullVoice { c'1 } >>", "1:39: " + NullPlace)]
+    [TestCase(
+        @"\new Staff << { c'1 } \new NullVoice = ""n"" { c'1 } \new NullVoice = ""n"" { c'1 } >>"
+            + @" \new Lyrics \lyricsto ""n"" { la }",
+        @"1:80: the \new NullVoice on line 1 is ""n"" already: each needs a name of its own")]
+    [TestCase(
+        @"\new Staff << { c'1 } \new NullVoice = ""n"" { c'1 c' } >> \new Lyrics \lyricsto ""n"" {"
+            + " la la }",
+        "1:69: the staff that these lyrics are at ends before they do: fill it up with rests, or"
+            + " with s for silence")]
+    public void MistakesWithUnseenVoices(string staves, string expected)
+    {
+        Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 }

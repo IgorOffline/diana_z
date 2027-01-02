@@ -2,11 +2,15 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 
-/// <summary>The size of syllables, as in \override LyricText.font-size = #2</summary>
+/// <summary>How syllables look, as in \override LyricText.font-size = #2</summary>
 [TestFixture]
 public class LunaSyllableSizeTest : LunaTranslatorTest
 {
     private const string Size = @"\override LyricText.font-size = ";
+
+    private const string Series = @"\override LyricText.font-series = ";
+
+    private const string Shape = @"\override LyricText.font-shape = ";
 
     private const string Sung = @"\new Staff { c'4 d' e' } \addlyrics { ";
 
@@ -43,6 +47,42 @@ public class LunaSyllableSizeTest : LunaTranslatorTest
             .Select(part => (part.Groups["word"].Value + " " + part.Groups["size"].Value).Trim())
             .ToArray();
         return string.Join(", ", found);
+    }
+
+    // Other changes of how syllables look do not end each other
+    [TestCase(Series + "#'bold a4 b c", "a bold, b bold, c bold")]
+    [TestCase(Series + "#'bold a4 " + Series + "#'medium b c", "a bold, b, c")]
+    [TestCase(Shape + @"#'italic a4 \once " + Shape + "#'upright b c", "a italic, b, c italic")]
+    [TestCase(
+        Series + "#'bold " + Size + @"#2 a4 \revert LyricText.font-size b \revert"
+            + " LyricText.font-series c",
+        "a bold 1, b bold, c")]
+    [TestCase(Series + "#'bold " + Shape + "#'italic a4 b c",
+        "a bold italic, b bold italic, c bold italic")]
+    public void BoldAndItalicSyllables(string lyrics, string expected)
+    {
+        string rust = TranslateTwo(
+            @"\new Staff { c'4 d' e' } \new Lyrics \lyricmode { " + lyrics + " }",
+            @"\new Staff { c'4 }")[0];
+        string[] found = Regex
+            .Matches(
+                rust,
+                @"with_syllable\(0, ""(?<word>\w+)"""
+                    + @"|TextPart::new\(""(?<word>\w+)""\)(?<looks>(\.\w+\(-?\d*\))*)")
+            .Select(part => part.Groups["word"].Value
+                + Regex.Replace(part.Groups["looks"].Value, @"\.(with_size)?|[()]+", " "))
+            .Select(words => Regex.Replace(words, " +", " ").Trim())
+            .ToArray();
+        Assert.That(string.Join(", ", found), Is.EqualTo(expected));
+    }
+
+    [TestCase(Series + "#'light a", "the font-series of syllables is #'bold or #'medium")]
+    [TestCase(Shape + "#2 a", "the font-shape of syllables is #'italic or #'upright")]
+    public void OtherLooks(string lyrics, string expected)
+    {
+        Assert.That(
+            TranslateTwo(Sung + lyrics + " }", @"\new Staff { c'4 }")[0],
+            Does.Contain(expected));
     }
 
     [TestCase(Size + "#big a")]

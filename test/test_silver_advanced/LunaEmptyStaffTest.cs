@@ -19,7 +19,6 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
             Is.EqualTo(InC + "C3 Whole\n" + Signs + expected));
     }
 
-    // Rests are not drawn there either
     [Test]
     public void RestsAmongDynamicsAreSkips()
     {
@@ -98,6 +97,8 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
+    private const string First = @"\override VerticalAxisGroup.remove-first = ";
+
     // A \with around staves is for all of them, and to leave out more is stronger
     [TestCase(
         @"\new Staff \with { \RemoveEmptyStaves } { c1 } \new Staff { d1 }", "LeftOut, Kept")]
@@ -113,6 +114,24 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
         @"\new StaffGroup \with { \RemoveAllEmptyStaves } << \new Staff \with {"
             + @" \RemoveEmptyStaves } { c1 } >> \new Staff { c1 }",
         "LeftOutAtStartToo, Kept")]
+    // remove-first is only for a staff that is left out anyway, and the last one counts
+    [TestCase(
+        @"\new Staff \with { \RemoveEmptyStaves " + First + "##t } { c1 }", "LeftOutAtStartToo")]
+    [TestCase(@"\new Staff \with { " + First + "##t } { c1 }", "Kept")]
+    [TestCase(@"\new Staff \with { \RemoveAllEmptyStaves " + First + "##f } { c1 }", "LeftOut")]
+    [TestCase(
+        @"\new Staff \with { " + First + @"##f \RemoveAllEmptyStaves } { c1 }",
+        "LeftOutAtStartToo")]
+    [TestCase(
+        @"\new Staff \with { \override VerticalAxisGroup.remove-empty = ##t } { c1 }", "LeftOut")]
+    [TestCase(
+        @"\new StaffGroup \with { " + First + @"##t } << \new Staff \with { \RemoveEmptyStaves } {"
+            + " c1 } >>",
+        "LeftOutAtStartToo")]
+    [TestCase(
+        @"\new StaffGroup \with { \RemoveAllEmptyStaves } << \new Staff \with { " + First
+            + "##f } { c1 } >>",
+        "LeftOut")]
     public void EmptyStavesMayBeLeftOut(string staves, string expected)
     {
         string rust = Answer("score s << " + staves + " >>");
@@ -127,8 +146,46 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff \with { \RemoveEmptyStaves = ""x"" } { c1 }",
         @"1:31: \RemoveEmptyStaves has nothing after it: write it without the =")]
+    [TestCase(
+        @"\new Staff \with { \override VerticalAxisGroup.remove-first = #1 } { c1 }",
+        "1:31: VerticalAxisGroup.remove-first is ##t or ##f, as in"
+            + @" \override VerticalAxisGroup.remove-first = ##t")]
     public void ARuleForEmptyStavesHasNoValue(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
+    }
+
+    private const string Keep = @"\set Staff.keepAliveInterfaces = #'(";
+
+    // Which rests keep a staff: r, R or both of them
+    [TestCase(Keep + "rhythmic-grob-interface)", "EmptyRest FromHere, EmptyBarRest UntilHere")]
+    [TestCase(
+        Keep + " rhythmic-grob-interface\n multi-measure-rest-interface lyric-interface)",
+        "EmptyRest FromHere, EmptyBarRest FromHere")]
+    [TestCase(
+        Keep + "note-head-interface rest-interface)", "EmptyRest FromHere, EmptyBarRest FromHere")]
+    [TestCase(Keep + "note-head-interface)", "EmptyRest UntilHere, EmptyBarRest UntilHere")]
+    [TestCase(
+        @"\unset Staff.keepAliveInterfaces", "EmptyRest UntilHere, EmptyBarRest UntilHere")]
+    public void RestsMayKeepAStaff(string setting, string expected)
+    {
+        string rust = Answer(@"score s << \new Staff { c'1 { " + setting + " } R1 } >>");
+        List<string> changes = new List<string>();
+        foreach (Match change in Regex.Matches(
+            rust, @"StaffSign::(\w+), SignLook::\w+, LookSpan::(\w+)"))
+        {
+            changes.Add(change.Groups[1].Value + " " + change.Groups[2].Value);
+        }
+        Assert.That(string.Join(", ", changes), Is.EqualTo(expected), rust);
+    }
+
+    [Test]
+    public void NotesAlwaysKeepAStaff()
+    {
+        Assert.That(
+            TranslateScore(@"\new Staff { c'1 " + Keep + "rest-interface) R1 }"),
+            Is.EqualTo(
+                "1:29: a staff always stays where it has notes: write note-head-interface or"
+                    + " rhythmic-grob-interface too in these keepAliveInterfaces"));
     }
 }

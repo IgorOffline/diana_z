@@ -151,8 +151,8 @@ public class LunaContextAgainTest : LunaTranslatorTest
 
     [TestCase(@"<< { c''4 } \\ { e'4( } >> g'4 << { d''4 } \\ { f'4) } >>",
         "1:45: this slur never ends: a later note needs a ), like d4( e)")]
-    [TestCase(@"<< { c''4 } \\ { e'4 } \\ { g'4~ } >> << { d''4 } \\ { g'4 } >>",
-        "1:56: this ~ ties to nothing: a note of the same pitch must follow")]
+    [TestCase(@"<< { c''4 } \\ { e'4 } \\ { g'4\glissando } >> << { d''4 } \\ { g'4 } >>",
+        @"1:56: this \glissando slides to nothing: a note must follow")]
     public void VoicesNotRightAfterOthers(string music, string expected)
     {
         Assert.That(TranslateScore(@"\new Staff { " + music + " }"), Is.EqualTo(expected));

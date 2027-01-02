@@ -64,7 +64,7 @@ public class LunaVoiceTest : LunaTranslatorTest
         "1:39: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase(
         @"<< { c'2 } \\ { c2 } \\ { c2 } \\ { e4~ g } >>",
-        "1:49: this ~ ties E3 to G3: a tie needs the same pitch on both sides")]
+        "C4 Half with {C3 Half} with {C3 Half} with {E3 Quarter, G3 Quarter}")]
     [TestCase(
         @"<< { c'4 d' } \\ { c4 \key g \major d } \\ { e4 \key d \major f } >>",
         "1:59: another \\key starts at the same time, on line 1: a staff has one at a time")]
@@ -86,7 +86,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // What is not possible there, or not yet
     [TestCase("c4 << { d4 } >>", "C3 Quarter, D3 Quarter")]
     [TestCase(
         @"<< { c4 } \\ { e4 } \\ { g4 } \\ { b4 } \\ { d4 } >>",
@@ -104,9 +103,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         @"c4\glissando << { c4 } \\ { e4 } >>",
         @"1:13: a \glissando cannot go into or out of the voices of a << >>")]
     [TestCase(
-        @"<< { c4 } \\ { e4~ } >> e4",
-        "1:28: this ~ ties to nothing: a note of the same pitch must follow")]
-    [TestCase(
         @"<< { \partial 2 c2 } \\ { \partial 4 e2 } >>",
         @"1:37: another voice has another \partial, on line 1: it is for all of them, so one is"
             + @" enough")]
@@ -115,7 +111,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // A \tempo, \mark and so on are for the whole score, whichever voice they are in
     [TestCase(
         @"<< { c'4 \mark \default d'2. } \\ { \tempo 4 = 90 e2 \tempo ""Lento"" f } >>",
         "C4 Quarter with {E3 Half at 90 Quarter, F3 Half 'Lento'}, D4 Half. mark 1")]
@@ -229,7 +224,6 @@ public class LunaVoiceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Slurs, ties and so on go on over a repeat sign and into an ending, in every voice
     [TestCase(
         @"<< { \repeat volta 2 { c'1~ } \alternative { { c' } { c' } } } \\ { c2 d( e1) d } >>",
         "|: C4 Whole~ with {C3 Half, D3 Half(}, [1/2 C4 Whole ] with {E3 Whole)},"
@@ -246,8 +240,8 @@ public class LunaVoiceTest : LunaTranslatorTest
         "|: C4 Eighth [ :| 2 with {E3 Eighth [}, D4 Eighth ] with {E3 Eighth ]}")]
     // Each voice is still checked as a whole
     [TestCase(
-        @"<< { \repeat volta 2 { c'1 } d' } \\ { e1~ f } >>",
-        "1:52: this ~ ties E3 to F3: a tie needs the same pitch on both sides")]
+        @"<< { \repeat volta 2 { c'1 } d' } \\ { e1( f } >>",
+        "1:52: this slur never ends: a later note needs a ), like d4( e)")]
     [TestCase(
         @"<< { \repeat volta 2 { c'1 } d' } \\ { e1 \glissando r } >>",
         @"1:53: this \glissando slides to a rest: a note must follow")]

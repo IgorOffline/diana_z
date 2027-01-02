@@ -28,6 +28,16 @@ public class LunaPassingStaffTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { << { c'1 } \new Staff { e'1 } >> } \new StaffGroup << \new Staff { c1 } >>",
         "all, all, 0; StaffGroup 1-1")]
+    // In one of several voices, and in a part that is repeated
+    [TestCase(
+        @"\new Staff { << { c''1 d'' } \\ { e'1 << { f' } \new Staff { g1 } >> } >> }", "all, 4")]
+    [TestCase(@"\new Staff { << { << { f''1 } \new Staff { g1 } >> } \\ { e'1 } >> }", "all, 0")]
+    [TestCase(
+        @"\new Staff { << \new Voice { \voiceOne c''1 d'' } \new Voice { \voiceTwo \relative {"
+            + @" e'1 << { f } \new Staff { g1 } >> } } >> }",
+        "all, 4")]
+    [TestCase(
+        @"\new Staff { \repeat volta 2 { c'1 << { d'1 } \new Staff { e'1 } >> f' } g' }", "all, 4")]
     public void StavesStart(string staves, string expected)
     {
         string rust = Answer("score s << " + staves + " >>");
@@ -46,13 +56,60 @@ public class LunaPassingStaffTest : LunaTranslatorTest
         Assert.That(text, Is.EqualTo(expected));
     }
 
+    private static readonly Regex look = new Regex(
+        @"(?<= )size: -?\d+|with_size\(-?\d\)|StaffSign::\w+");
+
+    private const string Small = "fontSize = #-4 " + SmallLines;
+
+    private const string SmallLines = @"\override StaffSymbol.staff-space = #(magstep -4)";
+
+    // The staff and all its notes are smaller, but for those with a size of their own
+    [TestCase(Small, "e'1", "size: -4, with_size(-4)")]
+    [TestCase("fontSize = -4 " + SmallLines, "e'1", "size: -4, with_size(-4)")]
+    [TestCase(
+        Small, @"e'2 \once \tiny e'4 e'", "size: -4, with_size(-4), with_size(-2), with_size(-4)")]
+    [TestCase("", "e'1", "size: 0")]
+    [TestCase("firstClef = ##t", "e'1", "size: 0")]
+    [TestCase("firstClef = ##f", "e'1", "size: 0, StaffSign::FirstClef")]
+    [TestCase(@"\remove Time_signature_engraver", "e'1", "size: 0, StaffSign::TimeSignature")]
+    [TestCase(@"\remove ""Time_signature_engraver""", "e'1", "size: 0, StaffSign::TimeSignature")]
+    public void StavesLookLikeTheirSettings(string settings, string notes, string expected)
+    {
+        string rust = Answer(
+            @"score s << \new Staff { << { c'1 } \new Staff \with { " + settings + " } { " + notes
+                + " } >> } >>");
+        List<string> found = new List<string>();
+        foreach (Match match in look.Matches(rust)) found.Add(match.Value);
+        Assert.That(string.Join(", ", found), Is.EqualTo("size: 0, " + expected));
+    }
+
+    [TestCase("fontSize = #-4", "1:55: " + NoSize)]
+    [TestCase(SmallLines, "1:55: " + NoSize)]
+    [TestCase("fontSize = #-3 " + SmallLines, "1:70: " + NoSize)]
+    [TestCase("fontSize = #-4.5 " + SmallLines, "1:55: " + NoSize)]
+    [TestCase("firstClef = #1", "1:55: firstClef is ##t or ##f, as in firstClef = ##f")]
+    [TestCase(
+        "firstClef = ##f firstClef = ##t",
+        @"1:71: firstClef given twice in one \with, first on line 1")]
+    public void SettingsThatAStaffCannotHave(string settings, string expected)
+    {
+        string staff = @"\new Staff { << { c'1 } \new Staff \with { " + settings
+            + " } { e'1 } >> }";
+        Assert.That(TranslateScore(staff), Is.EqualTo(expected));
+    }
+
     private const string NotAtBottom =
         @": write this one over the staff that it starts in, as in \new Staff = ""melody"" { <<"
         + @" { c'1 } \new Staff \with { alignAboveContext = ""melody"" } { e'1 } >> }";
 
     private const string OnlyInAStaff =
-        @"a staff can only start right in the music of a \new Staff of the score, or in a \relative"
-        + @" or \fixed there, but not inside of anything else, such as a \repeat or a music block";
+        @"a staff can only start in the music of a \new Staff of the score, or in a \relative,"
+        + @" \fixed, \repeat volta or voice there, but not inside of anything else, such as a"
+        + @" \repeat unfold or a music block";
+
+    private const string NoSize =
+        @"a smaller staff needs both fontSize = #-4 and \override StaffSymbol.staff-space ="
+        + " #(magstep -4), with the same number from -1 to -6";
 
     [TestCase(
         @"\new Staff { << { c'2 } \new Staff { e'1 } >> }",
@@ -72,8 +129,14 @@ public class LunaPassingStaffTest : LunaTranslatorTest
         @"1:49: a \time is for all staves: leave it out here, as this staff has that of the others")]
     [TestCase(
         @"\new Staff { << { c'1 } \new Staff \with { instrumentName = ""b"" } { e'1 } >> }",
-        @"1:55: a staff in the middle of the music has only alignAboveContext and \omit or \hide in"
-            + @" its \with")]
+        @"1:55: a staff in the middle of the music has only alignAboveContext, firstClef, fontSize,"
+            + @" \override StaffSymbol.staff-space and \omit or \hide in its \with")]
+    [TestCase(
+        @"\new Staff { \tuplet 3/2 { << { c'2 } \new Staff { e'2 } >> c'4 } }",
+        "1:50: " + OnlyInAStaff)]
+    [TestCase(
+        @"\new Staff { << { c'1 } \new Staff { << { e'1 } \new Staff { g1 } >> } >> }",
+        "1:60: " + OnlyInAStaff)]
     [TestCase(
         @"\new Staff { << { c'1 } \new Staff \with { alignAboveContext = ""b"" } { e'1 } >> }",
         @"1:75: this must be the name of the staff around it, as in \new Staff = ""b"" { ... }")]

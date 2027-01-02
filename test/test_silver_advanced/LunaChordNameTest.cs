@@ -107,6 +107,11 @@ public class LunaChordNameTest : LunaTranslatorTest
         @"\chords { c2 d1 e2 } \new Staff { c2 d1 e2 }",
         InC + "C3 Half, D3 Whole, E3 Half\nchords over 0: <C4 E4 G4> Half C,"
             + " <D4 F#4 A4> Whole D, <E4 G#4 B4> Half E")]
+    // Or anywhere after the music of its staff has ended
+    [TestCase(
+        @"\chords { c2 d4 e } \new Staff { c2 } \new Staff { c1 }",
+        InC + "C3 Half\n" + InC + "C3 Whole\nchords over 0: <C4 E4 G4> Half C,"
+            + " <D4 F#4 A4> Quarter D, <E4 G#4 B4> Quarter E")]
     public void ChordNamesAreOverTheNextStaff(string staves, string expected)
     {
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
@@ -207,6 +212,11 @@ public class LunaChordNameTest : LunaTranslatorTest
         "1:25: bar check failed: this | comes 2/4 into a 4/4 bar")]
     [TestCase(
         @"\chords { c4 d2. } \new Staff { c2. d4 }",
+        "1:25: this chord starts inside a note or rest of the staff next to it: a chord name"
+            + " starts where one of them does, or at a barline, so write that note as tied notes,"
+            + " as in c2~ c")]
+    [TestCase(
+        @"\chords { c4 d2. } \new Staff { c2. } \new Staff { c1 }",
         "1:25: this chord starts inside a note or rest of the staff next to it: a chord name"
             + " starts where one of them does, or at a barline, so write that note as tied notes,"
             + " as in c2~ c")]

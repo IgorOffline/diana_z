@@ -4,6 +4,10 @@ using NUnit.Framework;
 [TestFixture]
 public class LunaScoreTest : LunaTranslatorTest
 {
+    private const string ScoreSettings = "LINE_TEXT, MAJOR_SEVENTH, STAFF_LOOK, STAFF_LINES,"
+        + @" KEEP_ALIVE, '\numericTimeSignature', '\defaultTimeSignature', ACCIDENTAL_STYLE,"
+        + " EMPTY_BARS}";
+
     [TestCase("d4", "clef: Clef::TREBLE, " + CMajor + " " + FourFour)]
     [TestCase(
         @"\clef bass \key fis \minor \time 6/8 d4. d |",
@@ -189,7 +193,6 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // The bars of an R are those of the score, also when another staff has their \time
     private static readonly TestCaseData[] BarsOfAnRAreThoseOfTheScoreCases =
     {
         new TestCaseData(
@@ -212,7 +215,6 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // The staves of a piano are among the others, which count from 0
     private static readonly TestCaseData[] StavesOfAPianoAreAmongTheOthersCases =
     {
         new TestCaseData(
@@ -230,11 +232,13 @@ public class LunaScoreTest : LunaTranslatorTest
                 + "D3 Half.\npiano from 1 to 1"),
         new TestCaseData(
             @"\new PianoStaff << >>",
-            @"1:31: mismatched input '>>' expecting {LANGUAGE, '\new', DRUMS, '\context',"
-                + " SET_INSTRUMENT, SET_NAME}"),
+            "1:31: mismatched input '>>' expecting {STAFF_TIMES, SIGN_LOOK, MARK_LOOK, CHORD_LOOK,"
+                + @" LANGUAGE, '\new', DRUMS, '\context', SET_INSTRUMENT, SET_NAME, "
+                + ScoreSettings),
         new TestCaseData(
             @"\new PianoStaff { c1 }",
-            "1:30: mismatched input 'c' expecting {'<<', LANGUAGE, SET_INSTRUMENT, SET_NAME}"),
+            "1:30: mismatched input 'c' expecting {STAFF_TIMES, SIGN_LOOK, MARK_LOOK, CHORD_LOOK,"
+                + " '<<', LANGUAGE, SET_INSTRUMENT, SET_NAME, " + ScoreSettings),
         new TestCaseData(
             @"\new PianoStaff << \new PianoStaff << \new Staff { c1 } >> >>",
             "1:36: mismatched input 'PianoStaff' expecting {'Staff', 'DrumStaff',"

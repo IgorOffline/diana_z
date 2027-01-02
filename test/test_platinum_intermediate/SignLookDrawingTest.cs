@@ -253,7 +253,7 @@ class LineLookReader : IDrawingReader
             widths.Add(Drawing.Number(match, 1));
         }
         if (widths.Count == 0) return "nothing";
-        bool isDash = Math.Abs(widths[0] - Drawing.DashLength) < 1;
+        bool isDash = Drawing.IsDashLength(widths[0]);
         return isDash ? "dashes" : widths.Count == 1 ? "line" : widths.Count + " lines";
     }
 }

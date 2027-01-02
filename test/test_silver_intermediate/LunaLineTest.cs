@@ -4,13 +4,18 @@ using NUnit.Framework;
 [TestFixture]
 public partial class LunaLineTest : LunaTranslatorTest
 {
-    // A tie to nothing, and one from nothing
     [TestCase(
         @"c4\laissezVibrer <c e>\p\repeatTie\laissezVibrer 8 r",
         "C3 Quarter rings, <C3 E3> Quarter rings tied from nothing p, <C3 E3> Eighth, - Eighth")]
     [TestCase(
         @"\repeat volta 2 { c1~ } \alternative { { c } { c\repeatTie } }",
         "|: C3 Whole~, [1/2 C3 Whole ], [2/2 C3 Whole tied from nothing ]")]
+    // A ~ that goes to no note of the same pitch is left out
+    [TestCase("d4~", "D3 Quarter")]
+    [TestCase("d4~ r", "D3 Quarter, - Quarter")]
+    [TestCase("d4^~ d'", "D3 Quarter, D4 Quarter")]
+    [TestCase(@"<< { c4 } \\ { e4~ } >> e4", "C3 Quarter with {E3 Quarter}, E3 Quarter")]
+    [TestCase(@"<< { c2 } \\ { e4~ } >>", "C3 Half with {E3 Quarter, s Quarter}")]
     [TestCase(@"r4\laissezVibrer", @"1:13: a rest cannot have a \laissezVibrer, only a note can")]
     [TestCase(
         @"\grace c8\repeatTie d4",
@@ -126,15 +131,49 @@ public partial class LunaLineTest : LunaTranslatorTest
         @"\repeat unfold 2 { c4( d }",
         "1:32: this ( starts a slur inside the one from line 1: that one must end with a ) first"
             + @"; overlapping ones need labels, like \=1( and \=2(")]
+    // The second ( of two does nothing, unless they are on both sides
+    [TestCase("c4(( d)", "C3 Quarter(, D3 Quarter)")]
+    [TestCase(@"c4(_\>( d)\!", "C3 Quarter( > (below), D3 Quarter) !")]
+    [TestCase("c4(_( d)", "C3 Quarter( (below), D3 Quarter)")]
+    [TestCase("c4_(( d)", "C3 Quarter( (below), D3 Quarter)")]
     [TestCase(
-        "c4(( d)",
-        @"1:14: a note has at most one (; overlapping ones need labels, like \=1( and \=2(")]
+        "c4_(^( d)",
+        @"1:16: a note has at most one (; overlapping ones need labels, like \=1( and \=2(")]
+    [TestCase(
+        "c4( d))",
+        @"1:17: a note has at most one ); overlapping ones need labels, like \=1) and \=2)")]
     [TestCase("c4~~ c", "1:14: a note has at most one ~")]
-    [TestCase("c4( r)", "1:16: a rest cannot have a ), only a note can")]
     public void Slurs(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
+
+    // A slur can start and end at an r; at an s or R nothing is seen, so that it starts at the next
+    // note or r, and ends at the last one
+    [TestCase("c4( r)", "C3 Quarter(, - Quarter)")]
+    [TestCase("r4( r)", "- Quarter(, - Quarter)")]
+    [TestCase("<>( r4 c)", "- Quarter(, C3 Quarter)")]
+    [TestCase("c4( d s)", "C3 Quarter(, D3 Quarter), s Quarter")]
+    [TestCase("c4( r s s)", "C3 Quarter(, - Quarter), s Quarter, s Quarter")]
+    [TestCase("s4( c d)", "s Quarter, C3 Quarter(, D3 Quarter)")]
+    [TestCase("s4( s r c)", "s Quarter, s Quarter, - Quarter(, C3 Quarter)")]
+    [TestCase(@"s4( \grace e8 c4 d)", "s Quarter, {E3 Eighth} C3 Quarter(, D3 Quarter)")]
+    [TestCase("c4( d)( e s)", "C3 Quarter(, D3 Quarter)(, E3 Quarter), s Quarter")]
+    [TestCase("c4( s)", "1:16: " + OneNote)]
+    [TestCase("s4( c)", "1:13: nothing is seen where this ( is" + OneNoteEnd)]
+    [TestCase("c4( d)( s)", "1:20: " + OneNote)]
+    [TestCase(
+        @"s4( << { c'4 } \\ { e4 } >> f)",
+        "1:13: a ( cannot go into or out of the voices of a << >>")]
+    public void SlursAtRests(string music, string expected)
+    {
+        Assert.That(TranslateMusic(music), Is.EqualTo(expected));
+    }
+
+    private const string OneNote = "nothing is seen where this ) is" + OneNoteEnd;
+
+    private const string OneNoteEnd =
+        ", and without that its slur has only one note: write it at a note or r";
 
     // The pedals: down from \sustainOn to \sustainOff, or to the end
     [TestCase(

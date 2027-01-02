@@ -22,6 +22,16 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
+    // Words that have a dynamic among them are as loud as that one, and others change nothing
+    [TestCase(@"d4\f d? d", "#:normal-text #:italic \"sempre\" #:dynamic \"p\"", "95 69 69")]
+    [TestCase(@"d4\p d? d", "#:normal-text \"dolce\"", "69 69 69")]
+    [TestCase(@"d4\p\< d d d?", "#:normal-text #:italic \"più\" #:dynamic \"f\"", "69 78 86 95")]
+    public void WordsInPlaceOfADynamic(string notes, string words, string expected)
+    {
+        string script = "#(make-dynamic-script (markup " + words + "))";
+        Assert.That(Loudness(notes.Replace("?", script)), Is.EqualTo(expected));
+    }
+
     // A sudden one is for its own note: at least as loud as an f, and louder than what is before it
     [Test]
     public void SuddenDynamicIsForItsOwnNote()
@@ -152,7 +162,6 @@ public class LoudnessTest : MusicTest
         Assert.That(Loudness(notes), Is.EqualTo(expected));
     }
 
-    // Grace notes are as loud as what is before them, without the accent of the note after them
     [Test]
     public void GraceNotesAreAsLoudAsWhatIsBeforeThem()
     {

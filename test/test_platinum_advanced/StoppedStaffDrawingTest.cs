@@ -50,7 +50,6 @@ public class StoppedStaffDrawingTest : DrawingTest
             Is.EqualTo(Other + ", " + expected + ", " + Other));
     }
 
-    // At the start of a system the signs in front of the staves only go around those with lines
     [TestCase("r1", "r1", "start 22; brace 22; end 22; apart 9 9")]
     [TestCase(@"\stopStaff r1", "r1", "start 13; brace 13; end 13; apart 9 9")]
     [TestCase("r1", @"\stopStaff r1", "start 13; brace 13; end 13; apart 9 9")]
@@ -107,6 +106,10 @@ public class StoppedStaffDrawingTest : DrawingTest
     [TestCase(
         @"\new Staff { \partial 4 b'4 b'1 } \new Staff { \partial 4 b'4 b'1 b' }",
         "(| x | |), (| x | | |)")]
+    // Chord names that go on after it do not keep it
+    [TestCase(
+        @"\chords { c2 d e1 } \new Staff { b'4 b' } \new Staff { b'1 \break b' }",
+        "(| x x), (| |), (|)")]
     // Silence is music too, and so are the notes of another staff that are on it
     [TestCase(@"\new Staff { b'1 s } \new Staff { b'1 \break b' }", "(| |), (| |), (| |), (| |)")]
     [TestCase(

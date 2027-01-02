@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 // The signs at a note, such as fingers, arpeggios and pedals
 
@@ -197,6 +198,16 @@ public class PedalReader : IDrawingReader
             if (slide.ToY > slide.FromY) parts[slide.FromX] = "peak";
         }
         return string.Join(" ", parts.Values);
+    }
+}
+
+/// <summary>How far to the right of the whole note the Ped. starts</summary>
+public class PedalPlaceReader : IDrawingReader
+{
+    public string Read(Drawing drawing)
+    {
+        double distance = drawing.Glyphs("pedal")[0].X - drawing.Glyphs("whole")[0].X;
+        return Math.Round(distance).ToString(CultureInfo.InvariantCulture);
     }
 }
 

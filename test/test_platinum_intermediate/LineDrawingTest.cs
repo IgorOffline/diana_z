@@ -68,6 +68,8 @@ public class LineDrawingTest : DrawingTest
     [TestCase("f4( b f) r", "above all 3", Description = "slur, stems down")]
     [TestCase("b,4( b b,) r", "above all 3", Description = "slur, both")]
     [TestCase("f4( a,8 a, f4)", "above all 4", Description = "slur over a beam")]
+    [TestCase("f4( b r) r", "above all 2", Description = "slur to a rest")]
+    [TestCase("r4( g, b,) r", "below all 2", Description = "slur from a rest")]
     public void SlurIsOverTheNotesUnlessAllStemsGoUp(string notes, string expected)
     {
         Assert.That(Draw(new SlurReader(), CMajor, "4/4", notes), Is.EqualTo(expected));
