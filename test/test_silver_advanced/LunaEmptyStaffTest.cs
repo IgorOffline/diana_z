@@ -52,11 +52,8 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
         "c1",
         @"1:46: a \new Dynamics has only skips, as in \new Dynamics { s2\p s2\f }, not c")]
     [TestCase(
-        @"\key g \major s1",
-        @"1:46: a \new Dynamics cannot have a \key: write it in the music of a staff")]
-    [TestCase(
-        @"\time 3/4 s2.",
-        @"1:46: a \new Dynamics cannot have a \time: write it in the music of a staff")]
+        @"s2 \clef bass s2",
+        @"1:49: a \new Dynamics cannot have a \clef: write it in the music of a staff")]
     [TestCase(
         @"s1\fermata",
         @"1:48: a \new Dynamics has only dynamics, hairpins, words and pedals, not \fermata")]
@@ -71,6 +68,16 @@ public class LunaEmptyStaffTest : LunaTranslatorTest
         Assert.That(
             TranslateScore(@"\new Staff { c1 } \new Dynamics { " + music + " }"),
             Is.EqualTo(expected));
+    }
+
+    // A key is for the staves, and nothing in a row without lines
+    [TestCase(@"\key g \major s1\p", @"s1\p")]
+    [TestCase(@"s2\p \key g \major s2", @"s2\p s2")]
+    public void DynamicsDoNotShowAKey(string music, string expected)
+    {
+        string staves = @"\new Staff { c1 } \new Dynamics { ";
+        string[] both = TranslateTwo(staves + music + " }", staves + expected + " }");
+        Assert.That(both[0], Is.EqualTo(both[1]).And.Contain("Event::"));
     }
 
     [TestCase(

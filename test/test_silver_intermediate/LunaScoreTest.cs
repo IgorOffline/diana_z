@@ -95,7 +95,6 @@ public class LunaScoreTest : LunaTranslatorTest
     [TestCase(
         @"\new Staff { c1 \partial 4 d4 } \new Staff { c1 \partial 8 d8 }",
         "1:60: another staff has another \\partial: all staves of a score share one")]
-    // One staff is enough
     [TestCase(
         @"\new Staff { c1 \partial 4 d4 | e1 } \new Staff { c1 d4 | e4 | }",
         "1:73: bar check failed: this | comes 1/4 into a 4/4 bar")]
@@ -104,8 +103,7 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // A \tempo is for all staves of a score, which may agree on it, and it may be among the
-    // settings
+    // A \tempo is for all staves of a score, which may agree on it; it may be in the settings
     [TestCase(
         @"\new Staff { \tempo 4 = 90 \time 4/4 c2 d } \new Staff { \tempo 4 = 90 c1 }",
         InC + "C3 Half at 90 Quarter, D3 Half\n" + InC + "C3 Whole at 90 Quarter")]
@@ -140,8 +138,7 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // Every staff may have marks: they are counted together, and one at the same time is the same
-    // one
+    // Every staff may have marks: they are counted together, and those at the same time are one
     [TestCase(
         @"\new Staff { \mark \default c2 \mark \default d } \new Staff { c4 \mark \default d e2"
             + @" }",
@@ -375,6 +372,7 @@ public class LunaScoreTest : LunaTranslatorTest
             + " stringTunings, minimumFret, restrainOpenStrings,"
             + " fingeringOrientations, stringNumberOrientations, strokeFingerOrientations,"
             + @" doubleSlurs, suggestAccidentals, connectArpeggios, \consists Span_arpeggio_engraver,"
+            + @" systemStartDelimiter, \remove System_start_delimiter_engraver,"
             + @" \override StaffSymbol.line-count, \RemoveEmptyStaves, \RemoveAllEmptyStaves and"
             + @" \omit or \hide are")]
     [TestCase(@"<< \new Staff \with { instrumentName = Violin } { c1 } >>", "1:48: " + InQuotes)]
@@ -458,8 +456,7 @@ public class LunaScoreTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // Each staff changes its own key and clef, and the first one may be among the settings only
-    // once
+    // Each staff changes its own key and clef, and the first may be in the settings only once
     [TestCase(
         @"\new Staff { \time 4/4 c2 \key d \major d } \new Staff { c1 }",
         InC + "C3 Half, D3 Half in D major\n" + InC + "C3 Whole")]
@@ -497,8 +494,7 @@ public class LunaScoreTest : LunaTranslatorTest
             "\\new Staff { c1 \\time 3/4 d2. }\n\\new Staff { c1 \\time 2/4 d2 }",
             @"2:17: another \time starts at the same time, on line 1: all staves of a score"
                 + @" share one"),
-        // After a pickup the first whole bar may have another time already, but not the pickup
-        // itself
+        // After a pickup the first whole bar may have another time, but not the pickup itself
         new TestCaseData(
             @"\new Staff { \time 4/4 \partial 4 c4 \time 3/4 d2. | }",
             InC.Replace("None", "Some(Length::new(Duration::Quarter, 0))")
@@ -562,8 +558,7 @@ public class LunaScoreTest : LunaTranslatorTest
         @" has no such \repeat volta at the same time: write the same ones in every staff, or in only"
         + " one of them, which is enough";
 
-    // A repeat in one staff has to be in all of them, at the same time, as the staves go back
-    // together
+    // A repeat in one staff must be in all, at the same time, as the staves go back together
     [TestCase(
         @"\new Staff { c2 \repeat volta 2 { d } } \new Staff { c4 d \repeat volta 2 { e f } }",
         InC + "C3 Half, |: D3 Half :| 2\n" + InC + "C3 Quarter, D3 Quarter, |: E3 Quarter,"

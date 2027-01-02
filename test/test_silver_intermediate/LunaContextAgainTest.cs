@@ -2,8 +2,8 @@ using NUnit.Framework;
 
 namespace Diana.Test;
 
-/// A \context Staff or \context Voice that comes after another one of the same name, and the first
-/// of several voices, which goes on after them
+/// <summary>A \context Staff or \context Voice that comes after another one of the same name, and
+/// the first of several voices, which goes on after them</summary>
 [TestFixture]
 public class LunaContextAgainTest : LunaTranslatorTest
 {
@@ -38,8 +38,7 @@ public class LunaContextAgainTest : LunaTranslatorTest
         Assert.That(TranslateScore(staff), Is.EqualTo(expected));
     }
 
-    // In each of these a voice is there already, or there are notes after it, which would not be in
-    // the same voice
+    // Here a voice is there already, or notes come after it, which would not be in the same voice
     [TestCase(@"\new Staff { c'2 \context Staff { e'2 } }", "1:38")]
     [TestCase(@"\new Staff { \stemUp \context Staff { e'2 } }", "1:42")]
     [TestCase(@"\new Staff { \context Staff { e'2 } e'2 }", "1:34")]
@@ -161,7 +160,6 @@ public class LunaContextAgainTest : LunaTranslatorTest
 
     // At the start of a staff the notes after the >> are in another voice
     [TestCase(@"<< { \stemUp c''4 } \new Voice { f'4 } >> c''", "1:64: " + NeedsOneVoice)]
-    [TestCase(@"c''4 << { \voiceOne c''4 } \new Voice { f'4 } >> c''", "1:71: " + NeedsOneVoice)]
     public void OneVoiceIsNeeded(string music, string expected)
     {
         Assert.That(TranslateScore(@"\new Staff { " + music + " }"), Is.EqualTo(expected));

@@ -111,7 +111,7 @@ public partial class SignatureDrawingTest
                 CMajor,
                 "4/4",
                 @"r1 r1 r1 r1 \clef treble r1",
-                "r1 r1 r1 r1"),
+                "r1 r1 r1 r1 r1"),
             Is.EqualTo("3 F clef, 1 small G clef, 1 G clef"));
     }
 

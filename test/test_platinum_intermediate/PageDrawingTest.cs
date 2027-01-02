@@ -199,10 +199,10 @@ public class PageDrawingTest : DrawingTest
     private const string TwelveBars = @"\new Staff { \clef bass \repeat unfold 12 { d4 d d d }"
         + @" }";
 
-    // On pages every line but the last one goes from margin to margin, with as many bars as fit;
-    // the paper of these tests has room for two systems of one staff
+    // On pages every line goes from margin to margin, unless the music has only one; the paper of
+    // these tests has room for two systems of one staff
     [TestCase(0, TwelveBars, "2 lines, 0 from the margin", Description = "the first page")]
-    [TestCase(1, TwelveBars, "1 lines, -3 from the margin", Description = "the last page")]
+    [TestCase(1, TwelveBars, "1 lines, 0 from the margin", Description = "the last page")]
     [TestCase(9, TwelveBars, "no page", Description = "no more pages")]
     [TestCase(
         0,
@@ -271,7 +271,7 @@ public class PageDrawingTest : DrawingTest
     {
         Assert.That(
             DrawPage(new PageReader(), 0, @"\new Staff { \repeat unfold 32 { d32 } d1 }"),
-            Is.EqualTo("2 lines, -44 and 0 from the margin"));
+            Is.EqualTo("2 lines, 0 from the margin"));
     }
 
     private const string Header = @"\header { title = ""Sonata"" composer = ""Nobody"" }";
@@ -308,7 +308,7 @@ public class PageDrawingTest : DrawingTest
     // page does, and the instrument on all
     [TestCase(0, "Viola over the middle, Me over the middle")]
     [TestCase(1, "2 from the left end, Viola over the middle, 2 at 5.22")]
-    [TestCase(2, "Viola somewhere, 3 somewhere, 3 at 5.22, End somewhere")]
+    [TestCase(2, "Viola over the middle, 3 up to the right end, 3 at 5.22, End over the middle")]
     public void WordsAtTheFootOfPages(int page, string expected)
     {
         string staff = @"\new Staff { d1 \pageBreak d1 \pageBreak d1 }";
@@ -323,12 +323,36 @@ public class PageDrawingTest : DrawingTest
         Assert.That(DrawPage(new FootReader(), page, staff, Foot), Is.EqualTo(expected));
     }
 
+    // Up to a \break or the end the lines are about as full as each other, and no bar is alone
+    [TestCase(@"\repeat unfold 8 { d1 } \break d1", "4 4")]
+    [TestCase(@"\repeat unfold 10 { d1 } \pageBreak d1", "5 5")]
+    [TestCase(@"\repeat unfold 14 { d1 } \break d1", "7 7")]
+    [TestCase(@"\repeat unfold 16 { d1 } \break d1", "6 5", Description = "5 on the next page")]
+    [TestCase(@"\repeat unfold 7 { d1 \noBreak } d1 d1 \break d1", "8 1")]
+    [TestCase(@"\repeat unfold 8 { d1 } d1", "5 4")]
+    [TestCase(@"d1 \break \repeat unfold 8 { d1 }", "1 4", Description = "4 on the next page")]
+    [TestCase(@"\repeat unfold 5 { d1 }", "5")]
+    public void BarsOnEachLine(string notes, string expected)
+    {
+        string staff = @"\new Staff { " + notes + " }";
+        Assert.That(DrawPage(new PerLineReader("whole"), 0, staff), Is.EqualTo(expected));
+    }
+
+    // Music with one line keeps its own width; the last of several goes to the margin
+    [TestCase("d1", false)]
+    [TestCase(@"d1 \break d1", true)]
+    public void LastLineGoesToTheMargin(string notes, bool expected)
+    {
+        string lines = DrawPage(new PageReader(), 0, @"\new Staff { " + notes + " }");
+        Assert.That(lines.EndsWith("lines, 0 from the margin"), Is.EqualTo(expected), lines);
+    }
+
     private const string TwoLines = @"\new Staff { \clef bass d1 \break d1 }";
 
     // Under four lines of words, there is only room for both lines of music without them
-    [TestCase(0, "", "2 lines, -47 and 0 from the margin")]
+    [TestCase(0, "", "2 lines, 0 from the margin")]
     [TestCase(0, @"tagline = ""End""", "1 lines, 0 from the margin")]
-    [TestCase(1, @"tagline = ""End""", "1 lines, -47 from the margin")]
+    [TestCase(1, @"tagline = ""End""", "1 lines, 0 from the margin")]
     [TestCase(0, @"copyright = ""Me""", "1 lines, 0 from the margin")]
     public void WordsAtTheFootNeedRoom(int page, string foot, string expected)
     {
@@ -346,7 +370,7 @@ public class PageDrawingTest : DrawingTest
                 1,
                 @"\new Staff { d1 \break d1 } \new Staff { d1 d1 } \new Staff { d1 d1 } \new"
                     + @" Staff { d1 d1 }"),
-            Is.EqualTo("4 lines, -47 from the margin"));
+            Is.EqualTo("4 lines, 0 from the margin"));
     }
 
     // In a window, music that fits is one drawing of its own size, and any other has pages that are

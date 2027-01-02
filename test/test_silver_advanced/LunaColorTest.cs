@@ -18,7 +18,9 @@ public class LunaColorTest : LunaTranslatorTest
         + @" \override TextScript.extra-offset = #'(1 . -0.5), the line after words, as in"
         + @" \override TextSpanner.style = #'none, Hairpin.to-barline, TextScript.padding,"
         + @" DynamicLineSpanner.padding, Hairpin.minimum-length,"
-        + @" Stem.length-fraction, Fingering.padding, Script.script-priority,"
+        + @" Stem.length-fraction, Fingering.padding, Fingering.font-size,"
+        + @" DynamicText.self-alignment-X, DynamicText.X-offset, Script.script-priority,"
+        + " Script.avoid-slur,"
         + @" Rest.staff-position, Beam.positions, Slur.positions, Slur.height-limit,"
         + @" TrillSpanner.bound-details.right.padding,"
         + @" Score.RehearsalMark.self-alignment-X, Score.RehearsalMark.break-visibility,"
@@ -41,7 +43,7 @@ public class LunaColorTest : LunaTranslatorTest
     const string OnlyTweak =
         @"1:11: a \tweak is only for the color of a note, chord or rest, as in \tweak color"
         + @" ""red"" c4, or for words with a line, as in d4\tweak bound-details.left.text"
-        + @" ""rit."" \startTextSpan";
+        + @" ""rit."" \startTextSpan, or for where a sign is, as in c4-\tweak padding #2 ^""a""";
 
     const string NoColor =
         " is not a color: write one of the names for the web, such as \"red\", \"blue\","

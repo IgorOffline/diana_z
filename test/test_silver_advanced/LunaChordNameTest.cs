@@ -98,7 +98,6 @@ public class LunaChordNameTest : LunaTranslatorTest
     [TestCase(
         @"\chords { c1 } \new PianoStaff << \new Staff { c1 } \new Staff { e1 } >>",
         InC + "C3 Whole\n" + InC + "E3 Whole\nchords over 0: <C4 E4 G4> Whole C\npiano from 0 to 1")]
-    // A length goes on as with notes
     [TestCase(
         @"\chords { c2. g4:7 | c1 } \new Staff { c2. g4 | c1 }",
         InC + "C3 Half., G3 Quarter, C3 Whole\nchords over 0: <C4 E4 G4> Half. C,"
@@ -135,10 +134,20 @@ public class LunaChordNameTest : LunaTranslatorTest
         "1:24: 'c' needs a length, like c4: it is the first in its staff or music block, so there"
             + " is no length to repeat")]
     [TestCase(
-        @"\chordmode { c4\p }",
-        @"1:26: '\p' is not allowed among named chords: write chords like c1, g4:7, a:m/c,"
+        @"\chordmode { c4\trill }",
+        @"1:26: '\trill' is not allowed among named chords: write chords like c1, g4:7, a:m/c,"
             + " fis2:m7.5- or c:9^7, r for no chord, s for nothing, bar checks | and the"
             + @" \germanChords, for example, that the names follow")]
+    // They can be loud and soft, as can the rests between them
+    [TestCase(
+        @"\chordmode { c2:6^5\p r\f }",
+        "<C4 E4 A4> Half p, - Half f")]
+    [TestCase(
+        @"\chordmode { c2:7\cr g\! } q1",
+        "<C4 E4 G4 Bb4> Half <, <G4 B4 D5> Half !, <G4 B4 D5> Whole")]
+    [TestCase(
+        @"\chordmode { c1\p\f }",
+        @"1:28: a note has at most one dynamic, and this one has \p already")]
     public void ChordsAsNotes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
@@ -203,9 +212,7 @@ public class LunaChordNameTest : LunaTranslatorTest
             + " as in c2~ c")]
     [TestCase(
         @"\chords { c1\p } \new Staff { c1 }",
-        @"1:24: '\p' is not allowed among named chords: write chords like c1, g4:7, a:m/c,"
-            + " fis2:m7.5- or c:9^7, r for no chord, s for nothing, bar checks | and the"
-            + @" \germanChords, for example, that the names follow")]
+        "1:24: the names of chords have no signs: write this one at a note of a staff")]
     [TestCase(
         @"\new ChordNames \new Staff { c1 }",
         @"1:28: the names of chords are after a \new ChordNames, as in \new ChordNames \chordmode {"

@@ -126,7 +126,6 @@ public partial class LunaLineTest
     [TestCase(
         @"\slurDashed <c^( e>4 <d) f> r2",
         "<C3 E3> Quarter( 0 (above) Dashed, <D3 F3> Quarter) 0, - Half")]
-    // For the slurs of grace notes too
     [TestCase(@"\slurDashed \grace c8( d4) r2.", "{( C3 Eighth slur Dashed} D3 Quarter), - Half.")]
     [TestCase(
         @"\slurDashed \appoggiatura { c16 d } e4 r2.",
@@ -422,7 +421,8 @@ public partial class LunaLineTest
             @"c4\tweak font-size \startTextSpan",
             @"1:13: a \tweak is only for the color of a note, chord or rest, as in \tweak color"
                 + @" ""red"" c4, or for words with a line, as in"
-                + @" d4\tweak bound-details.left.text ""rit."" \startTextSpan"),
+                + @" d4\tweak bound-details.left.text ""rit."" \startTextSpan, or for where a"
+                + @" sign is, as in c4-\tweak padding #2 ^""a"""),
     };
 
     [TestCaseSource(nameof(WordsWithADashedLineCases))]

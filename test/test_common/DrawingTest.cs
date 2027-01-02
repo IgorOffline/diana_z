@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 
-/// <summary>What is in the picture of some music, and where: what the tests of drawings
-/// share</summary>
+/// <summary>What is in the picture of some music, and where: what drawing tests share</summary>
 public abstract class DrawingTest : BatchedTest
 {
     protected readonly LunaMusic music = new LunaMusic();
@@ -62,8 +61,7 @@ public abstract class DrawingTest : BatchedTest
         return Read(new JoinReader(), "svg_on_staff(" + score + ", " + staff + ")");
     }
 
-    /// <summary>How the staves are joined, when each of them is a whole rest; "(0, 1)" is a piano
-    /// of the top two</summary>
+    /// <summary>How staves of whole rests are joined; "(0, 1)" is a piano of the top two</summary>
     protected string JoinStaves(string pianos, int staves)
     {
         string[] parts = new string[staves];
@@ -108,7 +106,6 @@ public abstract class DrawingTest : BatchedTest
         List<string> staves = new List<string>();
         foreach (string part in parts) staves.Add(music.Part(part));
         List<string> constants = new List<string>();
-        // Treble -> Clef::TREBLE
         foreach (string clef in clefs) constants.Add("Clef::" + clef.ToUpperInvariant());
         return Read(reader, "svg(" + LunaMusic.Key(key) + ", " + LunaMusic.Meter(meter)
             + ", &[" + string.Join(", ", constants) + "], &[" + string.Join(", ", staves) + "], &["
@@ -140,8 +137,7 @@ public abstract class DrawingTest : BatchedTest
         use diana_glyph_spi::{Bounds, GlyphSource, Outline};
         use diana_music::*;
 
-        /// Every glyph is a small box whose path names its code point, so the SVG says what was
-        /// drawn
+        /// Each glyph is a box whose path names its code point, so the SVG says what is drawn
         struct NamedBoxFont;
 
         impl GlyphSource for NamedBoxFont {
@@ -161,8 +157,7 @@ public abstract class DrawingTest : BatchedTest
             }
         }
 
-        /// A staff for each clef and its music; each piano is the places of its top and bottom
-        /// staff
+        /// A staff for each clef and its music; each piano is the places of its outer staves
         fn svg(
             key: Key,
             meter: Meter,
@@ -187,6 +182,7 @@ public abstract class DrawingTest : BatchedTest
                 first,
                 last,
                 name: InstrumentName::default(),
+                sign: GroupSign::Brace,
                 stays_together: true,
             }).collect();
             svg_of(&Score {
@@ -212,7 +208,8 @@ public abstract class DrawingTest : BatchedTest
         fn svg_in_group(score: &Score, first: usize, last: usize) -> String {
             let mut score = score.clone();
             let name = InstrumentName::default();
-            score.groups.push(StaffGroup { first, last, name, joins_barlines: true });
+            let sign = GroupSign::Bracket;
+            score.groups.push(StaffGroup { first, last, name, sign, joins_barlines: true });
             svg_of(&score)
         }
 

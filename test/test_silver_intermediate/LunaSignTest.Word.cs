@@ -10,7 +10,6 @@ public partial class LunaSignTest
         @"c4^""pizz."" d_""dolce"" e-""also under"" <c e>^""div."" r^""tacet""",
         "C3 Quarter over 'pizz.', D3 Quarter under 'dolce', E3 Quarter under 'also under',"
             + " <C3 E3> Quarter over 'div.', - Quarter over 'tacet'")]
-    // As many as there are, in their order, and with spaces
     [TestCase(
         @"c4^""a""_""b"" ^ ""c""^""c""~\p-> c-1^""d""\trill",
         "C3 Quarter~ p over 'a' over 'c' over 'c' under 'b' Accent,"
@@ -89,8 +88,8 @@ public partial class LunaSignTest
     }
 
     private const string OtherCommands =
-        @" is not supported in a \markup: use \bold, \italic, \dynamic, \normal-weight,"
-        + @" \normal-text, \upright, \smallCaps, \teeny, \tiny, \small, \normalsize,"
+        @" is not supported in a \markup: use \bold, \italic, \dynamic, \finger,"
+        + @" \normal-weight, \normal-text, \upright, \smallCaps, \teeny, \tiny, \small, \normalsize,"
         + @" \large, \huge, \smaller, \larger,"
         + @" \fontsize #3, \super, \sub, \underline, \with-color ""red"", \box, \rounded-box,"
         + @" \circle, \parenthesize, \left-align, \center-align, \right-align, \halign #-1,"
@@ -107,6 +106,15 @@ public partial class LunaSignTest
         "'Joined(DoubleFlat | SharpAndHalf)'")]
     [TestCase(@"c4^\markup \musicglyph ""scripts.segno""", "'Segno'")]
     [TestCase(@"c4^\markup { \musicglyph #""scripts.ufermata"" x }", "'Fermata' 'x'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.prallprall""", "'LongerTrill'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.prallmordent""", "'TrillAndMordent'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.upprall""", "'TrillFromBelow'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.downprall""", "'TrillFromAbove'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.prallup""", "'TrillThenUp'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.pralldown""", "'TrillThenDown'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.lineprall""", "'TrillAfterLongNote'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.upmordent""", "'MordentFromBelow'")]
+    [TestCase(@"c4^\markup \musicglyph ""scripts.downmordent""", "'MordentFromAbove'")]
     [TestCase(@"c4^\markup \note { 4. } #1", "'Quarter. up'")]
     [TestCase(
         @"c4^\markup { \note {8} #UP = \note { \breve } #-1 }",
@@ -119,6 +127,14 @@ public partial class LunaSignTest
     [TestCase(@"c4^\markup \smallCaps ""Fine""", "'Joined(F | INE.size -2)'")]
     [TestCase(@"c4^\markup \caps \bold fine", "'FINE'.bold().with_size(-2)")]
     [TestCase(@"c4^\markup \smallCaps { A \dynamic mf }", "'A' 'mf'.dynamic()")]
+    // Five steps smaller than words, from where others count
+    [TestCase(@"c4^\markup \finger ""1 - 2""", "'1 - 2'.finger().with_size(-5)")]
+    [TestCase(@"c4^\markup \large \bold \finger { 1 2 }",
+        "'1 2'.bold().finger().with_size(-5)")]
+    [TestCase(@"c4^\markup \finger \larger 1", "'1'.finger().with_size(-4)")]
+    [TestCase(@"c4^\markup { \finger 1 \finger \huge 2 a }",
+        "'1'.finger().with_size(-5) '2'.finger().with_size(2) 'a'")]
+    [TestCase(@"c4^\markup \finger \dynamic f", "'f'.dynamic().with_size(-5)")]
     public void SignsInWords(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Is.EqualTo("C3 Quarter over " + expected));
@@ -128,6 +144,8 @@ public partial class LunaSignTest
         @"a \note has one length in its braces, and #1 after them for a stem that goes up or #-1 for"
         + @" one that goes down, as in c4^\markup \note { 4. } #1";
 
+    [TestCase(@"c4^\markup \finger ""1a""",
+        @"1:14: a \finger has only digits, spaces and the signs - + . and , as in \finger ""1 - 2""")]
     [TestCase(@"c4^\markup \note { 4 }", "1:22: " + OneLength)]
     [TestCase(@"c4^\markup \note { 4 8 } #1", "1:22: " + OneLength)]
     [TestCase(@"c4^\markup \note { 4 } #0.5", "1:22: " + OneLength)]

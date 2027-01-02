@@ -13,7 +13,7 @@ public class LunaStructureTest : LunaTranslatorTest
         @"these << >> have notes already: write \\ between two voices, as in << { c'4 } \\ { e4 }"
         + " >>";
 
-    // Braces in braces change nothing, also not the last length or the octave of a \relative
+    // Braces in braces change nothing, not even the last length or the octave of a \relative
     [TestCase("{ c'4 d' } e'2", "C4 Quarter, D4 Quarter, E4 Half")]
     [TestCase("c'4 { { d' } { e' } } f'", "C4 Quarter, D4 Quarter, E4 Quarter, F4 Quarter")]
     [TestCase(@"\relative c' { { c4 g' } { d' } }", "C4 Quarter, G4 Quarter, D5 Quarter")]
@@ -78,7 +78,6 @@ public class LunaStructureTest : LunaTranslatorTest
         Assert.That(TranslateScore(staves), Is.EqualTo(expected));
     }
 
-    // Also with several voices
     [TestCase(
         @"\new Staff << { \key d \major s2 \key g \major s2 } \new Voice { \voiceOne c''1 }"
             + @" \new Voice { \voiceTwo d'2 e' } >>",
@@ -167,7 +166,7 @@ public class LunaStructureTest : LunaTranslatorTest
         @"1:46: a \context Staff goes on with what started on line 1: write all of its"
             + @" music there, or \new Staff for another one")]
     [TestCase(
-        @"\new Staff = ""a"" { c'1 } \context Staff = ""a"" { e'1 }",
+        @"\new Staff = ""a"" { c'1 } \context Staff = ""a"" \with { fontSize = #-2 } { e'1 }",
         @"1:46: a \context Staff = ""a"" goes on with what started on line 1: write"
             + " all of its music there, or give this one a name of its own")]
     [TestCase(

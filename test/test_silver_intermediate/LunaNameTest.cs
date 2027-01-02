@@ -8,7 +8,7 @@ using NUnit.Framework;
 public class LunaNameTest : LunaTranslatorTest
 {
     private static readonly Regex name = new Regex(
-        @"InstrumentName \{ full: (.*?), short: (.*?), later: (.*?) \}(?=,$|, stays|, joins)",
+        @"InstrumentName \{ full: (.*?), short: (.*?), later: (.*?) \}(?=,$|, sign)",
         RegexOptions.Multiline);
 
     /// <summary>In ticks</summary>

@@ -46,6 +46,19 @@ public class LunaGraceTest : LunaTranslatorTest
         "1:14: a note or chord must be right after this \\grace: write a \\clef, for example,"
             + " before it, and all its notes in one { }")]
     [TestCase(@"c4 \grace s8 \grace { s16 s } d4", "C3 Quarter, D3 Quarter")]
+    // The side of a slur, which they do not set themselves, is also for what comes after them
+    [TestCase(
+        @"\grace { \slurUp c16( d } e4) f( g)",
+        "{( C3 Sixteenth slur (above), D3 Sixteenth} E3 Quarter), F3 Quarter( (above), G3 Quarter)")]
+    [TestCase(
+        @"\slurUp \grace { c16( d } e4 f)",
+        "{C3 Sixteenth( (above), D3 Sixteenth} E3 Quarter, F3 Quarter)")]
+    [TestCase(
+        @"\grace { \stemUp c16 } d4",
+        "1:11: \\grace can only have plain notes and chords in its { }")]
+    [TestCase(
+        @"\afterGrace c4 { \slurUp d16 } e4",
+        "1:11: \\afterGrace can only have plain notes and chords in its { }")]
     [TestCase(@"\grace { s16 d } c4", "{D3 Sixteenth} C3 Quarter")]
     [TestCase(
         @"\grace { d16 s } c4", "1:11: \\grace can only have plain notes and chords in its { }")]
@@ -146,8 +159,7 @@ public class LunaGraceTest : LunaTranslatorTest
         Assert.That(TranslateMusic(music), Is.EqualTo(expected));
     }
 
-    // Small notes at the end of a note: a length or octave goes on from it to them, and from them
-    // to what follows
+    // Small notes at the end of a note: a length or octave goes on from it to them and after
     [TestCase(
         @"\afterGrace c2\trill { d16[ e] } f",
         "C3 Half Trill ends with {D3 Sixteenth [, E3 Sixteenth ]}, F3 Sixteenth")]

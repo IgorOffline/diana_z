@@ -26,12 +26,15 @@ public class LunaVoicePlaceTest : LunaTranslatorTest
     [TestCase(@"c'4 << e'( g'\f >> d')", @"c'4 <e' g'>(\f d')")]
     [TestCase("c'4 << e'-. g'-> >> d'", "c'4 <e' g'>-.-> d'")]
     [TestCase("c'4 << e'~ g'~ >> << e' g' >>", "c'4 <e' g'>~ <e' g'>")]
-    [TestCase("c'4 << e'~ g' >> << e' a' >>", "c'4 <e'~ g'> <e' a'>")]
+    [TestCase("c'4 << e'~ g' >> << e' a' >>", "c'4 <e' g'>~ <e' a'>")]
     [TestCase("c'4 << cis'! eis'? >> d'", "c'4 <cis'! eis'?> d'")]
     [TestCase(@"c'4 << s\f d' >> d'", @"c'4 d'\f d'")]
     [TestCase("c'4 << d' >> d'", "c'4 d' d'")]
     [TestCase("c'4 << <c' e'> g' b' >> d'", "c'4 <c' e' g' b'> d'")]
     [TestCase(@"<< c''4 \\ { d'8 << e' g' >> } >>", @"<< { c''4 } \\ { d'8 <e' g'> } >>")]
+    [TestCase(
+        @"c'8 << c'[ \once \override TextScript.padding = #2 g'_""dolce"" \< >> e'8]\!",
+        @"c'8 \once \override TextScript.padding = #2 <c' g'>[_""dolce"" \< e'8]\!")]
     // What comes after them is near the last one, and a q is the last real chord
     [TestCase(@"\relative c' { c4 << e g >> c << c c, >> d }", "c'4 <e' g'> c'' <c'' c'> d'")]
     [TestCase("<c' e'>4 << d' f' >> q", "<c' e'>4 <d' f'> <c' e'>")]
@@ -114,8 +117,9 @@ public class LunaVoicePlaceTest : LunaTranslatorTest
     }
 
     [TestCase(
-        @"\new Staff << \new Voice = ""a"" { \voiceOne c'2 } \context Voice = ""a"" { d'2 } >>",
-        @"1:70: a \context Voice = ""a"" goes on with what started on line 1: write all of its"
+        @"\new Staff << \new Voice = ""a"" { c'2 }"
+            + @" \new Voice { << d'2 \context Voice = ""a"" { e'2 } >> } >>",
+        @"1:80: a \context Voice = ""a"" goes on with what started on line 1: write all of its"
             + " music there, or give this one a name of its own")]
     [TestCase(
         @"\context Voice = ""a"" { e''2 } \context Voice = ""a"" { c'2 }",

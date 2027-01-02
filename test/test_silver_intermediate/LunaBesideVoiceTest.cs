@@ -55,12 +55,25 @@ public class LunaBesideVoiceTest : LunaTranslatorTest
         + @" { \repeat volta 2 { e'1 } \repeat volta 2 { \partial 2 e'4 } } >>",
         @"another voice has another \partial, on line 1: it is for all of them, so one is enough")]
     [TestCase(@"<< { c''2 \partial 4 c''4 } \\ { f'2. } >>",
-        @"a \partial goes before the << of the voices, or right at their start or at that of a"
-        + @" \repeat volta 2 { } in them")]
+        @"a note, rest or tuplet of another voice or staff goes on over this \partial: it must end"
+        + " there")]
     [TestCase(@"\partial 4*0 c''4 c''1", "a length can be multiplied by 1 to 9999, not 0")]
     public void Mistakes(string music, string expected)
     {
         Assert.That(TranslateMusic(music), Does.EndWith(expected));
+    }
+
+    // Slurs, ties and a \stemUp go on over a \partial inside the voices
+    [TestCase(@"\partial 2 c''2)", "e'2")]
+    [TestCase("c''2)", @"\partial 2 e'2")]
+    [TestCase(@"\partial 2 c''2)", @"\partial 2 e'2")]
+    public void PickupInsideVoices(string high, string low)
+    {
+        string[] same = TranslateTwo(
+            Staff(@"<< { \stemDown c''1( " + high + @" } \\ { e'1~ " + low + " } >> c''1"),
+            Staff(@"<< { \stemDown c''1( \partial 2 c''2) } \\ { e'1~ \partial 2 e'2 } >> c''1"));
+        Assert.That(same[0], Does.Contain("Event::").And.Contain("with_partial"));
+        Assert.That(same[1], Is.EqualTo(same[0]));
     }
 
     // As at the start of the voices, one voice may have it alone, also before its repeat
